@@ -1,6 +1,8 @@
 // Fixed sizes of the app frame, in the units the Astryx props take: numbers are pixels.
 export const layout = {
   signInWidth: 400,
+  // The logo above the sign-in card: the mark, and the name under it.
+  logo: { mark: "var(--spacing-12)", name: "var(--spacing-8)" },
   // One label column for every MetadataList on a surface, so stacked lists line up their values
   // (About: facts and links). Fits "Remote management" and 程式碼儲存庫 at the body size.
   metadataLabelWidth: 160,

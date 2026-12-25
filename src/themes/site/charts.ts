@@ -8,6 +8,9 @@ export const series = {
   failed: "var(--color-error)",
 } as const;
 
+/** The logo's tone (src/app/Brand.tsx). */
+export const logoColor = "var(--color-data-categorical-orange)";
+
 // A legend swatch, one per series above: lucide's square filled with the series colour,
 // as the dashboard templates draw it with a solid square icon.
 export const swatch = stylex.create({

@@ -1,4 +1,4 @@
-# cooker dashboard
+# gnocchi
 
 The dashboard is the management interface embedded in cooker, an AI gateway that began as a rewrite of CLIProxyAPI. The server binary serves it at `/management.html`, and the dashboard talks only to that server: the Management API (`/admin/v0`), plus `GET /v1/models` with a client key when the Use with tools dialog on the Client keys page tests the key. The dashboard is the most visible part of the launch, so it must look authored and remain quick to use.
 

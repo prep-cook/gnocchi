@@ -1,8 +1,8 @@
 export default {
   "zh-CN": {
-    "app.brand.name": "cooker",
-    "app.document.pageTitle": "{title} · cooker",
-    "app.document.signInTitle": "登录 · cooker",
+    "app.brand.name": "gnocchi",
+    "app.document.pageTitle": "{title} · gnocchi",
+    "app.document.signInTitle": "登录 · gnocchi",
 
     "app.signIn.managementKey": "管理密钥",
     "app.signIn.help":

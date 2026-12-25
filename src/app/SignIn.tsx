@@ -1,11 +1,9 @@
 import { useRef, useState, type FormEvent, type RefObject } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Network } from "lucide-react";
 import { Button } from "@astryxdesign/core/Button";
 import { Card } from "@astryxdesign/core/Card";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
-import { Icon } from "@astryxdesign/core/Icon";
 import { HStack, StackItem, VStack } from "@astryxdesign/core/Layout";
 import { Link } from "@astryxdesign/core/Link";
 import { Heading, Text } from "@astryxdesign/core/Text";
@@ -16,6 +14,7 @@ import { t } from "../lib/i18n.ts";
 import { repository } from "../lib/repository.ts";
 import { layout } from "../themes/site/layout.ts";
 import { roles } from "../themes/site/roles.ts";
+import { BrandLogo } from "./Brand.tsx";
 import { preloadSignedIn } from "./chunks.ts";
 import { PreferenceMenus } from "./PreferenceMenus.tsx";
 import { useSession } from "./Session.tsx";
@@ -39,18 +38,6 @@ function ServerReachability() {
   return (
     <VStack role="status" hAlign="center">
       <StatusLamp status={status} label={label} />
-    </VStack>
-  );
-}
-
-/** Brand mark and name above the card, as login-card:92-97. */
-function Brand() {
-  return (
-    <VStack gap={2} hAlign="center">
-      <Icon icon={Network} size="lg" />
-      <Text type="body" weight="bold" size="lg">
-        {t("app.brand.name")}
-      </Text>
     </VStack>
   );
 }
@@ -156,7 +143,7 @@ export function SignIn() {
       {/* Two growing spacers centre the card in the space below the controls and let it scroll. */}
       <StackItem size="fill" />
       <VStack hAlign="center" gap={4}>
-        <Brand />
+        <BrandLogo />
         <Card padding={8} width="100%" maxWidth={layout.signInWidth}>
           {/* Enter and Connect both submit the form; the key field holds Enter during IME input. */}
           <VStack as="form" gap={4} onSubmit={onSubmit}>

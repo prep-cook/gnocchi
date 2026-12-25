@@ -71,7 +71,7 @@ Intentional designs that look like defects:
 | Quota checks run only on request, one at a time, at most once per account every 2 minutes | Each check is a real provider request |
 | Batch actions on accounts that share one file act on the whole file, and the dialog says so | The server deletes and toggles by file |
 | Polling pauses while the tab is hidden | No load for a dashboard nobody looks at |
-| Provider brand marks are drawn from vendored path data in `src/components/ProviderIcon.tsx`, the one file `check:ui` lets hold `<svg>` | lucide has no brand marks; the monochrome files of `@lobehub/icons-static-svg` 1.102.0 (MIT) are copied into `providerMarks.ts`, not installed, and take the text colour, so both themes follow without colour values |
+| Provider brand marks are drawn from vendored path data in `src/components/ProviderIcon.tsx`, one of the two files `check:ui` lets hold `<svg>`; the other is `src/app/Brand.tsx`, which draws the logo | lucide has no brand marks; the monochrome files of `@lobehub/icons-static-svg` 1.102.0 (MIT) are copied into `providerMarks.ts`, not installed, and take the text colour, so both themes follow without colour values |
 
 Contrast. The ratios are computed from the roles in `src/themes/site/siteTheme.ts`; none was measured on a rendered page. These pairs miss WCAG AA:
 
