@@ -10,8 +10,13 @@ import { VStack } from "@astryxdesign/core/Layout";
 import { useAction } from "../../app/useAction.ts";
 import { FormDialog } from "../../components/FormDialog.tsx";
 import { ApiError } from "../../lib/api/client.ts";
-import { configRevision, exportConfig, importConfig } from "../../lib/api/config.ts";
-import { exportName, importCounts } from "../../lib/backup.ts";
+import {
+  configRevision,
+  exportConfig,
+  exportConfigFile,
+  importConfig,
+} from "../../lib/api/config.ts";
+import { exportName, importCounts, secretsLost } from "../../lib/backup.ts";
 import { saveBlob } from "../../lib/download.ts";
 import { t } from "../../lib/i18n.ts";
 import { errorText } from "../../lib/serverErrors.ts";
@@ -20,10 +25,7 @@ import { roles } from "../../themes/site/roles.ts";
 export function ExportButton() {
   const action = useAction("config");
   const save = () =>
-    void action.run(async () => {
-      const text = JSON.stringify(await exportConfig(), null, 2);
-      saveBlob(new Blob([text], { type: "application/json" }), exportName(new Date()));
-    });
+    void action.run(async () => saveBlob(await exportConfigFile(), exportName(new Date())));
   return (
     <Button
       label={t("config.backup.export")}
@@ -34,19 +36,27 @@ export function ExportButton() {
   );
 }
 
-/** A chosen file, and what importing it over `revision` would change. */
-type Plan = { file: unknown; revision: number; counts: ReturnType<typeof importCounts> };
+/** A chosen file's text, and what importing it over `revision` would change. */
+type Plan = {
+  text: string;
+  revision: number;
+  counts: ReturnType<typeof importCounts> & { lostKeys: number };
+};
 
 async function planOf(file: File): Promise<Plan> {
+  const text = await file.text();
+  // Parsed for the preview only: the server gets the text.
   let parsed: unknown;
   try {
-    parsed = JSON.parse(await file.text());
+    parsed = JSON.parse(text);
   } catch {
     throw new Error(t("config.import.notJson"));
   }
   const revision = await configRevision();
-  const { changes } = await importConfig(parsed, revision, true);
-  return { file: parsed, revision, counts: importCounts(changes) };
+  const { changes } = await importConfig(text, revision, true);
+  const lost = secretsLost((await exportConfig()).resources, parsed);
+  if (lost.managementKey) throw new Error(t("config.import.managementKey"));
+  return { text, revision, counts: { ...importCounts(changes), lostKeys: lost.keys } };
 }
 
 /** The chosen file and its preview; only the latest choice may answer. */
@@ -105,7 +115,7 @@ function ImportDialog({ onClose }: { onClose: () => void }) {
     if (!plan) return isReading ? undefined : setError(error || t("config.import.noFile"));
     const ok = await action.run(async () => {
       try {
-        await importConfig(plan.file, plan.revision);
+        await importConfig(plan.text, plan.revision);
       } catch (e) {
         if (e instanceof ApiError && e.status === 412) refuse(t("config.import.stale"));
         throw e;

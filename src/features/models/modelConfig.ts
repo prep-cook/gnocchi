@@ -137,7 +137,7 @@ export type Down = {
 };
 
 export interface ModelRow extends Record<string, unknown> {
-  /** `<channel>/<id>`, or `<value of groupFilter>/<id>`: one model ID can appear in two sources. */
+  /** `<channel>/<id>`, or `<entryId of the group>/<id>`: one model ID can appear in two sources. */
   key: string;
   channel: Channel | "openai-compatibility";
   /** The OpenAI-compatible group that lists the model; its name stands for the provider. */

@@ -112,7 +112,7 @@ export function modelColumns(
   const note = (row: ModelItem) => {
     if (stateOf(row) !== "ready")
       return <StateText state={stateOf(row)}>{reasonOf(row)}</StateText>;
-    const others = row.upstream ?? row.aliases.join(", ");
+    const others = [row.upstream, ...row.aliases].filter(Boolean).join(", ");
     if (!others) return null;
     return (
       <Text type="supporting" color="secondary">

@@ -27,6 +27,7 @@ export default {
     "keys.add.field": "Key",
     "keys.add.regenerate": "Generate again",
     "keys.add.required": "Enter a key.",
+    "keys.name.holdsKey": "A name cannot contain a key.",
     "keys.add.submit": "Add and copy",
     "keys.add.copied": "Key added and copied.",
     "keys.add.copyFailed": "Key added, but it could not be copied.",

@@ -34,6 +34,8 @@ export default {
       "{count, plural, =0 {The key works.} one {The key works: # model listed.} other {The key works: # models listed.}}",
     "providers.keyTest.refused": "Refused (HTTP {status}): {message}",
     "providers.keyTest.unreachable": "The provider could not be reached.",
+    "providers.keyTest.refusedStatus": "Refused (HTTP {status})",
+    "providers.keyTest.notList": "The address did not answer with a model list.",
     "providers.keyTest.use": "Use these models",
     "providers.keyTest.noKey": "Enter a key to test.",
     "providers.keyTest.noUrl": "Enter a base URL to test this key.",

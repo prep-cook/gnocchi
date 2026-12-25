@@ -2,11 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { keyName, keyProblem, keysMatching } from "./clientKeys.ts";
 
-test("a client key is called by its name and masked key, and by its place without them", () => {
-  const id = "0123456789abcdef";
-  assert.equal(keyName({ id, description: "laptop", masked_key: "…9f2a" }, 0), "laptop · …9f2a");
-  assert.equal(keyName({ id, description: "", masked_key: "…9f2a" }, 0), "…9f2a");
-  assert.equal(keyName({ id, description: " " }, 1), "Key 2 (01234567)");
+test("a client key is called by its name and masked key, or by the masked key alone", () => {
+  assert.equal(keyName({ description: "laptop", masked_key: "…9f2a" }), "laptop · …9f2a");
+  assert.equal(keyName({ description: " ", masked_key: "…9f2a" }), "…9f2a");
 });
 
 test("the client key search finds names and masked keys, every word of it", () => {

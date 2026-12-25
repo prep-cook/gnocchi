@@ -14,7 +14,8 @@ import { accountsOf, keyGroupsOf, needsOperator } from "./summary.ts";
  * counted, and the second line says so.
  */
 function readyFigure(rows: Row[] | null, entries: Entry[] | undefined) {
-  if (!rows) return { value: null, note: null };
+  // No accounts may mean API keys only, which the unread configuration would say.
+  if (!rows || (!rows.length && !entries)) return { value: null, note: null };
   if (!rows.length && entries?.length) {
     const { ready, total, providers } = keyGroupsOf(entries);
     return {

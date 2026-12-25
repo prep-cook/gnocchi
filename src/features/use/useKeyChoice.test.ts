@@ -6,8 +6,20 @@ import type { ClientKey } from "../../lib/api/clientKeys.ts";
 Object.assign(globalThis, { location: { href: "http://cpa.test/management.html" } });
 const { selectedClientKey, selectedPlaintext } = await import("./useKeyChoice.ts");
 
-const first: ClientKey = { id: "client-a", ord: 0, rev: 2, spec: { key: "$secret" } };
-const second: ClientKey = { id: "client-b", ord: 1, rev: 3, spec: { key: "$secret" } };
+const first: ClientKey = {
+  id: "client-a",
+  ord: 0,
+  rev: 2,
+  spec: { key: "$secret" },
+  masked_key: "…",
+};
+const second: ClientKey = {
+  id: "client-b",
+  ord: 1,
+  rev: 3,
+  spec: { key: "$secret" },
+  masked_key: "…",
+};
 
 test("client selection follows resource IDs, and never puts another key in place of a gone one", () => {
   assert.equal(selectedClientKey([first, second], second.id), second);

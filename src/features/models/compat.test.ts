@@ -29,10 +29,10 @@ test("each group's listed models stand under its name, by what clients ask for",
   assert.deepEqual(
     rows.map((r) => [r.key, r.groupName, r.id, r.upstream, r.down]),
     [
-      ["group:lab/b", "lab", "b", "big", undefined],
-      ["group:lab/b2", "lab", "b2", "big", undefined],
-      ["group:lab/small", "lab", "small", undefined, undefined],
-      ["group:lab/only", "lab", "only", undefined, undefined],
+      ["openai-compatibility:lab/b", "lab", "b", "big", undefined],
+      ["openai-compatibility:lab/b2", "lab", "b2", "big", undefined],
+      ["openai-compatibility:lab/small", "lab", "small", undefined, undefined],
+      ["openai-compatibility:lab/only", "lab", "only", undefined, undefined],
     ],
   );
 });
@@ -54,6 +54,24 @@ test("a model is down with its group, unless another source serves what clients 
     compatRows(entries, undefined).map((r) => r.down),
     [undefined, undefined],
   );
+});
+
+test("a prefix is one more ID for a model, and the only one when it is forced", () => {
+  const entries = entriesFor(
+    group("lab", { prefix: "/eu/", models: [{ name: "big", alias: "b" }] }),
+  );
+  const ids = (isForced: boolean) =>
+    compatRows(entries, served, isForced).map((r) => [r.id, r.aliases]);
+  assert.deepEqual(ids(false), [["b", ["eu/b"]]]);
+  assert.deepEqual(ids(true), [["eu/b", []]]);
+});
+
+test("rows of groups whose names and models join alike keep keys of their own", () => {
+  const entries = entriesFor(
+    group("a/b", { "@id": "one", models: [{ name: "c" }] }),
+    group("a", { "@id": "two", models: [{ name: "b/c" }] }),
+  );
+  assert.equal(new Set(compatRows(entries, served).map((r) => r.key)).size, 2);
 });
 
 test("a group the server leaves out for want of a base URL has no rows", () => {

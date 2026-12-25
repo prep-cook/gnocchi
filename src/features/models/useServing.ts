@@ -36,16 +36,20 @@ export function useServing(config: Config | undefined, aliasesOf: (channel: Chan
     usage.isFetched &&
     !wholeCatalogs(rows, entries).some((provider) => catalogOf(provider)?.isPending);
   const isKnown = !!config && !!credentials.data;
+  const routing = config?.routing as { "force-model-prefix"?: boolean } | undefined;
+  const isPrefixForced = !!routing?.["force-model-prefix"];
   const sources = {
     accounts: rows,
     entries,
     idsOf: (provider: string) => catalogOf(provider)?.data?.map((model) => model.id),
     aliasesOf,
+    isPrefixForced,
   };
   return {
     credentials,
     catalogOf,
     entries,
+    isPrefixForced,
     isPending: !isRead && !hasWaited,
     downOf: isKnown ? downModels(sources) : nothing,
     isServed: isKnown ? servedNames(sources) : undefined,

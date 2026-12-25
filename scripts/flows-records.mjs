@@ -1,6 +1,6 @@
 // The flows of flows-check.mjs over what the server records: what needs handling, usage and logs.
 import assert from "node:assert/strict";
-import { accounts, configure, dialog, rows, shows, until } from "./flows-kit.mjs";
+import { accounts, answer, configure, dialog, rows, shows, until } from "./flows-kit.mjs";
 import { pageTitle } from "./page-title.mjs";
 
 export const recordFlows = {
@@ -38,6 +38,8 @@ export const recordFlows = {
     await filter.click();
     await page.getByRole("option", { name: "Claude", exact: true }).click();
     await page.waitForURL(/provider=.*claude/);
+    // The heading names the period: the mock keeps twenty buckets of ten minutes.
+    await page.getByRole("heading", { name: "By provider, last 200 minutes" }).waitFor();
     await until(async () => (await chart.innerText()) !== all, "the chart of one provider");
     await filter.click();
     await page.getByRole("option", { name: "All providers" }).click();
@@ -79,9 +81,23 @@ export const recordFlows = {
     await page.getByRole("button", { name: "Close details" }).click();
     await resume.click();
 
+    // A line of an earlier day keeps its date in the column; one of today shows the time alone.
+    const day = new Date();
+    const two = (n) => String(n).padStart(2, "0");
+    const today = `${day.getFullYear()}-${two(day.getMonth() + 1)}-${two(day.getDate())}`;
+    await answer(page, "/admin/v0/logs?*", (body) => ({
+      ...body,
+      lines: [
+        "[2020-01-02 03:04:05] [aaaaaaaa] [info ] an earlier day",
+        `[${today} 06:07:08] [bbbbbbbb] [info ] this day`,
+      ],
+    }));
     await page.getByRole("button", { name: "Application log" }).click();
     await page.getByRole("columnheader", { name: "Level" }).waitFor();
-    await rows(page).first().waitFor();
+    const timeOf = (text) =>
+      rows(page).filter({ hasText: text }).first().getByRole("cell").first();
+    await timeOf("an earlier day").filter({ hasText: "2020-01-02 03:04:05" }).waitFor();
+    assert.equal(await timeOf("this day").innerText(), "06:07:08");
     await page.getByRole("button", { name: "Error logs" }).click();
     await page
       .getByRole("button", { name: /^Download error-/ })

@@ -18,6 +18,11 @@ test("requests and the failure rate are unknown without a history, zero with a q
   assert.deepEqual(shown([], [], busy).slice(2), ["4", "25.0%"]);
 });
 
+test("with no accounts and the configuration unread, what can serve is unknown", () => {
+  assert.equal(shown([], undefined, null)[0], null);
+  assert.equal(shown([], [], null)[0], "0 / 0");
+});
+
 test("with API keys only, the accounts figure counts the key groups and says so", () => {
   const [ready] = figuresOf([], entries, null);
   assert.equal(ready.value, "1 / 1");

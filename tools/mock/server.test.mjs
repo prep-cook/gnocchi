@@ -410,6 +410,22 @@ test("mock configuration and CORS match management responses", { timeout: 15_000
       const config = await response.json();
       assert.equal(Object.hasOwn(config.oauth, "auth-dir"), false);
     });
+    await t.test("an import does not send a masked key to another address", async () => {
+      const headers = { Authorization: "Bearer mock", "Content-Type": "application/json" };
+      const exported = await (await fetch(`${base}/admin/v0/config/export`, { headers })).json();
+      const moved = exported.resources.find((r) => r.kind === "provider" && r.spec["base-url"]);
+      const imported = () =>
+        fetch(`${base}/admin/v0/config/import?dry_run=true`, {
+          method: "POST",
+          headers: { ...headers, "If-Match": `"${exported.revision}"` },
+          body: JSON.stringify(exported),
+        });
+      assert.equal((await imported()).status, 200);
+      moved.spec["base-url"] = "https://elsewhere.example.invalid/v1";
+      const refused = await imported();
+      assert.equal(refused.status, 422);
+      assert.equal((await refused.json()).errors[0].code, "secret_destination_changed");
+    });
     await t.test("preflight and regular responses expose management headers", async () => {
       const exposed = [
         "X-Ck-Trace-Id",

@@ -97,9 +97,9 @@ function blockerOf({ query, isKeyGone, onKey }: SetUp) {
         {hasKeys && (
           <Choices
             title={t("use.gone.choose")}
-            items={query.data.resources.map((key, i) => ({
+            items={query.data.resources.map((key) => ({
               id: key.id,
-              name: keyName(key, i),
+              name: keyName(key),
               icon: icons.keys,
             }))}
             chosen=""

@@ -24,10 +24,12 @@ export function AddKeyDialog({ onClose }: { onClose: () => void }) {
   const [name, setName] = useState("");
   const [draft, setDraft] = useState(newKey);
   const [error, setError] = useState("");
+  const [nameError, setNameError] = useState("");
 
   const edit = (value: string) => {
     setDraft(value);
     setError("");
+    setNameError("");
   };
 
   const submit = async () => {
@@ -35,6 +37,8 @@ export function AddKeyDialog({ onClose }: { onClose: () => void }) {
     const problem = keyProblem(key);
     if (problem === "required") return setError(t("keys.add.required"));
     if (problem === "spaces") return setError(t("app.clientKey.spaces"));
+    // A name is shown in full, in lists and logs.
+    if (name.includes(key)) return setNameError(t("keys.name.holdsKey"));
     let copied = false;
     let id = "";
     const added = await write(async () => {
@@ -67,7 +71,11 @@ export function AddKeyDialog({ onClose }: { onClose: () => void }) {
           isOptional
           width="100%"
           value={name}
-          onChange={setName}
+          status={nameError ? { type: "error", message: nameError } : undefined}
+          onChange={(value) => {
+            setName(value);
+            setNameError("");
+          }}
           onEnter={() => void submit()}
         />
         <VStack gap={3} hAlign="start">

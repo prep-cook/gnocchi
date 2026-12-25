@@ -341,7 +341,13 @@ export default function Models() {
         },
       ]}
       actions={<AddButton label={t("models.page.add")} onClick={() => view.setAdding(true)} />}
-      toolbar={<Filters view={view} groups={data.groups} search={page.search} />}
+      toolbar={
+        <Filters
+          view={view}
+          groups={view.tab === "rules" ? [] : data.groups}
+          search={page.search}
+        />
+      }
       panel={
         open && {
           label: t("models.panel.label", { model: open.id }),

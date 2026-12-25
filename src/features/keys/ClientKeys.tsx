@@ -27,6 +27,8 @@ import { RenameKeyDialog } from "./RenameKeyDialog.tsx";
 import { RevokeKeyDialog } from "./RevokeKeyDialog.tsx";
 
 type Asked = { resource: ClientKey; name: string };
+/** A rename also gets the keys the table shows in full. */
+type Renamed = Asked & { held: string[] };
 
 /** The name over the masked key, or the masked key alone; a shown key takes its place. */
 function KeyCell({ resource, shown }: { resource: ClientKey; shown: ReactNode }) {
@@ -51,14 +53,13 @@ function KeyCell({ resource, shown }: { resource: ClientKey; shown: ReactNode })
 
 /** The table's columns; keys stay masked until a row's menu shows one. */
 function useKeyColumns(
-  keys: ClientKey[],
-  onRename: (asked: Asked) => void,
+  onRename: (asked: Renamed) => void,
   onRevoke: (asked: Asked) => void,
 ): TableColumn<ClientKey>[] {
   const [, setParams] = useHashParams();
   const [shown, setShown] = useState<Record<string, Revealed | undefined>>({});
   const isNarrow = useMediaQuery(layout.phone);
-  const nameOf = (resource: ClientKey) => keyName(resource, keys.indexOf(resource));
+  const held = () => Object.values(shown).flatMap((revealed) => (revealed ? [revealed.key] : []));
   const fullOf = (resource: ClientKey) =>
     shown[resource.id]?.rev === resource.rev ? shown[resource.id]?.key : undefined;
   return [
@@ -67,10 +68,7 @@ function useKeyColumns(
       header: t("keys.table.key"),
       width: proportional(1),
       renderCell: (resource) => (
-        <KeyCell
-          resource={resource}
-          shown={fullOf(resource) ?? resource.masked_key ?? nameOf(resource)}
-        />
+        <KeyCell resource={resource} shown={fullOf(resource) ?? resource.masked_key} />
       ),
     },
     {
@@ -81,13 +79,13 @@ function useKeyColumns(
       renderCell: (resource) => (
         <KeyActions
           resource={resource}
-          name={nameOf(resource)}
+          name={keyName(resource)}
           isShown={fullOf(resource) !== undefined}
           isNarrow={isNarrow}
           onShow={(value) => setShown((was) => ({ ...was, [resource.id]: value }))}
           onSetUp={() => setParams({ open: "use", key: resource.id }, "push")}
-          onRename={() => onRename({ resource, name: nameOf(resource) })}
-          onRevoke={() => onRevoke({ resource, name: nameOf(resource) })}
+          onRename={() => onRename({ resource, name: keyName(resource), held: held() })}
+          onRevoke={() => onRevoke({ resource, name: keyName(resource) })}
         />
       ),
     },
@@ -152,11 +150,11 @@ export default function ClientKeys() {
   const keys = query.data?.resources;
   // In the address, so "Go to page" can open it from anywhere.
   const [{ open }, setParams] = useHashParams();
-  const [renaming, setRenaming] = useState<Asked | null>(null);
+  const [renaming, setRenaming] = useState<Renamed | null>(null);
   const [revoking, setRevoking] = useState<Asked | null>(null);
   // Not in the address: a pasted key would land in the browser's history.
   const [search, setSearch] = useState("");
-  const columns = useKeyColumns(keys ?? [], setRenaming, setRevoking);
+  const columns = useKeyColumns(setRenaming, setRevoking);
 
   return (
     <PageFrame

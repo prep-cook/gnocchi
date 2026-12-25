@@ -2,7 +2,7 @@
 // and a failed request's text.
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { configure, dialog, rows, shows } from "./flows-kit.mjs";
+import { configure, dialog, rows, shows, until, writes } from "./flows-kit.mjs";
 import { pageTitle } from "./page-title.mjs";
 
 const gone = (page) => page.locator("dialog[open]").waitFor({ state: "detached" });
@@ -20,7 +20,7 @@ export const moreFlows = {
     await dialog(page).getByRole("button", { name: "Continue" }).click();
     const field = (name) => dialog(page).getByRole("textbox", { name, exact: true });
     await field("URL").fill("https://flow.example.invalid/v1");
-    const secret = dialog(page).getByRole("textbox", { name: /^API key/ });
+    const secret = field("API key");
     await secret.fill("sk-flow-0123456789");
     const test = dialog(page).getByRole("button", { name: "Test", exact: true });
     await test.click();
@@ -77,19 +77,49 @@ export const moreFlows = {
     assert.match(text, /"\$secret"/);
     assert.equal(/sk-[\w-]{8}/.test(text), false);
 
-    const file = JSON.parse(text);
-    file.resources = file.resources.filter((r) => r.kind !== "client-key");
     await dialog(page).getByRole("button", { name: "Import" }).click();
-    await dialog(page)
-      .locator('input[type="file"]')
-      .setInputFiles({
-        name: "config.json",
-        mimeType: "application/json",
-        buffer: Buffer.from(JSON.stringify(file)),
-      });
-    await dialog(page).getByText("Resources removed").waitFor();
-    await dialog(page).getByRole("button", { name: "Import", exact: true }).click();
+    const sent = writes(page);
+    const imports = () => sent.filter((w) => w.line.endsWith("/config/import")).length;
+    const choose = (file) =>
+      dialog(page)
+        .locator('input[type="file"]')
+        .setInputFiles({
+          name: "config.json",
+          mimeType: "application/json",
+          buffer: Buffer.from(JSON.stringify(file)),
+        });
+    const importButton = dialog(page).getByRole("button", { name: "Import", exact: true });
+
+    // A file without the management key would lock the operator out: it is not imported.
+    const locking = JSON.parse(text);
+    delete locking.resources.find((r) => r.id === "management").spec["secret-key"];
+    await choose(locking);
+    await shows(page, /This file has no management key/);
+    await importButton.click();
+    assert.equal(imports(), 1, "the preview alone was sent");
+
+    const file = JSON.parse(text);
+    const clientKeys = file.resources.filter((r) => r.kind === "client-key").length;
+    file.resources = file.resources.filter((r) => r.kind !== "client-key");
+    const provider = file.resources.find((r) => r.kind === "provider");
+    delete provider.spec.keys[0]["api-key"];
+    await choose(file);
+    const counted = async (label, n) => {
+      const term = dialog(page).locator("dt", { hasText: label });
+      const value = term.locator("xpath=following-sibling::dd[1]");
+      await until(async () => (await value.innerText()).trim() === String(n), `${label}: ${n}`);
+    };
+    await counted("Resources removed", clientKeys);
+    await counted("Keys deleted from changed entries", 1);
+    await importButton.click();
     await shows(page, "Configuration imported.");
+    const after = await page.evaluate(async () =>
+      (await fetch("/admin/v0/config/export", { headers: { "X-Ck-Dashboard": "1" } })).json(),
+    );
+    const held = (kind, id) => after.resources.find((r) => r.kind === kind && r.id === id);
+    assert.equal(after.resources.filter((r) => r.kind === "client-key").length, 0);
+    assert.equal(held("provider", provider.id).spec.keys[0]["api-key"], undefined);
+    assert.equal(held("setting", "management").spec["secret-key"], "$secret");
   },
 
   async "a failed request's text is shown, and gone once the page is left"({ open }) {

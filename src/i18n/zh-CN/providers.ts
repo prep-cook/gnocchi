@@ -33,6 +33,8 @@ export default {
     "providers.keyTest.works": "{count, plural, =0 {密钥可用。} other {密钥可用，列出 # 个模型。}}",
     "providers.keyTest.refused": "被拒绝（HTTP {status}）：{message}",
     "providers.keyTest.unreachable": "无法连接提供商。",
+    "providers.keyTest.refusedStatus": "被拒绝（HTTP {status}）",
+    "providers.keyTest.notList": "该地址返回的不是模型列表。",
     "providers.keyTest.use": "使用这些模型",
     "providers.keyTest.noKey": "请输入要测试的密钥。",
     "providers.keyTest.noUrl": "请输入基础 URL 后再测试此密钥。",

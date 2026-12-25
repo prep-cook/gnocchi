@@ -101,6 +101,12 @@ test("a model is down only when no other source that may serve lists its ID", ()
 
 const claudeModels = ["claude-sonnet-4-5", "claude-haiku-4-5"];
 const sonnetOnly = { ...oneKey, models: [{ name: "claude-sonnet-4-5" }] };
+
+test("a listed model with an alias is served by the alias alone", () => {
+  const aliased = { ...oneKey, models: [{ name: "claude-haiku-4-5", alias: "h" }] };
+  assert.equal(claudeWhy("claude-haiku-4-5", [aliased])?.why, "unlisted");
+  assert.equal(claudeWhy("h", [aliased]), undefined);
+});
 /** Why nothing serves a Claude model, with these key groups and accounts of Claude alone. */
 const claudeWhy = (id: string, groups: object[], ...states: object[]) =>
   downModels({

@@ -25,6 +25,8 @@ export type KeyCheck =
   | { status: "works"; models: string[] }
   | { status: "refused"; code: number; message: string }
   | { status: "unreachable" }
+  /** It answered, though not with a model list. */
+  | { status: "notList" }
   | { status: "untestable"; problem: KeyProblem }
   | { status: "error"; message: string };
 
@@ -105,27 +107,36 @@ const parsed = (body: string): Record<string, unknown> => {
 const isModelName = (name: unknown): name is string =>
   typeof name === "string" && /^[^\s=,，]+$/.test(name);
 
-/** The model IDs a list answers with, OpenAI's and Anthropic's `data` or Google's `models`. */
-export function modelsOf(body: string): string[] {
+/**
+ * The model IDs a list answers with, OpenAI's and Anthropic's `data` or Google's `models`; undefined
+ * for a body that is no such list. An ID that holds the typed key is left out.
+ */
+export function modelsOf(body: string, secret = ""): string[] | undefined {
   const { data, models } = parsed(body);
-  const list = Array.isArray(data) ? data : Array.isArray(models) ? models : [];
+  const list = Array.isArray(data) ? data : Array.isArray(models) ? models : undefined;
+  if (!list) return undefined;
   const names = list.map((m: { id?: unknown; name?: unknown } | null) => {
     if (typeof m?.id === "string") return m.id;
     return typeof m?.name === "string" ? m.name.replace(/^models\//, "") : "";
   });
-  return [...new Set(names.filter(isModelName))];
+  const key = secret.trim();
+  return [...new Set(names.filter(isModelName))].filter((name) => !key || !name.includes(key));
 }
 
 const WORDS = 300;
 
-/** What the provider says about a refusal, without the key that was typed should it say it back. */
+/**
+ * What the provider says about a refusal, without the key that was typed should it say it back.
+ * Nothing for a stored key: its words can hold it, and the browser does not have it to take it out.
+ */
 function providerWords(body: string, secret: string) {
+  if (!secret.trim()) return "";
   const { error, message, detail } = parsed(body);
   const said = [(error as { message?: unknown } | null)?.message, error, message, detail].find(
     (words): words is string => typeof words === "string",
   );
   const words = (said ?? body).trim();
-  const safe = secret.trim() ? words.replaceAll(secret.trim(), "…") : words;
+  const safe = words.replaceAll(secret.trim(), "…");
   return safe.length > WORDS ? `${safe.slice(0, WORDS)}…` : safe;
 }
 
@@ -134,9 +145,10 @@ export async function testKey(input: KeyInput): Promise<KeyCheck> {
   if (typeof call === "string") return { status: "untestable", problem: call };
   try {
     const { status_code: code, body } = await callProvider(call);
-    return code >= 200 && code < 300
-      ? { status: "works", models: modelsOf(body) }
-      : { status: "refused", code, message: providerWords(body, input.secret) };
+    if (code < 200 || code >= 300)
+      return { status: "refused", code, message: providerWords(body, input.secret) };
+    const models = modelsOf(body, input.secret);
+    return models ? { status: "works", models } : { status: "notList" };
   } catch (error) {
     // 502: the server got no answer; a timeout: none within this page's limit.
     const isSilent =

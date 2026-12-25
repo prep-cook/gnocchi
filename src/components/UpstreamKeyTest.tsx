@@ -47,11 +47,16 @@ const problems: Record<KeyProblem, () => string> = {
 function words(result: KeyTestState): [State, string] | undefined {
   if (result.status === "works")
     return ["ready", t("providers.keyTest.works", { count: result.models.length })];
-  if (result.status === "refused")
+  if (result.status === "refused") {
+    const { code: status, message } = result;
     return [
       "attention",
-      t("providers.keyTest.refused", { status: result.code, message: result.message }),
+      message
+        ? t("providers.keyTest.refused", { status, message })
+        : t("providers.keyTest.refusedStatus", { status }),
     ];
+  }
+  if (result.status === "notList") return ["attention", t("providers.keyTest.notList")];
   if (result.status === "unreachable") return ["waiting", t("providers.keyTest.unreachable")];
   if (result.status === "untestable") return ["info", problems[result.problem]()];
   if (result.status === "error") return ["attention", result.message];

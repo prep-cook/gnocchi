@@ -100,7 +100,9 @@ export default {
     "config.import.added": "Resources added",
     "config.import.changed": "Resources changed",
     "config.import.removed": "Resources removed",
-    "config.import.lostKeys": "Keys deleted from changed providers",
+    "config.import.lostKeys": "Keys deleted from changed entries",
+    "config.import.managementKey":
+      "This file has no management key, so it cannot be imported: you could not sign in again.",
     "config.import.done": "Configuration imported.",
     "config.review.title": "Review changes",
     "config.review.restart": "Applies after a server restart: {keys}",

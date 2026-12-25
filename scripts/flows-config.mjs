@@ -105,7 +105,14 @@ export const configFlows = {
     const page = await open("clients");
     await rows(page).first().waitFor();
     await page.getByRole("button", { name: "Add key" }).click();
-    await dialog(page).getByRole("textbox", { name: "Name" }).fill("flow laptop");
+    const sent = writes(page);
+    const name = dialog(page).getByRole("textbox", { name: "Name" });
+    const key = await dialog(page).getByRole("textbox", { name: "Key" }).inputValue();
+    await name.fill(`laptop ${key}`);
+    await dialog(page).getByRole("button", { name: "Add and copy" }).click();
+    await shows(page, "A name cannot contain a key.");
+    assert.deepEqual(sent, []);
+    await name.fill("flow laptop");
     await dialog(page).getByRole("button", { name: "Add and copy" }).click();
     await gone(page);
     const row = rows(page).filter({ hasText: "flow laptop" });
@@ -113,8 +120,8 @@ export const configFlows = {
     await row.filter({ hasText: "…" }).waitFor();
     await row.getByRole("button", { name: /^Actions for flow laptop/ }).click();
     await page.getByRole("menuitem", { name: "Rename" }).click();
-    const sent = writes(page);
-    await dialog(page).getByRole("textbox", { name: "Name" }).fill("flow desktop");
+    sent.length = 0;
+    await name.fill("flow desktop");
     await dialog(page).getByRole("button", { name: "Save" }).click();
     await gone(page);
     await rows(page).filter({ hasText: "flow desktop" }).waitFor();

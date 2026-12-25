@@ -6,10 +6,13 @@ export function useModelView() {
   const [params, setParams] = useHashParams();
   const chosen = (value: string | undefined) =>
     isChannel(value) || isGroupFilter(value) ? value : undefined;
+  const tab = params.tab === "rules" ? ("rules" as const) : ("models" as const);
+  const provider = chosen(params.provider);
   return {
-    tab: params.tab === "rules" ? ("rules" as const) : ("models" as const),
+    tab,
     query: params.q ?? "",
-    provider: chosen(params.provider),
+    // Rules apply to the families only: a group chosen on the other tab does not filter this one.
+    provider: tab === "rules" && isGroupFilter(provider) ? undefined : provider,
     openKey: params.model,
     isAdding: params.open === "alias",
     setTab: (tab: string) =>

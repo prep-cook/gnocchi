@@ -15,7 +15,7 @@ export type ClientKey = {
   /** The operator's name for the key; empty when it has none. */
   description?: string;
   /** An ellipsis and the key's last four characters, the server's way to tell keys apart. */
-  masked_key?: string;
+  masked_key: string;
 };
 
 export const listClientKeys = (signal?: AbortSignal) =>

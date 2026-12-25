@@ -40,6 +40,7 @@ test("undo restores the revision before the save, over the one the save made", a
   await new Promise((done) => setTimeout(done, 20));
   assert.equal(server.sent[1].url.pathname, "/admin/v0/config/revisions/4/restore");
   assert.equal(server.sent[1].url.search, "");
+  assert.equal(server.sent[1].headers["If-Match"], '"5"');
   assert.equal(reread, 1);
 });
 

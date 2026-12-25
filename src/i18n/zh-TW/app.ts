@@ -130,7 +130,6 @@ export default {
     "app.notice.dismiss": "關閉",
     "app.action.draftKept":
       "此設定已在伺服器上變更，未寫入任何內容。你的變更仍保留，請核對伺服器上的值後再次儲存。",
-    "app.clientKey.unnamed": "金鑰 {n}（{id}）",
     "app.clientKey.spaces": "請輸入不含空格的金鑰。",
     "app.settingOff.description": "到設定的「日誌」開啟後，這裡就會有資料。",
     "app.settingOff.open": "前往設定",

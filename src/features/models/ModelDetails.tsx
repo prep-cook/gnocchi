@@ -65,9 +65,10 @@ export function ModelDetails({
             {groupName ?? label(channel)}
           </Link>,
         ],
-        row.upstream
-          ? [t("models.panel.upstream"), row.upstream]
-          : [t("models.col.aliases"), row.aliases.join(", ") || t("models.row.noAlias")],
+        ...(row.upstream ? [[t("models.panel.upstream"), row.upstream] as const] : []),
+        ...(!row.upstream || row.aliases.length
+          ? [[t("models.col.aliases"), row.aliases.join(", ") || t("models.row.noAlias")] as const]
+          : []),
         [t("models.panel.context"), limit(row.context)],
         [t("models.panel.output"), limit(row.output)],
       ]}

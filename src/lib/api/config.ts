@@ -163,13 +163,16 @@ export type ConfigReceipt = components["schemas"]["ConfigReceipt"];
 export const exportConfig = () =>
   request<components["schemas"]["ConfigExport"]>(routes.exportConfig);
 
+/** The same export as the server's own bytes, so that no number is rounded on the way to a file. */
+export const exportConfigFile = () => request<Blob>(routes.exportConfig, { as: "blob" });
+
 /**
  * Replaces the whole configuration with an export, over revision `ifMatch` only; `dryRun` only
- * answers what that would change.
+ * answers what that would change. `file` is the export's JSON text, sent as it is.
  */
-export const importConfig = (file: unknown, ifMatch: number, dryRun = false) =>
+export const importConfig = (file: string, ifMatch: number, dryRun = false) =>
   request<ConfigReceipt>(routes.importConfig, {
-    body: file,
+    body: new Blob([file]),
     query: { dry_run: dryRun || undefined },
     ifMatch,
   });

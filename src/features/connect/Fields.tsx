@@ -11,7 +11,7 @@ import { ReadError } from "../../components/ReadError.tsx";
 import { TestButton, TestResult, useUpstreamKeyTest } from "../../components/UpstreamKeyTest.tsx";
 import { t } from "../../lib/i18n.ts";
 import { families } from "../../lib/providerGroups.ts";
-import { addModels } from "../../lib/upstreamKey.ts";
+import { addModels, probeOf } from "../../lib/upstreamKey.ts";
 import { isCompatible } from "./keyForm.ts";
 import type { KeyFormState } from "./useKeyForm.ts";
 import type { VertexState } from "./useVertexImport.ts";
@@ -63,17 +63,17 @@ function SecretField({ keys }: { keys: KeyFormState }) {
   const secret = errors.keys?.[0].secret;
   const message =
     secret && (secret === "spaces" ? t("connect.key.spaces") : t("connect.key.required"));
-  const test = useUpstreamKeyTest({
-    family: form.family,
-    baseUrl: compat ? form.baseUrl : "",
-    secret: form.secret,
-  });
+  const input = { family: form.family, baseUrl: compat ? form.baseUrl : "", secret: form.secret };
+  const test = useUpstreamKeyTest(input);
+  // No test where it would need an address this form does not ask for.
+  const canTest = compat || probeOf({ ...input, secret: "key" }) !== "noUrl";
   const use = (models: string[]) => change({ models: addModels(form.models, models, ", ") });
   return (
     <VStack gap={2}>
       <InputGroup label={t("connect.key.secret")} status={status(message)}>
+        {/* The group's label names the input; a label of its own would be read after it. */}
         <TextInput
-          label={t("connect.key.secret")}
+          label=""
           isLabelHidden
           type="password"
           value={form.secret}
@@ -81,9 +81,9 @@ function SecretField({ keys }: { keys: KeyFormState }) {
           onEnter={submit}
           autoComplete="off"
         />
-        <TestButton test={test} />
+        {canTest && <TestButton test={test} />}
       </InputGroup>
-      <TestResult test={test} onUse={compat ? use : undefined} />
+      {canTest && <TestResult test={test} onUse={compat ? use : undefined} />}
     </VStack>
   );
 }

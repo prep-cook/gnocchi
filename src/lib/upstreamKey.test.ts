@@ -63,7 +63,26 @@ test("works, refused in the provider's words without the key, or not reachable",
     Response.json({ errors: [{ code: "invalid_response", title: "x" }] }, { status: 502 });
   assert.deepEqual(await testKey(typed), { status: "unreachable" });
   assert.deepEqual(modelsOf('{"models":[{"name":"models/gemini-pro"}]}'), ["gemini-pro"]);
-  assert.deepEqual(modelsOf("not json"), []);
+});
+
+test("a stored key's refusal is its status alone: the words can hold the key", async () => {
+  server.answer = () => probed(401, { error: { message: "Bad key sk-stored-secret." } });
+  assert.deepEqual(await testKey(stored), { status: "refused", code: 401, message: "" });
+});
+
+test("a model ID that holds the typed key is left out", async () => {
+  server.answer = () => probed(200, { data: [{ id: "one" }, { id: "of-sk-typed" }] });
+  assert.deepEqual(await testKey(typed), { status: "works", models: ["one"] });
+});
+
+test("a 200 without a model list is not a key that works; an empty list is", async () => {
+  for (const body of ["<html></html>", { error: { message: "no" } }, {}]) {
+    server.answer = () => probed(200, body);
+    assert.deepEqual(await testKey(typed), { status: "notList" });
+  }
+  server.answer = () => probed(200, { data: [] });
+  assert.deepEqual(await testKey(typed), { status: "works", models: [] });
+  assert.equal(modelsOf("not json"), undefined);
 });
 
 test("a changed key drops the old result and an answer still on its way", async () => {

@@ -152,7 +152,6 @@ export default {
     "app.notice.dismiss": "Dismiss",
     "app.action.draftKept":
       "This setting changed on the server, so nothing was written. Your change is kept: check the server's value and save again.",
-    "app.clientKey.unnamed": "Key {n} ({id})",
     "app.clientKey.spaces": "Enter a key without spaces.",
     "app.settingOff.description": "Turn it on under Logs in Settings to see data here.",
     "app.settingOff.open": "Open Settings",

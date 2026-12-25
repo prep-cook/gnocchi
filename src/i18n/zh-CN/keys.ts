@@ -27,6 +27,7 @@ export default {
     "keys.add.field": "密钥",
     "keys.add.regenerate": "重新生成",
     "keys.add.required": "请输入密钥。",
+    "keys.name.holdsKey": "名称不能包含密钥。",
     "keys.add.submit": "添加并复制",
     "keys.add.copied": "已添加并复制密钥",
     "keys.add.copyFailed": "已添加密钥，但无法复制",

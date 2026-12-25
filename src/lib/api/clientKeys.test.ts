@@ -23,6 +23,7 @@ const resource = {
   ord: 0,
   rev: 3,
   spec: { key: "$secret" },
+  masked_key: "…",
 };
 
 test("ordinary client listing does not request a plaintext export", async () => {

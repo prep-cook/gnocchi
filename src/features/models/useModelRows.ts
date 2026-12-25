@@ -30,7 +30,7 @@ export function useModelRows(settings: ModelSettings, provider: string | undefin
   const failed = families.filter((channel) => catalogOf(channel)?.isError);
   const isPending = serving.isPending || families.some((channel) => catalogOf(channel)?.isPending);
   // A few hundred rows at most: rebuilt each render, as cheap as comparing their inputs.
-  const listed = compatRows(serving.entries, serving.isServed);
+  const listed = compatRows(serving.entries, serving.isServed, serving.isPrefixForced);
   const groups = [...new Set(listed.map((row) => row.groupName ?? ""))];
   const chosen = listed.filter((row) => !provider || groupFilter(row.groupName ?? "") === provider);
   const models: ModelRow[] | undefined =

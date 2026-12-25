@@ -380,7 +380,22 @@ function shownConfig(document) {
   const shown = mask(document);
   return shown;
 }
-function resolveHiddenSecrets(value, before) {
+// As the server on an import or a restore, a `$secret` beside an address or header that changed is refused: the stored secret
+// would go somewhere else.
+const DESTINATIONS = ["type", "url", "urls", "headers", "header-defaults", "host", "port", "public-ip", "udp-port-min", "udp-port-max", "header-name"];
+function sameWithPlaceholders(value, stored) {
+  if (value === "$secret" && stored !== undefined) return true;
+  if (!value || !stored || typeof value !== "object" || typeof stored !== "object") return value === stored;
+  const names = Object.keys(value);
+  return names.length === Object.keys(stored).length && names.every((name) => sameWithPlaceholders(value[name], stored[name]));
+}
+function movesSecret(value, before) {
+  const moved = Object.keys({ ...before, ...value })
+    .filter((name) => DESTINATIONS.includes(name) || name.endsWith("-url"))
+    .some((name) => !sameWithPlaceholders(value[name], before?.[name]));
+  return moved && JSON.stringify(value).includes('"$secret"');
+}
+function resolveHiddenSecrets(value, before, isReplacing = false) {
   if (value === "$secret") {
     if (before === undefined || before === "$secret") throw new Error("masked value has no stored identity");
     return structuredClone(before);
@@ -397,11 +412,12 @@ function resolveHiddenSecrets(value, before) {
         stored = candidates[0];
         used.add(stored);
       }
-      return resolveHiddenSecrets(item, stored);
+      return resolveHiddenSecrets(item, stored, isReplacing);
     });
   }
   if (!value || typeof value !== "object") return value;
-  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, resolveHiddenSecrets(item, before?.[key])]));
+  if (isReplacing && movesSecret(value, before)) throw Object.assign(new Error("send the secret again to change where it is sent"), { code: "secret_destination_changed" });
+  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, resolveHiddenSecrets(item, before?.[key], isReplacing)]));
 }
 function resources(document) {
   const list = [];
@@ -647,9 +663,9 @@ function replaceAll(ctx, shown) {
   const dryRun = query === "true";
   let next;
   try {
-    next = identify(resolveHiddenSecrets(shown, config), config);
+    next = identify(resolveHiddenSecrets(shown, config, true), config);
   } catch (error) {
-    return refuse(422, "invalid_config", error.message);
+    return refuse(422, error.code ?? "invalid_config", error.message);
   }
   const changes = changesBetween(next);
   const written = !dryRun && changes.length > 0;
