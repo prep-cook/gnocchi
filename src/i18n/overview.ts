@@ -7,6 +7,8 @@ export default {
     "overview.figures.card": "{label}: {value}",
     "overview.figures.ready": "Accounts available",
     "overview.figures.providers": "{count, plural, one {# provider} other {# providers}}",
+    "overview.figures.keyGroups":
+      "{count, plural, one {# provider} other {# providers}}, by API key group",
     "overview.figures.attention": "Needs handling",
     "overview.figures.attentionNote":
       "{accounts, plural, one {# account} other {# accounts}}, {keys, plural, one {# key} other {# keys}}",

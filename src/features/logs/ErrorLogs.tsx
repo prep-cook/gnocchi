@@ -19,7 +19,7 @@ import { layout } from "../../themes/site/layout.ts";
 import { roles } from "../../themes/site/roles.ts";
 import { filesMatching } from "./lines.ts";
 import { useErrorLogs } from "./queries.ts";
-import { fileDate, fileSize, OpenLink } from "./words.tsx";
+import { fileDate, OpenLink } from "./words.tsx";
 
 /** Downloads are reads: they wait for one another, not for the page's writes. */
 function useDownload() {
@@ -59,7 +59,7 @@ function columnsOf(
           <VStack gap={1}>
             {link(f)}
             <Text type="supporting" color="secondary" hasTabularNumbers>
-              {fileDate(f)} · {fileSize(f)}
+              {fileDate(f)}
             </Text>
           </VStack>
         ),
@@ -73,13 +73,6 @@ function columnsOf(
       header: t("logs.columns.time"),
       width: pixel(layout.columns.date),
       renderCell: fileDate,
-    },
-    {
-      key: "size",
-      header: t("logs.columns.size"),
-      width: pixel(layout.columns.count),
-      align: "end",
-      renderCell: (f) => <Text hasTabularNumbers>{fileSize(f)}</Text>,
     },
     actions,
   ];

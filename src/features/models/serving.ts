@@ -12,7 +12,7 @@ export const providerHref = (channel: Channel) =>
   accountsHref({ provider: channel === "aistudio" ? "gemini" : channel });
 
 /** Whether some of the keys can serve, or nothing says that they cannot. */
-const mayServe = (entries: Entry[]) => countKeys(entries).ready !== 0;
+export const mayServe = (entries: Entry[]) => countKeys(entries).ready !== 0;
 
 /** Whether the group serves only the models set for it. */
 const isLimited = ({ group }: Entry) => !!group.models?.length;
@@ -30,7 +30,7 @@ const keysOf = (channel: Channel, entries: Entry[]) =>
   entries.filter((e) => keyFamiliesOf[channel].includes(e.family) && e.keys.length > 0);
 
 /** What a group that cannot serve asks for; one whose every key is switched off counts as off. */
-const stepOfKeys = (entry: Entry) =>
+export const stepOfKeys = (entry: Entry) =>
   ["off", "serving"].includes(keyStepOf(showOf(entry))) ? "off" : "act";
 
 /**
@@ -109,18 +109,26 @@ function whyDown(
 }
 
 /**
- * Tells why nothing can serve a model of a channel. A provider that serves its whole catalog could
- * serve any model while that is not read, so none is called down then. Aliases are the accounts'.
+ * Whether some source that may serve has the model ID, in any casing. Undefined while a provider
+ * that serves its whole catalog, and so could serve any model, has not had it read. Aliases are the
+ * accounts'.
  */
-export function downModels({ accounts, entries, idsOf, aliasesOf }: Sources) {
+export function servedNames({ accounts, entries, idsOf, aliasesOf }: Sources) {
   const lists = wholeCatalogs(accounts, entries).map(idsOf);
+  if (!lists.every(Boolean)) return undefined;
   const signedIn = channels.filter((c) => accounts.some((r) => r.provider === c && r.view.ready));
   const served = new Set([
     ...lists.flatMap((ids) => ids ?? []).map(normal),
     ...signedIn.flatMap((c) => aliasesOf(c).map((a) => normal(a.alias))),
     ...namesIn(entries.filter((e) => mayServe([e]))),
   ]);
-  const isKnown = lists.every(Boolean);
+  return (id: string) => served.has(normal(id));
+}
+
+/** Tells why nothing can serve a model of a channel; none is called down while that is unknown. */
+export function downModels(sources: Sources) {
+  const isServed = servedNames(sources);
+  const { accounts, entries } = sources;
   return (channel: Channel, id: string): Down | undefined =>
-    isKnown && !served.has(normal(id)) ? whyDown(channel, id, accounts, entries) : undefined;
+    isServed && !isServed(id) ? whyDown(channel, id, accounts, entries) : undefined;
 }

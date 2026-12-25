@@ -65,6 +65,6 @@ export const shellFlows = {
     await page.unroute("**/admin/v0/**", down);
     // The banner's own check asks every 10 s.
     await banner.waitFor({ state: "detached", timeout: 15_000 });
-    await page.getByRole("button", { name: /^Actions for Key 1/ }).waitFor();
+    await page.getByRole("button", { name: /^Actions for …/ }).first().waitFor();
   },
 };

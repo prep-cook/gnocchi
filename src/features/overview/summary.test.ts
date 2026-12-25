@@ -2,8 +2,9 @@ import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { toRows } from "../../lib/accountRows.ts";
 import type { Credential } from "../../lib/api/credentials.ts";
+import type { ApiKeyUsage } from "../../lib/api/observability.ts";
 import { entriesOf } from "../../lib/providerGroups.ts";
-import { accountsOf, isUnused, needsOperator } from "./summary.ts";
+import { accountsOf, isUnused, keyGroupsOf, needsOperator } from "./summary.ts";
 
 const now = Date.parse("2026-11-08T12:00:00Z");
 const account = (name: string, fields: Partial<Credential> = {}) =>
@@ -42,4 +43,21 @@ test("unused: neither an account nor a provider key group", () => {
   assert.equal(isUnused([], []), true);
   assert.equal(isUnused([account("a")], []), false);
   assert.equal(isUnused([], entries), false);
+});
+
+test("API keys only: the key groups that serve, of all, and their providers", () => {
+  const groups = {
+    "api-keys": {
+      claude: [{ "@id": "a", keys: [{ auth_index: "good" }] }],
+      "openai-compatibility": [
+        { "@id": "b", name: "one", models: [{ name: "m" }], keys: [{ auth_index: "x" }] },
+        { "@id": "c", name: "two", disabled: true, keys: [] },
+      ],
+    },
+  };
+  const listed = (usage: ApiKeyUsage | undefined) =>
+    keyGroupsOf(entriesOf(groups, usage, String).flatMap(([, list]) => list));
+  assert.deepEqual(listed({}), { ready: 2, total: 3, providers: 3 });
+  // Without a usage report nothing says what the keys do.
+  assert.deepEqual(listed(undefined), { ready: null, total: 3, providers: 3 });
 });

@@ -1,10 +1,13 @@
-// Client keys: one flat table, one row a key, under the page's title and its add button.
-import { useState } from "react";
+// Client keys: one flat table, one row a key, under the page's title, its add button and a search.
+import { useState, type ReactNode } from "react";
+import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { useMediaQuery } from "@astryxdesign/core/hooks";
 import { Icon } from "@astryxdesign/core/Icon";
+import { VStack } from "@astryxdesign/core/Layout";
 import { Table, pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
+import { TextInput } from "@astryxdesign/core/TextInput";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { AddButton } from "../../app/AddButton.tsx";
 import { PageFrame } from "../../app/PageFrame.tsx";
@@ -14,20 +17,43 @@ import { icons } from "../../components/icons.ts";
 import { LoadingTable } from "../../components/loadingRows.tsx";
 import { ReadError } from "../../components/ReadError.tsx";
 import type { ClientKey } from "../../lib/api/clientKeys.ts";
-import { keyName } from "../../lib/clientKeys.ts";
+import { keyName, keysMatching } from "../../lib/clientKeys.ts";
 import { t } from "../../lib/i18n.ts";
 import { layout } from "../../themes/site/layout.ts";
 import { roles } from "../../themes/site/roles.ts";
 import { AddKeyDialog } from "./AddKeyDialog.tsx";
 import { KeyActions, type Revealed } from "./KeyActions.tsx";
+import { RenameKeyDialog } from "./RenameKeyDialog.tsx";
 import { RevokeKeyDialog } from "./RevokeKeyDialog.tsx";
 
-type Revoking = { resource: ClientKey; name: string };
+type Asked = { resource: ClientKey; name: string };
+
+/** The name over the masked key, or the masked key alone; a shown key takes its place. */
+function KeyCell({ resource, shown }: { resource: ClientKey; shown: ReactNode }) {
+  const name = resource.description?.trim();
+  const key = (
+    <Text
+      type={roles.textType.identifier}
+      color={name ? "secondary" : undefined}
+      wordBreak="break-word"
+    >
+      {shown}
+    </Text>
+  );
+  if (!name) return key;
+  return (
+    <VStack gap={1}>
+      <Text wordBreak="break-word">{name}</Text>
+      {key}
+    </VStack>
+  );
+}
 
 /** The table's columns; keys stay masked until a row's menu shows one. */
 function useKeyColumns(
   keys: ClientKey[],
-  onRevoke: (revoking: Revoking) => void,
+  onRename: (asked: Asked) => void,
+  onRevoke: (asked: Asked) => void,
 ): TableColumn<ClientKey>[] {
   const [, setParams] = useHashParams();
   const [shown, setShown] = useState<Record<string, Revealed | undefined>>({});
@@ -41,9 +67,10 @@ function useKeyColumns(
       header: t("keys.table.key"),
       width: proportional(1),
       renderCell: (resource) => (
-        <Text type={roles.textType.identifier} wordBreak="break-word">
-          {fullOf(resource) ?? nameOf(resource)}
-        </Text>
+        <KeyCell
+          resource={resource}
+          shown={fullOf(resource) ?? resource.masked_key ?? nameOf(resource)}
+        />
       ),
     },
     {
@@ -59,6 +86,7 @@ function useKeyColumns(
           isNarrow={isNarrow}
           onShow={(value) => setShown((was) => ({ ...was, [resource.id]: value }))}
           onSetUp={() => setParams({ open: "use", key: resource.id }, "push")}
+          onRename={() => onRename({ resource, name: nameOf(resource) })}
           onRevoke={() => onRevoke({ resource, name: nameOf(resource) })}
         />
       ),
@@ -66,19 +94,86 @@ function useKeyColumns(
   ];
 }
 
+/** The keys the search leaves, or why there is no row: on their way, none yet, none found. */
+function KeyList({
+  keys,
+  columns,
+  search,
+  isPending,
+  onClear,
+}: {
+  keys: ClientKey[] | undefined;
+  columns: TableColumn<ClientKey>[];
+  search: string;
+  isPending: boolean;
+  onClear: () => void;
+}) {
+  if (isPending)
+    return (
+      <LoadingTable
+        label={t("app.read.loading", { what: t("keys.page.what") })}
+        columns={columns}
+      />
+    );
+  if (!keys) return null;
+  if (!keys.length)
+    return (
+      <EmptyState
+        icon={<Icon icon={icons.keys} size="lg" />}
+        title={t("keys.empty.title")}
+        description={t("keys.empty.description")}
+        headingLevel={roles.heading.section}
+      />
+    );
+  const found = keysMatching(keys, search);
+  if (!found.length)
+    return (
+      <EmptyState
+        icon={<Icon icon={icons.search} size="lg" />}
+        title={t("keys.search.noMatch")}
+        headingLevel={roles.heading.section}
+        actions={<Button label={t("keys.search.clear")} onClick={onClear} />}
+      />
+    );
+  return (
+    <Table<ClientKey>
+      data={found}
+      columns={columns}
+      idKey="id"
+      density={roles.table.density}
+      dividers="rows"
+      hasHover
+    />
+  );
+}
+
 export default function ClientKeys() {
   const query = useClientKeys();
   const keys = query.data?.resources;
   // In the address, so "Go to page" can open it from anywhere.
   const [{ open }, setParams] = useHashParams();
-  const [revoking, setRevoking] = useState<Revoking | null>(null);
-  const columns = useKeyColumns(keys ?? [], setRevoking);
+  const [renaming, setRenaming] = useState<Asked | null>(null);
+  const [revoking, setRevoking] = useState<Asked | null>(null);
+  // Not in the address: a pasted key would land in the browser's history.
+  const [search, setSearch] = useState("");
+  const columns = useKeyColumns(keys ?? [], setRenaming, setRevoking);
 
   return (
     <PageFrame
       title={t("keys.page.title")}
       actions={
         <AddButton label={t("keys.page.add")} onClick={() => setParams({ open: "add" }, "push")} />
+      }
+      toolbar={
+        <TextInput
+          label={t("keys.search.field")}
+          isLabelHidden
+          placeholder={t("keys.search.field")}
+          startIcon={icons.search}
+          hasClear
+          value={search}
+          onChange={setSearch}
+        />
       }
     >
       {query.isError && (
@@ -88,31 +183,15 @@ export default function ClientKeys() {
           retry={() => void query.refetch()}
         />
       )}
-      {query.isPending && (
-        <LoadingTable
-          label={t("app.read.loading", { what: t("keys.page.what") })}
-          columns={columns}
-        />
-      )}
-      {keys?.length === 0 && (
-        <EmptyState
-          icon={<Icon icon={icons.keys} size="lg" />}
-          title={t("keys.empty.title")}
-          description={t("keys.empty.description")}
-          headingLevel={roles.heading.section}
-        />
-      )}
-      {!!keys?.length && (
-        <Table<ClientKey>
-          data={keys}
-          columns={columns}
-          idKey="id"
-          density={roles.table.density}
-          dividers="rows"
-          hasHover
-        />
-      )}
+      <KeyList
+        keys={keys}
+        columns={columns}
+        search={search}
+        isPending={query.isPending}
+        onClear={() => setSearch("")}
+      />
       {open === "add" && <AddKeyDialog onClose={() => setParams({ open: undefined }, "push")} />}
+      {renaming && <RenameKeyDialog {...renaming} onClose={() => setRenaming(null)} />}
       {revoking && <RevokeKeyDialog {...revoking} onClose={() => setRevoking(null)} />}
     </PageFrame>
   );

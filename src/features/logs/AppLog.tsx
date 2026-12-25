@@ -12,11 +12,12 @@ import { WindowedTable } from "../../components/WindowedTable.tsx";
 import { t } from "../../lib/i18n.ts";
 import { layout } from "../../themes/site/layout.ts";
 import { roles } from "../../themes/site/roles.ts";
-import { argOfLine, type LogLine } from "./lines.ts";
+import { argOfLine, shortTime, type LogLine } from "./lines.ts";
 import type { useLogTail } from "./queries.ts";
 import { Level, number, OpenLink } from "./words.tsx";
 
 function columnsOf(isPhone: boolean, hrefOf: (arg: string) => string): TableColumn<LogLine>[] {
+  const time = (l: LogLine) => shortTime(l.parsed?.time ?? "");
   const link = (l: LogLine) => (
     <OpenLink arg={argOfLine(l)} href={hrefOf(argOfLine(l))} label={l.parsed?.message ?? l.text} />
   );
@@ -32,7 +33,7 @@ function columnsOf(isPhone: boolean, hrefOf: (arg: string) => string): TableColu
         renderCell: (l) => (
           <VStack gap={1}>
             {link(l)}
-            <Level level={l.parsed?.level} time={l.parsed?.time} />
+            <Level level={l.parsed?.level} time={time(l)} />
           </VStack>
         ),
       },
@@ -40,9 +41,9 @@ function columnsOf(isPhone: boolean, hrefOf: (arg: string) => string): TableColu
   return [
     {
       key: "time",
-      header: t("logs.columns.time"),
-      width: pixel(layout.columns.count),
-      renderCell: (l) => number(l.parsed?.time ?? ""),
+      header: t("logs.columns.serverTime"),
+      width: pixel(layout.columns.date),
+      renderCell: (l) => number(time(l)),
     },
     {
       key: "level",

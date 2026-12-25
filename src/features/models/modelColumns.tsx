@@ -25,11 +25,11 @@ export type ModelActions = {
   onAllow: (row: ModelRow) => void;
 };
 
-/** A provider with its mark, as both tables write it. */
-export const providerCell = (row: { channel: string }) => (
+/** A provider with its mark, as both tables write it; a group goes by its own name. */
+export const providerCell = (row: { channel: string; groupName?: string }) => (
   <HStack gap={2} vAlign="center">
     <Icon icon={providerIcon(row.channel)} size="sm" />
-    <Text>{label(row.channel)}</Text>
+    <Text>{row.groupName ?? label(row.channel)}</Text>
   </HStack>
 );
 
@@ -78,8 +78,15 @@ export function useFocusBack(openKey: string | undefined) {
 }
 
 function menuItems(row: ModelRow, actions: ModelActions): DropdownMenuOption[] {
+  const copyId: DropdownMenuOption = {
+    label: t("models.row.copyId"),
+    icon: "copy",
+    onClick: () => actions.onCopy(row.id),
+  };
+  // Aliases and exclusions are rules of the signed-in families; a group sets its own list.
+  if (row.groupName) return [copyId];
   return [
-    { label: t("models.row.copyId"), icon: "copy", onClick: () => actions.onCopy(row.id) },
+    copyId,
     { label: t("models.row.addAlias"), icon: icons.add, onClick: () => actions.onAlias(row) },
     { type: "divider" },
     ...(row.excludedBy
@@ -100,9 +107,29 @@ export function modelColumns(
   const name = (row: ModelItem) => (
     <ModelLink row={row} isOpen={row.key === openKey} onOpen={() => actions.onOpen(row)} />
   );
-  // The group already says that a model works; only what stops one is written out.
-  const reason = (row: ModelItem) =>
-    stateOf(row) !== "ready" && <StateText state={stateOf(row)}>{reasonOf(row)}</StateText>;
+  // The group already says that a model works; only what stops one is written out, in place of its
+  // other names.
+  const note = (row: ModelItem) => {
+    if (stateOf(row) !== "ready")
+      return <StateText state={stateOf(row)}>{reasonOf(row)}</StateText>;
+    const others = row.upstream ?? row.aliases.join(", ");
+    if (!others) return null;
+    return (
+      <Text type="supporting" color="secondary">
+        {others}
+      </Text>
+    );
+  };
+  const nameCell = (row: ModelItem) => {
+    const second = note(row);
+    if (!second) return name(row);
+    return (
+      <VStack gap={1}>
+        {name(row)}
+        {second}
+      </VStack>
+    );
+  };
   const menu = actionsColumn<ModelItem>(t("models.col.actions"), (row) => (
     <MoreMenu
       ref={bind(row.key)}
@@ -113,35 +140,15 @@ export function modelColumns(
     />
   ));
   const model = { key: "id", header: t("models.col.model") };
-  if (isNarrow)
-    return [
-      {
-        ...model,
-        width: proportional(1),
-        renderCell: (row) => (
-          <VStack gap={1}>
-            {name(row)}
-            {reason(row)}
-          </VStack>
-        ),
-      },
-      menu,
-    ];
+  if (isNarrow) return [{ ...model, width: proportional(1), renderCell: nameCell }, menu];
   return [
-    { ...model, width: proportional(2), renderCell: name },
+    { ...model, width: proportional(2), renderCell: nameCell },
     {
       key: "channel",
       header: t("models.col.family"),
       width: proportional(1),
       renderCell: providerCell,
     },
-    {
-      key: "aliases",
-      header: t("models.col.aliases"),
-      width: proportional(1),
-      renderCell: (row) => <Text>{row.aliases.join(", ")}</Text>,
-    },
-    { key: "reason", header: t("models.col.reason"), width: proportional(1), renderCell: reason },
     menu,
   ];
 }

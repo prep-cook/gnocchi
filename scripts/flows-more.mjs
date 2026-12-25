@@ -35,7 +35,7 @@ export const moreFlows = {
   },
 
   async "a stored key is tested with the server's own copy"({ open }) {
-    const page = await open("accounts?provider=openai-compatibility&tab=keys");
+    const page = await open("accounts?provider=openai-compatibility");
     await rows(page).filter({ hasText: "openrouter" }).getByRole("button").last().click();
     await page.getByRole("menuitem", { name: "Edit" }).click();
     const [sent] = await Promise.all([

@@ -1,24 +1,40 @@
-// The four figures from what has been read; a figure is null while its read has given no answer.
+// The four figures from what has been read; a figure is null while its read has given no answer, or
+// no history to count.
 import type { Row } from "../../lib/accountRows.ts";
-import type { Buckets } from "../../lib/credentials.ts";
 import { t } from "../../lib/i18n.ts";
 import type { Entry } from "../../lib/providerGroups.ts";
 import { logsHref } from "../../lib/logsHref.ts";
-import { failures } from "../../lib/traffic.ts";
+import { failures, periodMinutes, type Traffic } from "../../lib/traffic.ts";
 import { icons } from "../../components/icons.ts";
 import type { Figure } from "./Figures.tsx";
-import { accountsOf, needsOperator } from "./summary.ts";
+import { accountsOf, keyGroupsOf, needsOperator } from "./summary.ts";
 
-const NO_BUCKETS: Buckets = { total: [], failed: [] };
+/**
+ * How many accounts can serve. A setup with API keys only has none to count, so its key groups are
+ * counted, and the second line says so.
+ */
+function readyFigure(rows: Row[] | null, entries: Entry[] | undefined) {
+  if (!rows) return { value: null, note: null };
+  if (!rows.length && entries?.length) {
+    const { ready, total, providers } = keyGroupsOf(entries);
+    return {
+      value: ready === null ? null : `${ready} / ${total}`,
+      note: t("overview.figures.keyGroups", { count: providers }),
+    };
+  }
+  const { ready, total, providers } = accountsOf(rows);
+  return {
+    value: `${ready} / ${total}`,
+    note: t("overview.figures.providers", { count: providers }),
+  };
+}
 
 function accountFigures(rows: Row[] | null, entries: Entry[] | undefined): Figure[] {
-  const accounts = rows && accountsOf(rows);
   const needs = rows && entries ? needsOperator(rows, entries) : null;
   return [
     {
       label: t("overview.figures.ready"),
-      value: accounts && `${accounts.ready} / ${accounts.total}`,
-      note: accounts && t("overview.figures.providers", { count: accounts.providers }),
+      ...readyFigure(rows, entries),
       href: "#accounts",
       icon: icons.accounts,
     },
@@ -32,9 +48,9 @@ function accountFigures(rows: Row[] | null, entries: Entry[] | undefined): Figur
   ];
 }
 
-/** `traffic` undefined: neither read of it has answered; null: no history is reported. */
-function trafficFigures(traffic: Buckets | null | undefined): Figure[] {
-  const sums = traffic === undefined ? null : failures(traffic ?? NO_BUCKETS);
+/** `traffic` undefined: neither read of it has answered; null or empty: no history is reported. */
+function trafficFigures(traffic: Traffic | null | undefined): Figure[] {
+  const sums = traffic && periodMinutes(traffic) ? failures(traffic) : null;
   return [
     {
       label: t("overview.figures.requests"),
@@ -57,5 +73,5 @@ function trafficFigures(traffic: Buckets | null | undefined): Figure[] {
 export const figuresOf = (
   rows: Row[] | null,
   entries: Entry[] | undefined,
-  traffic: Buckets | null | undefined,
+  traffic: Traffic | null | undefined,
 ): Figure[] => [...accountFigures(rows, entries), ...trafficFigures(traffic)];

@@ -6,6 +6,7 @@ export default {
     "usage.traffic.time": "時間",
     "usage.traffic.table": "每 10 分鐘的請求與失敗",
     "usage.sources.heading": "各供應商",
+    "usage.sources.headingPeriod": "各供應商，最近 {minutes, number} 分鐘",
     "usage.sources.source": "供應商",
     "usage.sources.all": "全部供應商",
     "usage.sources.requests": "請求",

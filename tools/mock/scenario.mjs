@@ -306,7 +306,10 @@ const KEY_GROUPS = [
     "openai-compatibility",
     "lab",
     [[12, "errors"]],
-    { "base-url": "https://lab.example.invalid/v1", models: [{ name: "lab-large" }] },
+    {
+      "base-url": "https://lab.example.invalid/v1",
+      models: [{ name: "lab-large" }, { name: "vendor/lab-mini-2026", alias: "lab-mini" }],
+    },
   ],
   [
     "openai-compatibility",

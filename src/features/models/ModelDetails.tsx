@@ -6,8 +6,9 @@ import { Details } from "../../components/Details.tsx";
 import { icons } from "../../components/icons.ts";
 import { StateText } from "../../components/Titled.tsx";
 import { label } from "../../lib/credentials.ts";
+import { accountsHref } from "../../lib/accountRows.ts";
 import { t } from "../../lib/i18n.ts";
-import { modelStepOf, stateOf, type Down, type ModelRow } from "./modelConfig.ts";
+import { isChannel, modelStepOf, stateOf, type Down, type ModelRow } from "./modelConfig.ts";
 import { providerHref } from "./serving.ts";
 import { detailReasonOf } from "./words.ts";
 
@@ -32,6 +33,7 @@ export function ModelDetails({
   const { copy, isCopied } = useClipboard({ announce: t("models.row.copied") });
   // One excluded everywhere needs nobody, so it has no next step.
   const next = modelStepOf(row) === "excluded" ? undefined : row.down;
+  const { channel, groupName } = row;
   return (
     <Details
       title={row.id}
@@ -43,22 +45,29 @@ export function ModelDetails({
             icon={<Icon icon={isCopied ? "check" : "copy"} size="sm" />}
             onClick={() => void copy(row.id)}
           />
-          <Button
-            label={t("models.row.addAlias")}
-            icon={<Icon icon={icons.add} size="sm" />}
-            onClick={onAlias}
-          />
+          {!groupName && (
+            <Button
+              label={t("models.row.addAlias")}
+              icon={<Icon icon={icons.add} size="sm" />}
+              onClick={onAlias}
+            />
+          )}
           {next && <Button label={nextSteps[next.to]()} href={next.href} />}
         </>
       }
       facts={[
         [
           t("models.col.family"),
-          <Link key="family" href={providerHref(row.channel)}>
-            {label(row.channel)}
+          <Link
+            key="family"
+            href={isChannel(channel) ? providerHref(channel) : accountsHref({ provider: channel })}
+          >
+            {groupName ?? label(channel)}
           </Link>,
         ],
-        [t("models.col.aliases"), row.aliases.join(", ") || t("models.row.noAlias")],
+        row.upstream
+          ? [t("models.panel.upstream"), row.upstream]
+          : [t("models.col.aliases"), row.aliases.join(", ") || t("models.row.noAlias")],
         [t("models.panel.context"), limit(row.context)],
         [t("models.panel.output"), limit(row.output)],
       ]}

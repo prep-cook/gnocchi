@@ -7,6 +7,7 @@ export default {
     "overview.figures.card": "{label}：{value}",
     "overview.figures.ready": "可用账号",
     "overview.figures.providers": "{count, number} 个供应商",
+    "overview.figures.keyGroups": "{count, number} 个供应商的密钥分组",
     "overview.figures.attention": "需要处理",
     "overview.figures.attentionNote": "{accounts, number} 个账号，{keys, number} 个密钥",
     "overview.figures.requests": "请求",

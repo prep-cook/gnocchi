@@ -1,7 +1,15 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import type { Credential } from "./api/credentials.ts";
-import { axisOf, failures, isCounted, keysOf, reportOf, totalTraffic } from "./traffic.ts";
+import {
+  axisOf,
+  failures,
+  isCounted,
+  keysOf,
+  periodMinutes,
+  reportOf,
+  totalTraffic,
+} from "./traffic.ts";
 
 const now = Date.parse("2026-11-08T12:00:00Z");
 const account = (name: string, fields: Partial<Credential> = {}) =>
@@ -128,4 +136,12 @@ test("a source alone is drawn on the buckets all sources share", () => {
   // Its spans are the same a day later, but its requests are not these.
   const old = reported(now - 24 * 3_600_000, 1, 2, 3, 4);
   assert.deepEqual(totalTraffic([old], axis)?.total, [0, 0, 0]);
+});
+
+test("the period is what the buckets cover, and none without a history", () => {
+  const buckets = (n: number) => ({ total: [], failed: [], times: Array(n).fill("t") });
+  assert.equal(periodMinutes(buckets(20)), 200);
+  assert.equal(periodMinutes(buckets(0)), 0);
+  assert.equal(periodMinutes(null), 0);
+  assert.equal(periodMinutes(undefined), 0);
 });

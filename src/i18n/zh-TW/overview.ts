@@ -7,6 +7,7 @@ export default {
     "overview.figures.card": "{label}：{value}",
     "overview.figures.ready": "可用帳號",
     "overview.figures.providers": "{count, number} 個供應商",
+    "overview.figures.keyGroups": "{count, number} 個供應商的金鑰分組",
     "overview.figures.attention": "需要處理",
     "overview.figures.attentionNote": "{accounts, number} 個帳號，{keys, number} 把金鑰",
     "overview.figures.requests": "請求",
