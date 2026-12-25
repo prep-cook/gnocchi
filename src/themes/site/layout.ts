@@ -59,6 +59,8 @@ export const layout = {
   },
   // The width of the cards below which their tables drop the least needed columns.
   cardTightBelow: 960,
+  // The width of the cards from which the state column holds "Ready · 2 cooling".
+  cardCountFrom: 1136,
   // The tile a provider's mark sits on in its card's heading.
   providerTile: "var(--spacing-6)",
   // A card heading's inset and mark tile, so a phone row's name starts under the card's.

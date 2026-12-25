@@ -10,6 +10,7 @@ export {
   pickHashes,
   pruneSelection,
   stateFilterOf,
+  tellApart,
   tick,
   unpick,
   type Picked,

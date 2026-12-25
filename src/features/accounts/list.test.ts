@@ -57,10 +57,28 @@ test("problems come first: accounts, then failing key groups, then the rest in t
   ]);
 });
 
-test("a failing key group stays in the first rows of a long card", () => {
-  const list = rows(...Array.from({ length: 30 }, (_, i) => account(`ready-${i + 10}`)));
-  const items = itemsOf(list, [failing("no-keys")], {});
-  assert.equal(names(drawnOf(items, limitOf(0), []))[0], "no-keys");
+/** A group whose one key served and failed `failed` of 10 requests. */
+const some = (name: string, failed: number) => {
+  const traffic = { total: [10], failed: [failed], times: ["10:00-10:10"] };
+  return entry(name, { keys: [{ key: { "@id": "k" }, traffic }], traffic });
+};
+
+test("key groups with failures stay in the first rows of a long card, after what waits", () => {
+  const list = rows(
+    ...Array.from({ length: 30 }, (_, i) => account(`ready-${i + 10}`)),
+    account("waits", cools(5)),
+    account("broken", broken),
+  );
+  const groups = [some("a-serves", 0), some("some-requests", 1), failing("no-keys")];
+  const items = itemsOf(list, groups, {});
+  assert.deepEqual(names(drawnOf(items, limitOf(0), [])).slice(0, 5), [
+    "broken",
+    "waits",
+    "no-keys",
+    "some-requests",
+    "ready-10",
+  ]);
+  assert.equal(names(items).at(-1), "a-serves");
 });
 
 test("the search and the state filter leave only what matches", () => {

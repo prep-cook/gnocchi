@@ -32,24 +32,23 @@ const styles = stylex.create({
 type Props = {
   /** Every account, the selected ones naming the documents they were selected with. */
   rows: Row[];
-  /** The accounts listed; the bar says how many selected ones are not. */
+  /** The accounts drawn now; the bar says how many selected ones are not. */
   shown: Row[];
   selected: Set<string>;
   setSelected: Dispatch<SetStateAction<Set<string>>>;
   writes: Writes;
+  /** After a delete: unticks the deleted accounts and closes the details of one of them. */
+  onDeleted: (keys: string[]) => void;
   /** After the selection was cleared by its button. */
   onClear: () => void;
 };
 
 /** What can be done with the selection: switching off has a button of its own, the rest a menu. */
-function useActions({ rows, shown, selected, setSelected, writes }: Props) {
+function useActions({ rows, shown, selected, writes, onDeleted }: Props) {
   const isAvailable = useAvailable();
   const files = reach(rows, selected);
   const canSwitch = (disabled: boolean) =>
     isAvailable(routes.batchCredentials) && toSwitch(files, selected, disabled).length > 0;
-  // From the selection as it is when the files go, not as it was when the batch began.
-  const drop = (keys: string[]) =>
-    setSelected((now) => new Set([...now].filter((k) => !keys.includes(k))));
   const items = [
     {
       label: t("accounts.actions.enable"),
@@ -71,7 +70,7 @@ function useActions({ rows, shown, selected, setSelected, writes }: Props) {
       busy: "delete",
       isDisabled:
         !isAvailable(routes.batchCredentials) || files.every((g) => g[0].account.runtime_only),
-      onClick: () => writes.remove(files, selected, shown, drop),
+      onClick: () => writes.remove(files, selected, shown, onDeleted),
     },
   ];
   return { items, canDisable: canSwitch(true) };

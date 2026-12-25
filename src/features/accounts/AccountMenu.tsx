@@ -23,7 +23,7 @@ export type AccountProps = {
   row: Row;
   /** Every account, whatever the page lists: a file can hold several. */
   rows: Row[];
-  /** The accounts listed: the provider's, less those the search and the filter leave out. */
+  /** The accounts drawn now: not those filtered out, past a card's cut or in a folded card. */
   shown: Row[];
   quota: ReturnType<typeof useQuota>;
   writes: Writes;
@@ -141,7 +141,9 @@ function rowActions(
   signIn: MenuAction,
 ): MenuAction[] {
   const button = rowButtonOf(props.row);
-  const hasReset = button === "cooldown" && place.button !== "row";
+  // Cooling models leave the account ready, with no button in its row.
+  const hasReset =
+    (button === "cooldown" && place.button !== "row") || !!props.row.view.state.modelsCooling;
   return [
     { label: t("accounts.actions.details"), icon: icons.info, onClick: place.showDetails },
     ...(button === "signIn" && place.button === "menu" ? [signIn] : []),
