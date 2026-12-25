@@ -67,6 +67,11 @@ Classify by what can break, not by file type. Take the higher class when uncerta
 - A check that could not run did not pass. Do not present silence as a clean run.
 - Evidence must cover real content: pages showing only an error boundary prove nothing.
 
+### Compatibility
+
+- Until the first normal release, the dashboard keeps no backward compatibility: no redirects from old addresses, no reading of old stored preferences, no support for an older management API, no old page or name beside its replacement. Replace and delete.
+- "An old address, setting or server version stops working" is not a review finding before that release.
+
 ### Code quality
 
 - Keep logic readable and idiomatic; remove dead code, duplicate code, debug output, temporary files and useless comments.
