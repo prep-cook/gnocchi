@@ -22,6 +22,7 @@ import {
   sum,
   upstreamMessage,
 } from "../../lib/credentials.ts";
+import { icons } from "../../components/icons.ts";
 import { t } from "../../lib/i18n.ts";
 import { accountFilter, logsHref } from "../../lib/logsHref.ts";
 import { quotaErrorText } from "../../lib/quota.ts";
@@ -101,6 +102,7 @@ function Actions(props: AccountProps) {
       {row.view.state.state === "signIn" && canConnect(row.provider) ? (
         <Button
           label={t("accounts.actions.signIn")}
+          icon={<Icon icon={icons.signIn} size="sm" />}
           variant="secondary"
           onClick={() => connect(row.provider)}
         />

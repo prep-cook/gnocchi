@@ -1,6 +1,6 @@
 import { Button } from "@astryxdesign/core/Button";
 import { useClipboard } from "@astryxdesign/core/hooks";
-import { Icon } from "@astryxdesign/core/Icon";
+import { Icon, type IconProps } from "@astryxdesign/core/Icon";
 import { VStack } from "@astryxdesign/core/Layout";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
@@ -16,10 +16,10 @@ import { isChannel, modelStepOf, stateOf, type Down, type ModelRow } from "./mod
 import { providerHref } from "./serving.ts";
 import { detailReasonOf } from "./words.ts";
 
-const nextSteps: Record<Down["to"], () => string> = {
-  why: () => t("models.details.why"),
-  connect: () => t("models.details.connect"),
-  addKey: () => t("models.details.addKey"),
+const nextSteps: Record<Down["to"], { label: () => string; icon: IconProps["icon"] }> = {
+  why: { label: () => t("models.details.why"), icon: icons.info },
+  connect: { label: () => t("models.details.connect"), icon: icons.signIn },
+  addKey: { label: () => t("models.details.addKey"), icon: icons.keys },
 };
 
 /** A token limit; 0 is a limit the catalog does not state. */
@@ -74,7 +74,13 @@ export function ModelDetails({
               onClick={onAlias}
             />
           )}
-          {next && <Button label={nextSteps[next.to]()} href={next.href} />}
+          {next && (
+            <Button
+              label={nextSteps[next.to].label()}
+              icon={<Icon icon={nextSteps[next.to].icon} size="sm" />}
+              href={next.href}
+            />
+          )}
         </>
       }
       facts={[

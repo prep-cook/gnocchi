@@ -138,7 +138,15 @@ export function LiveRequests({
         title={t("logs.live.off")}
         description={canStart ? t("logs.live.offDescription") : t("app.read.unavailable")}
         headingLevel={roles.heading.section}
-        actions={canStart && <Button label={t("logs.live.start")} onClick={onStart} />}
+        actions={
+          canStart && (
+            <Button
+              label={t("logs.live.start")}
+              icon={<Icon icon={icons.resume} size="sm" />}
+              onClick={onStart}
+            />
+          )
+        }
       />
     );
   };

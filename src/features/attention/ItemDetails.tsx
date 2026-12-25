@@ -39,6 +39,7 @@ function AccountActions({ item, fix }: { item: AccountItem; fix: AccountFix }) {
         <Button
           {...toggle}
           label={t("attention.fix.enable")}
+          icon={<Icon icon={icons.enable} size="sm" />}
           variant="primary"
           onClick={() => fix.setDisabled(account, false)}
         />
@@ -54,10 +55,16 @@ function AccountActions({ item, fix }: { item: AccountItem; fix: AccountFix }) {
   return (
     <>
       {kind === "signIn" ? (
-        <Button label={t("attention.fix.signIn")} variant="primary" onClick={() => connect(own)} />
+        <Button
+          label={t("attention.fix.signIn")}
+          icon={<Icon icon={icons.signIn} size="sm" />}
+          variant="primary"
+          onClick={() => connect(own)}
+        />
       ) : (
         <Button
           label={t("attention.fix.retry")}
+          icon={<Icon icon={icons.resetCooldown} size="sm" />}
           variant="primary"
           isLoading={fix.isBusy("retry")}
           isDisabled={!isAvailable(routes.resetCooldown)}
@@ -79,6 +86,7 @@ function KeyActions({ item }: { item: KeyItem }) {
     <>
       <Button
         label={keyFix(item)}
+        icon={<Icon icon={icons.edit} size="sm" />}
         variant="primary"
         href={accountsHref({ provider: item.entry.family, open: entryId(item.entry) })}
       />

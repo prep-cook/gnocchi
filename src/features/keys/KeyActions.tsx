@@ -70,7 +70,12 @@ export function KeyActions({
           onClick={copyKey}
         />
       )}
-      <Button label={t("use.page.title")} size="sm" onClick={onSetUp} />
+      <Button
+        label={t("use.page.title")}
+        icon={<Icon icon={icons.terminal} size="sm" />}
+        size="sm"
+        onClick={onSetUp}
+      />
       <MoreMenu
         label={t("keys.row.menu", { key: name })}
         size="sm"

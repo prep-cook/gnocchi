@@ -6,7 +6,6 @@
 // block's 480, for every editor, since code lines are long.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
-import { Icon } from "@astryxdesign/core/Icon";
 import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
@@ -23,7 +22,6 @@ import {
 } from "@astryxdesign/core/Layout";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
-import { icons } from "./icons.ts";
 import { serverKeys } from "../app/serverQueries.ts";
 import { undoOffer } from "../app/undo.ts";
 import { failureNotice, type Action } from "../app/useAction.ts";
@@ -442,7 +440,6 @@ function EditorFooter({
           <Button
             label={t("app.editor.save")}
             variant="primary"
-            icon={<Icon icon={icons.save} />}
             isLoading={isSaving}
             onClick={onSave}
           />

@@ -71,11 +71,17 @@ function RowButton({ item, onOpen }: { item: Item } & Pick<RowsProps, "onOpen">)
   const connect = useConnectAccount();
   if (item.kind === "account" && fixOf(item) === "signIn")
     return (
-      <Button label={t("attention.fix.signIn")} size="sm" onClick={() => connect(markOf(item))} />
+      <Button
+        label={t("attention.fix.signIn")}
+        icon={<Icon icon={icons.signIn} size="sm" />}
+        size="sm"
+        onClick={() => connect(markOf(item))}
+      />
     );
   return (
     <Button
       label={t("attention.list.why")}
+      icon={<Icon icon={icons.info} size="sm" />}
       variant="ghost"
       size="sm"
       onClick={() => onOpen(item.id)}

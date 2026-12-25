@@ -1,7 +1,7 @@
 // The flows of flows-check.mjs in the frame around every page: side nav, title row, sign-in and a
 // lost server.
 import assert from "node:assert/strict";
-import { KEY, dialog, shows } from "./flows-kit.mjs";
+import { KEY, dialog, shows, until } from "./flows-kit.mjs";
 import { pageTitle } from "./page-title.mjs";
 import { signIn } from "./sign-in.mjs";
 
@@ -49,6 +49,25 @@ export const shellFlows = {
     assert.equal(await page.getByRole("navigation").count(), 0);
     await signIn(page, KEY);
     await pageTitle(page, "Overview").waitFor();
+  },
+
+  async "nothing stands in the top layer but an open dialog and a toast that is shown"({ open, visit }) {
+    // A password manager turns its menu off on a page that holds the top layer without need.
+    const top = (page) =>
+      page.evaluate(() =>
+        [...document.querySelectorAll(":modal, :popover-open")].map((e) => e.tagName),
+      );
+    const outside = await visit("overview");
+    await outside.getByRole("textbox", { name: /Management key/ }).waitFor();
+    assert.deepEqual(await top(outside), []);
+    const page = await open("clients");
+    assert.deepEqual(await top(page), []);
+    await page.getByRole("button", { name: "Add key", exact: true }).first().click();
+    await dialog(page).waitFor();
+    assert.deepEqual(await top(page), ["DIALOG"]);
+    await dialog(page).getByRole("textbox", { name: "Name" }).fill("flow");
+    await dialog(page).getByRole("button", { name: "Add and copy" }).click();
+    await until(async () => (await top(page)).includes("DIV"), "the toast in the top layer");
   },
 
   async "a banner says that the server is gone, and leaves when it answers"({ open }) {

@@ -2,6 +2,7 @@
 // controls of its row.
 import type { ReactElement } from "react";
 import { Button } from "@astryxdesign/core/Button";
+import { Icon } from "@astryxdesign/core/Icon";
 import { HStack, StackItem, VStack } from "@astryxdesign/core/Layout";
 import { Link } from "@astryxdesign/core/Link";
 import { ProgressBar } from "@astryxdesign/core/ProgressBar";
@@ -17,6 +18,7 @@ import { GroupMenu, KeyState } from "../../../features/providers";
 import type { Row } from "../../../lib/accountRows.ts";
 import { routes } from "../../../lib/api/routes.ts";
 import { sum } from "../../../lib/credentials.ts";
+import { icons } from "../../../components/icons.ts";
 import { t } from "../../../lib/i18n.ts";
 import { ago } from "../../../lib/time.ts";
 import { canConnect } from "../../../lib/signInProviders.ts";
@@ -162,6 +164,7 @@ export function RowButton({ row, page }: { row: Row; page: AccountsState }) {
     return (
       <Button
         label={t("accounts.actions.signIn")}
+        icon={<Icon icon={icons.signIn} size="sm" />}
         size={roles.rowAction.size}
         onClick={() => connect(canConnect(row.provider) ? row.provider : undefined)}
       />
@@ -170,6 +173,7 @@ export function RowButton({ row, page }: { row: Row; page: AccountsState }) {
     return (
       <Button
         label={t("accounts.actions.resetCooldown")}
+        icon={<Icon icon={icons.resetCooldown} size="sm" />}
         size={roles.rowAction.size}
         isLoading={page.writes.isBusy("cooldown", new Set([row.key]))}
         isDisabled={!isAvailable(routes.resetCooldown)}

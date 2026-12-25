@@ -88,6 +88,7 @@ export function App({ messages: initialMessages }: { messages: ProviderMessagesB
   const [mode, setMode] = useState<ThemeMode>(initialMode);
   const [locale, setLocale] = useState<Locale>(initialLocale);
   const [messages, setMessages] = useState(initialMessages);
+  const [isToasting, setToasting] = useState(false);
   // Only the latest locale the user picked may commit; an older load that resolves later is dropped.
   const wantedLocale = useRef(locale);
   // t() reads the module's locale; setting it here, before the tree renders, keeps both in step.
@@ -116,8 +117,10 @@ export function App({ messages: initialMessages }: { messages: ProviderMessagesB
       <InternationalizationProvider locale={locale} messages={messages}>
         <Theme theme={siteTheme} mode={mode}>
           <PreferencesContext value={preferences}>
-            <ToastViewport position="bottomEnd" maxVisible={1}>
-              <ToastBridge />
+            {/* In the top layer only while it holds a toast: a password manager takes an empty region
+                there for a page that fights its menu, and turns the menu off. */}
+            <ToastViewport position="bottomEnd" maxVisible={1} isTopLayer={isToasting}>
+              <ToastBridge onShowing={setToasting} />
               <SessionProvider>
                 <Gate />
               </SessionProvider>
