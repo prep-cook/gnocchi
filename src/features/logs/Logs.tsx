@@ -5,13 +5,14 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useMediaQuery } from "@astryxdesign/core/hooks";
 import { HStack } from "@astryxdesign/core/Layout";
 import { PageFrame } from "../../app/PageFrame.tsx";
-import { useConfig, useIsOff } from "../../app/serverQueries.ts";
+import { useConfig, useCredentials, useIsOff } from "../../app/serverQueries.ts";
 import { useHashParams, useHashRoute } from "../../app/useHashRoute.ts";
 import { useAvailable } from "../../app/useAvailable.ts";
 import { providerName } from "../../components/keyFamilies.ts";
 import { routes } from "../../lib/api/routes.ts";
+import { credName } from "../../lib/credentials.ts";
 import { t } from "../../lib/i18n.ts";
-import { logFilterOf, logsHref, type LogTab } from "../../lib/logsHref.ts";
+import { accountOfFilter, logFilterOf, logsHref, type LogTab } from "../../lib/logsHref.ts";
 import { entriesOf, entryId } from "../../lib/providerGroups.ts";
 import { layout } from "../../themes/site/layout.ts";
 import { LogMenu, PauseButton } from "./Actions.tsx";
@@ -42,9 +43,16 @@ function useLogsRoute() {
   return { tab, arg, filter, hrefOf };
 }
 
-/** The key group the filter names, as the filter lists it, and the keys its requests carry. */
+/** The account or key group the filter names, as it lists it, and the keys its requests carry. */
 function useSource(filter: string | undefined) {
   const config = useConfig().data;
+  const accounts = useCredentials().data?.credentials;
+  const authIndex = accountOfFilter(filter);
+  if (filter && authIndex) {
+    const account = accounts?.find((a) => a.auth_index === authIndex);
+    const label = account ? credName(account) : t("logs.request.account");
+    return { value: filter, label, keys: new Set([authIndex]) };
+  }
   const id = filter?.includes(":") ? filter : undefined;
   if (!id) return undefined;
   const entry =

@@ -4,10 +4,19 @@ export const logTabs = ["live", "app", "errors"] as const;
 export type LogTab = (typeof logTabs)[number];
 
 /**
- * `filter` is a word of the tab's filter, or on the live tab the `entryId` of the key group whose
- * requests are shown. The search is never here: a pasted key would land in the browser's history.
+ * `filter` is a word of the tab's filter, or on the live tab the `entryId` of the key group or the
+ * `accountFilter` of the account whose requests are shown. The search is never here: a pasted key would land in the browser's history.
  */
 type LogsView = { tab?: LogTab; filter?: string; open?: string };
+
+const ACCOUNT = "account:";
+
+/** The live tab's filter for the requests of one account. */
+export const accountFilter = (authIndex: string) => `${ACCOUNT}${authIndex}`;
+
+/** The account a filter names, else undefined. */
+export const accountOfFilter = (filter: string | undefined) =>
+  filter?.startsWith(ACCOUNT) ? filter.slice(ACCOUNT.length) : undefined;
 
 export function logsHref({ tab = "live", filter, open }: LogsView = {}) {
   const query = new URLSearchParams({ view: "logs" });

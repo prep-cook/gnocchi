@@ -57,7 +57,6 @@ export default {
     "accounts.empty.title": "还没有账号",
     "accounts.empty.description": "登录供应商、添加 API 密钥，或上传凭证文件。",
     "accounts.empty.noMatch": "没有符合条件的账号",
-    "accounts.empty.clear": "清除筛选",
     "accounts.fields.note": "备注",
     "accounts.fields.priority": "优先级",
     "accounts.fields.priorityHint": "0",

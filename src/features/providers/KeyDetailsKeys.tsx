@@ -53,7 +53,7 @@ function KeyLine({ mask, place, traffic }: { mask?: string; place: number; traff
 export function KeyDetailsKeys({ entry }: { entry: Entry }) {
   const masked = useMaskedKeys(entry.group["@id"] ?? "");
   const [isAll, setAll] = useState(false);
-  if (!entry.keys.length) return t("providers.status.noKeys");
+  if (!entry.keys.length) return <Text color="secondary">{t("providers.status.noKeys")}</Text>;
   // A short key is masked whole, which tells nothing apart: it goes by its place, as one not read
   // yet does.
   const maskOf = (id: string | undefined) => {

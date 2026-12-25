@@ -3,6 +3,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Icon } from "@astryxdesign/core/Icon";
 import { HStack, StackItem, VStack } from "@astryxdesign/core/Layout";
+import { Link } from "@astryxdesign/core/Link";
 import { Switch } from "@astryxdesign/core/Switch";
 import { Text } from "@astryxdesign/core/Text";
 import { useConnectAccount } from "../../app/connectEntry.ts";
@@ -22,6 +23,7 @@ import {
   upstreamMessage,
 } from "../../lib/credentials.ts";
 import { t } from "../../lib/i18n.ts";
+import { accountFilter, logsHref } from "../../lib/logsHref.ts";
 import { quotaErrorText } from "../../lib/quota.ts";
 import { canConnect } from "../../lib/signInProviders.ts";
 import { ago, roughSpan } from "../../lib/time.ts";
@@ -99,7 +101,7 @@ function Actions(props: AccountProps) {
       {row.view.state.state === "signIn" && canConnect(row.provider) ? (
         <Button
           label={t("accounts.actions.signIn")}
-          variant="primary"
+          variant="secondary"
           onClick={() => connect(row.provider)}
         />
       ) : (
@@ -139,12 +141,19 @@ export function AccountDetails({
         ...accountFacts(row, now),
         [
           minutes ? t("accounts.panel.recent", { minutes }) : t("accounts.columns.requests"),
-          row.buckets
-            ? t("accounts.panel.requests", {
-                total: sum(row.buckets.total),
-                failed: sum(row.buckets.failed),
-              })
-            : t("app.quota.notReported"),
+          <VStack key="requests" gap={1} hAlign="start">
+            {row.buckets
+              ? t("accounts.panel.requests", {
+                  total: sum(row.buckets.total),
+                  failed: sum(row.buckets.failed),
+                })
+              : t("app.quota.notReported")}
+            {row.account.auth_index && (
+              <Link href={logsHref({ filter: accountFilter(row.account.auth_index) })}>
+                {t("providers.panel.viewRequests")}
+              </Link>
+            )}
+          </VStack>,
         ],
       ]}
       record={

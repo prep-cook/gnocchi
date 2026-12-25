@@ -57,7 +57,6 @@ export default {
     "accounts.empty.title": "還沒有帳號",
     "accounts.empty.description": "登入供應商、新增 API 金鑰，或上傳憑證檔。",
     "accounts.empty.noMatch": "沒有符合條件的帳號",
-    "accounts.empty.clear": "清除篩選",
     "accounts.fields.note": "備註",
     "accounts.fields.priority": "優先順序",
     "accounts.fields.priorityHint": "0",

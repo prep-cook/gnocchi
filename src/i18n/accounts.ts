@@ -61,7 +61,6 @@ export default {
     "accounts.empty.description":
       "Sign in to a provider, add an API key, or upload credential files.",
     "accounts.empty.noMatch": "No accounts match",
-    "accounts.empty.clear": "Clear filters",
     "accounts.fields.note": "Note",
     "accounts.fields.priority": "Priority",
     "accounts.fields.priorityHint": "0",

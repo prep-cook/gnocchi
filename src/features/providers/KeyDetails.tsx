@@ -4,15 +4,43 @@ import { Icon } from "@astryxdesign/core/Icon";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { Link } from "@astryxdesign/core/Link";
 import { Switch } from "@astryxdesign/core/Switch";
+import { Text } from "@astryxdesign/core/Text";
 import type { GroupAction } from "../../app/useGroupWrites.ts";
 import { Details } from "../../components/Details.tsx";
 import { icons } from "../../components/icons.ts";
+import { PanelBlock } from "../../components/PanelBlock.tsx";
 import { recentMinutes, sum } from "../../lib/credentials.ts";
 import { t } from "../../lib/i18n.ts";
 import { logsHref } from "../../lib/logsHref.ts";
 import { entryId, type Entry } from "../../lib/providerGroups.ts";
+import { roles } from "../../themes/site/roles.ts";
 import { GroupMenu, KeyState } from "./GroupMenu.tsx";
 import { KeyDetailsKeys } from "./KeyDetailsKeys.tsx";
+
+/** What the group holds: its keys and its models. */
+function Holds({ entry }: { entry: Entry }) {
+  const models = (entry.group.models ?? []).map((m) => m.alias || m.name).filter(Boolean);
+  return (
+    <VStack gap={roles.gap.card}>
+      <PanelBlock title={t("providers.table.keys")}>
+        <KeyDetailsKeys entry={entry} />
+      </PanelBlock>
+      <PanelBlock title={t("providers.panel.models")}>
+        {models.length ? (
+          <VStack gap={1}>
+            {models.map((model, i) => (
+              <Text key={i} type={roles.textType.identifier} wordBreak="break-word">
+                {model}
+              </Text>
+            ))}
+          </VStack>
+        ) : (
+          <Text color="secondary">{t("accounts.table.none")}</Text>
+        )}
+      </PanelBlock>
+    </VStack>
+  );
+}
 
 export function KeyDetails({
   entry,
@@ -29,7 +57,6 @@ export function KeyDetails({
 }) {
   const { family, group, name, traffic } = entry;
   const id = group["@id"];
-  const models = (group.models ?? []).map((m) => m.alias || m.name).filter(Boolean);
   const minutes = recentMinutes([traffic]);
   return (
     <Details
@@ -59,8 +86,6 @@ export function KeyDetails({
       }
       facts={[
         [t("providers.table.endpoint"), group["base-url"] || t("providers.group.defaultEndpoint")],
-        [t("providers.table.keys"), <KeyDetailsKeys entry={entry} />],
-        [t("providers.panel.models"), models.join(", ") || t("accounts.table.none")],
         [
           minutes ? t("accounts.panel.recent", { minutes }) : t("accounts.columns.requests"),
           <VStack gap={1} hAlign="start">
@@ -76,6 +101,7 @@ export function KeyDetails({
           </VStack>,
         ],
       ]}
+      record={<Holds entry={entry} />}
       onClose={onClose}
     />
   );

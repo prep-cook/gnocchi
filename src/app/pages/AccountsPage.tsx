@@ -7,6 +7,7 @@ import { useMediaQuery } from "@astryxdesign/core/hooks";
 import { Icon } from "@astryxdesign/core/Icon";
 import { VStack } from "@astryxdesign/core/Layout";
 import { icons } from "../../components/icons.ts";
+import { NoMatch } from "../../components/Narrowed.tsx";
 import { ReadError } from "../../components/ReadError.tsx";
 import { Filters, ListMenu, SelectionBar } from "../../features/accounts";
 import { GroupDialogs } from "../../features/providers";
@@ -126,16 +127,9 @@ function Nothing({ page }: { page: AccountsState }) {
       )
     );
   return (
-    <EmptyState
-      icon={<Icon icon={icons.search} size="lg" />}
+    <NoMatch
       title={t("accounts.empty.noMatch")}
-      headingLevel={roles.heading.section}
-      actions={
-        <Button
-          label={t("accounts.empty.clear")}
-          onClick={() => page.setView({ q: "", state: "" })}
-        />
-      }
+      onClear={() => page.setView({ q: "", state: "" })}
     />
   );
 }
@@ -183,7 +177,12 @@ export default function AccountsPage() {
       actions={<Actions page={page} shape={shape} picking={picking} addRef={addRef} />}
       toolbar={
         (page.cards.length > 0 || page.isLoading) && (
-          <Filters view={page.view} setView={page.setView} />
+          <Filters
+            view={page.view}
+            setView={page.setView}
+            count={page.view.q || page.view.state ? page.shown.length : undefined}
+            onClear={() => page.setView({ q: "", state: "" })}
+          />
         )
       }
       panel={panelOf(page)}
