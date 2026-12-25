@@ -6,7 +6,9 @@ import {
   kilo,
   matchesQuery,
   modelRows,
+  modelStepOf,
   newAlias,
+  pageItems,
   pageOf,
   readList,
   retarget,
@@ -15,6 +17,7 @@ import {
   takesAlias,
   wildcard,
   type AliasTarget,
+  type ModelRow,
 } from "./modelConfig.ts";
 
 test("readList reads a stored null and a missing key as the empty list", () => {
@@ -183,4 +186,62 @@ test("the alias form saves nothing while the accounts load, and any family when 
   assert.equal(takesAlias("claude", undefined, false), true);
   assert.equal(takesAlias("claude", new Set(["codex"]), false), false);
   assert.equal(takesAlias("codex", new Set(["codex"]), false), true);
+});
+
+const row = (id: string, more: Partial<ModelRow> = {}): ModelRow => ({
+  key: `claude/${id}`,
+  channel: "claude",
+  id,
+  name: "",
+  context: 0,
+  output: 0,
+  aliases: [],
+  ...more,
+});
+const down = { why: "off", to: "why", href: "#accounts?provider=claude" } as const;
+const none = { why: "none", to: "connect", href: "#accounts?open=connect" } as const;
+
+test("a model nothing can serve needs a look, unless the operator excluded it everywhere", () => {
+  assert.equal(modelStepOf(row("a")), "available");
+  assert.equal(modelStepOf(row("a", { down })), "down");
+  assert.equal(modelStepOf(row("a", { down, excludedBy: "a" })), "excluded");
+  assert.equal(modelStepOf(row("a", { excludedBy: "a", isPartial: true })), "partlyExcluded");
+  assert.equal(modelStepOf(row("a", { down, excludedBy: "a", isPartial: true })), "down");
+});
+
+test("a model of a provider that was never connected is no task, so it is listed last", () => {
+  assert.equal(modelStepOf(row("a", { down: none })), "unconnected");
+  assert.equal(modelStepOf(row("a", { down: none, excludedBy: "a" })), "excluded");
+  const unlisted = { why: "unlisted", to: "why", href: "#accounts?view=providers" } as const;
+  assert.equal(modelStepOf(row("a", { down: unlisted })), "unlisted");
+  const hidden = row("hidden", { excludedBy: "h*" });
+  const limited = row("limited", { down: unlisted });
+  const rows = [row("none", { down: none }), limited, hidden, row("off", { down })];
+  const listed = pageItems(rows, 1, new Set()).items.flatMap((i) =>
+    i.kind === "model" ? [i.row.id] : [],
+  );
+  assert.deepEqual(listed, ["off", "hidden", "limited", "none"]);
+});
+
+test("the models are listed by group, each page under the headers of the rows it has", () => {
+  const rows = [
+    row("hidden", { excludedBy: "h*" }),
+    ...Array.from({ length: 21 }, (_, i) => row(`m${i}`)),
+    row("dead", { down }),
+  ];
+  const brief = (page: number, folded: Parameters<typeof pageItems>[2] = new Set()) => {
+    const { items, total } = pageItems(rows, page, folded);
+    const heads = items.flatMap((i) => (i.kind === "step" ? [`${i.step} ${i.count}`] : []));
+    return { heads, models: items.length - heads.length, total };
+  };
+  assert.deepEqual(brief(1), { heads: ["down 1", "available 21"], models: 20, total: 23 });
+  assert.deepEqual(brief(2), { heads: ["available 21", "excluded 1"], models: 3, total: 23 });
+  // A folded group keeps its header, on the one page where its rows would start.
+  const isFolded = new Set(["available"] as const);
+  const heads = ["down 1", "available 21", "excluded 1"];
+  assert.deepEqual(brief(1, isFolded), { heads, models: 2, total: 2 });
+  const all = new Set(["down", "available", "excluded"] as const);
+  assert.deepEqual(brief(1, all), { heads, models: 0, total: 0 });
+  const [first] = pageItems(rows, 1, new Set()).items.slice(1);
+  assert.equal(first?.key, "claude/dead");
 });

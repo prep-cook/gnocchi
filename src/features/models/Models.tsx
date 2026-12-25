@@ -158,7 +158,7 @@ const panelOf = (open: ModelRow | undefined, actions: ModelActions, onClose: () 
     onClose,
   };
 
-/** A failed config read, and the families whose catalog could not be read, each with Retry. */
+/** A failed config or account read, and the families whose catalog could not be read, each with Retry. */
 function ReadErrors({
   settings,
   data,
@@ -175,6 +175,13 @@ function ReadErrors({
           error={settings.config.error}
           what={t("models.read.config")}
           retry={() => void settings.config.refetch()}
+        />
+      )}
+      {data.credentials.isError && view === "models" && (
+        <ReadError
+          error={data.credentials.error}
+          what={t("models.read.accounts")}
+          retry={() => void data.credentials.refetch()}
         />
       )}
       {data.failed.length > 0 && view === "models" && (

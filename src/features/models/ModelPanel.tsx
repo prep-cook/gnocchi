@@ -15,11 +15,12 @@ import { roles } from "../../themes/site/roles.ts";
 import { limitText, ModelId, statusOf, type ModelActions } from "./CatalogTable.tsx";
 import { isPartlyExcluded, type ModelRow } from "./modelConfig.ts";
 
-/** The status, with the pattern that hides the model. */
+/** Why nothing can serve the model, or its status with the pattern that hides it. */
 function statusLine(row: ModelRow) {
   if (!row.excludedBy) return statusOf(row);
   const pattern = row.excludedBy;
   if (!isPartlyExcluded(row)) return t("models.panel.excludedBy", { pattern });
+  if (row.down) return statusOf(row);
   const sources = [...(row.servedBy ?? []), ...(row.isPartial ? [t("models.panel.some")] : [])];
   return t("models.panel.partlyExcludedBy", { pattern, sources: list(sources) });
 }
