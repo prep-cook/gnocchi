@@ -60,22 +60,19 @@ export function SettingsCard({ title, children }: { title?: string; children: Re
 }
 
 /**
- * One setting: icon, name and explanation, then the control. `detail` (a picker of tiles) rides
- * inside the row so it lands on the row titles' line. Pass the control `isLabelHidden`: the row is
- * its visible label.
+ * One setting: icon, name and explanation, then the control. Pass the control `isLabelHidden`: the
+ * row is its visible label.
  */
 export function SettingsRow({
   title,
   description,
   icon,
   control,
-  detail,
 }: {
   title: string;
   description?: ReactNode;
   icon: IconProps["icon"];
   control?: ReactNode;
-  detail?: ReactNode;
 }) {
   return (
     <VStack padding={ROW_PADDING} gap={2}>
@@ -98,7 +95,6 @@ export function SettingsRow({
         </StackItem>
         {control != null && <VStack xstyle={row.control}>{control}</VStack>}
       </Stack>
-      {detail}
     </VStack>
   );
 }

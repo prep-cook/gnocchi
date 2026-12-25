@@ -21,9 +21,6 @@ Third-party files copied into this repository:
 
 - src/components/providerMarks.ts: provider marks from @lobehub/icons-static-svg,
   Copyright (c) 2023 LobeHub, MIT License (src/components/providerMarks.LICENSE).
-- src/themes/site/rosePine.ts: the Rosé Pine palette
-  (https://github.com/rose-pine/palette), Copyright (c) mvllow, MIT License
-  (src/themes/site/rosePine.LICENSE).
 - Screen layouts in src/ start from Astryx templates (@astryxdesign/cli),
   Copyright (c) 2026 Meta Platforms, Inc., MIT License.
 - public/favicon.svg and the brand mark: the lucide "network" icon

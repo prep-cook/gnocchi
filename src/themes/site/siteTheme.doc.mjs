@@ -2,8 +2,8 @@
 export default {
   type: "theme",
   name: "site",
-  displayName: "Rosé Pine (Moon/Dawn)",
+  displayName: "cooker",
   description:
-    "cooker dashboard: Rosé Pine Moon for dark, Dawn for light; greys carry hierarchy, hue only for state.",
+    "cooker dashboard: warm greys carry hierarchy, a peach accent marks actions, other hues only state.",
   maintained: false,
 };

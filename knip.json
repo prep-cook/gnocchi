@@ -9,10 +9,8 @@
     "tools/demo/{start,node}.mjs",
     "tools/perf/run.mjs",
     "tools/perf/adapters/*.mjs",
-    // The sources `astryx theme build` compiles into site.*, site-main.* and site-neutral.*, which the app imports.
-    "src/themes/site/siteTheme.ts",
-    "src/themes/site/siteMainTheme.ts",
-    "src/themes/site/siteNeutralTheme.ts"
+    // The source `astryx theme build` compiles into site.*, which the app imports.
+    "src/themes/site/siteTheme.ts"
   ],
   "project": ["src/**/*.{ts,tsx}", "tools/**/*.mjs"],
   // Generated from contract/openapi.json: it exports every section, used or not.

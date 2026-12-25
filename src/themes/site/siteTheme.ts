@@ -1,148 +1,193 @@
-import { defineTheme } from "@astryxdesign/core/theme";
-import { neutralTheme } from "@astryxdesign/theme-neutral";
-import { dawn, moon, type RosePineVariant } from "./rosePine.ts";
+import { defineTheme, type TokenName, type TokenValue } from "@astryxdesign/core/theme";
+import { neutralIconRegistry } from "@astryxdesign/theme-neutral";
 
 type Pair = [light: string, dark: string];
+type Tokens = Partial<Record<TokenName, TokenValue>>;
 
-/** Rosé Pine roles as [light, dark] pairs, and the status vocabulary of DESIGN.md mapped to them. */
-function roles(dark: RosePineVariant) {
-  const mode = (role: keyof RosePineVariant): Pair => [dawn[role], dark[role]];
-  // ready = pine, cooling = gold, failing = love, info = foam (Rosé Pine's own usage table).
-  const status = {
-    ready: mode("pine"),
-    cooling: mode("gold"),
-    failing: mode("love"),
-    info: mode("foam"),
-  };
-  return { mode, status };
-}
-
-type Roles = ReturnType<typeof roles>;
-
-/** Surfaces, text, borders and the accent. */
-const chromeTokens = ({ mode }: Roles, dark: RosePineVariant) => ({
-  // base behind the page; surface for cards and the side nav; overlay for popovers.
-  "--color-background-body": mode("base"),
-  "--color-background-surface": mode("surface"),
-  "--color-background-card": mode("surface"),
-  "--color-background-popover": mode("overlay"),
-  "--color-background-muted": mode("overlay"),
-  "--color-background-inverted": mode("text"),
-
-  // The primary action is ink (text on base). Links are body text, as the house style draws
-  // them (the house style sets the text accent to its ink); a chevron, the hover and the
-  // button shape show what is clickable. Iris is the focus ring only.
-  "--color-accent": mode("text"),
-  "--color-accent-muted": mode("overlay"),
-  "--color-on-accent": mode("base"),
-  "--color-text-accent": mode("text"),
-  "--color-icon-accent": mode("text"),
-  "--focus-outline-color": mode("iris"),
-  // Hover and selected nav rows and neutral badges sit on base or surface, where highlight low
-  // is invisible (1.01 to 1.12:1), so they take highlight med.
-  "--color-neutral": mode("highlightMed"),
-
-  "--color-text-primary": mode("text"),
-  "--color-text-secondary": mode("subtle"),
-  "--color-text-disabled": mode("muted"),
-  "--color-icon-primary": mode("text"),
-  "--color-icon-secondary": mode("subtle"),
-  "--color-icon-disabled": mode("muted"),
-  "--color-on-dark": dark.text,
-  "--color-on-light": dawn.text,
-
-  "--color-border": mode("highlightMed"),
-  "--color-border-emphasized": mode("highlightHigh"),
-  "--color-skeleton": mode("highlightMed"),
-  "--color-track": mode("highlightMed"),
-  "--color-tint-hover": mode("highlightLow"),
-});
-
-/** The status vocabulary as text, icons, borders and fills. */
-const statusTokens = ({ mode, status }: Roles) => ({
-  // Status: ready = success, cooling = warning, failing = error, info = info. Text and icons
-  // take the hue; muted fills (banners, badges) are overlay with hue text.
-  "--color-text-success": status.ready,
-  "--color-text-warning": status.cooling,
-  "--color-text-error": status.failing,
-  "--color-text-info": status.info,
-  "--color-icon-success": status.ready,
-  "--color-icon-warning": status.cooling,
-  "--color-icon-error": status.failing,
-  "--color-icon-info": status.info,
-  "--color-border-success": status.ready,
-  "--color-border-warning": status.cooling,
-  "--color-border-error": status.failing,
-  "--color-border-info": status.info,
-  "--color-on-success-muted": status.ready,
-  "--color-on-warning-muted": status.cooling,
-  "--color-on-error-muted": status.failing,
-  "--color-on-info-muted": status.info,
-  "--color-success-muted": mode("overlay"),
-  "--color-warning-muted": mode("overlay"),
-  "--color-error-muted": mode("overlay"),
-  "--color-info-muted": mode("overlay"),
-  "--color-success": status.ready,
-  "--color-warning": status.cooling,
-  "--color-error": status.failing,
-  "--color-info": status.info,
-  "--color-on-success": mode("base"),
-  "--color-on-warning": mode("base"),
-  "--color-on-error": mode("base"),
-  "--color-on-info": mode("base"),
-  "--color-background-error-inverted": status.failing,
-
-  "--color-text-gray": mode("subtle"),
-  "--color-icon-gray": mode("subtle"),
-  "--color-border-gray": mode("highlightMed"),
-  "--color-background-gray": mode("overlay"),
-
-  // Red and yellow are the failing and cooling hues, so a red or yellow Token (log levels) is
-  // the error or warning colour, drawn like a badge: the hue on overlay.
-  "--color-text-red": status.failing,
-  "--color-icon-red": status.failing,
-  "--color-border-red": status.failing,
-  "--color-background-red": mode("overlay"),
-  "--color-text-yellow": status.cooling,
-  "--color-icon-yellow": status.cooling,
-  "--color-border-yellow": status.cooling,
-  "--color-background-yellow": mode("overlay"),
-});
+const ink = "#241E1C";
+const night = "#1A1615";
+const white = "#FFFFFF";
 
 /**
- * Astryx's data tokens (`dataVars`) as Rosé Pine colours. Rosé Pine has six accents for ten
- * categorical names, so each name takes its nearest hue and pairs share one; a chart picks
- * distinct Rosé Pine hues, not distinct names. The sequential ramps are not set: Rosé Pine has no
- * ramps and no chart here uses one.
+ * The palette: every colour of the dashboard as a [light, dark] role (DESIGN.md "Colour"). This is
+ * the only place a colour value is written; the tokens below name roles.
  */
-const dataTokens = ({ mode }: Roles) => ({
-  "--color-data-neutral": mode("subtle"),
-  "--color-data-categorical-blue": mode("pine"),
-  "--color-data-categorical-green": mode("pine"),
-  "--color-data-categorical-cyan": mode("foam"),
-  "--color-data-categorical-teal": mode("foam"),
-  "--color-data-categorical-purple": mode("iris"),
-  "--color-data-categorical-indigo": mode("iris"),
-  "--color-data-categorical-red": mode("love"),
-  "--color-data-categorical-pink": mode("rose"),
-  "--color-data-categorical-orange": mode("gold"),
-  "--color-data-categorical-brown": mode("gold"),
-});
+export const colors = {
+  ink: [ink, "#EAE7E6"],
+  sub: ["#625855", "#B9B3B1"],
+  control: ["#8F8785", "#76706E"],
+  line: ["#E6E2E0", "#393433"],
+  body: ["#F8F5F4", night],
+  surface: [white, "#242120"],
+  raised: [white, "#2E2A29"],
+  // Full-strength ink: the washes over a surface, and the label on a control-grey fill.
+  strong: [ink, white],
+  // The darkest tone of each mode: the label on the accent, the scrim and the shadow.
+  shade: [ink, night],
+  onStatus: [white, night],
+  accent: ["#EA6A50", "#F98B6F"],
+  // The accent as text: the fill is too light to read on a light surface.
+  accentText: ["#B84832", "#F98B6F"],
+  error: ["#BA4B65", "#E07C8D"],
+  warning: ["#935F01", "#EEBC4A"],
+  success: ["#237C40", "#5DC47E"],
+  chart: ["#DD8461", "#E8A182"],
+  logo: ["#EB664C", "#FB896D"],
+} satisfies Record<string, Pair>;
+
+const alpha = ([light, dark]: Pair, onLight: string, onDark: string): Pair => [
+  light + onLight,
+  dark + onDark,
+];
+/** A hue as a quiet fill behind ink. */
+const tint = (role: Pair) => alpha(role, "1F", "2E");
+/** Ink at 4 % and 9 % (white at 5 % and 10 % in dark), the only greys that are not solid. */
+const wash = alpha(colors.strong, "0A", "0D");
+const washStrong = alpha(colors.strong, "17", "1A");
+
+/** Surfaces, text, borders and the accent. */
+const chromeTokens: Tokens = {
+  "--color-background-body": colors.body,
+  "--color-background-surface": colors.surface,
+  "--color-background-card": colors.surface,
+  "--color-background-popover": colors.raised,
+  "--color-background-muted": wash,
+  "--color-background-inverted": colors.ink,
+  "--color-overlay": alpha(colors.shade, "80", "CC"),
+  "--color-overlay-hover": wash,
+  "--color-overlay-pressed": washStrong,
+  "--color-neutral": washStrong,
+  "--color-shadow": alpha(colors.shade, "1A", "4D"),
+  "--color-tint-hover": colors.strong,
+
+  "--color-border": colors.line,
+  "--color-border-emphasized": colors.control,
+  "--color-border-control": colors.control,
+  "--color-track": colors.line,
+  "--color-skeleton": colors.line,
+
+  "--color-text-primary": colors.ink,
+  "--color-text-secondary": colors.sub,
+  "--color-text-disabled": colors.control,
+  "--color-icon-primary": colors.ink,
+  "--color-icon-secondary": colors.sub,
+  "--color-icon-disabled": colors.control,
+  "--color-on-dark": colors.surface[0],
+  "--color-on-light": colors.ink[0],
+
+  "--color-accent": colors.accent,
+  "--color-accent-muted": tint(colors.accent),
+  "--color-on-accent": colors.shade,
+  "--color-text-accent": colors.accentText,
+  "--color-icon-accent": colors.accentText,
+  // The accent itself is 2.90:1 on the page, too faint for a focus ring.
+  "--focus-outline-color": colors.accentText,
+};
+
+/**
+ * One status as fill, text, icon and border. Text on its muted fill is ink: the hue on its own tint
+ * falls to 3.8:1.
+ */
+const status = (name: "success" | "warning" | "error" | "info", role: Pair, muted: Pair) =>
+  ({
+    [`--color-${name}`]: role,
+    [`--color-text-${name}`]: role,
+    [`--color-icon-${name}`]: role,
+    [`--color-border-${name}`]: role,
+    [`--color-on-${name}`]: colors.onStatus,
+    [`--color-${name}-muted`]: muted,
+    [`--color-on-${name}-muted`]: colors.ink,
+  }) as Tokens;
+
+/** One of Astryx's named hues (Badge, Token, Card), drawn like a muted status. */
+const hue = (name: string, role: Pair, muted: Pair) =>
+  ({
+    [`--color-background-${name}`]: muted,
+    [`--color-border-${name}`]: role,
+    [`--color-icon-${name}`]: role,
+    [`--color-text-${name}`]: colors.ink,
+  }) as Tokens;
+
+/** The palette has no blue, so info and the cold hues are grey. */
+const statusTokens: Tokens = {
+  ...status("success", colors.success, tint(colors.success)),
+  ...status("warning", colors.warning, tint(colors.warning)),
+  ...status("error", colors.error, tint(colors.error)),
+  ...status("info", colors.sub, washStrong),
+  // Carries --color-on-dark text in both modes, so both take the darker red.
+  "--color-background-error-inverted": colors.error[0],
+
+  ...hue("red", colors.error, tint(colors.error)),
+  ...hue("yellow", colors.warning, tint(colors.warning)),
+  ...hue("green", colors.success, tint(colors.success)),
+  ...hue("teal", colors.success, tint(colors.success)),
+  ...hue("orange", colors.accentText, tint(colors.accent)),
+  ...hue("pink", colors.accentText, tint(colors.accent)),
+  ...hue("blue", colors.sub, washStrong),
+  ...hue("cyan", colors.sub, washStrong),
+  ...hue("purple", colors.sub, washStrong),
+  "--color-background-gray": colors.control,
+  "--color-border-gray": colors.line,
+  "--color-icon-gray": colors.sub,
+  "--color-text-gray": colors.strong,
+};
+
+/** Astryx's chart colours. Only blue has a use here (charts.ts). */
+const dataTokens: Tokens = {
+  "--color-data-neutral": colors.control,
+  "--color-data-categorical-blue": colors.chart,
+  "--color-data-categorical-orange": colors.logo,
+  "--color-data-categorical-red": colors.error,
+  "--color-data-categorical-pink": colors.accentText,
+  "--color-data-categorical-brown": colors.warning,
+  "--color-data-categorical-green": colors.success,
+  "--color-data-categorical-teal": colors.success,
+  "--color-data-categorical-cyan": colors.sub,
+  "--color-data-categorical-indigo": colors.sub,
+  "--color-data-categorical-purple": colors.sub,
+};
+
+/**
+ * Code in the config editor and the diffs. The diff rows are fainter than a muted fill.
+ */
+const syntaxTokens: Tokens = {
+  "--color-syntax-background": colors.surface,
+  "--color-syntax-variable": colors.ink,
+  "--color-syntax-attribute": colors.ink,
+  "--color-syntax-comment": colors.sub,
+  "--color-syntax-operator": colors.sub,
+  "--color-syntax-punctuation": colors.sub,
+  "--color-syntax-keyword": colors.accentText,
+  "--color-syntax-function": colors.accentText,
+  "--color-syntax-type": colors.accentText,
+  "--color-syntax-tag": colors.accentText,
+  "--color-syntax-property": colors.accentText,
+  "--color-syntax-string": colors.success,
+  "--color-syntax-number": colors.warning,
+  "--color-syntax-constant": colors.warning,
+  "--color-syntax-added": alpha(colors.success, "14", "1F"),
+  "--color-syntax-removed": alpha(colors.error, "14", "1F"),
+};
+
+const ring = ([light, dark]: Pair) => `inset 0px 0px 0px 2px light-dark(${light}, ${dark})`;
+
+/** The coloured rings inside a field's edge; the library's drop shadows stay. */
+const ringTokens: Tokens = {
+  "--shadow-inset-hover": ring(alpha(colors.accent, "4D", "4D")),
+  "--shadow-inset-selected": ring(alpha(colors.accent, "80", "80")),
+  "--shadow-inset-success": ring(alpha(colors.success, "4D", "4D")),
+  "--shadow-inset-warning": ring(alpha(colors.warning, "4D", "4D")),
+  "--shadow-inset-error": ring(alpha(colors.error, "4D", "4D")),
+};
+
+const sans = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
 
 type ThemeConfig = Parameters<typeof defineTheme>[0];
 
-const neutralSans =
-  '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
-
-/**
- * The house style: base 15, ratio 1.2, so body 15, card title 18, section 22, page title 26
- * and metric value 31. `typography` replaces neutral's block whole, so its fonts are repeated as
- * neutral writes them; headings 3 and 4 are semibold, not neutral's bold (weights 400/500/600).
- */
-export const siteTypography: ThemeConfig["typography"] = {
-  scale: { base: 15, ratio: 1.2 },
-  body: { family: "Figtree", fallbacks: neutralSans },
-  heading: { family: "Figtree", fallbacks: neutralSans, weights: { 3: "semibold", 4: "semibold" } },
+/** Families only: with no `scale`, sizes and line heights stay the library's. */
+const siteFonts: ThemeConfig["typography"] = {
+  body: { family: "Figtree", fallbacks: sans },
+  heading: { family: "Figtree", fallbacks: sans },
   // Liberation Mono and Courier New are Courier's metrics and look like it; the common Linux, Windows
   // and editor monos come first so a desktop without SF Mono or Consolas does not land on them.
   code: {
@@ -152,7 +197,7 @@ export const siteTypography: ThemeConfig["typography"] = {
   },
 };
 
-export const siteAdaptations: ThemeConfig["adaptations"] = {
+const siteAdaptations: ThemeConfig["adaptations"] = {
   rules: [
     // Reduced motion turns motion off, not down: Astryx alone still fades for up to 200 ms.
     {
@@ -175,46 +220,23 @@ export const siteAdaptations: ThemeConfig["adaptations"] = {
 };
 
 /**
- * Sizes from the house style (the house style and the radii of its site theme):
- * controls one 4 px step up (sm 32 row actions and icon buttons, md 36 buttons and inputs, lg 40),
- * supporting text 13 on a 20 px line, and radius 8 / 12 / 16 (inner, element, card). The metric value (display-3, 31 px)
- * is semibold, as the house style's MetricCard draws it.
- */
-export const siteSizes = {
-  "--size-element-sm": "32px",
-  "--size-element-md": "36px",
-  "--size-element-lg": "40px",
-  "--text-supporting-size": "0.8125rem",
-  "--text-supporting-leading": "1.5385",
-  "--radius-inner": "0.5rem",
-  "--radius-element": "0.75rem",
-  "--radius-container": "1rem",
-  "--text-display-3-weight": "var(--font-weight-semibold)",
-};
-
-/** The colour and size tokens for one Rosé Pine dark variant; light is always Dawn. */
-export const roseTokens = (dark: RosePineVariant) => {
-  const r = roles(dark);
-  return {
-    ...siteSizes,
-    ...chromeTokens(r, dark),
-    ...statusTokens(r),
-    ...dataTokens(r),
-  };
-};
-
-/**
- * The site theme, built three times: Moon (the default, this file), Main (siteMainTheme.ts) and
- * Neutral (siteNeutralTheme.ts), the last two loaded on demand. All extend Astryx's neutral theme
- * and set tokens and the type scale only: fonts,
- * components, icons (lucide) and motion come from neutral, so no Astryx component carries a style of this
- * app's own. Each file calls defineTheme itself: the build follows `extends` to carry neutral's
- * icon registry only through a direct defineTheme call.
+ * The site theme: Astryx's own look with this palette. Type sizes, control sizes, radii, component
+ * styles and motion are the library's. It does not extend the neutral theme, whose component rules
+ * bring greys of their own; only neutral's icons (lucide) are used. `astryx theme build` writes it
+ * to site.*.
  */
 export const siteTheme = defineTheme({
   name: "site",
-  extends: neutralTheme,
-  typography: siteTypography,
+  icons: neutralIconRegistry,
+  typography: siteFonts,
   adaptations: siteAdaptations,
-  tokens: roseTokens(moon),
+  tokens: {
+    ...chromeTokens,
+    ...statusTokens,
+    ...dataTokens,
+    ...syntaxTokens,
+    ...ringTokens,
+    // Weights are 400, 500 and 600.
+    "--font-weight-bold": "600",
+  },
 });

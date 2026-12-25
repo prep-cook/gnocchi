@@ -4,7 +4,6 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { CodeBlock } from "@astryxdesign/core/CodeBlock";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
-import { CodeColors } from "../../components/CodeEditor.tsx";
 import { FormDialog } from "../../components/FormDialog.tsx";
 import { t } from "../../lib/i18n.ts";
 import { diffText, locksOut, type Change } from "./settings.ts";
@@ -45,15 +44,13 @@ export function ReviewDialog({
         {locksOut(pending, location.host) && (
           <Banner status="warning" title={t("config.review.lockout", { host: location.host })} />
         )}
-        <CodeColors>
-          <CodeBlock
-            code={diffText(pending, t("config.review.unset"))}
-            language="yaml"
-            isDiff
-            hasCopyButton={false}
-            width="100%"
-          />
-        </CodeColors>
+        <CodeBlock
+          code={diffText(pending, t("config.review.unset"))}
+          language="yaml"
+          isDiff
+          hasCopyButton={false}
+          width="100%"
+        />
         <HStack hAlign="end">
           <Button
             label={t("config.review.discard")}

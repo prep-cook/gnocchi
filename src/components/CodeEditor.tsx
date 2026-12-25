@@ -1,56 +1,15 @@
-// The one code editor (CodeMirror 6) and the Rosé Pine syntax colours every code surface shares.
+// The one code editor (CodeMirror 6), in the theme's syntax colours like every code surface.
 // CodeMirror is imported when the first editor mounts, so it stays out of the first load and out
 // of every route chunk; until then the editor's box is a skeleton of the same size. The box has
 // layout.codeEditor's fixed height and scrolls inside.
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { EditorView } from "@codemirror/view";
 import { Field } from "@astryxdesign/core/Field";
 import { VStack } from "@astryxdesign/core/Layout";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
-import { defineSyntaxTheme, SyntaxTheme } from "@astryxdesign/core/theme/syntax";
-import { usePreferences } from "../app/preferences.ts";
-import type { Palette } from "../themes/site/index.ts";
 import { layout } from "../themes/site/layout.ts";
-import { dawn, main, moon, type RosePineVariant } from "../themes/site/rosePine.ts";
 
 type CodeLanguage = "yaml" | "json";
-
-// Rosé Pine's own syntax roles (rose-pine/neovim `groups` and highlights): keywords pine, strings
-// and numbers gold, booleans and functions rose, types, keys and tags foam, attributes iris,
-// punctuation and operators subtle, comments muted. Light is Dawn; dark is the chosen palette.
-const syntaxTheme = (dark: RosePineVariant, name: string) => {
-  const pair = (role: keyof RosePineVariant): [string, string] => [dawn[role], dark[role]];
-  return defineSyntaxTheme({
-    name,
-    tokens: {
-      keyword: pair("pine"),
-      string: pair("gold"),
-      comment: pair("muted"),
-      number: pair("gold"),
-      function: pair("rose"),
-      type: pair("foam"),
-      variable: pair("text"),
-      operator: pair("subtle"),
-      constant: pair("rose"),
-      tag: pair("foam"),
-      attribute: pair("iris"),
-      property: pair("foam"),
-      punctuation: pair("subtle"),
-      background: pair("surface"),
-    },
-  });
-};
-
-// Neutral has none: Astryx's syntax tokens default to the theme's palette tokens.
-const themes: Partial<Record<Palette, ReturnType<typeof syntaxTheme>>> = {
-  moon: syntaxTheme(moon, "rose-pine-moon"),
-  main: syntaxTheme(main, "rose-pine-main"),
-};
-
-export function CodeColors({ children }: { children: ReactNode }) {
-  const theme = themes[usePreferences().palette];
-  return theme ? <SyntaxTheme theme={theme}>{children}</SyntaxTheme> : children;
-}
 
 const loadCodeMirror = () =>
   Promise.all([
@@ -153,7 +112,6 @@ function extensions(
         color: "var(--color-text-secondary)",
         border: "none",
       },
-      // Rosé Pine selects with highlight med, which the theme's border token carries.
       "& .cm-selectionBackground, &.cm-focused .cm-selectionBackground": {
         backgroundColor: "var(--color-border)",
       },
@@ -269,11 +227,9 @@ export function CodeEditor({
       status={status && { ...status, messageID: statusId }}
       statusVariant="detached"
     >
-      <CodeColors>
-        {!isReady && <Skeleton width="100%" height={height} />}
-        {/* Empty until CodeMirror mounts into it, so the skeleton holds the height alone. */}
-        <VStack ref={host} />
-      </CodeColors>
+      {!isReady && <Skeleton width="100%" height={height} />}
+      {/* Empty until CodeMirror mounts into it, so the skeleton holds the height alone. */}
+      <VStack ref={host} />
     </Field>
   );
 }

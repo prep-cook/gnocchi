@@ -1,17 +1,20 @@
 import * as stylex from "@stylexjs/stylex";
 
 // The charts module's colours and geometry (src/components/charts/). Series colours are theme
-// variables that recharts takes as fill and stroke: volume is the data neutral (DESIGN.md
-// "Colour": neutral volume) and failures are the error status colour, love.
+// variables that recharts takes as fill and stroke: volume is the chart colour (DESIGN.md
+// "Colour") and failures are the error status colour.
 export const series = {
-  volume: "var(--color-data-neutral)",
+  volume: "var(--color-data-categorical-blue)",
   failed: "var(--color-error)",
 } as const;
 
 // A legend swatch, one per series above: lucide's square filled with the series colour,
 // as the dashboard templates draw it with a solid square icon.
 export const swatch = stylex.create({
-  volume: { color: "var(--color-data-neutral)", fill: "var(--color-data-neutral)" },
+  volume: {
+    color: "var(--color-data-categorical-blue)",
+    fill: "var(--color-data-categorical-blue)",
+  },
   failed: { color: "var(--color-error)", fill: "var(--color-error)" },
 });
 
@@ -21,8 +24,8 @@ export const chartGeometry = {
   margin: { top: 12, right: 16, left: 0, bottom: 4 },
   tick: { fontSize: "var(--font-size-sm)", fill: "var(--color-text-secondary)" },
   grid: "var(--color-border)",
-  // The hover band behind a bar: the translucent overlay every theme defines. tint-hover is a
-  // mixing base in neutral (opaque black or white), so it drew a solid band there.
+  // The hover band behind a bar: the translucent overlay. tint-hover is an opaque mixing
+  // base, so it would draw a solid band.
   cursor: "var(--color-overlay-hover)",
   minTickGap: 16,
 } as const;

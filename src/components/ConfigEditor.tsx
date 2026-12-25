@@ -25,7 +25,7 @@ import { lineDiff } from "../lib/compare.ts";
 import { configSaveFailure } from "../lib/configSaveFailure.ts";
 import { t } from "../lib/i18n.ts";
 import { layout } from "../themes/site/layout.ts";
-import { CodeColors, CodeEditor } from "./CodeEditor.tsx";
+import { CodeEditor } from "./CodeEditor.tsx";
 import { FormDialogHeader } from "./FormDialog.tsx";
 import { ReadError } from "./ReadError.tsx";
 
@@ -430,9 +430,5 @@ function EditorFooter({
 }
 
 function ReviewPane({ diff }: { diff: string }) {
-  return (
-    <CodeColors>
-      <CodeBlock code={diff} language="json" isDiff hasCopyButton={false} width="100%" />
-    </CodeColors>
-  );
+  return <CodeBlock code={diff} language="json" isDiff hasCopyButton={false} width="100%" />;
 }

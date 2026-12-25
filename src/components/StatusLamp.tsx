@@ -31,7 +31,7 @@ export function stateWord(s: CredState, now: number): string {
   }
 }
 
-/** The StatusDot variant each status takes; the theme maps their tokens to the Rosé Pine hues. */
+/** The StatusDot variant each status takes; the theme gives each its hue. */
 export const lampVariant = {
   ready: "success",
   cooling: "warning",

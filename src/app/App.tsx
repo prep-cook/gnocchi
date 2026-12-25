@@ -6,11 +6,10 @@ import {
   type ProviderMessagesByLocale,
 } from "@astryxdesign/core/i18n";
 import { Spinner } from "@astryxdesign/core/Spinner";
-import { Theme, type DefinedTheme } from "@astryxdesign/core/theme";
+import { Theme } from "@astryxdesign/core/theme";
 import { ToastViewport } from "@astryxdesign/core/Toast";
 import { setLocale as selectLocale, t, type Locale } from "../lib/i18n.ts";
-import { notify } from "../lib/notify.ts";
-import { defaultPalette, defaultTheme, loadPalette, type Palette } from "../themes/site/index.ts";
+import { siteTheme } from "../themes/site/index.ts";
 import { ToastBridge } from "./Notices.tsx";
 import {
   astryxMessages,
@@ -19,7 +18,6 @@ import {
   PreferencesContext,
   storeLocale,
   storeMode,
-  storePalette,
   type ThemeMode,
 } from "./preferences.ts";
 import { loadedSignedIn, loadSignedIn, PageLoadError, preloadSignedIn } from "./chunks.ts";
@@ -86,18 +84,8 @@ function Gate() {
   );
 }
 
-type ShownPalette = { name: Palette; theme: DefinedTheme };
-
-export function App({
-  messages: initialMessages,
-  palette: initialPalette,
-}: {
-  messages: ProviderMessagesByLocale;
-  palette: ShownPalette;
-}) {
+export function App({ messages: initialMessages }: { messages: ProviderMessagesByLocale }) {
   const [mode, setMode] = useState<ThemeMode>(initialMode);
-  const [palette, setPalette] = useState(initialPalette);
-  const wantedPalette = useRef(palette.name);
   const [locale, setLocale] = useState<Locale>(initialLocale);
   const [messages, setMessages] = useState(initialMessages);
   // Only the latest locale the user picked may commit; an older load that resolves later is dropped.
@@ -107,25 +95,10 @@ export function App({
 
   const preferences = {
     mode,
-    palette: palette.name,
     locale,
     setMode(next: ThemeMode) {
       setMode(next);
       storeMode(next);
-    },
-    // A palette shows once its theme is in; one that fails to load leaves the default shown.
-    setPalette(next: Palette) {
-      wantedPalette.current = next;
-      void loadPalette(next).then((theme) => {
-        if (wantedPalette.current !== next) return;
-        if (!theme) {
-          notify("error", t("app.colors.failed"));
-          setPalette({ name: defaultPalette, theme: defaultTheme });
-          return;
-        }
-        setPalette({ name: next, theme });
-        storePalette(next);
-      });
     },
     setLocale(next: Locale) {
       wantedLocale.current = next;
@@ -141,7 +114,7 @@ export function App({
   return (
     <QueryClientProvider client={queryClient}>
       <InternationalizationProvider locale={locale} messages={messages}>
-        <Theme theme={palette.theme} mode={mode}>
+        <Theme theme={siteTheme} mode={mode}>
           <PreferencesContext value={preferences}>
             <ToastViewport position="bottomEnd" maxVisible={1}>
               <ToastBridge />
