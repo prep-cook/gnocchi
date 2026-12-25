@@ -81,6 +81,7 @@ export default {
     "accounts.card.label": "{name}：{count}，{state}",
     "accounts.card.act": "{count, number} 个需要处理",
     "accounts.card.wait": "{count, number} 个等待恢复",
+    "accounts.card.unknown": "{count, number} 个状态未知",
     "accounts.card.off": "{count, number} 个已停用",
     "accounts.card.ready": "全部可用",
     "accounts.actions.of": "{name} 的操作",

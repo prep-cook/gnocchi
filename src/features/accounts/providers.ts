@@ -26,19 +26,22 @@ export type ProviderCard = {
   total: number;
   /** Accounts and key groups that serve now. */
   ready: number;
+  /** Key groups no usage report says anything about. */
+  unknown: number;
   act: number;
   wait: number;
 };
 
-const serves = new Set<Step | KeyStep>(["low", "serving", "partly", "unknown"]);
+const serves = new Set<Step | KeyStep>(["low", "serving", "partly"]);
 
 export function cardsOf(rows: Row[], entries: Entry[]): ProviderCard[] {
   const cards = new Map<string, ProviderCard>();
   const add = (id: string, step: Step | KeyStep) => {
-    const card = cards.get(id) ?? { id, total: 0, ready: 0, act: 0, wait: 0 };
+    const card = cards.get(id) ?? { id, total: 0, ready: 0, unknown: 0, act: 0, wait: 0 };
     cards.set(id, card);
     card.total++;
     if (serves.has(step)) card.ready++;
+    if (step === "unknown") card.unknown++;
     if (step === "act") card.act++;
     if (step === "wait") card.wait++;
   };

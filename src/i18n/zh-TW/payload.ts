@@ -21,6 +21,8 @@ export default {
     "payload.row.separator": "、",
     "payload.row.summary": "{action}：{fields}",
     "payload.row.withProtocol": "{model}（{protocol}）",
+    "payload.row.noModel": "未指定模型",
+    "payload.row.noFields": "沒有欄位",
     "payload.row.remove": "移除規則",
     "payload.row.removeOf": "移除 {model} 的規則",
 

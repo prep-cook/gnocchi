@@ -21,6 +21,8 @@ export default {
     "payload.row.separator": ", ",
     "payload.row.summary": "{action}: {fields}",
     "payload.row.withProtocol": "{model} ({protocol})",
+    "payload.row.noModel": "Unspecified model",
+    "payload.row.noFields": "No fields",
     "payload.row.remove": "Remove rule",
     "payload.row.removeOf": "Remove the rule for {model}",
 

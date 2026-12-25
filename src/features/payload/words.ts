@@ -1,6 +1,6 @@
 import { label } from "../../lib/credentials.ts";
 import { t } from "../../lib/i18n.ts";
-import type { Action, LineError, Rule, RuleModel } from "./rules.ts";
+import { fieldsOf, type Action, type LineError, type Rule, type RuleModel } from "./rules.ts";
 
 const actionWords: Record<Action, () => string> = {
   default: () => t("payload.action.default"),
@@ -21,10 +21,16 @@ export const actionWord = (action: Action) => actionWords[action]();
 export const effectOf = (action: Action) => effects[action]();
 export const lineErrorWord = (error: LineError) => lineErrorWords[error]();
 
-export const joined = (names: readonly string[]) => names.join(t("payload.row.separator"));
+const joined = (names: readonly string[]) => names.join(t("payload.row.separator"));
 
-/** Every model a rule applies to. */
-export const modelNames = ({ models }: Rule) => joined(models.map((model) => model.name));
+const modelWord = ({ name }: RuleModel) => name || t("payload.row.noModel");
+
+/** Every model a rule applies to; never empty, since it is the link that opens the rule. */
+export const modelNames = ({ models }: Rule) =>
+  joined((models ?? []).map(modelWord)) || t("payload.row.noModel");
+
+/** Every field a rule changes, or that it has none. */
+export const fieldNames = (rule: Rule) => joined(fieldsOf(rule)) || t("payload.row.noFields");
 
 const protocolWord = ({ protocol }: RuleModel) =>
   protocol ? label(protocol) : t("payload.add.anyProtocol");
@@ -35,7 +41,7 @@ export function protocolsOf(models: readonly RuleModel[]) {
   if (words.length < 2) return words.join("");
   return joined(
     models.map((model) =>
-      t("payload.row.withProtocol", { model: model.name, protocol: protocolWord(model) }),
+      t("payload.row.withProtocol", { model: modelWord(model), protocol: protocolWord(model) }),
     ),
   );
 }

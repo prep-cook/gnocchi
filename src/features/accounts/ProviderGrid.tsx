@@ -36,9 +36,11 @@ import { useWrites } from "./writes.tsx";
 
 const styles = stylex.create({ hidden: { display: "none" } });
 
-function stateOf({ total, ready, act, wait }: ProviderCard): { state: State; text: string } {
+function stateOf(card: ProviderCard): { state: State; text: string } {
+  const { total, ready, unknown, act, wait } = card;
   if (act) return { state: "attention", text: t("accounts.card.act", { count: act }) };
   if (wait) return { state: "waiting", text: t("accounts.card.wait", { count: wait }) };
+  if (unknown) return { state: "info", text: t("accounts.card.unknown", { count: unknown }) };
   if (ready < total)
     return { state: "off", text: t("accounts.card.off", { count: total - ready }) };
   return { state: "ready", text: t("accounts.card.ready") };

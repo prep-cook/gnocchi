@@ -67,51 +67,61 @@ const useShown = () =>
     () => focusManager.isFocused(),
   );
 
+type Handlers = {
+  onBatch: (batch: (UsageRecord | string)[]) => void;
+  onError: (error: unknown) => void;
+};
+
 /**
- * While `drains` allows, takes up to 500 records off the server's usage queue every 3 s. Reading
- * removes them for every reader, so each answer is handed to `onBatch` exactly once instead of
- * being cached, and a failure is not retried: `onError` ends the live view. Pausing or leaving the
- * page cancels the pending read and drops its answer; another tab only stops the next one.
+ * One read of the usage queue every 3 s while `isOpen`. The server removes what it hands out, so a
+ * read that was sent is never cancelled: its records go to `onBatch` whatever happened meanwhile.
+ * They are not cached, and a failure is not retried. A read that waits for the network outlives
+ * `enabled`, so `canRead` is asked again just before it goes out.
  */
+export const drainQuery = (
+  isOpen: boolean,
+  canRead: () => boolean,
+  { onBatch, onError }: Handlers,
+) => ({
+  queryKey: logKeys.queue,
+  queryFn: async () => {
+    if (!canRead()) return 0;
+    try {
+      const batch = await drainUsageQueue(500);
+      onBatch(batch);
+      return batch.length;
+    } catch (error) {
+      onError(error);
+      throw error;
+    }
+  },
+  enabled: isOpen,
+  refetchInterval: DRAIN_MS,
+  refetchIntervalInBackground: false,
+  refetchOnWindowFocus: false,
+  retry: false,
+  gcTime: 0,
+});
+
+/** Whether the queue may be read, outside the render. */
+function drainGate() {
+  let isOpen = false;
+  return { isOpen: () => isOpen, set: (next: boolean) => void (isOpen = next) };
+}
+
+/** Takes up to 500 records off the server's usage queue every 3 s while `drains` allows. */
 export function useUsageDrain({
   isLive,
   isOpenTab,
-  onBatch,
-  onError,
-}: {
-  isLive: boolean;
-  isOpenTab: boolean;
-  onBatch: (batch: (UsageRecord | string)[]) => void;
-  onError: (error: unknown) => void;
-}) {
-  const client = useQueryClient();
+  ...handlers
+}: { isLive: boolean; isOpenTab: boolean } & Handlers) {
   const isVisible = useShown();
-  const [run] = useState(() => ({ id: 0 }));
+  const isOpen = drains({ isLive, isOpenTab, isVisible });
+  const [gate] = useState(drainGate);
+  // Declared before the query, whose first read then finds the gate open.
   useEffect(() => {
-    if (!isLive) return;
-    return () => {
-      run.id++;
-      void client.cancelQueries({ queryKey: logKeys.queue });
-    };
-  }, [isLive, client, run]);
-  useQuery({
-    queryKey: logKeys.queue,
-    queryFn: async ({ signal }) => {
-      const started = run.id;
-      try {
-        const batch = await drainUsageQueue(500, signal);
-        if (started === run.id) onBatch(batch);
-        return batch.length;
-      } catch (error) {
-        if (started === run.id && !signal.aborted) onError(error);
-        throw error;
-      }
-    },
-    enabled: drains({ isLive, isOpenTab, isVisible }),
-    refetchInterval: DRAIN_MS,
-    refetchIntervalInBackground: false,
-    refetchOnWindowFocus: false,
-    retry: false,
-    gcTime: 0,
-  });
+    gate.set(isOpen);
+    return () => gate.set(false);
+  }, [gate, isOpen]);
+  useQuery(drainQuery(isOpen, gate.isOpen, handlers));
 }

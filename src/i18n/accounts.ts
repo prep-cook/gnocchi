@@ -86,6 +86,7 @@ export default {
     "accounts.card.label": "{name}: {count}, {state}",
     "accounts.card.act": "{count, plural, one {# needs handling} other {# need handling}}",
     "accounts.card.wait": "{count, number} waiting to recover",
+    "accounts.card.unknown": "{count, number} not known yet",
     "accounts.card.off": "{count, number} switched off",
     "accounts.card.ready": "All usable",
     "accounts.actions.of": "Actions for {name}",

@@ -5,21 +5,26 @@ import { useUsageDrain } from "./queries.ts";
 
 const CLOCK_MS = 10_000;
 
-/** The time, advanced every 10 s while the browser tab is shown and as soon as it is shown again. */
-function useClock() {
-  const [now, setNow] = useState(() => Date.now());
+/**
+ * While `isRunning`, sets the time now and every 10 s while the browser tab is shown, and as soon
+ * as it is shown again.
+ */
+function useClock(isRunning: boolean, setNow: (now: number) => void) {
   useEffect(() => {
+    if (!isRunning) return;
     const tick = () => {
       if (focusManager.isFocused()) setNow(Date.now());
     };
+    // The time may have stood still for long.
+    const first = setTimeout(tick);
     const timer = setInterval(tick, CLOCK_MS);
     const unsubscribe = focusManager.subscribe(tick);
     return () => {
+      clearTimeout(first);
       clearInterval(timer);
       unsubscribe();
     };
-  }, []);
-  return now;
+  }, [isRunning, setNow]);
 }
 
 /**
@@ -38,8 +43,9 @@ export function useLiveRequests({
   const [isStarted, setStarted] = useState(false);
   const [held, setHeld] = useState<LiveRequest[]>([]);
   const [failure, setFailure] = useState<unknown>(null);
-  const now = useClock();
+  const [now, setNow] = useState(() => Date.now());
   const requests = useMemo(() => recent(held, now).reverse(), [held, now]);
+  useClock(isOpenTab && requests.length > 0, setNow);
   useUsageDrain({
     isLive: isStarted && !isPaused && !isOff,
     isOpenTab,

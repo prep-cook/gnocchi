@@ -44,12 +44,12 @@ export type UsageRecord = {
 
 /**
  * Take up to `count` records off the server's queue. Reading removes them for every reader, so
- * this runs only while the user has the live view on. Records that are not JSON arrive as strings.
+ * this runs only while the user has the live view on, and it takes no signal: the records of a
+ * cancelled read are lost. Records that are not JSON arrive as strings.
  */
-export const drainUsageQueue = async (count: number, signal?: AbortSignal) => {
+export const drainUsageQueue = async (count: number) => {
   const drained = await request<components["schemas"]["DrainedUsage"]>(routes.drainUsageQueue, {
     query: { count },
-    signal,
   });
   return drained.records as (UsageRecord | string)[];
 };

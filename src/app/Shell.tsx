@@ -261,6 +261,8 @@ export function Shell() {
   const [{ view }] = useHashParams();
   const current = navItemOf(route, view);
   const title = current.title();
+  // Two pages can share a route (Models and Payload rules), so the route alone does not name one.
+  const page = hrefOf(current);
   useDocumentTitle(t("app.document.pageTitle", { title }));
   usePrefetchPages();
   const Page = route.page;
@@ -268,7 +270,7 @@ export function Shell() {
   return (
     <AppShell contentPadding={0} sideNav={<PageNav current={current} />}>
       <ServerUnreachable />
-      <QueryBoundary resetKey={route.id}>
+      <QueryBoundary resetKey={page}>
         <Suspense
           key={route.id}
           fallback={
@@ -279,7 +281,7 @@ export function Shell() {
         >
           <PageWarning />
           <Page />
-          <FocusHeading />
+          <FocusHeading key={page} />
         </Suspense>
       </QueryBoundary>
       <Dialogs />

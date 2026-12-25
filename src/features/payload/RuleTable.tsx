@@ -14,8 +14,8 @@ import { LoadingTable } from "../../components/loadingRows.tsx";
 import { t } from "../../lib/i18n.ts";
 import { layout } from "../../themes/site/layout.ts";
 import { roles } from "../../themes/site/roles.ts";
-import { actionOf, fieldsOf, type RuleRow } from "./rules.ts";
-import { actionWord, joined, modelNames } from "./words.ts";
+import { actionOf, type RuleRow } from "./rules.ts";
+import { actionWord, fieldNames, modelNames } from "./words.ts";
 
 /** Takes focus when `focused` turns true: the row that moved up into a removed rule's place. */
 function RemoveButton({
@@ -79,7 +79,6 @@ function columnsOf(isMobile: boolean, props: Props): TableColumn<RuleRow>[] {
   const model = (row: RuleRow) => (
     <ModelLink row={row} isOpen={row.key === props.openKey} onOpen={() => props.onOpen(row)} />
   );
-  const fields = (row: RuleRow) => joined(fieldsOf(row.rule));
   const remove: TableColumn<RuleRow> = {
     key: "actions",
     header: <VisuallyHidden>{t("payload.col.actions")}</VisuallyHidden>,
@@ -104,7 +103,7 @@ function columnsOf(isMobile: boolean, props: Props): TableColumn<RuleRow>[] {
             <Text type={roles.textType.supporting} color="secondary" maxLines={1}>
               {t("payload.row.summary", {
                 action: actionWord(actionOf(row.kind)),
-                fields: fields(row),
+                fields: fieldNames(row.rule),
               })}
             </Text>
           </VStack>
@@ -124,7 +123,7 @@ function columnsOf(isMobile: boolean, props: Props): TableColumn<RuleRow>[] {
       key: "fields",
       header: t("payload.col.fields"),
       width: proportional(3),
-      renderCell: (row) => <Text>{fields(row)}</Text>,
+      renderCell: (row) => <Text>{fieldNames(row.rule)}</Text>,
     },
     remove,
   ];

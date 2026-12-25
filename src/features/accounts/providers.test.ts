@@ -10,14 +10,14 @@ const account = (id: string, provider: string, fields: Partial<Credential> = {})
   ({ id, name: id, auth_index: "", status: "active", provider, ...fields }) as Credential;
 const rows = (...list: Credential[]) =>
   toRows(list, { limits: () => null, hasSource: () => false }, now);
-const entry = (family: Family, disabled = false): Entry => ({
+const entry = (family: Family, disabled = false, isReported = true): Entry => ({
   family,
   index: 0,
   group: { "@id": "g", disabled },
   name: "g",
   keys: [{ key: { "@id": "k" }, traffic: null }],
   traffic: null,
-  isReported: true,
+  isReported,
 });
 
 test("a card counts accounts and key groups together", () => {
@@ -30,7 +30,13 @@ test("a card counts accounts and key groups together", () => {
     account("c", "claude", { disabled: true }),
   );
   assert.deepEqual(cardsOf(list, [entry("claude"), entry("claude", true)]), [
-    { id: "claude", total: 5, ready: 2, act: 0, wait: 1 },
+    { id: "claude", total: 5, ready: 2, unknown: 0, act: 0, wait: 1 },
+  ]);
+});
+
+test("a key group whose usage could not be read is unknown, not usable", () => {
+  assert.deepEqual(cardsOf([], [entry("claude", false, false), entry("claude", true, false)]), [
+    { id: "claude", total: 2, ready: 0, unknown: 1, act: 0, wait: 0 },
   ]);
 });
 

@@ -20,9 +20,12 @@ export const actionOf = (kind: Kind) => actionByKind[kind];
 
 export const protocols = ["openai", "claude", "gemini", "codex", "antigravity"] as const;
 
-export type RuleModel = { name: string; protocol?: string };
-/** A filter's params are the paths it removes; every other rule maps a path to its value. */
-export type Rule = { models: RuleModel[]; params: string[] | Record<string, unknown> };
+export type RuleModel = { name?: string; protocol?: string };
+/**
+ * A filter's params are the paths it removes; every other rule maps a path to its value. The server
+ * accepts a rule without params, and the config's schema promises none of the rest.
+ */
+export type Rule = { models?: RuleModel[]; params?: string[] | Record<string, unknown> };
 
 /** The rules stored for `kind`; a kind the config lacks has none. */
 export function rulesOf(config: Config, kind: Kind): Rule[] {
@@ -30,9 +33,9 @@ export function rulesOf(config: Config, kind: Kind): Rule[] {
   return requests?.payload?.[kind] ?? [];
 }
 
-/** What a rule sets or removes: its paths. */
+/** What a rule sets or removes: its paths, none for a rule without params. */
 export const fieldsOf = ({ params }: Rule) =>
-  Array.isArray(params) ? params : Object.keys(params);
+  Array.isArray(params) ? params : Object.keys(params ?? {});
 
 /** One stored rule with its place: `key` is `<kind>:<index>`. */
 export type RuleRow = { key: string; kind: Kind; index: number; rule: Rule };

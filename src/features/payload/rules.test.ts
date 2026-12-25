@@ -68,7 +68,7 @@ test("rows keep the order the rules are applied in and name their place", () => 
     configOf({ filter: [rule("a", ["user"])], override: [rule("b"), rule("a"), rule("b")] }),
   );
   assert.deepEqual(
-    rows.map((row) => [row.key, row.rule.models[0].name]),
+    rows.map((row) => [row.key, row.rule.models?.[0].name]),
     [
       ["override:0", "b"],
       ["override:1", "a"],
@@ -81,6 +81,7 @@ test("rows keep the order the rules are applied in and name their place", () => 
 test("fieldsOf names an object's paths and a filter's entries", () => {
   assert.deepEqual(fieldsOf(rule("a", { a: 1, "b.c": 2 })), ["a", "b.c"]);
   assert.deepEqual(fieldsOf(rule("a", ["a", "b"])), ["a", "b"]);
+  assert.deepEqual(fieldsOf({ models: [{ name: "*" }] }), []);
 });
 
 test("after a removal the focus goes to the next rule of the kind, then to any", () => {
