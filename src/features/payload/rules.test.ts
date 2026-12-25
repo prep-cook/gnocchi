@@ -2,12 +2,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   fieldCount,
-  groupByModel,
   isList,
   isRule,
   modelsOf,
   NO_MODEL,
   parseParams,
+  rowsOf,
   rulesOf,
   storedRules,
   UNREADABLE,
@@ -56,8 +56,8 @@ test("a model entry that is not an object shows as its JSON and nothing throws",
   assert.deepEqual(modelsOf({}), []);
 });
 
-test("rules group by model name, a two-model rule under both, keeping each entry's place", () => {
-  const groups = groupByModel([
+test("a rule has a row for each of its models, and an entry without a readable one has a row", () => {
+  const rows = rowsOf([
     { kind: "default", entries: [{ models: [{ name: "a" }, { name: "b" }], params: { x: 1 } }] },
     {
       kind: "filter",
@@ -65,15 +65,34 @@ test("rules group by model name, a two-model rule under both, keeping each entry
     },
   ]);
   assert.deepEqual(
-    groups.map((g) => [g.name, g.rows.map((r) => r.key)]),
+    rows.map((r) => [r.name, r.key]),
     [
-      ["a", ["default:0", "filter:0"]],
-      ["b", ["default:0"]],
-      [UNREADABLE, ["filter:1"]],
-      [NO_MODEL, ["filter:2"]],
+      ["a", "default:0"],
+      ["b", "default:0"],
+      ["a", "filter:0"],
+      [UNREADABLE, "filter:1"],
+      [NO_MODEL, "filter:2"],
     ],
   );
-  assert.deepEqual(groups[0].rows[1].model, { name: "a", protocol: "gemini" });
+  assert.equal(new Set(rows.map((r) => r.id)).size, rows.length);
+  assert.deepEqual(rows[2].model, { name: "a", protocol: "gemini" });
+});
+
+test("rules keep the order they are applied in, so the last row that matches a model wins", () => {
+  const rule = (name: string, x: number) => ({ models: [{ name }], params: { x } });
+  const rows = rowsOf([
+    { kind: "override", entries: [rule("gpt-4*", 1), rule("gpt-*", 2), rule("gpt-4*", 3)] },
+    { kind: "filter", entries: [rule("gpt-*", 4)] },
+  ]);
+  assert.deepEqual(
+    rows.map((r) => [r.name, r.key, r.rule?.params]),
+    [
+      ["gpt-4*", "override:0", { x: 1 }],
+      ["gpt-*", "override:1", { x: 2 }],
+      ["gpt-4*", "override:2", { x: 3 }],
+      ["gpt-*", "filter:0", { x: 4 }],
+    ],
+  );
 });
 
 test("fieldCount counts an object's paths and a filter's entries", () => {
