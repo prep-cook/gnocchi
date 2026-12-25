@@ -9,5 +9,5 @@ test("a rule that leaves out its models, a name or its params still says so in w
   assert.equal(modelNames({ models: [{ protocol: "openai" }] }), "Unspecified model");
   assert.equal(fieldNames({ models: [{ name: "*" }], params: ["a", "b"] }), "a, b");
   assert.equal(fieldNames({ models: [{ name: "*" }] }), "No fields");
-  assert.equal(protocolsOf([{ name: "a" }]), protocolsOf([{}]));
+  assert.deepEqual(protocolsOf([{ name: "a" }]), protocolsOf([{}]));
 });

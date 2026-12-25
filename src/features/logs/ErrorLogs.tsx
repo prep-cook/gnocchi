@@ -11,6 +11,7 @@ import { useAction } from "../../app/useAction.ts";
 import { actionsColumn } from "../../components/actionsColumn.tsx";
 import { icons } from "../../components/icons.ts";
 import { LoadingTable } from "../../components/loadingRows.tsx";
+import { NoMatch } from "../../components/Narrowed.tsx";
 import { ReadError } from "../../components/ReadError.tsx";
 import { downloadErrorLog, type ErrorLogFile } from "../../lib/api/logs.ts";
 import { saveBlob } from "../../lib/download.ts";
@@ -82,10 +83,12 @@ export function ErrorLogs({
   term,
   isPhone,
   hrefOf,
+  onClear,
 }: {
   term: string;
   isPhone: boolean;
   hrefOf: (name: string) => string;
+  onClear: (() => void) | undefined;
 }) {
   const files = useErrorLogs(true);
   const columns = columnsOf(isPhone, hrefOf, useDownload());
@@ -114,8 +117,7 @@ export function ErrorLogs({
       />
     );
   const shown = filesMatching(files.data, term);
-  if (!shown.length)
-    return <EmptyState title={t("logs.empty.noMatch")} headingLevel={roles.heading.section} />;
+  if (!shown.length) return <NoMatch title={t("logs.empty.noMatch")} onClear={onClear} />;
   return (
     <Table<ErrorLogFile>
       data={shown}

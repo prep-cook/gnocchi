@@ -19,10 +19,10 @@ import { AppLog } from "./AppLog.tsx";
 import { ErrorFileDetails } from "./ErrorFile.tsx";
 import { ErrorLogs } from "./ErrorLogs.tsx";
 import { Filters, isTab } from "./Filters.tsx";
-import { lineAt, shownLines, type LevelFilter } from "./lines.ts";
+import { filesMatching, lineAt, shownLines, type LevelFilter } from "./lines.ts";
 import { argOf, matching } from "./live.ts";
 import { LiveRequests } from "./LiveRequests.tsx";
-import { useLogTail } from "./queries.ts";
+import { useErrorLogs, useLogTail } from "./queries.ts";
 import { LineDetails, LiveDetails } from "./RequestDetails.tsx";
 import { useLiveRequests } from "./useLiveRequests.ts";
 
@@ -112,6 +112,20 @@ function useRecords(
   return { live, shownLive, tail, shownLog, isUsageOff, isFileOff };
 }
 
+/** The rows the search and the filter leave of a list that has rows; else undefined. */
+function useCount(
+  { tab, filter }: ReturnType<typeof useLogsRoute>,
+  { live, shownLive, tail, shownLog, isFileOff }: ReturnType<typeof useRecords>,
+  term: string,
+) {
+  const files = useErrorLogs(tab === "errors").data;
+  const isSearching = term.trim() !== "";
+  if (!isSearching && !filter) return undefined;
+  if (tab === "errors") return files?.length ? filesMatching(files, term).length : undefined;
+  if (tab === "app") return !isFileOff && tail.data?.lines.length ? shownLog.length : undefined;
+  return live.requests.length ? shownLive.length : undefined;
+}
+
 /** The open row's details. An ID this page holds no row for still shows the request's log. */
 function panelOf(
   { tab, arg }: ReturnType<typeof useLogsRoute>,
@@ -146,15 +160,19 @@ function Body({
   records,
   term,
   onStart,
+  onClear,
 }: {
   route: ReturnType<typeof useLogsRoute>;
   records: ReturnType<typeof useRecords>;
   term: string;
   onStart: () => void;
+  /** Absent while neither a search nor a filter narrows the list. */
+  onClear: (() => void) | undefined;
 }) {
   const isPhone = useMediaQuery(layout.phone);
   const isAvailable = useAvailable();
-  if (tab === "errors") return <ErrorLogs term={term} isPhone={isPhone} hrefOf={hrefOf} />;
+  if (tab === "errors")
+    return <ErrorLogs term={term} isPhone={isPhone} hrefOf={hrefOf} onClear={onClear} />;
   if (tab === "app")
     return (
       <AppLog
@@ -163,6 +181,7 @@ function Body({
         isOff={records.isFileOff}
         isPhone={isPhone}
         hrefOf={hrefOf}
+        onClear={onClear}
       />
     );
   return (
@@ -174,6 +193,7 @@ function Body({
       canStart={isAvailable(routes.drainUsageQueue)}
       onStart={onStart}
       hrefOf={hrefOf}
+      onClear={onClear}
     />
   );
 }
@@ -188,6 +208,11 @@ export default function Logs() {
   const records = useRecords(route, source?.keys, isPaused, filters);
   useFocusBack(arg);
   const canPause = tab === "app" ? !records.isFileOff : records.live.isStarted;
+  const count = useCount(route, records, filters.term);
+  const clear = () => {
+    filters.setTerm("");
+    setParams({ filter: undefined }, "replace");
+  };
   const start = () => {
     setPaused(false);
     records.live.start();
@@ -217,11 +242,19 @@ export default function Logs() {
             setParams({ filter: value === "all" ? undefined : value }, "replace")
           }
           source={source}
+          count={count}
+          onClear={clear}
         />
       }
       panel={panelOf(route, records, () => goTo(hrefOf("")))}
     >
-      <Body route={route} records={records} term={filters.term} onStart={start} />
+      <Body
+        route={route}
+        records={records}
+        term={filters.term}
+        onStart={start}
+        onClear={count === undefined ? undefined : clear}
+      />
     </PageFrame>
   );
 }
