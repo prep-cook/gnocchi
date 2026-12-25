@@ -104,16 +104,6 @@ export const switchCredentials = (accounts: Credential[], disabled: boolean) =>
     body: { updates: accounts.map((a) => ({ ...named(a), disabled })) },
   });
 
-type CredentialModel = {
-  id: string;
-  display_name?: string;
-  type?: string;
-  owned_by?: string;
-};
-
-export const listCredentialModels = (id: string, signal?: AbortSignal) =>
-  request<{ models: CredentialModel[] }>(routes.listCredentialModels, { params: { id }, signal });
-
 /** The credential file as saved. */
 export const downloadCredential = (id: string, signal?: AbortSignal) =>
   request<Blob>(routes.downloadCredential, { params: { id }, signal, as: "blob" });

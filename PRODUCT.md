@@ -1,6 +1,6 @@
 # gnocchi
 
-The dashboard is the management interface embedded in cooker, an AI gateway that began as a rewrite of CLIProxyAPI. The server binary serves it at `/management.html`, and the dashboard talks only to that server: the Management API (`/admin/v0`), plus `GET /v1/models` with a client key when the Use with tools dialog on the Client keys page tests the key. The dashboard is the most visible part of the launch, so it must look authored and remain quick to use.
+The dashboard is the management interface embedded in cooker, an AI gateway that began as a rewrite of CLIProxyAPI. The server binary serves it at `/management.html`, and the dashboard talks only to that server: the Management API (`/admin/v0`), plus `GET /v1/models` with a client key when the Set up a tool dialog tests the key. The dashboard is the most visible part of the launch, so it must look authored and remain quick to use.
 
 ## Operator and environment
 
@@ -11,7 +11,7 @@ The operator opens the dashboard with these questions, in this order: whether tr
 ## Contract
 
 - The data contract is cooker's management API, recorded in `contract/`.
-- A server may lack a route. It answers such a route with an empty 404. The dashboard is delivered with its server, so it sends no probes: an action that gets this answer is shown as disabled from then on, with one line naming it. Reads that fail this way show a "not available on this server" state that names the route.
+- A server may lack a route. It answers such a route with an empty 404. The dashboard is delivered with its server, so it sends no probes: an action that gets this answer is shown as disabled from then on. Reads that fail this way show a "not available on this server" state that names the route.
 
 ## Non-negotiables
 

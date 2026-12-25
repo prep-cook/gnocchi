@@ -57,15 +57,13 @@ type Money = { amount: number; currency: string };
 
 /**
  * One usage window. `used` is percent used, or null when the limit has no ceiling (an
- * uncapped extra-usage budget) and only `extra` applies. `source` is the signal-name
- * prefix a passive window was read from. `extra` is Claude's extra-usage spend and its monthly
- * limit, null when there is none.
+ * uncapped extra-usage budget) and only `extra` applies: Claude's
+ * extra-usage spend and its monthly limit, null when there is none.
  */
 export type Window = {
   label: WindowLabel;
   used: number | null;
   reset: string;
-  source?: string;
   extra?: { spent: Money; limit: Money | null };
 };
 const clamp = (n: number) => Math.round(Math.max(0, Math.min(100, n)) * 10) / 10;
@@ -210,7 +208,6 @@ export function signalWindows(p: string, quota: QuotaObservation | undefined): W
             : after >= 0 && at
               ? new Date(at + after * 1000).toISOString()
               : "",
-        source: `x-codex-${w}-`,
       });
     }
   else if (p === "claude")
@@ -231,7 +228,6 @@ export function signalWindows(p: string, quota: QuotaObservation | undefined): W
         label: { name },
         used: clamp(used * 100),
         reset: reset.getTime() > 0 ? reset.toISOString() : "",
-        source,
       });
     }
   else if (p === "devin")
@@ -242,17 +238,7 @@ export function signalWindows(p: string, quota: QuotaObservation | undefined): W
           label: { name: w === "daily" ? "daily" : "weekly" },
           used: clamp(100 - left),
           reset: sig[`${w}_quota_reset_at`] || "",
-          source: `${w}_quota_`,
         });
     }
   return out;
 }
-
-/** Signals no window was read from (code-review limits, credits, retry-after), to show as they are. */
-export const otherSignals = (
-  quota: QuotaObservation | undefined,
-  windows: Window[],
-): [string, string][] =>
-  Object.entries<string>(quota?.signals || {}).filter(
-    ([k]) => !windows.some((w) => w.source && k.toLowerCase().startsWith(w.source)),
-  );

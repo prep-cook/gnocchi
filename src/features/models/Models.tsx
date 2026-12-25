@@ -1,173 +1,243 @@
-// Models tab, from the `table-filter` template: which models a client can ask for, and where each
-// goes. The template's LayoutHeader is PageFrame's: the search, the family filter and the view
-// switch sit in it as the template's filter row; the detail docks at the end (a bottom sheet on
-// phones). The catalog and its rules (aliases, exclusion patterns) are two views of one table.
-// Deviations from the template:
-// - No PowerSearch, saved views, selection, density switch or infinite batches: the catalog is
-//   short and static; a plain search and one family filter answer the question, and long lists
-//   page at 20 rows (DESIGN.md "Pages").
-// - The view switch (Models / Rules) is a SegmentedControl in the filter row: a choice inside one
-//   view, not a tab strip (the side nav switches between Models and Payload rules).
-// - Phones keep the table with two columns (model with its family and status as a second line,
-//   and the row menu) instead of the template's card list: the rows stay one pattern.
-import { useRef, useState, type ReactNode } from "react";
-import { Text } from "@astryxdesign/core/Text";
-import { icons } from "../../components/icons.ts";
+// Models: which models a client can ask for, and the aliases and exclusions that change that. Both
+// tabs are one table in foldable groups under one search and provider filter.
+import { useState, type RefObject } from "react";
+import { Button } from "@astryxdesign/core/Button";
+import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { useClipboard, useMediaQuery } from "@astryxdesign/core/hooks";
+import { Icon } from "@astryxdesign/core/Icon";
+import { HStack, StackItem, VStack } from "@astryxdesign/core/Layout";
+import { Selector } from "@astryxdesign/core/Selector";
+import { Tab, TabList } from "@astryxdesign/core/TabList";
+import type { TableColumn } from "@astryxdesign/core/Table";
+import { TextInput } from "@astryxdesign/core/TextInput";
 import { AddButton } from "../../app/AddButton.tsx";
 import { PageFrame } from "../../app/PageFrame.tsx";
-import { useHashParams } from "../../app/useHashRoute.ts";
+import { icons } from "../../components/icons.ts";
+import { LoadingTable } from "../../components/loadingRows.tsx";
+import { providerIcon } from "../../components/ProviderIcon.tsx";
 import { ReadError } from "../../components/ReadError.tsx";
+import { label } from "../../lib/credentials.ts";
 import { t } from "../../lib/i18n.ts";
+import { layout } from "../../themes/site/layout.ts";
 import { roles } from "../../themes/site/roles.ts";
-import { AddAliasDialog, type DialogStart } from "./AddAliasDialog.tsx";
-import { CatalogTable, type ModelActions } from "./CatalogTable.tsx";
-import { ExcludeDialog } from "./ExcludeDialog.tsx";
-import {
-  channels,
-  isChannel,
-  isPartlyExcluded,
-  type Channel,
-  type ModelRow,
-  type RuleRow,
-} from "./modelConfig.ts";
-import { ModelPanel } from "./ModelPanel.tsx";
-import { RulesTable } from "./RulesTable.tsx";
-import { Toolbar, type View } from "./Toolbar.tsx";
+import { Grouped } from "./Grouped.tsx";
+import { modelColumns, useFocusBack, type ModelActions } from "./modelColumns.tsx";
+import { channels, inStepOrder, ruleRows, type ModelRow, type RuleRow } from "./modelConfig.ts";
+import { ModelDetails } from "./ModelDetails.tsx";
+import { ruleColumns } from "./ruleColumns.tsx";
+import { AliasDialog, ExcludeDialog, type DialogStart } from "./RuleDialog.tsx";
 import { useModelRows } from "./useModelRows.ts";
 import { useModelSettings, type ModelSettings } from "./useModelSettings.ts";
+import { useModelView } from "./useModelView.ts";
+import { useRowFocus } from "./useRowFocus.ts";
 import { useRuleRemoval } from "./useRuleRemoval.tsx";
+import { groupOf, stepName } from "./words.ts";
 
-type Dialog = { kind: "alias" | "exclude"; start: DialogStart };
+/** `stored` is called once the dialog's write is in, for a dialog a row's menu opened. */
+type Dialog = { kind: "alias" | "exclude"; start: DialogStart; stored?: () => void };
 
-/** The hash keys of this tab: filters, view, page and the open model, so Back restores them. */
-function useModelParams() {
-  const [params, setParams] = useHashParams();
-  const family = isChannel(params.channel) ? params.channel : undefined;
+type View = ReturnType<typeof useModelView>;
+type Data = ReturnType<typeof useModelRows>;
+
+/** Both tabs' rows in the order of their groups, and the groups that are folded. */
+function useItems(data: Data) {
+  // The groups that ask nothing of the operator start folded.
+  const [folded, setFolded] = useState(
+    () => new Set([stepName("excluded"), stepName("unlisted"), stepName("unconnected")]),
+  );
+  const onFold = (group: string) =>
+    setFolded((now) => {
+      const next = new Set(now);
+      if (!next.delete(group)) next.add(group);
+      return next;
+    });
+  const models = data.models && inStepOrder(data.models).map((r) => ({ ...r, group: groupOf(r) }));
+  const groups = { alias: t("models.group.aliases"), excluded: t("models.group.exclusions") };
+  const rules =
+    data.rules &&
+    (["alias", "excluded"] as const).flatMap((kind) =>
+      (data.rules ?? []).filter((r) => r.kind === kind).map((r) => ({ ...r, group: groups[kind] })),
+    );
+  return { models, rules, folded, onFold };
+}
+
+/** The data, the dialogs and what a row can do. */
+function useModelPage() {
+  const view = useModelView();
+  const settings = useModelSettings();
+  const data = useModelRows(settings, view.provider, view.query);
+  const items = useItems(data);
+  const [dialog, setDialog] = useState<Dialog | null>(null);
+  const removal = useRuleRemoval(settings.busy, settings.removeRule, settings.holders);
+  const rows: { key: string; group: string }[] =
+    (view.tab === "rules" ? items.rules : items.models) ?? [];
+  const { search, bind, mark } = useRowFocus(
+    rows.filter((r) => !items.folded.has(r.group)),
+    dialog !== null || removal.isOpen,
+  );
+  const { copy } = useClipboard({ announce: t("models.row.copied") });
+  const start = (row?: ModelRow): DialogStart => ({
+    channel: row?.channel ?? view.provider ?? channels[0],
+    model: row?.id,
+  });
+  const remove = (key: string, rule: RuleRow) => {
+    const stored = mark(key);
+    void removal.ask(rule).then((isRemoved) => isRemoved && stored());
+  };
+  const actions: ModelActions = {
+    onOpen: (row) => view.setOpen(row.key),
+    onCopy: (id) => void copy(id),
+    onAlias: (row) => setDialog({ kind: "alias", start: start(row) }),
+    onExclude: (row) => setDialog({ kind: "exclude", start: start(row), stored: mark(row.key) }),
+    // Allowing again removes the pattern that hides the model.
+    onAllow: (row) => {
+      const [rule] = ruleRows(row.channel, [], [row.excludedBy ?? ""]);
+      if (rule) remove(row.key, rule);
+    },
+  };
+  const open =
+    view.tab === "models" ? items.models?.find((r) => r.key === view.openKey) : undefined;
   return {
-    family,
-    query: params.q ?? "",
-    view: params.list === "rules" ? ("rules" as const) : ("models" as const),
-    page: Number(params.page) || 1,
-    openKey: params.model,
-    // A new filter or view starts at its first page.
-    set: (changes: Record<string, string | undefined>, mode: "push" | "replace" = "push") =>
-      setParams({ page: undefined, ...changes }, mode),
-    setPage: (page: number) => setParams({ page: page > 1 ? String(page) : undefined }, "push"),
-    setOpen: (key: string | undefined) => setParams({ model: key }, "push"),
+    view,
+    settings,
+    data,
+    items,
+    open,
+    dialog,
+    setDialog,
+    start,
+    removal,
+    actions,
+    removeRule: (rule: RuleRow) => remove(rule.key, rule),
+    search,
+    bind,
   };
 }
 
-const allowRow = (row: ModelRow, excluded: string[]): RuleRow => ({
-  key: `${row.channel}/excluded`,
-  channel: row.channel,
-  kind: "excluded",
-  index: excluded.indexOf(row.excludedBy ?? ""),
-  pattern: row.excludedBy ?? "",
-  confirmed: row.excludedBy ?? "",
-});
+type Page = ReturnType<typeof useModelPage>;
 
-const excludeAction = (onClick: () => void) => ({
-  label: t("models.page.exclude"),
-  icon: icons.exclude,
-  onClick,
-});
-
-export default function Models() {
-  const p = useModelParams();
-  const settings = useModelSettings();
-  const data = useModelRows(settings, p.family, p.query);
-  const [dialog, setDialog] = useState<Dialog | null>(null);
-  const addButton = useRef<HTMLButtonElement>(null);
-  const removal = useRuleRemoval(settings.busy, settings.removeRule, settings.holders);
-  const open = data.models?.find((row) => row.key === p.openKey);
-  const start = (model?: ModelRow): DialogStart => ({
-    channel: model?.channel ?? p.family ?? channels[0],
-    model: model?.id,
-  });
-  const actions: ModelActions = {
-    onAlias: (row) => setDialog({ kind: "alias", start: start(row) }),
-    onExclude: (row) => setDialog({ kind: "exclude", start: start(row) }),
-    onAllow: (row) => void removal.ask(allowRow(row, settings.excluded(row.channel) ?? [])),
-  };
-  const clear = () => p.set({ q: undefined, channel: undefined });
-  const isFiltered = !!p.query || !!p.family;
-
+/** The tabs over the search and the provider filter. */
+function Filters({ view, search }: { view: View; search: RefObject<HTMLInputElement | null> }) {
+  const placeholder =
+    view.tab === "rules" ? t("models.filter.searchRules") : t("models.filter.search");
   return (
-    <PageFrame
-      title={t("models.page.title")}
-      width="full"
-      meta={metaLine(p.view, data.models, data.rules)}
-      secondary={[excludeAction(() => setDialog({ kind: "exclude", start: start() }))]}
-      actions={
-        <AddButton
-          ref={addButton}
-          label={t("models.page.add")}
-          onClick={() => setDialog({ kind: "alias", start: start() })}
+    <VStack gap={4}>
+      <TabList value={view.tab} onChange={view.setTab} hasDivider>
+        <Tab
+          value="models"
+          label={t("models.tab.models")}
+          icon={<Icon icon={icons.models} size="sm" />}
         />
-      }
-      toolbar={
-        <Toolbar
-          query={p.query}
-          family={p.family}
-          view={p.view}
-          onQuery={(q) => p.set({ q }, "replace")}
-          onFamily={(family) => p.set({ channel: family, model: undefined })}
-          onView={(view) => p.set({ list: view === "rules" ? view : undefined, model: undefined })}
+        <Tab
+          value="rules"
+          label={t("models.tab.rules")}
+          icon={<Icon icon={icons.alias} size="sm" />}
         />
-      }
-      panel={p.view === "models" ? panelOf(open, actions, () => p.setOpen(undefined)) : undefined}
-    >
-      <ReadErrors settings={settings} data={data} view={p.view} />
-      {p.view === "models" ? (
-        <CatalogTable
-          rows={data.models}
-          isFiltered={isFiltered}
-          page={p.page}
-          openKey={open?.key}
-          actions={actions}
-          onOpen={(row) => p.setOpen(row.key)}
-          onPage={p.setPage}
-          onClear={clear}
+      </TabList>
+      <HStack gap={2} vAlign="center">
+        <StackItem size="fill">
+          <TextInput
+            ref={search}
+            label={placeholder}
+            isLabelHidden
+            placeholder={placeholder}
+            startIcon={icons.search}
+            hasClear
+            value={view.query}
+            onChange={view.setQuery}
+          />
+        </StackItem>
+        <Selector
+          label={t("models.col.family")}
+          isLabelHidden
+          value={view.provider ?? "all"}
+          onChange={view.setProvider}
+          options={[
+            { value: "all", label: t("models.filter.allFamilies") },
+            ...channels.map((id) => ({ value: id, label: label(id), icon: providerIcon(id) })),
+          ]}
         />
-      ) : (
-        <RulesTable
-          rows={data.rules}
-          isFiltered={isFiltered}
-          page={p.page}
-          fallback={addButton}
-          onRemove={removal.ask}
-          onPage={p.setPage}
-          onClear={clear}
-        />
-      )}
-      <Dialogs
-        dialog={dialog}
-        settings={settings}
-        modelsOf={data.modelsOf}
-        onClose={() => setDialog(null)}
-      />
-      {removal.dialog}
-    </PageFrame>
+      </HStack>
+    </VStack>
   );
 }
 
-const panelOf = (open: ModelRow | undefined, actions: ModelActions, onClose: () => void) =>
-  open && {
-    label: t("models.panel.label", { model: open.id }),
-    content: <ModelPanel row={open} actions={actions} onClose={onClose} />,
-    onClose,
-  };
-
-/** A failed config or account read, and the families whose catalog could not be read, each with Retry. */
-function ReadErrors({
-  settings,
-  data,
-  view,
+/** One tab's table: a skeleton, an empty state or the grouped rows. */
+function Listing<T extends Record<string, unknown> & { key: string; group: string }>({
+  page,
+  rows,
+  columns,
+  what,
+  lines,
+  empty,
+  noMatch,
 }: {
-  settings: ModelSettings;
-  data: ReturnType<typeof useModelRows>;
-  view: View;
+  page: Page;
+  rows: T[] | undefined;
+  columns: TableColumn<T>[];
+  what: string;
+  lines: 1 | 2;
+  /** Undefined where no rows can also mean that they could not be read. */
+  empty: string | undefined;
+  noMatch: string;
 }) {
+  const { view, settings, items } = page;
+  if (!rows)
+    return settings.config.isError ? null : (
+      <LoadingTable label={t("app.read.loading", { what })} columns={columns} lines={lines} />
+    );
+  if (rows.length)
+    return <Grouped rows={rows} columns={columns} folded={items.folded} onFold={items.onFold} />;
+  if (view.query || view.provider)
+    return (
+      <EmptyState
+        icon={<Icon icon={icons.search} size="lg" />}
+        title={noMatch}
+        headingLevel={roles.heading.section}
+        actions={<Button label={t("models.empty.clear")} onClick={view.clear} />}
+      />
+    );
+  if (!empty) return null;
+  return (
+    <EmptyState
+      icon={<Icon icon={icons.models} size="lg" />}
+      title={empty}
+      headingLevel={roles.heading.section}
+    />
+  );
+}
+
+function Tables({ page }: { page: Page }) {
+  const { view, data, items, actions } = page;
+  const isNarrow = useMediaQuery(layout.phone);
+  if (view.tab === "rules")
+    return (
+      <Listing
+        page={page}
+        rows={items.rules}
+        columns={ruleColumns(isNarrow, page.removeRule, page.bind)}
+        what={t("models.tab.rules")}
+        lines={isNarrow ? 2 : 1}
+        empty={t("models.empty.rules")}
+        noMatch={t("models.empty.noRuleMatch")}
+      />
+    );
+  return (
+    <Listing
+      page={page}
+      rows={items.models}
+      columns={modelColumns(isNarrow, page.open?.key, actions, page.bind)}
+      what={t("models.tab.models")}
+      lines={1}
+      empty={data.failed.length ? undefined : t("models.empty.catalog")}
+      noMatch={t("models.empty.noMatch")}
+    />
+  );
+}
+
+/** A failed config or account read, and the providers whose catalog failed, each with Retry. */
+function ReadErrors({ settings, data, view }: { settings: ModelSettings; data: Data; view: View }) {
+  const isModels = view.tab === "models";
   return (
     <>
       {settings.config.isError && (
@@ -177,14 +247,14 @@ function ReadErrors({
           retry={() => void settings.config.refetch()}
         />
       )}
-      {data.credentials.isError && view === "models" && (
+      {isModels && data.credentials.isError && (
         <ReadError
           error={data.credentials.error}
           what={t("models.read.accounts")}
           retry={() => void data.credentials.refetch()}
         />
       )}
-      {data.failed.length > 0 && view === "models" && (
+      {isModels && data.failed.length > 0 && (
         <ReadError
           error={data.failure}
           what={t("models.read.catalog", { families: data.failedNames })}
@@ -195,22 +265,13 @@ function ReadErrors({
   );
 }
 
-function Dialogs({
-  dialog,
-  settings,
-  modelsOf,
-  onClose,
-}: {
-  dialog: Dialog | null;
-  settings: ModelSettings;
-  modelsOf: (channel: Channel) => string[];
-  onClose: () => void;
-}): ReactNode {
+function Dialogs({ page }: { page: Page }) {
+  const { dialog, settings, setDialog } = page;
+  const onClose = () => setDialog(null);
   if (dialog?.kind === "alias")
     return (
-      <AddAliasDialog
+      <AliasDialog
         start={dialog.start}
-        modelsOf={modelsOf}
         usable={settings.usable}
         isLoadingAccounts={settings.isLoadingAccounts}
         aliasesOf={(channel) => settings.aliases(channel) ?? []}
@@ -224,35 +285,54 @@ function Dialogs({
       <ExcludeDialog
         start={dialog.start}
         isExcluded={settings.isExcluded}
-        stillServing={settings.stillServing}
         busy={settings.busy}
-        exclude={settings.exclude}
+        exclude={async (channel, pattern) => {
+          const isStored = await settings.exclude(channel, pattern);
+          if (isStored) dialog.stored?.();
+          return isStored;
+        }}
         onClose={onClose}
       />
     );
   return null;
 }
 
-/**
- * The one line under the title: what the view lists, counted once on the screen. Null while
- * loading, so PageFrame holds the line and nothing moves.
- */
-function metaLine(view: View, models: ModelRow[] | undefined, rules: RuleRow[] | undefined) {
-  if (view === "models" && models) {
-    const excluded = models.filter((row) => row.excludedBy && !isPartlyExcluded(row)).length;
-    return (
-      <Text type={roles.textType.supporting} color="secondary">
-        {t("models.page.meta", { count: models.length, excluded })}
-      </Text>
-    );
-  }
-  if (view === "rules" && rules) {
-    const aliases = rules.filter((row) => row.kind === "alias").length;
-    return (
-      <Text type={roles.textType.supporting} color="secondary">
-        {t("models.page.rulesMeta", { aliases, patterns: rules.length - aliases })}
-      </Text>
-    );
-  }
-  return null;
+export default function Models() {
+  const page = useModelPage();
+  const { view, settings, data, open, setDialog, start } = page;
+  useFocusBack(open?.key);
+  const close = () => view.setOpen(undefined);
+  return (
+    <PageFrame
+      title={t("models.page.title")}
+      secondary={[
+        {
+          label: t("models.page.exclude"),
+          icon: icons.off,
+          onClick: () => setDialog({ kind: "exclude", start: start() }),
+        },
+      ]}
+      actions={
+        <AddButton
+          label={t("models.page.add")}
+          onClick={() => setDialog({ kind: "alias", start: start() })}
+        />
+      }
+      toolbar={<Filters view={view} search={page.search} />}
+      panel={
+        open && {
+          label: t("models.panel.label", { model: open.id }),
+          content: (
+            <ModelDetails row={open} onAlias={() => page.actions.onAlias(open)} onClose={close} />
+          ),
+          onClose: close,
+        }
+      }
+    >
+      <ReadErrors settings={settings} data={data} view={view} />
+      <Tables page={page} />
+      <Dialogs page={page} />
+      {page.removal.dialog}
+    </PageFrame>
+  );
 }

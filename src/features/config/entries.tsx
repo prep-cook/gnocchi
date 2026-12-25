@@ -1,0 +1,78 @@
+// The server's settings as the rows of the settings dialog.
+import { Button } from "@astryxdesign/core/Button";
+import type { SettingsEntry, SettingsGroup } from "../../app/settings/SettingsRows.tsx";
+import { hinted, jsonSections } from "../../i18n/config.ts";
+import { t } from "../../lib/i18n.ts";
+import { strategies, strategyHelp } from "../../lib/routing.ts";
+import { SettingControl } from "./SettingControl.tsx";
+import { sectionIcons, settingIcons } from "./settingIcons.ts";
+import { cards, settingId, settingsOf, shown, type Group, type Setting } from "./settings.ts";
+import type { SettingsDraft } from "./useSettingsDraft.ts";
+
+type Hinted = (typeof hinted)[number];
+const isHinted = (id: string): id is Hinted => (hinted as readonly string[]).includes(id);
+
+/** What the chosen option does, or what to enter where the name alone does not say it. */
+function hintOf(setting: Setting, value: unknown) {
+  const id = settingId(setting);
+  if (setting.kind === "choice") {
+    const chosen = strategies.find((s) => s === (value ?? setting.fallback));
+    return chosen && strategyHelp(chosen);
+  }
+  return isHinted(id) ? t(`config.hint.${id}`) : undefined;
+}
+
+function entryOf(setting: Setting, { config, values, set }: SettingsDraft): SettingsEntry {
+  const id = settingId(setting);
+  const value = config.data && shown(config.data, setting, values);
+  return {
+    id: setting.path,
+    title: t(`config.label.${id}`),
+    hint: hintOf(setting, value),
+    icon: settingIcons[id],
+    control: (
+      <SettingControl
+        setting={setting}
+        value={value}
+        onChange={(next) => set(setting.path, next)}
+      />
+    ),
+  };
+}
+
+export const settingsGroups = (group: Group, draft: SettingsDraft): SettingsGroup[] =>
+  cards[group].map((card) => ({
+    title: t(`config.card.${card}`),
+    entries: settingsOf(card).map((setting) => entryOf(setting, draft)),
+  }));
+
+/** The config key of each section without controls. */
+export const jsonPaths = {
+  client: "client",
+  multimedia: "multimedia",
+  upstream: "upstream",
+  models: "models",
+  modelRouters: "model-routers",
+} as const;
+
+/** The sections without controls, each opened as JSON by its config key. */
+export const jsonGroups = (open: (key: string) => void): SettingsGroup[] => [
+  {
+    title: t("config.card.json"),
+    entries: jsonSections.map((key) => ({
+      id: key,
+      title: t(`config.json.${key}`),
+      hint: t(`config.jsonHint.${key}`),
+      icon: sectionIcons[key],
+      control: (
+        <Button
+          label={t("config.sections.editOf", { name: t(`config.json.${key}`) })}
+          variant="secondary"
+          onClick={() => open(jsonPaths[key])}
+        >
+          {t("config.sections.edit")}
+        </Button>
+      ),
+    })),
+  },
+];

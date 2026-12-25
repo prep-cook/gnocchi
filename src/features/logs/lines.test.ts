@@ -1,7 +1,7 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import type { LogPage } from "../../lib/api/logs.ts";
-import { appendPage, MAX_LINES, parseLine, shownLines } from "./lines.ts";
+import { appendPage, lineAt, MAX_LINES, parseLine, shownLines } from "./lines.ts";
 
 const page = (lines: string[], cursor: string, reset = false): LogPage => ({
   lines,
@@ -84,4 +84,16 @@ test("shown: a level keeps that level and worse, and drops lines without one", (
     shownLines(lines, "a1", true, "error").map((l) => l.parsed?.message),
     ["upstream 502"],
   );
+});
+
+test("open: a request's worst line speaks for it; a line without a request opens alone", () => {
+  const lines = [
+    "[2026-11-08 12:00:01] [aa] [info ] in",
+    "[2026-11-08 12:00:02] [aa] [error] broke",
+    "[2026-11-08 12:00:03] [aa] [info ] out",
+    "plain",
+  ].map(parseLine);
+  assert.equal(lineAt(lines, "aa")?.parsed?.message, "broke");
+  assert.equal(lineAt(lines, "~3")?.text, "plain");
+  assert.equal(lineAt(lines, "bb"), undefined);
 });

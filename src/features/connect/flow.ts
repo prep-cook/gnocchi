@@ -1,34 +1,14 @@
-// The pure parts of a provider sign-in: which providers there are, whether a sign-in link may be
-// opened, and which account a finished sign-in added.
+// The pure parts of a provider sign-in: whose page it is on, whether a sign-in link may be opened,
+// and which account a finished sign-in added.
 import type { Credential } from "../../lib/api/credentials.ts";
 import { label, provider } from "../../lib/credentials.ts";
-import type { Status } from "../../themes/site/index.ts";
+import { signInProviders } from "../../lib/signInProviders.ts";
 
-export const builtIn = [
-  "claude",
-  "codex",
-  "antigravity",
-  "kimi",
-  "kimi-ai",
-  "xai",
-  "devin",
-  "meta",
-];
 // The server catches these providers' redirects on its local callback port when asked.
 const forwarded = new Set(["claude", "codex", "antigravity", "xai", "devin"]);
 export const isForwarded = (p: string) => forwarded.has(p);
 
-export type Phase = "wait" | "verifying" | "ok" | "refused" | "error" | "unknown" | "cancelled";
-
-export const phaseStatus = {
-  wait: "cooling",
-  verifying: "cooling",
-  ok: "ready",
-  refused: "failing",
-  error: "failing",
-  unknown: "disabled",
-  cancelled: "disabled",
-} as const satisfies Record<Phase, Status>;
+export type Phase = "wait" | "verifying" | "ok" | "refused" | "error" | "unknown";
 
 /** Whose page the operator approves on. */
 export const owner = (p: string) => (p === "codex" ? "OpenAI" : label(p));
@@ -56,7 +36,7 @@ export type Seen = Map<string, Credential>;
 
 // Only built-in providers are matched.
 const mine = (p: string, seen: Seen | null, now: Credential[] | null) =>
-  seen && now && builtIn.includes(p) ? now.filter((c) => provider(c) === p) : [];
+  seen && now && signInProviders.includes(p) ? now.filter((c) => provider(c) === p) : [];
 
 /**
  * The account a sign-in the server no longer remembers added: exactly one new name of this

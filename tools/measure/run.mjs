@@ -67,14 +67,15 @@ const ROUTES = {
 };
 
 // The values each role must have, per viewport: the library's type and control sizes, the house
-// style's spacing. The sidebar is 260 wide at 1440, so the h1 starts 24 inside the main area. A role
-// not listed here is only required to agree across routes.
+// style's spacing. The sidebar is 240 wide at 1440, so the title starts 24 inside the main area; its
+// 28 px line is centred in the 32 px row that starts 24 from the top. A role not listed here is only
+// required to agree across routes.
 const EXPECTED = {
   "1440x900": {
-    h1Size: "24px",
+    h1Size: "20px",
     h1Weight: "600",
-    h1Left: 284,
-    h1Top: 24,
+    h1Left: 264,
+    h1Top: 26,
     contentInset: "24px",
     hScroll: 0,
     primaryButton: 32,
@@ -83,7 +84,7 @@ const EXPECTED = {
     cardPadding: "20px",
   },
   "390x844": {
-    h1Size: "24px",
+    h1Size: "20px",
     h1Weight: "600",
     h1Left: 16,
     contentInset: "16px",

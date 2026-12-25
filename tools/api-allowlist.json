@@ -9,6 +9,7 @@
   { "method": "GET", "path": "/admin/v0/credential-sources", "reason": "Online CLI logins read the source documents they render against; the dashboard lists credentials through /admin/v0/credentials." },
   { "method": "POST", "path": "/admin/v0/credential-sources/batch", "reason": "Online CLI logins save rendered credential documents atomically; dashboard logins persist on the server." },
   { "method": "GET", "path": "/admin/v0/credentials/{id}", "reason": "The list has every member the Accounts panel shows." },
+  { "method": "GET", "path": "/admin/v0/credentials/{id}/models", "reason": "The Models page lists models by provider; no page lists those of one account." },
   { "method": "DELETE", "path": "/admin/v0/credentials/{id}", "reason": "The dashboard deletes through the batch, one file or several." },
   { "method": "POST", "path": "/admin/v0/credentials/{id}/quota/fetch", "reason": "Declarative quota probes are for admin clients; the dashboard reads usage through /admin/v0/probes." },
   { "method": "GET", "path": "/admin/v0/sign-ins/callback", "reason": "The provider's browser redirect lands here without the management key; the dashboard never fetches it." },

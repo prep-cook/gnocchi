@@ -218,7 +218,7 @@ export function useWrites(repick: (accounts: Credential[]) => void) {
       title={question?.title ?? ""}
       description={question?.description ?? ""}
       actionLabel={question?.actionLabel ?? ""}
-      cancelLabel={t("accounts.confirm.cancel")}
+      cancelLabel={t("app.dialog.cancel")}
       onAction={() => {
         question?.run();
         setQuestion(null);

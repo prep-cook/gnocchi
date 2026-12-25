@@ -1,114 +1,136 @@
-// The Astryx page template settings-dialog: a side rail of panels beside the panel, one frame
-// height for every panel, and below the narrow breakpoint a title row, a tab strip and the panel.
-// Every setting here applies to this browser only, which the Appearance panel says once. About
-// reports the server and this build.
-
-import { lazy, Suspense, useId, useState, type ReactNode } from "react";
+// Every setting in one dialog, `?open=settings&section=` over any page: the sections and a search at
+// the side, the open section's cards beside them, and on a phone the sections as tabs. Changes to
+// the server collect until they are reviewed and saved; appearance applies at once.
+import { useState, type ReactNode } from "react";
 import * as stylex from "@stylexjs/stylex";
-import { Info, Keyboard, Paintbrush, Settings } from "lucide-react";
 import { Button } from "@astryxdesign/core/Button";
-import { Dialog } from "@astryxdesign/core/Dialog";
+import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
 import { Divider } from "@astryxdesign/core/Divider";
+import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { useMediaQuery } from "@astryxdesign/core/hooks";
-import { Icon, type IconProps } from "@astryxdesign/core/Icon";
-import { IconButton } from "@astryxdesign/core/IconButton";
-import { HStack, Layout, LayoutContent, StackItem, VStack } from "@astryxdesign/core/Layout";
-import { Spinner } from "@astryxdesign/core/Spinner";
+import { Icon } from "@astryxdesign/core/Icon";
+import {
+  HStack,
+  Layout,
+  LayoutContent,
+  LayoutFooter,
+  StackItem,
+  VStack,
+} from "@astryxdesign/core/Layout";
 import { SideNav, SideNavItem, SideNavSection } from "@astryxdesign/core/SideNav";
+import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Heading, Text } from "@astryxdesign/core/Text";
+import { TextInput } from "@astryxdesign/core/TextInput";
+import { icons } from "../../components/icons.ts";
+import { ReadError } from "../../components/ReadError.tsx";
+import {
+  groupOf,
+  isValid,
+  JsonDialog,
+  jsonGroups,
+  ReviewDialog,
+  settingId,
+  settingsGroups,
+  useSettingsDraft,
+} from "../../features/config";
+import { useAbout } from "../../features/system";
 import { t } from "../../lib/i18n.ts";
-import { useDialogParam } from "../pages/PageDialog.tsx";
-import { AppearancePanel } from "./AppearancePanel.tsx";
-import { PanelHeading } from "./PanelHeading.tsx";
-import { row } from "./SettingsRows.tsx";
-import { ShortcutsPanel } from "./ShortcutsPanel.tsx";
+import { notify } from "../../lib/notify.ts";
 import { layout } from "../../themes/site/layout.ts";
+import { roles } from "../../themes/site/roles.ts";
+import { useHashParams } from "../useHashRoute.ts";
+import { useAppearance } from "./appearance.tsx";
+import { findSettings, isSection, sectionIcons, sectionIds, sectionNav } from "./sections.ts";
+import type { SectionId } from "./sections.ts";
+import { row, SettingsCard, SettingsRow, type SettingsGroup } from "./SettingsRows.tsx";
 
 const styles = stylex.create({
-  // SideNav sets a starting width but no flex-shrink, so the pane would squeeze the rail.
-  sideNav: {
-    flexShrink: 0,
-  },
-  // Pinned for the whole scroll and taking no height, so it overlays the heading's line.
-  closeAnchor: {
-    position: "sticky",
-    insetBlockStart: 0,
-    zIndex: 1,
-    height: 0,
-  },
-  // Opaque, or the body scrolls visibly through the button.
-  closeBacking: {
-    display: "flex",
-    backgroundColor: "var(--color-background-surface)",
-    borderRadius: "var(--radius-element)",
-  },
+  sideNav: { flexShrink: 0 },
+  section: { paddingBlock: "var(--spacing-2)" },
 });
 
-type PanelId = "appearance" | "shortcuts" | "about";
+/** The open section, in the hash, and every section's settings. */
+function useSettings() {
+  const [params, setParams] = useHashParams();
+  const [term, setTerm] = useState("");
+  const draft = useSettingsDraft();
+  const about = useAbout();
+  const appearance = useAppearance();
+  const groups: Record<SectionId, SettingsGroup[]> = {
+    routing: settingsGroups("routing", draft),
+    access: settingsGroups("access", draft),
+    network: settingsGroups("network", draft),
+    requests: settingsGroups("requests", draft),
+    logs: settingsGroups("logs", draft),
+    advanced: jsonGroups((key) => setParams({ key }, "push")),
+    appearance,
+    about,
+  };
+  const isSearching = term.trim() !== "";
+  const open: SectionId = isSection(params.section) ? params.section : "routing";
+  return {
+    ...{ draft, open, term, setTerm, isSearching },
+    shown: isSearching ? findSettings(groups, term, (id) => t(`app.section.${id}`)) : groups[open],
+    select: (section: SectionId) => {
+      setTerm("");
+      setParams({ section }, "push");
+    },
+  };
+}
 
-const About = lazy(() =>
-  import("../../features/system/index.ts").then((m) => ({ default: m.About })),
+type Settings = ReturnType<typeof useSettings>;
+
+const SettingsSearch = ({ settings }: { settings: Settings }) => (
+  <TextInput
+    label={t("app.settings.search")}
+    isLabelHidden
+    placeholder={t("app.settings.search")}
+    size="sm"
+    width="100%"
+    hasClear
+    startIcon={icons.search}
+    value={settings.term}
+    onChange={settings.setTerm}
+  />
 );
 
-/** The one list both shells read. */
-const PANELS: {
-  id: PanelId;
-  label: () => string;
-  icon: IconProps["icon"];
-  body: () => ReactNode;
-}[] = [
-  {
-    id: "appearance",
-    label: () => t("app.settings.appearance"),
-    icon: Paintbrush,
-    body: () => <AppearancePanel />,
-  },
-  {
-    id: "shortcuts",
-    label: () => t("app.settings.shortcuts"),
-    icon: Keyboard,
-    body: () => <ShortcutsPanel />,
-  },
-  {
-    id: "about",
-    label: () => t("app.settings.about"),
-    icon: Info,
-    body: () => (
-      <Suspense fallback={<Spinner aria-label={t("app.settings.about")} />}>
-        <About />
-      </Suspense>
-    ),
-  },
-];
-
-const panelOf = (id: PanelId) => PANELS.find((p) => p.id === id) ?? PANELS[0];
-
-type ShellProps = {
-  titleId: string;
-  active: PanelId;
-  onSelect: (panel: PanelId) => void;
-  onClose: () => void;
-};
-
-function CloseButton({ onClose }: { onClose: () => void }) {
+function Panel({ settings }: { settings: Settings }) {
+  const { draft, open, shown, isSearching } = settings;
+  const { config } = draft;
+  const isServer = isSearching || sectionNav[0].items.includes(open);
   return (
-    <IconButton
-      label={t("app.settings.close")}
-      variant="ghost"
-      size="sm"
-      icon={<Icon icon="close" size="sm" />}
-      onClick={onClose}
-    />
+    // Keyed so that another section starts at its top, and dropped changes leave the fields.
+    <VStack key={`${isSearching ? "search" : open} ${draft.round}`} gap={4} xstyle={row.panel}>
+      {isServer && config.isError && (
+        <ReadError
+          error={config.error}
+          what={t("config.page.what")}
+          retry={() => void config.refetch()}
+        />
+      )}
+      {isSearching && !shown.length && (
+        <EmptyState
+          icon={<Icon icon={icons.search} size="lg" />}
+          title={t("app.settings.noMatch")}
+          headingLevel={roles.heading.card}
+        />
+      )}
+      {shown.map((g) => (
+        <SettingsCard key={g.title} title={g.title}>
+          {g.entries.map(({ id, ...entry }) => (
+            <SettingsRow key={id} {...entry} />
+          ))}
+        </SettingsCard>
+      ))}
+    </VStack>
   );
 }
 
-function SettingsSideNav({ titleId, active, onSelect }: Omit<ShellProps, "onClose">) {
+function SectionNav({ settings }: { settings: Settings }) {
   return (
     <SideNav
       aria-label={t("app.settings.sections")}
       xstyle={styles.sideNav}
-      // Hand-set rather than SideNavHeading, whose heading is pinned to the large text size; the
-      // inset and row height are SideNavHeading's own.
       header={
         <HStack
           gap={2}
@@ -116,167 +138,187 @@ function SettingsSideNav({ titleId, active, onSelect }: Omit<ShellProps, "onClos
           paddingInline={2}
           minHeight={layout.settingsDialog.headingRow}
         >
-          <Heading level={4} id={titleId}>
+          <Heading level={roles.heading.inCard} accessibilityLevel={1}>
             {t("app.settings.title")}
           </Heading>
         </HStack>
       }
+      topContent={<SettingsSearch settings={settings} />}
     >
-      <SideNavSection title={t("app.settings.sections")} isHeaderHidden>
-        {PANELS.map((panel) => (
-          <SideNavItem
-            key={panel.id}
-            label={panel.label()}
-            // Pre-rendered: SideNavItem tints an icon it renders itself one step dimmer than its label.
-            icon={<Icon icon={panel.icon} size="sm" color="primary" />}
-            isSelected={panel.id === active}
-            onClick={() => onSelect(panel.id)}
-          />
-        ))}
-      </SideNavSection>
+      {sectionNav.map((n) => (
+        <SideNavSection key={n.id} title={t(`app.sectionNav.${n.id}`)} xstyle={styles.section}>
+          {n.items.map((id) => (
+            <SideNavItem
+              key={id}
+              label={t(`app.section.${id}`)}
+              // Drawn here: an icon SideNavItem draws itself is one step dimmer than its label.
+              icon={<Icon icon={sectionIcons[id]} size="sm" color="primary" />}
+              isSelected={!settings.isSearching && id === settings.open}
+              onClick={() => settings.select(id)}
+            />
+          ))}
+        </SideNavSection>
+      ))}
     </SideNav>
   );
 }
 
-function ContentPane({ active, onClose }: Pick<ShellProps, "active" | "onClose">) {
-  return (
-    <LayoutContent isScrollable padding={4}>
-      {/* width 100%: without it the sticky box shrinks to the button and lands over the title. */}
-      <HStack width="100%" hAlign="end" xstyle={styles.closeAnchor}>
-        <HStack xstyle={styles.closeBacking}>
-          <CloseButton onClose={onClose} />
-        </HStack>
-      </HStack>
-      <VStack gap={4} xstyle={row.panel}>
-        <HStack gap={2} vAlign="start">
-          <StackItem size="fill">
-            <PanelHeading>{panelOf(active).label()}</PanelHeading>
-          </StackItem>
-          <VStack aria-hidden="true" width={layout.settingsDialog.closeColumn} />
-        </HStack>
-        {panelOf(active).body()}
-      </VStack>
-    </LayoutContent>
-  );
-}
+type FrameProps = { settings: Settings; footer: ReactNode; onOpenChange: (open: boolean) => void };
 
-/** The rail laid on its side at phone width. */
-function PanelTabs({ active, onSelect }: Pick<ShellProps, "active" | "onSelect">) {
+function WideFrame({ settings, footer, onOpenChange }: FrameProps) {
+  const { isSearching, open } = settings;
   return (
-    <HStack
-      as="nav"
-      aria-label={t("app.settings.sections")}
-      gap={1}
-      wrap="nowrap"
-      isScrollable
-      paddingInline={3}
-      paddingBlock={2}
-    >
-      {PANELS.map((panel) => (
-        <Button
-          key={panel.id}
-          label={panel.label()}
-          icon={<Icon icon={panel.icon} size="sm" />}
-          variant={panel.id === active ? "secondary" : "ghost"}
-          size="sm"
-          aria-current={panel.id === active ? "page" : undefined}
-          onClick={() => onSelect(panel.id)}
+    <Layout
+      start={<SectionNav settings={settings} />}
+      content={
+        <Layout
+          height="fill"
+          padding={4}
+          header={
+            <DialogHeader
+              title={isSearching ? t("app.settings.results") : t(`app.section.${open}`)}
+              subtitle={isSearching ? undefined : t(`app.sectionHint.${open}`)}
+              onOpenChange={onOpenChange}
+              hasDivider={false}
+            />
+          }
+          content={
+            <LayoutContent isScrollable padding={4}>
+              <VStack paddingBlockStart={2}>
+                <Panel settings={settings} />
+              </VStack>
+            </LayoutContent>
+          }
+          footer={footer}
         />
-      ))}
-    </HStack>
+      }
+    />
   );
 }
 
-function NarrowShell({ titleId, active, onSelect, onClose }: ShellProps) {
+function NarrowFrame({ settings, footer, onOpenChange }: FrameProps) {
   return (
-    <VStack gap={0} height="100%">
-      <HStack gap={2} vAlign="center" paddingInline={3} paddingBlock={3}>
+    <Layout
+      height="fill"
+      padding={4}
+      header={
+        <DialogHeader
+          title={t("app.settings.title")}
+          onOpenChange={onOpenChange}
+          hasDivider={false}
+        />
+      }
+      content={
+        <LayoutContent padding={0}>
+          <VStack gap={0} height="100%">
+            <VStack paddingInline={4} paddingBlockStart={2}>
+              <SettingsSearch settings={settings} />
+            </VStack>
+            <VStack paddingInline={4} paddingBlock={2}>
+              <TabList
+                aria-label={t("app.settings.sections")}
+                size="sm"
+                value={settings.isSearching ? "" : settings.open}
+                onChange={(id) => isSection(id) && settings.select(id)}
+              >
+                {sectionIds.map((id) => (
+                  <Tab
+                    key={id}
+                    value={id}
+                    label={t(`app.section.${id}`)}
+                    icon={<Icon icon={sectionIcons[id]} size="sm" />}
+                  />
+                ))}
+              </TabList>
+            </VStack>
+            <Divider />
+            <StackItem size="fill">
+              <VStack padding={4} isScrollable height="100%">
+                <Panel settings={settings} />
+              </VStack>
+            </StackItem>
+          </VStack>
+        </LayoutContent>
+      }
+      footer={footer}
+    />
+  );
+}
+
+/** Shown while there is something to save; pressing it lists the changes before they are written. */
+function SaveFooter({ settings, onReview }: { settings: Settings; onReview: () => void }) {
+  const { pending, action } = settings.draft;
+  const review = () => {
+    const wrong = pending.find((c) => !isValid(c.setting, c.after));
+    if (!wrong) return onReview();
+    settings.select(groupOf(wrong.setting));
+    notify(
+      "error",
+      t("config.save.invalid", { setting: t(`config.label.${settingId(wrong.setting)}`) }),
+    );
+  };
+  return (
+    <LayoutFooter>
+      <HStack gap={2} vAlign="center">
         <StackItem size="fill">
-          {/* A title row, not a navigation head: the panel's own heading is the only one here. */}
-          <Text type="label" id={titleId}>
-            {t("app.settings.title")}
+          <Text type={roles.textType.supporting} color="secondary" role="status">
+            {t("config.save.pending", { count: pending.length })}
           </Text>
         </StackItem>
-        <CloseButton onClose={onClose} />
+        <Button
+          label={t("config.save.button")}
+          variant="primary"
+          isLoading={action.busy}
+          onClick={review}
+        />
       </HStack>
-      <Divider />
-      <PanelTabs active={active} onSelect={onSelect} />
-      <Divider />
-      <StackItem size="fill">
-        <VStack gap={4} padding={4} isScrollable height="100%" xstyle={row.panel}>
-          <PanelHeading>{panelOf(active).label()}</PanelHeading>
-          {panelOf(active).body()}
-        </VStack>
-      </StackItem>
-    </VStack>
+    </LayoutFooter>
   );
 }
 
-function SettingsDialog({
-  isOpen,
-  onOpenChange,
-  initial,
-}: {
-  isOpen: boolean;
-  onOpenChange: (isOpen: boolean) => void;
-  initial: PanelId;
-}) {
-  const [active, setActive] = useState<PanelId>(initial);
-  const titleId = useId();
+export default function SettingsDialog({ onClose }: { onClose: () => void }) {
+  const settings = useSettings();
+  const [isReviewing, setReviewing] = useState(false);
   const isNarrow = useMediaQuery(layout.settingsDialog.narrowViewport);
-  const close = () => onOpenChange(false);
+  const { draft } = settings;
+  const { pending, action } = draft;
+  const onOpenChange = (open: boolean) => !open && !action.busy && onClose();
+  const Frame = isNarrow ? NarrowFrame : WideFrame;
   return (
     <Dialog
-      isOpen={isOpen}
+      isOpen
       onOpenChange={onOpenChange}
       purpose="form"
       width={layout.settingsDialog.width}
       maxHeight={layout.settingsDialog.height}
       padding={0}
-      aria-labelledby={titleId}
+      aria-label={t("app.settings.title")}
     >
-      {/* One height for every panel: the panel scrolls, the frame does not grow. */}
+      {/* One height for every section: the panel scrolls, the frame does not grow. */}
       <VStack height={layout.settingsDialog.height}>
-        {isNarrow ? (
-          <NarrowShell titleId={titleId} active={active} onSelect={setActive} onClose={close} />
-        ) : (
-          <Layout
-            start={<SettingsSideNav titleId={titleId} active={active} onSelect={setActive} />}
-            content={<ContentPane active={active} onClose={close} />}
-          />
-        )}
+        <Frame
+          settings={settings}
+          onOpenChange={onOpenChange}
+          footer={
+            pending.length > 0 && (
+              <SaveFooter settings={settings} onReview={() => setReviewing(true)} />
+            )
+          }
+        />
       </VStack>
+      <JsonDialog action={action} />
+      {isReviewing && pending.length > 0 && (
+        <ReviewDialog
+          pending={pending}
+          busy={action.busy}
+          onSave={() => void draft.save(pending).then((ok) => ok && setReviewing(false))}
+          onDiscard={() => {
+            setReviewing(false);
+            draft.reset();
+          }}
+          onClose={() => setReviewing(false)}
+        />
+      )}
     </Dialog>
-  );
-}
-
-/**
- * The side nav's settings button and the dialog it opens; closing returns focus to it. `?open=about`
- * opens it on About.
- */
-export function SettingsButton() {
-  const [isOpen, setOpen] = useState(false);
-  const about = useDialogParam("about");
-  const label = t("app.settings.title");
-  return (
-    <>
-      <IconButton
-        label={label}
-        tooltip={label}
-        variant="ghost"
-        icon={<Icon icon={Settings} size="sm" />}
-        onClick={() => setOpen(true)}
-      />
-      <SettingsDialog
-        // Remounted per opening reason, so each starts on its own panel.
-        key={about.isOpen ? "about" : "button"}
-        isOpen={isOpen || about.isOpen}
-        initial={about.isOpen ? "about" : "appearance"}
-        onOpenChange={(open) => {
-          setOpen(open);
-          if (!open && about.isOpen) about.close();
-        }}
-      />
-    </>
   );
 }

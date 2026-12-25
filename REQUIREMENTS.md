@@ -24,7 +24,7 @@ Before every release, run the performance harness (`tools/perf/README.md`) and c
 | JS heap after 5 min of polling | ≤ baseline | 23.0 MB after forced collection, 15.9 MB after load (same runs) | before-release comparison |
 | Idle CPU on Accounts | ≤ baseline | 1.95% of one core over 60 s with its polls, 0.91% between polls (same runs) | before-release comparison |
 | Select all, main thread | ≤ baseline | 97.7 ms including the click (same runs) | before-release comparison |
-| Type scale (size / line height, px) | No limit set | h1 24/32 600; h2 20/28 600; h3 17/24 600; h4 14/20 600; body 14/20 400; label 14/20 500; code 14/20; supporting 12/20; metric 29/36 400 (the library's defaults, Astryx 0.7.35, not measured in a browser) | `DESIGN.md`; `tools/check-ui.mjs` |
+| Type scale (size / line height, px) | No limit set | h1 24/32 600 (not used: a page's title is drawn as h2); h2 20/28 600; h3 17/24 600; h4 14/20 600; body 14/20 400; label 14/20 500; code 14/20; supporting 12/20; metric 29/36 400 (the library's defaults, Astryx 0.7.35, not measured in a browser) | `DESIGN.md`; `tools/check-ui.mjs` |
 | Spacing (px) | No limit set | between sections 24; between cards 16; card inset 20; label to field 4 (2026-12-24, Chromium 160.0.8195.19) | `DESIGN.md` |
 | Supported widths | Phone 390x844 and laptop 1440x900, no horizontal scroll | met (`npm run measure`, 2026-12-24, Chrome 155.0.8059.39) | `tools/measure/run.mjs` |
 | Contrast, project targets | Body ≥ 10:1; secondary and status text ≥ 5:1 | Body: light 15.15, dark 11.54; secondary: light 6.35, dark 6.86; status: light 4.52, dark 5.03 (lowest on body, surface and raised, computed 2026-12-25) | by hand |

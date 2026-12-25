@@ -1,31 +1,34 @@
-import { useState } from "react";
 import { AlertDialog } from "@astryxdesign/core/AlertDialog";
+import { useClientKeyWrite } from "../../app/serverQueries.ts";
+import { useAction } from "../../app/useAction.ts";
+import { deleteClientKey, type ClientKey } from "../../lib/api/clientKeys.ts";
 import { t } from "../../lib/i18n.ts";
 
-/** Names the resource without fetching its secret, including while the dialog closes. */
+/** `name` is taken when the row asks, so it stays right while the list is reread. */
 export function RevokeKeyDialog({
-  target,
-  busy,
-  onConfirm,
+  resource,
+  name,
   onClose,
 }: {
-  target: string | null;
-  busy: boolean;
-  onConfirm: () => void;
+  resource: ClientKey;
+  name: string;
   onClose: () => void;
 }) {
-  const [named, setNamed] = useState(target ?? "");
-  if (target !== null && target !== named) setNamed(target);
+  const action = useAction("keys");
+  const write = useClientKeyWrite(action);
+  const revoke = async () => {
+    if (await write(() => deleteClientKey(resource), t("keys.revoke.revoked"))) onClose();
+  };
   return (
     <AlertDialog
-      isOpen={target !== null}
-      onOpenChange={(open) => !open && !busy && onClose()}
-      title={t("keys.revoke.title", { key: named })}
+      isOpen
+      onOpenChange={(open) => !open && !action.busy && onClose()}
+      title={t("keys.revoke.title", { key: name })}
       description={t("keys.revoke.description")}
       actionLabel={t("keys.revoke.action")}
       cancelLabel={t("app.dialog.cancel")}
-      isActionLoading={busy}
-      onAction={onConfirm}
+      isActionLoading={action.busy}
+      onAction={() => void revoke()}
     />
   );
 }

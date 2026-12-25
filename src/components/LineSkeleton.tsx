@@ -1,35 +1,43 @@
-import { HStack } from "@astryxdesign/core/Layout";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
+import * as stylex from "@stylexjs/stylex";
+import { HStack, VStack } from "@astryxdesign/core/Layout";
+import { Skeleton, type SkeletonProps } from "@astryxdesign/core/Skeleton";
 import { Heading, Text } from "@astryxdesign/core/Text";
 import { layout } from "../themes/site/layout.ts";
 import { roles } from "../themes/site/roles.ts";
 
+// Astryx holds the pulse at its faintest step when motion is reduced, too faint to see.
+const styles = stylex.create({
+  still: { opacity: { default: null, "@media (prefers-reduced-motion: reduce)": 1 } },
+});
+
+/** A grey shape in the place of something still loading. */
+export const Bone = (props: Pick<SkeletonProps, "width" | "height" | "radius" | "index">) => (
+  <Skeleton {...props} xstyle={styles.still} />
+);
+
 /**
- * One line of text still loading: an empty line of the text `role` holds the line's height, so the text
- * that replaces it moves nothing, and the bar sits in it as the table-filter template's loading
- * rows draw one bar per cell.
+ * One line of text still loading: as tall as a line of the text `role` names, so the text that
+ * replaces it moves nothing.
  */
 export function LineSkeleton({
   role,
+  width = layout.valueSkeleton.width,
   index = 0,
 }: {
   role: "heading" | "body" | "supporting";
+  width?: string;
   index?: number;
 }) {
-  return (
-    <HStack gap={0} vAlign="center" wrap="nowrap" aria-hidden>
-      {role === "heading" ? (
-        <Heading level={roles.heading.section}>{"\u00a0"}</Heading>
-      ) : (
-        <Text type={role === "supporting" ? roles.textType.supporting : roles.textType.body}>
-          {"\u00a0"}
-        </Text>
-      )}
-      <Skeleton
-        width={layout.valueSkeleton.width}
-        height={layout.valueSkeleton.height}
-        index={index}
-      />
+  const line = (
+    <HStack height={layout.lineSkeleton.line} width="100%" vAlign="center">
+      <Bone width={width} height={layout.lineSkeleton.bar} radius={1} index={index} />
     </HStack>
+  );
+  return (
+    <VStack gap={0} aria-hidden>
+      {role === "heading" && <Heading level={roles.heading.section}>{line}</Heading>}
+      {role === "body" && <Text type={roles.textType.body}>{line}</Text>}
+      {role === "supporting" && <Text type={roles.textType.supporting}>{line}</Text>}
+    </VStack>
   );
 }

@@ -20,7 +20,6 @@ export const routes = {
   uploadCredentials: { method: "POST", path: "/admin/v0/credentials" },
   updateCredential: { method: "PATCH", path: "/admin/v0/credentials/{id}" },
   batchCredentials: { method: "POST", path: "/admin/v0/credentials/batch" },
-  listCredentialModels: { method: "GET", path: "/admin/v0/credentials/{id}/models" },
   downloadCredential: { method: "GET", path: "/admin/v0/credentials/{id}/download" },
   refreshCredential: { method: "POST", path: "/admin/v0/credentials/{id}/refresh" },
   resetCooldown: { method: "POST", path: "/admin/v0/credentials/{id}/cooldown/reset" },

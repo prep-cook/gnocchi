@@ -1,7 +1,6 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
-import { otherSignals, quotaWindows, signalWindows } from "./quotaWindows.ts";
-
+import { quotaWindows, signalWindows } from "./quotaWindows.ts";
 
 test("quota is percent used, not remaining; unknown payloads stay empty", () => {
   assert.deepEqual(quotaWindows("claude", { five_hour: { utilization: 37, resets_at: "later" }, seven_day: null }), [
@@ -106,16 +105,16 @@ test("passive limits from Codex headers and Devin quota", () => {
     },
   });
   assert.deepEqual(codex, [
-    { label: { name: "fiveHourLimit" }, used: 42.5, reset: "2026-10-02T14:00:00.000Z", source: "x-codex-primary-" },
+    { label: { name: "fiveHourLimit" }, used: 42.5, reset: "2026-10-02T14:00:00.000Z" },
     // Relative resets count from when the server observed them, not from now.
-    { label: { name: "weeklyLimit" }, used: 7, reset: "2026-10-02T13:00:00.000Z", source: "x-codex-secondary-" },
+    { label: { name: "weeklyLimit" }, used: 7, reset: "2026-10-02T13:00:00.000Z" },
   ]);
   assert.deepEqual(signalWindows("codex", { signals: { "x-codex-primary-window-minutes": "300" } }), []);
   assert.deepEqual(
     signalWindows("devin", { signals: { daily_quota_remaining_percent: "87%", weekly_quota_remaining_percent: "100%", daily_quota_reset_at: "2026-10-03T00:00:00Z" } }),
     [
-      { label: { name: "daily" }, used: 13, reset: "2026-10-03T00:00:00Z", source: "daily_quota_" },
-      { label: { name: "weekly" }, used: 0, reset: "", source: "weekly_quota_" },
+      { label: { name: "daily" }, used: 13, reset: "2026-10-03T00:00:00Z" },
+      { label: { name: "weekly" }, used: 0, reset: "" },
     ],
   );
   assert.deepEqual(signalWindows("claude", { signals: { "x-codex-primary-used-percent": "5" } }), []);
@@ -132,11 +131,10 @@ test("passive limits from Codex headers and Devin quota", () => {
     },
   };
   assert.deepEqual(signalWindows("claude", claude), [
-    { label: { name: "session" }, used: 7, reset: "2026-10-02T15:00:00.000Z", source: "anthropic-ratelimit-unified-5h-" },
-    { label: { name: "weekAll" }, used: 63.4, reset: "2026-10-06T09:00:00.000Z", source: "anthropic-ratelimit-unified-7d-" },
-    { label: { name: "extraUsage" }, used: 25, reset: "", source: "anthropic-ratelimit-unified-overage-" },
+    { label: { name: "session" }, used: 7, reset: "2026-10-02T15:00:00.000Z" },
+    { label: { name: "weekAll" }, used: 63.4, reset: "2026-10-06T09:00:00.000Z" },
+    { label: { name: "extraUsage" }, used: 25, reset: "" },
   ]);
-  assert.deepEqual(otherSignals(claude, signalWindows("claude", claude)).map(([k]) => k), ["anthropic-ratelimit-unified-representative-claim"]);
   const off = { signals: { "anthropic-ratelimit-unified-overage-utilization": "0", "anthropic-ratelimit-unified-overage-disabled-reason": "org_level_disabled" } };
   assert.deepEqual(signalWindows("claude", off), []);
   // Malformed headers are not readings: no partial parse, no infinity, no thrown RangeError.
@@ -145,30 +143,7 @@ test("passive limits from Codex headers and Devin quota", () => {
   assert.deepEqual(bad("Infinity", "1793474400"), []);
   assert.deepEqual(bad("", "1793474400"), []);
   assert.deepEqual(bad(" ", "1793474400"), []);
-  assert.deepEqual(bad("0.3", "Infinity"), [{ label: { name: "session" }, used: 30, reset: "", source: "anthropic-ratelimit-unified-5h-" }]);
-  assert.deepEqual(bad("0.3", "1e300"), [{ label: { name: "session" }, used: 30, reset: "", source: "anthropic-ratelimit-unified-5h-" }]);
-  assert.deepEqual(bad("0.3", "17934744junk"), [{ label: { name: "session" }, used: 30, reset: "", source: "anthropic-ratelimit-unified-5h-" }]);
-});
-
-test("signals not drawn as a window stay visible", () => {
-  const quota = {
-    signals: {
-      "X-Codex-Primary-Used-Percent": "40",
-      "x-codex-primary-window-minutes": "300",
-      // No used percent, so no secondary window: its reset must stay visible.
-      "x-codex-secondary-reset-at": "1790000000",
-      "x-codex-code-review-primary-used-percent": "100",
-      "x-codex-credits-balance": "5",
-      "retry-after": "30",
-    },
-  };
-  const keys = (w: ReturnType<typeof signalWindows>) => otherSignals(quota, w).map(([k]) => k);
-  assert.deepEqual(keys(signalWindows("codex", quota)), [
-    "x-codex-secondary-reset-at",
-    "x-codex-code-review-primary-used-percent",
-    "x-codex-credits-balance",
-    "retry-after",
-  ]);
-  // Windows from a live check carry no source, so every signal shows beside them.
-  assert.equal(keys([{ label: { text: "5-hour" }, used: 1, reset: "" }]).length, 6);
+  assert.deepEqual(bad("0.3", "Infinity"), [{ label: { name: "session" }, used: 30, reset: "" }]);
+  assert.deepEqual(bad("0.3", "1e300"), [{ label: { name: "session" }, used: 30, reset: "" }]);
+  assert.deepEqual(bad("0.3", "17934744junk"), [{ label: { name: "session" }, used: 30, reset: "" }]);
 });

@@ -15,7 +15,7 @@ const connectKeys = {
 
 /**
  * The providers this server answered as not available, kept in the query cache
- * until sign-out so the next opening of the dialog draws them disabled from the start.
+ * until sign-out so the next opening of the wizard does not offer them.
  */
 export function useGone() {
   const queryClient = useQueryClient();
@@ -37,7 +37,7 @@ export function useGone() {
  */
 export type StatusAnswer =
   | { status: "wait" }
-  | { status: "ok"; account: Credential | null; found: boolean }
+  | { status: "ok"; account: Credential | null }
   | { status: "error"; error: string }
   | { status: "unknown" };
 
@@ -73,14 +73,14 @@ async function readStatus(flow: Polled, signal: AbortSignal): Promise<StatusAnsw
     if (e instanceof ApiError && e.code === "not_found") return null;
     throw e;
   });
-  if (r?.status === "completed") return { status: "ok", account: null, found: false };
+  if (r?.status === "completed") return { status: "ok", account: null };
   if (r?.status === "failed") return { status: "error", error: serverErrorText(r.error ?? "") };
   if (r) return { status: "wait" };
   // The server keeps a finished sign-in's result for 30 minutes. Then only a new name, read
   // successfully, says it worked.
   const now = (await listCredentials(signal)).credentials;
   const account = forgottenAccount(flow.provider, flow.seen, now);
-  return account ? { status: "ok", account, found: true } : { status: "unknown" };
+  return account ? { status: "ok", account } : { status: "unknown" };
 }
 
 /**

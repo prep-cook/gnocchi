@@ -3,22 +3,45 @@ export const layout = {
   signInWidth: 400,
   // The logo above the sign-in card: the mark, and the name under it.
   logo: { mark: "var(--spacing-12)", name: "var(--spacing-8)" },
-  // One label column for every MetadataList on a surface, so stacked lists line up their values
-  // (About: facts and links). Fits "Remote management" and 程式碼儲存庫 at the body size.
-  metadataLabelWidth: 160,
   // Settings that take a number or a duration: wide enough for "300 seconds", not the whole column.
   shortControlWidth: 200,
-  // The house style: a side column of cards beside the main column.
-  sideColumn: 340,
   // The phone breakpoint at which the page padding drops to 16 px: Astryx `md` (AppShell's phone
   // bar starts below it).
   phone: "(max-width: 47.99rem)",
   // The detail panel beside a list, as the table-filter template sizes it: wide enough for a
   // MetadataList's label column, narrow enough to leave the table its columns.
-  detailPanel: { defaultSize: 380, minSize: 320, maxSize: 560 },
-  // The BoothDex admin shell's widths: the sidebar opens at 260 and can be dragged between 220 and 360.
-  sidebar: { defaultWidth: 260, minWidth: 220, maxWidth: 360 },
-  // The config editor dialog uses the preferences dialog's size; its code box takes that height
+  detailPanel: { defaultSize: 380, minSize: 320, maxSize: 480 },
+  // The small form dialog (FormDialog), wide enough for two fields side by side.
+  formDialog: 480,
+  // The wizard dialog (Wizard): connecting an account and setting up a tool.
+  wizardDialog: 620,
+  // The row inside a choice card (Wizard): as tall as the card's radio mark.
+  choiceRow: "var(--spacing-6)",
+  // The narrowest card a tool's name fits on one line.
+  toolCardMin: 200,
+  // Metric cards: two in a row on a phone, four on a desktop.
+  metricCardMin: 160,
+  // Table columns, as px numbers: the Table takes no other unit for a fixed width.
+  columns: {
+    // Page padding, checkbox and gap, so the checkbox starts on the page's line.
+    selection: 56,
+    // The row menu's button plus the inset the last column takes from the page's padding.
+    menu: 72,
+    count: 104,
+    countNarrow: 72,
+    percent: 40,
+    // The attention mark, a gap and 100.0%.
+    rate: 120,
+    // Copy, set up and the menu, with the last column's inset.
+    actions: 280,
+    actionsNarrow: 200,
+    requestId: 120,
+    // A day and a time.
+    date: 160,
+  },
+  // The side nav opens at 240 and can be dragged between 220 and 420.
+  sidebar: { defaultWidth: 240, minWidth: 220, maxWidth: 420 },
+  // The config editor dialog uses the settings dialog's size; its code box takes that height
   // less the title rows, footer and padding,
   // and scrolls inside.
   codeEditor: { height: "calc(min(50rem, 100dvh - 2rem) - 11rem)" },
@@ -28,51 +51,26 @@ export const layout = {
   // Icon size="sm" (Astryx 0.7.11): the empty slot that keeps a menu's counts in line with a check.
   smallIcon: 16,
   valueSkeleton: { width: "8rem", height: "1em" },
-  // The three summary tiles stay in one column until two of them fit side by side with the value
-  // "169 / 200" at the metric size on one line: a 150 px minimum makes two columns on a 390px
-  // phone, wrapping the value and leaving the third tile alone. 200 makes a phone one column (two columns from 416px of
-  // content) and still gives three columns from 632px, so tablets and desktop keep one row.
-  summaryTileMin: 200,
-  // The Connect dialog's choice cards: four columns in its 768px content, so its eight sign-ins
-  // fill two rows; one column on a 390px phone.
-  choiceTileMin: 160,
+  // A line of text on its way (LineSkeleton): as tall as the text's own line, with a bar in it.
+  lineSkeleton: { line: "1lh", bar: "60%" },
+  // The bars of a table on its way (LoadingTable): the first column's alternate, the line a phone
+  // folds under it, and the other columns'.
+  tableSkeleton: { first: ["60%", "45%"], second: "35%", other: "70%" },
+  // A switch on its way.
+  switchSkeleton: { width: "var(--spacing-10)", height: "var(--spacing-6)" },
+  // A provider's card on its way: its name, its count and its state.
+  cardSkeleton: { name: "40%", count: "60%", state: "50%" },
+  // A request's log on its way.
+  logSkeleton: "var(--spacing-12)",
+  // The search over the accounts and the selection's bar, which take turns in one place.
+  searchRow: "var(--spacing-11)",
   // The settings template's two columns, a Region's heading and its controls, are each at least
   // this wide; where both do not fit they stack.
   settingsColumnMin: 320,
-  // Where the dashboard-alert-rail template folds its rail into the content: 1024px at the
-  // default root size.
-  railFolds: "(max-width: 64rem)",
-  // The floor of a table column given a share (`proportional(n, { minWidth })`). The Table's own
-  // floor for such a column is 120, which pushes a table of short columns wider than a phone or
-  // the list beside an open panel; this is the floor it gives a column with no width.
-  tableColumnFloor: 60,
-  // A provider column: the brand mark, its gap and the longest provider name ("Antigravity")
-  // on one line, plus the cell's inline padding; the shared floor cut the names to "Cla…".
-  providerColumn: 140,
-  // A column holding one short value (Logs' time, request id and level), which needs 78 to 100 on
-  // one line; a share of the width broke them where the list is narrow.
-  shortValueColumn: 100,
-  // The requests column of Accounts and Provider keys: the 200-minute count in a slot of five
-  // tabular digits, then the 20 ten-minute bars at one width, so every row's count and timeline
-  // start at the same x. The column holds both plus the cell's inline padding.
-  requests: { count: "5ch", strip: 120, column: 200 },
-  // The last column of Accounts and Provider keys: one small button with the longest action ("Sign in again") on one
-  // line, plus the cell's inline padding, which at the page's edge is the page's own 24.
-  nextColumn: 160,
-  // The last column of Models: the row menu after such a button with a label of at most "See why"
-  // or four Chinese characters; in a stacked row, whose button is beside the name, the menu alone.
-  actionMenuColumn: 176,
-  menuColumn: 80,
-  // The end of an Overview row whose quota runs low: a bar and its percent.
-  windowBar: 128,
-  // A page hosted in a dialog (PageDialog) and the Use with a tool wizard: one height for every
-  // step of a wizard, so the frame does not jump between steps; tall enough that Connect's longest
-  // step, the list of ways, does not scroll at 1440x900, and the viewport less 2rem on a phone so
-  // the footer stays on screen.
-  // A header control that is not a button (the Usage live view Switch) sits in a button's height,
-  // so it lines up with the h1 as the other pages' buttons do.
+  // The title row is as tall as a button on every page, with or without one; a control in it that is
+  // no button takes the same height.
   headerControl: "var(--size-element-md)",
-  pageDialog: { height: "min(40rem, calc(100dvh - 2rem))" },
+  rowControl: "var(--size-element-sm)",
   // The settings-dialog template's frame: 1120 x min(800, viewport less 2rem), one size for every
   // panel so the frame does not jump as panels change; below 40rem the side rail becomes a tab
   // strip (the template's 640px).
@@ -82,7 +80,5 @@ export const layout = {
     narrowViewport: "(max-width: 40rem)",
     // SideNavHeading's own row height, so the hand-set title lines up with the nav labels.
     headingRow: 32,
-    // The column the pinned close button floats over, so a long description wraps before it.
-    closeColumn: 32,
   },
 } as const;

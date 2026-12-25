@@ -95,10 +95,14 @@ try {
   browser("click", 'nav a[href="#models?view=payload"]');
   settled();
   browser("find", "role", "button", "click", "--name", "Add rule");
+  browser("find", "label", "Field", "fill", "reasoning.effort");
+  browser("find", "label", "Value", "fill", "medium");
+  browser("find", "role", "button", "click", "--name", "Add", "--exact");
   browser("wait", "--text", "Rule added.");
-  assert.equal(evaluate("document.querySelectorAll('main .rule').length"), 1);
+  assert.equal(evaluate("document.querySelectorAll('a[data-rule]').length"), 1);
+  browser("find", "role", "button", "click", "--name", "Remove the rule for *", "--exact");
   browser("find", "role", "button", "click", "--name", "Remove", "--exact");
-  browser("wait", "--fn", "document.querySelectorAll('main .rule').length===0");
+  browser("wait", "--fn", "document.querySelectorAll('a[data-rule]').length===0");
   console.log("PASS payload add/remove: persisted real Rust writes");
 
 

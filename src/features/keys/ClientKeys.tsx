@@ -1,75 +1,82 @@
-// Client keys, on the `table-page` template in its minimal form: one flat table of uniform rows
-// under the page's title and its actions. Deviations from the template, one per line:
-// - The masthead is PageFrame's LayoutHeader, not a scrolling VStack: every route keeps its h1 in
-//   the one frame (DESIGN.md "Pages").
-// - No search, scope toggle, column filters, sorting, totals or record facts: a server holds a
-//   handful of keys and the API gives a key no field to sort or filter by.
-// - No created, last-used or request columns, and no Rename: client key resources carry only a
-//   secret, its masked form and stable identity; usage is counted per upstream key only.
-// - Row dividers stay on (Table's default `rows`), not the template's `none`: lists are flat with
-//   hairline dividers (DESIGN.md "Pages").
-// - The empty state has the add action and no warning banner: Overview's notice already
-//   says when no key exists and links here.
+// Client keys: one flat table, one row a key, under the page's title and its add button.
 import { useState } from "react";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { useMediaQuery } from "@astryxdesign/core/hooks";
 import { Icon } from "@astryxdesign/core/Icon";
-import { icons } from "../../components/icons.ts";
+import { Table, pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
+import { Text } from "@astryxdesign/core/Text";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { AddButton } from "../../app/AddButton.tsx";
 import { PageFrame } from "../../app/PageFrame.tsx";
-import { useClientKeys, useClientKeyWrite } from "../../app/serverQueries.ts";
-import { useAction } from "../../app/useAction.ts";
+import { useClientKeys } from "../../app/serverQueries.ts";
 import { useHashParams } from "../../app/useHashRoute.ts";
+import { icons } from "../../components/icons.ts";
+import { LoadingTable } from "../../components/loadingRows.tsx";
 import { ReadError } from "../../components/ReadError.tsx";
-import { createClientKey, deleteClientKey, type ClientKey } from "../../lib/api/clientKeys.ts";
+import type { ClientKey } from "../../lib/api/clientKeys.ts";
 import { keyName } from "../../lib/clientKeys.ts";
 import { t } from "../../lib/i18n.ts";
+import { layout } from "../../themes/site/layout.ts";
 import { roles } from "../../themes/site/roles.ts";
 import { AddKeyDialog } from "./AddKeyDialog.tsx";
-import { KeyTable } from "./KeyTable.tsx";
+import { KeyActions, type Revealed } from "./KeyActions.tsx";
 import { RevokeKeyDialog } from "./RevokeKeyDialog.tsx";
 
-/** Opens the tool dialog with the selected resource's stable ID. */
-function useOpenUse() {
-  const [, setParams] = useHashParams();
-  return (id?: string) => setParams({ open: "use", key: id }, "push");
-}
+type Revoking = { resource: ClientKey; name: string };
 
-/** The add-key dialog is `?open=new`, so Overview's first run can open it from another page. */
-function useAdding() {
-  const [params, setParams] = useHashParams();
+/** The table's columns; keys stay masked until a row's menu shows one. */
+function useKeyColumns(
+  keys: ClientKey[],
+  onRevoke: (revoking: Revoking) => void,
+): TableColumn<ClientKey>[] {
+  const [, setParams] = useHashParams();
+  const [shown, setShown] = useState<Record<string, Revealed | undefined>>({});
+  const isNarrow = useMediaQuery(layout.phone);
+  const nameOf = (resource: ClientKey) => keyName(resource, keys.indexOf(resource));
+  const fullOf = (resource: ClientKey) =>
+    shown[resource.id]?.rev === resource.rev ? shown[resource.id]?.key : undefined;
   return [
-    params.open === "new",
-    (open: boolean) => setParams({ open: open ? "new" : undefined }, "push"),
-  ] as const;
+    {
+      key: "key",
+      header: t("keys.table.key"),
+      width: proportional(1),
+      renderCell: (resource) => (
+        <Text type={roles.textType.identifier} wordBreak="break-word">
+          {fullOf(resource) ?? nameOf(resource)}
+        </Text>
+      ),
+    },
+    {
+      key: "actions",
+      header: <VisuallyHidden>{t("keys.table.actions")}</VisuallyHidden>,
+      width: pixel(isNarrow ? layout.columns.actionsNarrow : layout.columns.actions),
+      align: "end",
+      renderCell: (resource) => (
+        <KeyActions
+          resource={resource}
+          name={nameOf(resource)}
+          isShown={fullOf(resource) !== undefined}
+          isNarrow={isNarrow}
+          onShow={(value) => setShown((was) => ({ ...was, [resource.id]: value }))}
+          onSetUp={() => setParams({ open: "use", key: resource.id }, "push")}
+          onRevoke={() => onRevoke({ resource, name: nameOf(resource) })}
+        />
+      ),
+    },
+  ];
 }
 
 export default function ClientKeys() {
   const query = useClientKeys();
-  const action = useAction("keys");
-  const write = useClientKeyWrite(action);
-  const [adding, setAdding] = useAdding();
-  const [revoking, setRevoking] = useState<ClientKey | null>(null);
   const keys = query.data?.resources;
-  const hasKeys = !!keys?.length;
-  const openUse = useOpenUse();
-  const addButton = <AddButton label={t("keys.page.add")} onClick={() => setAdding(true)} />;
-
-  const add = (key: string) => write(() => createClientKey(key), t("keys.add.added"));
-
-  const revoke = async () => {
-    if (revoking && (await write(() => deleteClientKey(revoking), t("keys.revoke.revoked"))))
-      setRevoking(null);
-  };
+  const [adding, setAdding] = useState(false);
+  const [revoking, setRevoking] = useState<Revoking | null>(null);
+  const columns = useKeyColumns(keys ?? [], setRevoking);
 
   return (
     <PageFrame
       title={t("keys.page.title")}
-      width="full"
-      // Always there: it can create a key.
-      secondary={[{ label: t("app.nav.use"), icon: icons.use, onClick: () => openUse() }]}
-      // The empty state has it. While loading it shows, as the table does, so the header does not
-      // change later.
-      actions={(query.isPending || hasKeys) && addButton}
+      actions={<AddButton label={t("keys.page.add")} onClick={() => setAdding(true)} />}
     >
       {query.isError && (
         <ReadError
@@ -78,26 +85,32 @@ export default function ClientKeys() {
           retry={() => void query.refetch()}
         />
       )}
-      {keys?.length === 0 && (
-        <EmptyState
-          icon={<Icon icon={icons.clientKeys} size="lg" />}
-          title={t("keys.empty.title")}
-          headingLevel={roles.heading.section}
-          actions={addButton}
+      {query.isPending && (
+        <LoadingTable
+          label={t("app.read.loading", { what: t("keys.page.what") })}
+          columns={columns}
         />
       )}
-      {(query.isPending || hasKeys) && (
-        <KeyTable keys={keys} onUse={openUse} onRevoke={setRevoking} />
+      {keys?.length === 0 && (
+        <EmptyState
+          icon={<Icon icon={icons.keys} size="lg" />}
+          title={t("keys.empty.title")}
+          description={t("keys.empty.description")}
+          headingLevel={roles.heading.section}
+        />
       )}
-      {adding && keys && (
-        <AddKeyDialog busy={action.busy} add={add} onClose={() => setAdding(false)} />
+      {!!keys?.length && (
+        <Table<ClientKey>
+          data={keys}
+          columns={columns}
+          idKey="id"
+          density={roles.table.density}
+          dividers="rows"
+          hasHover
+        />
       )}
-      <RevokeKeyDialog
-        target={revoking && keyName(revoking, keys?.findIndex((k) => k.id === revoking.id) ?? 0)}
-        busy={action.busy}
-        onConfirm={() => void revoke()}
-        onClose={() => setRevoking(null)}
-      />
+      {adding && <AddKeyDialog onClose={() => setAdding(false)} />}
+      {revoking && <RevokeKeyDialog {...revoking} onClose={() => setRevoking(null)} />}
     </PageFrame>
   );
 }

@@ -1,13 +1,13 @@
-// The app frame, as the BoothDex console has it from the Astryx page
-// template shell-side-nav: AppShell with one collapsible, resizable SideNav: its heading on top, the
-// six pages from routes.ts as flat items, the session rows in the footer, and the colour-mode toggle and the
-// settings button in the footer icon row beside the collapse button. On phones AppShell turns the nav into its drawer
-// behind its own bar. There is no top bar.
+// The app frame, from the Astryx page template shell-side-nav: AppShell with one collapsible,
+// resizable SideNav: its heading on top, the pages of routes.ts in their sections, Settings and
+// Sign out in the footer, and language and colour mode in the footer icon row beside the collapse
+// button. On phones AppShell turns the nav into its drawer behind its own bar. There is no
+// top bar.
 
-import { LogOut } from "lucide-react";
-import { lazy, Suspense, useEffect, useMemo, useState, type AnchorHTMLAttributes } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { AppShell } from "@astryxdesign/core/AppShell";
+import { Badge } from "@astryxdesign/core/Badge";
 import { Center } from "@astryxdesign/core/Center";
 import {
   CommandPalette,
@@ -16,10 +16,6 @@ import {
 } from "@astryxdesign/core/CommandPalette";
 import { useHotkeys } from "@astryxdesign/core/hooks";
 import { Icon } from "@astryxdesign/core/Icon";
-import { Kbd } from "@astryxdesign/core/Kbd";
-import { VStack } from "@astryxdesign/core/Layout";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { Popover } from "@astryxdesign/core/Popover";
 import {
   SideNav,
   SideNavHeading,
@@ -28,31 +24,26 @@ import {
   useSideNavCollapse,
 } from "@astryxdesign/core/SideNav";
 import { Spinner } from "@astryxdesign/core/Spinner";
-import { StatusDot } from "@astryxdesign/core/StatusDot";
-import { Text } from "@astryxdesign/core/Text";
 import { createStaticSource } from "@astryxdesign/core/Typeahead";
 import { icons } from "../components/icons.ts";
-import { lampVariant, StatusLamp } from "../components/StatusLamp.tsx";
+import { useAttentionCount } from "./useAttention.ts";
 import { t } from "../lib/i18n.ts";
-import { repository } from "../lib/repository.ts";
 import { layout } from "../themes/site/layout.ts";
 import { BrandIcon } from "./Brand.tsx";
-import { PageDialog, useDialogParam } from "./pages/PageDialog.tsx";
+import { useConnectAccount } from "./connectEntry.ts";
 import { PageWarning } from "./Notices.tsx";
-import { ColorModeToggle } from "./PreferenceMenus.tsx";
+import { ColorModeToggle, LanguageMenu } from "./PreferenceMenus.tsx";
 import { usePreferences } from "./preferences.ts";
 import { QueryBoundary } from "./QueryBoundary.tsx";
-import { destinations, navSections, routes, type NavRef, type PageRoute } from "./routes.ts";
-import { SettingsButton } from "./settings/SettingsDialog.tsx";
-import { shortcuts } from "./settings/ShortcutsPanel.tsx";
+import { hrefOf, navItemOf, navSections, routes, type NavItem } from "./routes.ts";
+import { ServerUnreachable } from "./ServerUnreachable.tsx";
 import { useSession } from "./Session.tsx";
+import { useOpenSettings } from "./settingsEntry.ts";
 import { useDocumentTitle } from "./useDocumentTitle.ts";
 import { leaveOrAsk, useBlockedNavigation, useHashParams, useHashRoute } from "./useHashRoute.ts";
 
-/** SideNavItem's link, opening in a new tab: the item has no `target` of its own. */
-function NewTabLink(props: AnchorHTMLAttributes<HTMLAnchorElement>) {
-  return <a {...props} target="_blank" rel="noreferrer" />;
-}
+/** The title is drawn at level 2 and announced at level 1, so its tag alone does not name it. */
+const pageTitle = '[role=main] :is(h1, [aria-level="1"])';
 
 /**
  * Keyboard and screen-reader focus moves to the page title after sign-in and after every page
@@ -60,61 +51,13 @@ function NewTabLink(props: AnchorHTMLAttributes<HTMLAnchorElement>) {
  */
 function FocusHeading() {
   useEffect(() => {
-    const heading = document.querySelector<HTMLElement>("[role=main] h1");
+    const heading = document.querySelector<HTMLElement>(pageTitle);
     if (!heading) return;
     heading.tabIndex = -1;
     // A heading is a reading position, not a control: no focus ring around the title.
     heading.focus({ focusVisible: false });
   }, []);
   return null;
-}
-
-/** The host and its lamp, as a nav row (the template's StatusDot end content); the popover adds the build. */
-function ConnectionItem() {
-  const { online, version, commit } = useSession();
-  const host = location.host;
-  const state = online ? t("app.connection.connected", { host }) : t("app.connection.lost");
-  const status = online ? "ready" : "failing";
-  const notReported = t("app.connection.notReported");
-  return (
-    <Popover
-      label={t("app.connection.label")}
-      placement="end"
-      alignment="end"
-      content={
-        <VStack gap={3}>
-          <StatusLamp status={status} label={state} />
-          <MetadataList>
-            <MetadataListItem label={t("app.connection.version")}>
-              {version ? <Text type="code">{version}</Text> : notReported}
-            </MetadataListItem>
-            <MetadataListItem label={t("app.connection.commit")}>
-              {commit && commit !== "none" ? <Text type="code">{commit}</Text> : notReported}
-            </MetadataListItem>
-          </MetadataList>
-        </VStack>
-      }
-    >
-      <SideNavItem
-        label={host}
-        icon={icons.use}
-        endContent={<StatusDot variant={lampVariant[status]} label={state} />}
-      />
-    </Popover>
-  );
-}
-
-/**
- * The side nav's footer icon row, beside its collapse button: the colour-mode toggle and the
- * settings button. `footerIcons` is the slot SideNav also stacks in the collapsed rail.
- */
-function FooterPreferences() {
-  return (
-    <>
-      <ColorModeToggle iconSize="sm" />
-      <SettingsButton />
-    </>
-  );
 }
 
 /**
@@ -131,24 +74,35 @@ function PaletteInput() {
 }
 
 /**
- * "Go to page" and its Ctrl/Cmd+K, listing every place. Mounted outside the side nav: on a phone
- * the nav is a drawer, and a palette inside it does not outlive the tap on its row.
+ * "Go to page", opened with Ctrl/Cmd+K on every page: the side nav's pages, then the dialogs, which
+ * open over the page shown.
  */
-function GoToPage({ isOpen, setOpen }: { isOpen: boolean; setOpen: (open: boolean) => void }) {
+function GoToPage() {
+  const [isOpen, setOpen] = useState(false);
   const { locale } = usePreferences();
+  const connect = useConnectAccount();
+  const openSettings = useOpenSettings();
   // The titles come from the catalog, so the list is rebuilt when the language changes.
-  const source = useMemo(() => {
-    const page = (id: string) => routes.find((r) => r.id === id)?.title() ?? "";
-    return createStaticSource(
-      destinations.map((d) => ({
-        id: d.hash,
-        label: d.title(),
-        auxiliaryData: { group: page(d.route) },
-      })),
-    );
+  const source = useMemo(
+    () =>
+      createStaticSource([
+        ...navSections.flatMap((section) =>
+          section.items.map((item) => ({
+            id: hrefOf(item),
+            label: item.title(),
+            auxiliaryData: { group: section.title?.() ?? t("app.palette.pages") },
+          })),
+        ),
+        ...[
+          { id: "connect", label: t("accounts.page.add") },
+          { id: "#clients?open=use", label: t("app.nav.use") },
+          { id: "settings", label: t("app.settings.title") },
+        ].map((d) => ({ ...d, auxiliaryData: { group: t("app.palette.actions") } })),
+      ]),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- locale changes what t() returns
-  }, [locale]);
-  useHotkeys([{ keys: shortcuts.goToPage, onPress: () => setOpen(true), allowInInputs: true }]);
+    [locale],
+  );
+  useHotkeys([{ keys: "mod+k", onPress: () => setOpen(true), allowInInputs: true }]);
   return (
     <CommandPalette
       isOpen={isOpen}
@@ -157,63 +111,51 @@ function GoToPage({ isOpen, setOpen }: { isOpen: boolean; setOpen: (open: boolea
       input={<PaletteInput />}
       label={t("app.palette.label")}
       emptySearchText={t("app.palette.empty")}
-      onValueChange={(hash) => {
+      onValueChange={(id) => {
         setOpen(false);
-        location.hash = hash;
+        if (id === "connect") connect();
+        else if (id === "settings") openSettings();
+        else location.hash = id;
       }}
     />
   );
 }
 
-type NavEntry = { key: string; label: string; icon: PageRoute["icon"]; href: string; on: boolean };
-
-/** The view a route shows for `?view=`: the named one when it has it, else its first. */
-const shownViewOf = (r: PageRoute, view?: string) =>
-  (r.views?.find((x) => x.id === view) ?? r.views?.[0])?.id;
-
-/** A side-nav item's name, icon, link and whether it is the page shown. */
-function navEntry({ route, view }: NavRef, current: PageRoute, shownView?: string): NavEntry {
-  const r = routes.find((x) => x.id === route);
-  if (!r) throw new Error(`side nav names an unknown route: ${route}`);
-  const v = r.views?.find((x) => x.id === view);
-  if (!v)
-    return {
-      key: r.id,
-      label: r.navTitle?.() ?? r.title(),
-      icon: r.icon,
-      href: `#${r.id}`,
-      on: r === current,
-    };
-  return {
-    key: `${r.id}-${v.id}`,
-    label: v.title(),
-    icon: v.icon,
-    href: v.id === r.views?.[0]?.id ? `#${r.id}` : `#${r.id}?view=${v.id}`,
-    on: r === current && v.id === shownViewOf(r, shownView),
-  };
+/** How many things need a person, on the item of the page that lists them. */
+function AttentionBadge() {
+  const count = useAttentionCount();
+  return count ? <Badge label={count} variant="error" /> : null;
 }
 
 /**
- * The pages in `navSections`, each section's name a small heading over its items, never collapsed.
- * In the collapsed rail every page is its own icon, so reaching one is one
- * click.
+ * The pages in `navSections`, each under its section's small heading, never collapsed. In the
+ * collapsed rail every page is its own icon, so reaching one is one click.
  */
-function PageSections({ current }: { current: PageRoute }) {
+function PageSections({ current }: { current: NavItem }) {
   const { isCollapsed } = useSideNavCollapse();
-  const [params] = useHashParams();
   return navSections.map((section) => (
-    <SideNavSection key={section.id} title={section.title()} isHeaderHidden={isCollapsed}>
-      {section.items
-        .map((ref) => navEntry(ref, current, params.view))
-        .map((e) => (
-          <SideNavItem key={e.key} label={e.label} icon={e.icon} href={e.href} isSelected={e.on} />
-        ))}
+    <SideNavSection
+      key={section.id}
+      title={section.title?.() ?? t("app.palette.pages")}
+      isHeaderHidden={isCollapsed || !section.title}
+    >
+      {section.items.map((item) => (
+        <SideNavItem
+          key={hrefOf(item)}
+          label={item.title()}
+          icon={item.icon}
+          href={hrefOf(item)}
+          isSelected={item === current}
+          endContent={item.route === "attention" ? <AttentionBadge /> : undefined}
+        />
+      ))}
     </SideNavSection>
   ));
 }
 
-function PageNav({ current, onGoToPage }: { current: PageRoute; onGoToPage: () => void }) {
+function PageNav({ current }: { current: NavItem }) {
   const { signOut } = useSession();
+  const openSettings = useOpenSettings();
   return (
     <SideNav
       collapsible
@@ -229,27 +171,24 @@ function PageNav({ current, onGoToPage }: { current: PageRoute; onGoToPage: () =
           headingHref={`#${routes[0].id}`}
         />
       }
-      footerIcons={<FooterPreferences />}
+      // The slot SideNav also stacks in the collapsed rail.
+      footerIcons={
+        <>
+          <LanguageMenu size="sm" alignment="start" />
+          <ColorModeToggle size="sm" />
+        </>
+      }
       footer={
         <SideNavSection title={t("app.nav.footer")} isHeaderHidden>
-          <ConnectionItem />
-          {/* A footer row: SideNav has no search slot. */}
           <SideNavItem
-            label={t("app.palette.label")}
-            icon="search"
-            endContent={<Kbd keys={shortcuts.goToPage} />}
-            onClick={onGoToPage}
-          />
-          <SideNavItem
-            label={t("app.nav.github")}
-            icon="externalLink"
-            href={repository.url}
-            as={NewTabLink}
+            label={t("app.settings.title")}
+            icon={icons.settings}
+            onClick={() => openSettings()}
           />
           {/* Asked like a page change; a sign-out the server forces (Session.tsx) is not. */}
           <SideNavItem
             label={t("app.nav.signOut")}
-            icon={LogOut}
+            icon={icons.signOut}
             onClick={() => leaveOrAsk(() => void signOut())}
           />
         </SideNavSection>
@@ -260,15 +199,24 @@ function PageNav({ current, onGoToPage }: { current: PageRoute; onGoToPage: () =
   );
 }
 
-const Connect = lazy(() => import("../features/connect/index.ts"));
+const loadConnect = () => import("../features/connect/index.ts");
+const loadSettings = () => import("./settings/SettingsDialog.tsx");
+const Connect = lazy(loadConnect);
+const SettingsDialog = lazy(loadSettings);
 
-/** Connecting an account opens over whichever page asked for it (`?open=connect`). */
-function ConnectDialog() {
-  const connect = useDialogParam("connect");
+/** The dialogs that open over whichever page asked for them, `?open=<id>`. */
+function Dialogs() {
+  const [{ open }, setParams] = useHashParams();
+  // With what each keeps in the query, so the next opening starts clean.
+  const close = (...own: string[]) =>
+    setParams(Object.fromEntries(["open", ...own].map((key) => [key, undefined])), "push");
   return (
-    <PageDialog isOpen={connect.isOpen} title={t("app.nav.connect")} onClose={connect.close}>
-      <Connect />
-    </PageDialog>
+    <QueryBoundary resetKey={open ?? ""}>
+      <Suspense fallback={null}>
+        {open === "connect" && <Connect onClose={() => close("connect")} />}
+        {open === "settings" && <SettingsDialog onClose={() => close("section", "key")} />}
+      </Suspense>
+    </QueryBoundary>
   );
 }
 
@@ -280,7 +228,8 @@ function usePrefetchPages() {
   useEffect(() => {
     const prefetch = () => {
       for (const r of routes) void r.preload();
-      void import("../features/connect/index.ts");
+      void loadConnect();
+      void loadSettings();
     };
     if (!("requestIdleCallback" in window)) {
       const timer = setTimeout(prefetch, 1000);
@@ -309,22 +258,22 @@ function DiscardChanges() {
 
 export function Shell() {
   const { route } = useHashRoute();
-  useDocumentTitle(t("app.document.pageTitle", { title: route.title() }));
+  const [{ view }] = useHashParams();
+  const current = navItemOf(route, view);
+  const title = current.title();
+  useDocumentTitle(t("app.document.pageTitle", { title }));
   usePrefetchPages();
   const Page = route.page;
-  const [isPaletteOpen, setPaletteOpen] = useState(false);
 
   return (
-    <AppShell
-      contentPadding={0}
-      sideNav={<PageNav current={route} onGoToPage={() => setPaletteOpen(true)} />}
-    >
+    <AppShell contentPadding={0} sideNav={<PageNav current={current} />}>
+      <ServerUnreachable />
       <QueryBoundary resetKey={route.id}>
         <Suspense
           key={route.id}
           fallback={
             <Center axis="both" padding={10}>
-              <Spinner aria-label={t("app.read.loading", { what: route.title() })} />
+              <Spinner aria-label={t("app.read.loading", { what: title })} />
             </Center>
           }
         >
@@ -333,8 +282,8 @@ export function Shell() {
           <FocusHeading />
         </Suspense>
       </QueryBoundary>
-      <ConnectDialog />
-      <GoToPage isOpen={isPaletteOpen} setOpen={setPaletteOpen} />
+      <Dialogs />
+      <GoToPage />
       <DiscardChanges />
     </AppShell>
   );

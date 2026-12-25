@@ -68,7 +68,7 @@ export function groupNames(groups: Group[], unnamed: (n: number) => string): str
 const usageNames: Partial<Record<Family, string>> = { interactions: "gemini-interactions" };
 
 /** One key's requests per ten-minute bucket, with each bucket's span as the server writes it. */
-export type KeyTraffic = Buckets & { times: string[] };
+type KeyTraffic = Buckets & { times: string[] };
 
 /**
  * The usage report is keyed by provider (by lower-cased group name for OpenAI-compatible groups),
@@ -177,7 +177,7 @@ export const shows = [
 export type Show = (typeof shows)[number];
 
 /** How many of the group's keys failed in the window: half or more of their requests failed. */
-export const failingKeys = (entry: Pick<Entry, "keys">) =>
+const failingKeys = (entry: Pick<Entry, "keys">) =>
   entry.keys.filter((k) => isFailing(k.traffic)).length;
 
 /**

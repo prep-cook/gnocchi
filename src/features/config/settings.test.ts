@@ -1,17 +1,20 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { dynamicKeys, hinted } from "../../i18n/config.ts";
+import { dynamicKeys, hinted, jsonSections } from "../../i18n/config.ts";
 import { absent } from "../../lib/configPath.ts";
 import {
+  cards,
   changes,
   draftAfterFailure,
   editDraft,
   diffText,
+  groupOf,
   groups,
   isValid,
   locksOut,
   settingId,
   settings,
+  settingsOf,
   shown,
 } from "./settings.ts";
 
@@ -108,10 +111,11 @@ test("a setting put back is out of the draft, so a refused write does not bring 
   );
 });
 
-test("every group, setting and unit has its names in the catalog", () => {
+test("every card, setting and unit has its names in the catalog", () => {
   const listed = new Set(dynamicKeys);
   const wanted = [
-    ...groups.flatMap((g) => [`config.group.${g}`]),
+    ...Object.values(cards).flatMap((c) => c.map((id) => `config.card.${id}`)),
+    ...jsonSections.map((id) => `config.json.${id}`),
     ...settings.map((s) => `config.label.${settingId(s)}`),
     ...hinted.map((id) => `config.hint.${id}`),
     ...settings.flatMap((s) => (s.kind === "number" && s.units ? [`config.unit.${s.units}`] : [])),
@@ -187,4 +191,11 @@ test("saving a list without the name the dashboard is open under locks this brow
     assert.equal(locksOut(after([]), host), false, host);
   // Another setting's change says nothing about the list.
   assert.equal(locksOut(changes(config, { "server/port": 9001 }), "panel.example"), false);
+});
+
+test("every setting stands on one card, and every card has some", () => {
+  const listed = groups.flatMap((g) => cards[g].flatMap((c) => settingsOf(c)));
+  assert.deepEqual(listed.map((s) => s.path).sort(), settings.map((s) => s.path).sort());
+  for (const g of groups) for (const c of cards[g]) assert.ok(settingsOf(c).length, c);
+  assert.equal(groupOf(setting("server/trusted-proxies")), "network");
 });

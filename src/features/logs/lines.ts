@@ -88,3 +88,16 @@ export function filesMatching(files: ErrorLogFile[], filter: string) {
   const needle = filter.trim().toLowerCase();
   return needle ? files.filter((f) => f.name.toLowerCase().includes(needle)) : files;
 }
+
+/** What a line is opened by: its request ID, or its place for a line outside any request. */
+export const argOfLine = (line: LogLine) => line.parsed?.requestId || `~${line.key}`;
+
+/**
+ * The line that speaks for what is open: of a request's lines the worst, the latest among equals.
+ */
+export function lineAt(lines: LogLine[], arg: string) {
+  const own = lines.filter((l) => argOfLine(l) === arg).reverse();
+  const worst = (level: keyof typeof AT_LEAST) =>
+    own.find((l) => AT_LEAST[level].has(l.parsed?.level ?? ""));
+  return worst("error") ?? worst("warn") ?? own[0];
+}

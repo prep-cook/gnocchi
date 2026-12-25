@@ -25,6 +25,8 @@ export const phoneFlows = {
       const [text, button] = [await title.boundingBox(), await action.boundingBox()];
       assert.ok(button.y < text.y + text.height, `${name}: ${primary} is under the title`);
       assert.ok(button.x >= text.x + text.width - 1, `${name}: ${primary} covers the title`);
+      // One 28 px line beside a 32 px button.
+      assert.ok(text.height <= 28 && button.height <= 32, `${name}: the title row is taller`);
       await page.getByRole("button", { name: "More actions" }).first().click();
       await page.getByRole("menuitem", { name: other }).waitFor();
       await page.keyboard.press("Escape");
@@ -41,10 +43,29 @@ export const phoneFlows = {
     await page.getByRole("dialog").getByText("Model or pattern").first().waitFor();
   },
 
+  async "on a phone the filter row in the body stands 16 px from the title and from the list"(browser, base) {
+    const page = await open(browser, base, "accounts");
+    await page.setViewportSize(PHONE);
+    for (const hash of ["accounts", "accounts?view=providers"]) {
+      await go(page, hash);
+      await page.locator("[role=main] tbody tr").first().waitFor();
+      const gaps = await page.evaluate(() => {
+        let column = document.querySelector("[role=main] .astryx-layout-content");
+        while (column.children.length === 1) column = column.children[0];
+        const [band, list] = Array.from(column.children, (el) => el.getBoundingClientRect());
+        const title = document.querySelector('[role=main] h1, [role=main] [aria-level="1"]');
+        const { top, height } = title.getBoundingClientRect();
+        // The title stands in the middle of a 32 px row.
+        return [band.top - (top + height / 2 + 16), list.top - band.bottom].map(Math.round);
+      });
+      assert.deepEqual(gaps, [16, 16], hash);
+    }
+  },
+
   async "on a phone a Chinese title keeps one line and the primary action shows its short label"(browser, base) {
     const page = await open(browser, base, "accounts?view=providers");
-    // At 390 px the title and the whole label just fit.
-    await page.setViewportSize({ width: 360, height: 780 });
+    // At 390 px the title, the menu and the whole label fit.
+    await page.setViewportSize({ width: 320, height: 640 });
     // The session cookie keeps the page signed in.
     await page.evaluate(() => localStorage.setItem("cooker-locale", "zh-TW"));
     await page.reload();
@@ -67,6 +88,15 @@ export const phoneFlows = {
     // With room for it the label is whole again.
     await page.setViewportSize({ width: 700, height: 844 });
     await showsLabel("新增金鑰分組");
+  },
+
+  async "on a phone the drawer opens a page"(browser, base) {
+    const page = await open(browser, base, "overview");
+    await page.setViewportSize(PHONE);
+    await page.getByRole("button", { name: /navigation|menu/i }).first().click();
+    await page.getByRole("link", { name: "Logs", exact: true }).click();
+    await page.waitForURL(/#activity\?view=logs$/);
+    await page.getByRole("heading", { level: 1, name: "Logs" }).waitFor();
   },
 
   async "on a phone every settings field starts under its label, and a switch ends the first line"(browser, base) {

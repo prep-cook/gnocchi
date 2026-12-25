@@ -1,30 +1,23 @@
 import * as stylex from "@stylexjs/stylex";
 
-// The charts module's colours and geometry (src/components/charts/). Series colours are theme
-// variables that recharts takes as fill and stroke: volume is the chart colour (DESIGN.md
-// "Colour") and failures are the error status colour.
+// The charts' colours and geometry (src/components/charts/). Series colours are theme variables
+// that recharts takes as fill: the chart colour for requests, the error status colour for failures.
 export const series = {
-  volume: "var(--color-data-categorical-blue)",
+  total: "var(--color-data-categorical-blue)",
   failed: "var(--color-error)",
 } as const;
 
 /** The logo's tone (src/app/Brand.tsx). */
 export const logoColor = "var(--color-data-categorical-orange)";
 
-// A legend swatch, one per series above: lucide's square filled with the series colour,
-// as the dashboard templates draw it with a solid square icon.
-export const swatch = stylex.create({
-  volume: {
-    color: "var(--color-data-categorical-blue)",
-    fill: "var(--color-data-categorical-blue)",
-  },
-  failed: { color: "var(--color-error)", fill: "var(--color-error)" },
-});
-
-// The chart geometry: the margin that keeps the tallest y-label and the centred end ticks from
-// clipping (dashboard-alert-rail). Recharts takes numbers as px.
+// Recharts takes numbers as px. The grid lines end where the cards above end.
 export const chartGeometry = {
-  margin: { top: 12, right: 16, left: 0, bottom: 4 },
+  margin: { top: 12, right: 0, left: 0, bottom: 4 },
+  radius: [4, 4, 0, 0] as [number, number, number, number],
+  axisWidth: 40,
+  barGap: "30%",
+  ticks: 5,
+  fewTicks: 3,
   tick: { fontSize: "var(--font-size-sm)", fill: "var(--color-text-secondary)" },
   grid: "var(--color-border)",
   // The hover band behind a bar: the translucent overlay. tint-hover is an opaque mixing
@@ -37,11 +30,12 @@ export const chartGeometry = {
 // focus outline around the SVG is cut off and only the Astryx ring around the box shows (recharts
 // sets the SVG's style itself, so the outline cannot be turned off on the SVG).
 export const chartPlot = stylex.create({
-  // The house style's fixed plot height (its trend chart): 14rem, 12rem on a phone (the
-  // media query is layout.phone; StyleX takes only a literal key).
+  // 14rem, 12rem on a phone (the media query is layout.phone; StyleX takes only a literal key).
   plot: {
     height: { default: "14rem", "@media (max-width: 47.99rem)": "12rem" },
     width: "100%",
     overflow: "hidden",
   },
+  // Failures, under the requests, on their own scale.
+  short: { height: "8rem" },
 });

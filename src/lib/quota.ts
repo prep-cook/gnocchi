@@ -54,9 +54,6 @@ export type QuotaReading =
   | { at: number; windows: Window[]; error?: QuotaError; code?: number }
   | { error: QuotaError; code?: number };
 
-/** Usage endpoint for this account's provider, whether or not this server offers the route a check needs. */
-export const quotaApplies = (a: Credential) => !!usageURL[provider(a)];
-
 const refusal = (p: string, status: number): QuotaError => ({
   reason:
     p === "claude" && status === 403

@@ -1,8 +1,8 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
-import { cleanEvent, usageStats } from "./usage.ts";
+import { cleanEvent } from "./usage.ts";
 
-test("usage events keep display fields only and summarise by model", () => {
+test("usage events keep display fields only", () => {
   const raw = {
     timestamp: "2026-10-02T11:59:59Z",
     latency_ms: 100,
@@ -32,18 +32,4 @@ test("usage events keep display fields only and summarise by model", () => {
   ]);
   assert.equal(JSON.stringify(e).includes("secret"), false);
   assert.deepEqual([e.model, e.status, e.at], ["daily", 529, Date.parse(raw.timestamp)]);
-  const s = usageStats([
-    e,
-    cleanEvent({ model: "m", latency_ms: 0 }),
-    cleanEvent({ model: "m", latency_ms: 300, ttft_ms: 0 }),
-  ]);
-  assert.deepEqual([s.count, s.failed, s.latency, s.ttft], [3, 1, 100, 40]);
-  assert.deepEqual(
-    s.models.map((m) => [m.model, m.count]),
-    [
-      ["m", 2],
-      ["daily", 1],
-    ],
-  );
-  assert.equal(usageStats([]).latency, null);
 });

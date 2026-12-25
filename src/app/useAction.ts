@@ -21,7 +21,16 @@ export function failureNotice(error: unknown): { level: NoticeLevel; message: st
 
 /** A page's name, its directory in src/features. */
 type Page =
-  "accounts" | "config" | "connect" | "keys" | "logs" | "models" | "payload" | "providers" | "use";
+  | "accounts"
+  | "attention"
+  | "config"
+  | "connect"
+  | "keys"
+  | "logs"
+  | "models"
+  | "payload"
+  | "providers"
+  | "use";
 
 /**
  * The toasts saying a write was refused for a changed server copy, by page: they outlive the visit,

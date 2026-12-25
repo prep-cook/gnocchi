@@ -1,18 +1,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { showOf, shows, toRows, type Row } from "../../lib/accountRows.ts";
+import { toRows, type Row } from "../../lib/accountRows.ts";
 import type { Credential } from "../../lib/api/credentials.ts";
-import { placesOf } from "../../lib/triage.ts";
 import {
+  accountsHref,
   asPicked,
-  countBy,
+  comparators,
   draftOf,
   draftPatch,
   fieldPatch,
   fieldsOf,
   pruneSelection,
-  hiddenSelection,
-  inScope,
   isFor,
   matches,
   onePerFile,
@@ -25,7 +23,7 @@ import {
 
 const account = (fields: Partial<Credential>) =>
   ({ id: fields.name ?? "", auth_index: "", status: "active", ...fields }) as Credential;
-const quota = { limits: () => null, isLive: () => false, hasSource: () => false };
+const quota = { limits: () => null, hasSource: () => false };
 const rows = (list: Partial<Credential>[]) => toRows(list.map(account), quota, 0);
 const keys = (list: Row[]) => list.map((r) => r.account.auth_index);
 const pick = (list: Row[], ...indexes: string[]) =>
@@ -62,83 +60,12 @@ test("switching reaches only files with a selected account to change, and skips 
   assert.deepEqual(keys(toSwitch(files, selected, false)), ["3"]);
 });
 
-test("hidden selected accounts are on one other tab or hidden by the filters", () => {
-  const [claude, codex, codex2] = rows([
-    { name: "a.json", provider: "claude" },
-    { name: "b.json", provider: "codex" },
-    { name: "c.json", provider: "codex" },
-  ]);
-  assert.deepEqual(hiddenSelection([claude, codex], [claude], "claude"), {
-    count: 1,
-    provider: "codex",
-  });
-  assert.deepEqual(hiddenSelection([codex, codex2], [codex], "codex"), {
-    count: 1,
-    provider: null,
-  });
-  assert.deepEqual(hiddenSelection([claude, codex], [claude], ""), { count: 1, provider: null });
-});
-
 test("saving fields trims the note and sends null only for a number that was set", () => {
   const a = account({ name: "a.json", priority: 3, note: "x" });
   assert.deepEqual(
     fieldPatch(fieldsOf(a), { note: " team ", priority: null, weight: null, request_retry: 2 }),
     { note: "team", priority: null, request_retry: 2 },
   );
-});
-
-test("without a status every account is listed; a status narrows to that state", () => {
-  const list = rows([
-    { name: "ok.json", auth_index: "1" },
-    { name: "off.json", auth_index: "2", disabled: true },
-    { name: "bad.json", auth_index: "3", status: "error", status_message: "HTTP 401" },
-  ]);
-  const scope = inScope(list, { provider: "", show: "", search: "" });
-  assert.equal(scope.length, 3);
-  assert.deepEqual(keys(inScope(list, { provider: "", show: "signIn", search: "" })), ["3"]);
-  assert.deepEqual(keys(inScope(list, { provider: "", show: "ready", search: "" })), ["1"]);
-});
-
-test("the status options partition the accounts: a Low account is not also Ready", () => {
-  const used = { "1": 90, "2": 40 } as Record<string, number>;
-  const limits = (a: Credential) =>
-    a.auth_index in used
-      ? {
-          windows: [{ label: { name: "session" as const }, used: used[a.auth_index], reset: "" }],
-          at: 1,
-        }
-      : null;
-  const files: Partial<Credential>[] = [
-    { name: "low.json", auth_index: "1" },
-    { name: "ok.json", auth_index: "2" },
-    { name: "off.json", auth_index: "3", disabled: true },
-    { name: "bad.json", auth_index: "4", status: "error", status_message: "HTTP 401" },
-  ];
-  const list = toRows(files.map(account), { ...quota, limits }, 0);
-  const counts = countBy(list, shows, (r, show) => showOf(r) === show);
-  assert.equal(
-    [...counts.values()].reduce((a, b) => a + b, 0),
-    list.length,
-  );
-  assert.deepEqual([counts.get("ready"), counts.get("low")], [1, 1]);
-  const low = list.find((r) => r.account.auth_index === "1")!;
-  // Low still serves, and its row reads the filter's word.
-  assert.deepEqual([low.view.ready, low.view.lamp, low.view.word], [true, "warn", { kind: "low" }]);
-});
-
-test("a held account stays under the status it was listed with", () => {
-  const list = rows([{ name: "back.json", auth_index: "1" }]);
-  const cooling = { provider: "", show: "cooling" as const, search: "" };
-  assert.equal(inScope(list, cooling).length, 0);
-  assert.deepEqual(keys(inScope(list, cooling, () => "cooling")), ["1"]);
-});
-
-test("a held account is also listed under the status it has now, which the menu counts", () => {
-  const list = rows([{ name: "back.json", auth_index: "1" }]);
-  const under = (show: "ready" | "disabled") =>
-    keys(inScope(list, { provider: "", show, search: "" }, () => "cooling"));
-  assert.deepEqual(under("ready"), ["1"]);
-  assert.deepEqual(under("disabled"), []);
 });
 
 test("a write is busy at its own button and for its own accounts only", () => {
@@ -149,12 +76,11 @@ test("a write is busy at its own button and for its own accounts only", () => {
   assert.equal(isFor({ id: "upload", keys: new Set() }, "upload"), true);
 });
 
-test("selection drops disappeared accounts but keeps rows hidden by filters", () => {
+test("selection drops disappeared accounts and keeps the others", () => {
   const [runtime, hidden] = rows([
     { name: "a", auth_index: "1", runtime_only: true },
     { name: "b", auth_index: "2", provider: "claude" },
   ]);
-  assert.equal(inScope([hidden], { provider: "codex", show: "", search: "" }).length, 0);
   const selected = new Set([runtime.key, hidden.key]);
   const pruned = pruneSelection([hidden], selected);
   assert.deepEqual([...pruned], [hidden.key]);
@@ -218,15 +144,30 @@ test("a refused form keeps what was typed and takes the rest from the server", (
   assert.deepEqual(draftPatch(redraft(meanwhile, saved, typed.values)), { weight: 2 });
 });
 
-test("a held account stays listed under a search that its new state no longer matches", () => {
-  const broken = { name: "a.json", status: "error" as const, status_message: "boom" };
-  const before = placesOf(rows([broken]));
-  const later = rows([{ name: "a.json" }]);
-  const boom = { provider: "", show: "" as const, search: "boom" };
-  const listed = (held: string[]) => {
-    const places = placesOf(later, before, held);
-    return inScope(later, boom, showOf, (r) => places.get(r.key)?.row ?? r).length;
-  };
-  assert.equal(listed(["a.json"]), 1);
-  assert.equal(listed([]), 0);
+test("needs handling sorts first, then the soonest back, then the rest, off last", () => {
+  const cools = (minutes: number) => ({
+    cooldowns: [{ scope: "credential", retry_at: new Date(minutes * 60_000).toISOString() }],
+  });
+  const list = rows([
+    { name: "off", auth_index: "off", disabled: true },
+    { name: "late", auth_index: "late", ...cools(90) } as Partial<Credential>,
+    { name: "ready", auth_index: "ready" },
+    { name: "soon", auth_index: "soon", ...cools(5) } as Partial<Credential>,
+    { name: "broken", auth_index: "broken", status: "error", status_message: "HTTP 400" },
+  ]);
+  assert.deepEqual(keys([...list].sort(comparators.state)), [
+    "broken",
+    "soon",
+    "late",
+    "ready",
+    "off",
+  ]);
+});
+
+test("a link to an account keeps its provider and the search", () => {
+  assert.equal(accountsHref("claude"), "#accounts?provider=claude");
+  assert.equal(
+    accountsHref("claude", "a b", "x/y.json"),
+    "#accounts/x%2Fy.json?provider=claude&q=a+b",
+  );
 });

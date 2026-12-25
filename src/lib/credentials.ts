@@ -1,6 +1,6 @@
 import type { Data } from "./json.ts";
 import type { QuotaError } from "./quota.ts";
-import type { Window, WindowLabel } from "./quotaWindows.ts";
+import type { Window } from "./quotaWindows.ts";
 import { spanParts } from "./time.ts";
 
 type CredentialData = Data & {
@@ -45,7 +45,7 @@ export const provider = (a: CredentialData) => String(a.provider || a.type || "u
 export const credName = (a: CredentialData) => String(a.email || a.label || a.account || a.name);
 
 /**
- * One state per credential. `state` names the lamp's word: "Disabled", "Limited until <until> ·
+ * One state per credential. `state` names the lamp's word: "Disabled", "Suspended", "Limited until <until> ·
  * next check in <time to nextCheck>" (or "on next request" when `nextCheck` is null), "Cooling
  * <time to until>", "Sign in again", "Unavailable", "Error", "Ready", or for "other" the server's
  * own `status`. `detail` is the server's status message; `modelsCooling` counts models of a
@@ -55,6 +55,7 @@ export type CredState = {
   lamp: Lamp;
   state:
     | "disabled"
+    | "suspended"
     | "limited"
     | "cooling"
     | "signIn"
@@ -68,13 +69,22 @@ export type CredState = {
   nextCheck?: number | null;
   modelsCooling?: number;
 };
-/** What the upstream last said; a disabled account's message is the server's own notice. */
+/** The message the server leaves on an account that the operator switched off. */
+const SWITCHED_OFF = "disabled via management API";
+/** What the upstream last said, without the server's own note that the operator switched it off. */
 export const upstreamMessage = (a: CredentialData) =>
-  a.disabled ? "" : String(a.status_message || "");
+  a.status_message === SWITCHED_OFF ? "" : String(a.status_message || "");
 
 /** One state per credential, derived only from fields Go's /credentials reports. */
 export function credState(a: CredentialData, now = Date.now()): CredState {
-  if (a.disabled) return { lamp: "off", state: "disabled", detail: "" };
+  // Switched off with another reason than the operator's own switch: the server took it out of
+  // service, and only a person can put it back.
+  if (a.disabled) {
+    const detail = upstreamMessage(a);
+    return detail
+      ? { lamp: "bad", state: "suspended", detail }
+      : { lamp: "off", state: "disabled", detail: "" };
+  }
   const all = (Array.isArray(a.cooldowns) ? a.cooldowns : []) as {
     scope?: unknown;
     recover_at: string;
@@ -138,8 +148,6 @@ export function sumBuckets(list: (Buckets | null)[]): Buckets | null {
   return { total: add("total"), failed: add("failed") };
 }
 export const sum = (v: number[]) => v.reduce((a, b) => a + b, 0);
-/** Map a count to five steps; any non-zero count is at least step 1. */
-export const level = (n: number, max: number) => (n <= 0 || max <= 0 ? 0 : Math.max(1, Math.ceil((n / max) * 4)));
 
 /** A quota read for one credential: windows with when they were read, or only an error. */
 export type Limits =
@@ -147,60 +155,29 @@ export type Limits =
   | { error: QuotaError }
   | null;
 /**
- * Why a quota cell has no number: "not checked", "not reported", "usage read failed", "no usage
+ * Why there is no quota number: "not checked", "not reported", "usage read failed", "no usage
  * windows reported", "no usage source". Unknown quota is never shown as 0% or 100%.
  */
 export type QuotaWhy = "notChecked" | "notReported" | "readFailed" | "noWindows" | "noSource";
-/** A quota cell: the window, and how old its numbers are when kept past a refused sign-in. */
-export type Bar = { window: Window; staleFor: number | null } | { why: QuotaWhy };
 export type AccountRow = {
-  /** The state's lamp; a Low row's is "warn", though it still serves. */
-  lamp: Lamp;
-  /** Ready with a request in the latest bucket: the lamp is live and the word is "In use". */
-  serving: boolean;
   state: CredState;
-  /**
-   * "Low quota" (the status filter's word, ahead of "In use"), "In use", "Cooling until <until>"
-   * (24-hour clock, weekday when not today), or the state's word.
-   */
-  word:
-    | { kind: "low" }
-    | { kind: "inUse" }
-    | { kind: "coolingUntil"; until: number }
-    | { kind: "state" };
-  /**
-   * The line under the word: "<Session | Weekly | window> <used>% used" (a Low row, serving or
-   * not), "serving now", "can serve now", "token refused", "not in rotation", the server's
-   * message, "<n> models cooling", "cooling down", or nothing.
-   */
-  sub:
-    | { kind: "serving" | "canServe" | "tokenRefused" | "notInRotation" | "coolingDown" }
-    | { kind: "low"; window: "session" | "weekly" | WindowLabel; used: number }
-    | { kind: "detail"; text: string }
-    | { kind: "modelsCooling"; count: number }
-    | null;
-  session: Bar;
-  weekly: Bar;
+  /** Why no window has a number. */
+  why: QuotaWhy;
+  /** Percent left of the reported window with the least left; null when no window has a number. */
+  left: number | null;
+  /** The sign-in was refused after the windows were read, so they no longer change. */
   stale: boolean;
-  /** "disabled", "never checked", "checked <ago>" (this tab checked) or "seen <ago>" (the server saw it). */
-  age: { kind: "disabled" | "never" } | { kind: "checked" | "seen"; at: number };
-  /** "not in <minutes> min", "used now", "used <ago> ago", or null without history. */
-  last: { kind: "notIn"; minutes: number } | { kind: "now" } | { kind: "ago"; ms: number } | null;
   /** Weekly reset time for sorting; Infinity when unknown. */
   next: number;
-  /** Can serve now: Ready, In use or Low. */
+  /** Can serve now: Ready or Low. */
   ready: boolean;
-  /** Ready with a reported window at LOW_FROM or more; the status filter lists it apart from Ready. */
+  /** Ready with a reported window at LOW_FROM or more. */
   low: boolean;
-  attention: boolean;
 };
 
 const named = (w: Window, names: string[]) => "name" in w.label && names.includes(w.label.name);
 const titled = (w: Window, pattern: RegExp) => "text" in w.label && pattern.test(w.label.text);
-// Built-in windows by name; Kimi windows by the length their title gives ("5h", "7d").
-const isSession = (w: Window) =>
-  named(w, ["session", "fiveHourLimit", "daily", "primaryLimit"]) ||
-  titled(w, /session|5-hour|\b5 ?h\b|daily|primary/i);
+// Built-in windows by name; Kimi windows by the length their title gives ("7d").
 const isWeek = (w: Window) =>
   named(w, ["weekAll", "weeklyLimit", "weekly"]) || titled(w, /week.*all|^weekly/i);
 /** A window whose length `span` writes as 7 days. */
@@ -213,71 +190,30 @@ const isAnyWeek = (w: Window) =>
   ("name" in w.label && w.label.name === "lengthLimit" && isSevenDays(w.label.seconds)) ||
   titled(w, /week|\b7 ?d\b|secondary/i);
 
-function why(a: CredentialData, q: Limits, windows: Window[], source: boolean): QuotaWhy {
+function why(a: CredentialData, q: Limits, source: boolean): QuotaWhy {
   if (a.disabled) return "notChecked";
-  if (windows.length) return "notReported";
   if (q && "error" in q && q.error) return "readFailed";
-  if (q && "windows" in q) return "noWindows";
+  if (q && "windows" in q) return q.windows.length ? "notReported" : "noWindows";
   return source ? "notChecked" : "noSource";
 }
 
-function sub(s: CredState, ready: boolean, serving: boolean, disabled: boolean, low: AccountRow["sub"]): AccountRow["sub"] {
-  if (low) return low;
-  if (serving) return { kind: "serving" };
-  if (ready) return { kind: "canServe" };
-  if (s.state === "signIn") return { kind: "tokenRefused" };
-  if (disabled) return { kind: "notInRotation" };
-  if (s.detail) return { kind: "detail", text: s.detail };
-  if (s.modelsCooling) return { kind: "modelsCooling", count: s.modelsCooling };
-  return s.lamp === "warn" ? { kind: "coolingDown" } : null;
-}
-
 /**
- * One Accounts row, from what the server reports and what this tab read. "In use" is a request
- * in the latest ten-minute bucket; the server does not say which account it picks, who disabled
- * one or when. Unknown quota is never 0% or 100%: it says why.
- * `live`: the windows came from a check made in this tab (else the server observed them).
+ * One account, from what the server reports and what this tab read. Unknown quota is never 0% or
+ * 100%: it says why.
  */
-export function accountRow(a: CredentialData, q: Limits, live: boolean, source: boolean, now = Date.now()): AccountRow {
+export function accountRow(a: CredentialData, q: Limits, source: boolean, now = Date.now()): AccountRow {
   const s = credState(a, now);
-  const b = buckets(a);
-  const lastAt = b ? b.total.map((n) => n > 0).lastIndexOf(true) : -1;
   const windows = q && "windows" in q ? q.windows.filter((w) => w.used !== null) : [];
-  const at = q && "windows" in q ? q.at : 0;
-  const session = windows.find(isSession);
   const weekly = windows.find(isWeek) || windows.find(isAnyWeek);
-  const stale = s.state === "signIn" && windows.length > 0;
-  const none = why(a, q, windows, source);
-  const bar = (w?: Window): Bar => (w ? { window: w, staleFor: stale ? now - at : null } : { why: none });
-  // Low counts every window the provider reported, named as the bars name them.
-  const high = windows.reduce<Window | null>((m, w) => (w.used! > (m?.used ?? -1) ? w : m), null);
+  const left = windows.length ? Math.max(0, 100 - Math.max(...windows.map((w) => w.used!))) : null;
   const ready = s.lamp === "ok";
-  const serving = ready && !!b && b.total[b.total.length - 1] > 0;
-  const low = ready && !!high && high.used! >= LOW_FROM;
-  const lowSub: AccountRow["sub"] =
-    low && high
-      ? { kind: "low", window: high === session ? "session" : high === weekly ? "weekly" : high.label, used: high.used! }
-      : null;
   return {
-    lamp: low ? "warn" : s.lamp,
-    serving,
     state: s,
-    word: low ? { kind: "low" } : serving ? { kind: "inUse" } : s.lamp === "warn" && s.until ? { kind: "coolingUntil", until: s.until } : { kind: "state" },
-    sub: sub(s, ready, serving, !!a.disabled, lowSub),
-    session: bar(session),
-    weekly: bar(weekly),
-    stale,
-    age: a.disabled ? { kind: "disabled" } : !at ? { kind: "never" } : { kind: live ? "checked" : "seen", at },
-    last: !b
-      ? null
-      : lastAt < 0
-        ? { kind: "notIn", minutes: b.total.length * 10 }
-        : lastAt === b.total.length - 1
-          ? { kind: "now" }
-          : { kind: "ago", ms: (b.total.length - 1 - lastAt) * 600_000 },
+    why: why(a, q, source),
+    left,
+    stale: s.state === "signIn" && windows.length > 0,
     next: (weekly && Date.parse(weekly.reset)) || Infinity,
     ready,
-    low,
-    attention: s.lamp === "bad",
+    low: ready && left !== null && left <= 100 - LOW_FROM,
   };
 }

@@ -23,7 +23,7 @@ import {
   type DraftErrors,
   type GroupDraft,
   type KeyDraft,
-} from "./groupDraft.ts";
+} from "../../lib/groupDraft.ts";
 
 const urlMessage = {
   required: () => t("providers.add.urlRequired"),

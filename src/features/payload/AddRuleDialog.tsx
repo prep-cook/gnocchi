@@ -1,123 +1,74 @@
 import { useState } from "react";
-import { VStack } from "@astryxdesign/core/Layout";
+import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { Selector } from "@astryxdesign/core/Selector";
-import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { FormDialog } from "../../components/FormDialog.tsx";
-import { icons } from "../../components/icons.ts";
-import { providerIcon } from "../../components/ProviderIcon.tsx";
 import { label } from "../../lib/credentials.ts";
 import { t } from "../../lib/i18n.ts";
-import { kindMeaning, paramsMessage } from "./words.ts";
-import { kinds, parseParams, protocols, type Kind, type Rule } from "./rules.ts";
+import { FieldLines } from "./FieldLines.tsx";
+import {
+  actions,
+  lineErrors,
+  paramsOf,
+  protocols,
+  type Action,
+  type FieldLine,
+  type LineError,
+  type Rule,
+} from "./rules.ts";
+import { actionWord, effectOf } from "./words.ts";
 
-// Selector holds no empty value, so "Any protocol" has a name of its own.
+// Selector holds no empty value, so "All" has a name of its own.
 const ANY = "any";
 
-const kindOptions = () => kinds.map((k) => ({ value: k, label: k, description: kindMeaning(k) }));
-
 const protocolOptions = () => [
-  { value: ANY, label: t("payload.add.anyProtocol"), icon: icons.all },
-  ...protocols.map((p) => ({ value: p, label: label(p), icon: providerIcon(p) })),
+  { value: ANY, label: t("payload.add.anyProtocol") },
+  ...protocols.map((p) => ({ value: p, label: label(p) })),
 ];
+const actionOptions = () => actions.map((a) => ({ value: a, label: actionWord(a) }));
 
-/** The kind picker; a kind whose stored value is not a list says so. */
-function KindField({
-  kind,
-  blocked,
-  onChange,
-}: {
-  kind: Kind;
-  blocked: boolean;
-  onChange: (kind: Kind) => void;
-}) {
-  return (
-    <Selector
-      label={t("payload.add.kind")}
-      value={kind}
-      options={kindOptions()}
-      status={
-        blocked ? { type: "error", message: t("payload.group.storedNotList", { kind }) } : undefined
-      }
-      onChange={(value) => onChange(value as Kind)}
-    />
-  );
-}
-
-function ValuesField({
-  kind,
-  value,
-  error,
-  onChange,
-}: {
-  kind: Kind;
-  value: string;
-  error: string;
-  onChange: (value: string) => void;
-}) {
-  return (
-    <TextArea
-      label={kind === "filter" ? t("payload.add.valuesList") : t("payload.add.valuesObject")}
-      value={value}
-      rows={6}
-      hasSpellCheck={false}
-      status={error ? { type: "error", message: error } : undefined}
-      onChange={onChange}
-    />
-  );
-}
+const NO_ERRORS: ReadonlyMap<number, LineError> = new Map();
 
 /** The add-rule form. Mounted only while open, so every opening starts from the defaults. */
 export function AddRuleDialog({
   busy,
-  notList,
   add,
   onClose,
 }: {
   busy: boolean;
-  /** Kinds whose stored value is not a list: a rule is never written over it. */
-  notList: readonly Kind[];
-  /** Writes the rule into its kind's list; true when it was stored. */
-  add: (kind: Kind, rule: Rule) => Promise<boolean>;
+  /** Writes the rule into its action's list; true when it was stored. */
+  add: (action: Action, rule: Rule) => Promise<boolean>;
   onClose: () => void;
 }) {
-  const [kind, setKind] = useState<Kind>("default");
   const [model, setModel] = useState("*");
   const [protocol, setProtocol] = useState(ANY);
-  const [values, setValues] = useState("");
+  const [action, setAction] = useState<Action>("default");
+  const [lines, setLines] = useState<FieldLine[]>([{ id: 0, path: "", value: "" }]);
   const [modelError, setModelError] = useState("");
-  const [valuesError, setValuesError] = useState("");
+  const [errors, setErrors] = useState(NO_ERRORS);
 
   const submit = async () => {
     const name = model.trim();
-    const parsed = parseParams(kind, values);
-    if (notList.includes(kind)) return;
+    const wrong = lineErrors(lines);
     setModelError(name ? "" : t("payload.add.modelRequired"));
-    setValuesError("error" in parsed ? paramsMessage(parsed.error) : "");
-    if (!name || "error" in parsed) return;
+    setErrors(wrong);
+    if (!name || wrong.size) return;
     const models = [protocol === ANY ? { name } : { name, protocol }];
-    if (await add(kind, { models, params: parsed.value })) onClose();
+    if (await add(action, { models, params: paramsOf(action, lines) })) onClose();
   };
 
   return (
     <FormDialog
-      title={t("payload.add.title")}
+      title={t("payload.page.add")}
       submitLabel={t("payload.add.submit")}
       busy={busy}
       onSubmit={() => void submit()}
       onClose={onClose}
     >
-      <VStack gap={3}>
-        <KindField
-          kind={kind}
-          blocked={notList.includes(kind)}
-          onChange={(value) => {
-            setKind(value);
-            setValuesError("");
-          }}
-        />
+      <FormLayout>
         <TextInput
-          label={t("payload.add.model")}
+          label={t("payload.col.model")}
+          description={t("payload.add.modelHint")}
           value={model}
           status={modelError ? { type: "error", message: modelError } : undefined}
           onChange={(value) => {
@@ -131,16 +82,23 @@ export function AddRuleDialog({
           options={protocolOptions()}
           onChange={setProtocol}
         />
-        <ValuesField
-          kind={kind}
-          value={values}
-          error={valuesError}
-          onChange={(value) => {
-            setValues(value);
-            setValuesError("");
+        <Selector
+          label={t("payload.col.action")}
+          description={effectOf(action)}
+          value={action}
+          options={actionOptions()}
+          onChange={(value) => setAction(value as Action)}
+        />
+        <FieldLines
+          lines={lines}
+          hasValue={action !== "filter"}
+          errors={errors}
+          onChange={(next) => {
+            setLines(next);
+            setErrors(NO_ERRORS);
           }}
         />
-      </VStack>
+      </FormLayout>
     </FormDialog>
   );
 }

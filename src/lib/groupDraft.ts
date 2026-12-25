@@ -1,0 +1,242 @@
+// A key group as its add and edit form holds it, and the stored group the form writes back.
+import type { Group, Key, Model } from "./providerGroups.ts";
+
+/**
+ * `id` names a stored key: an empty `secret` keeps it, unless `resend` asks for the one that was
+ * typed for another URL. A new key has no `id`.
+ */
+export type KeyDraft = { id?: string; secret: string; weight: string; resend?: true };
+export type GroupDraft = {
+  name: string;
+  baseUrl: string;
+  prefix: string;
+  /** One model per line, `name` or `name = alias`. */
+  models: string;
+  keys: KeyDraft[];
+  /** The stored headers typed again for a new URL, by `HiddenField` path. */
+  hidden?: Record<string, string>;
+};
+
+export const newKeyDraft = (): KeyDraft => ({ secret: "", weight: "" });
+
+/** `name = alias` for a renamed model, the bare name otherwise. */
+export const modelText = (m: Model) =>
+  m.alias && m.alias !== m.name ? `${m.name} = ${m.alias}` : String(m.name ?? "");
+
+const text = (value: unknown) => (typeof value === "string" ? value : "");
+
+export const draftOf = (group: Group): GroupDraft => ({
+  name: group.name ?? "",
+  baseUrl: group["base-url"] ?? "",
+  prefix: text(group.prefix),
+  models: (group.models ?? [])
+    .filter((m) => m.name)
+    .map(modelText)
+    .join("\n"),
+  keys: (group.keys ?? []).map((key) => ({
+    id: key["@id"],
+    secret: "",
+    weight: key.weight === undefined || key.weight === null ? "" : String(key.weight),
+  })),
+});
+
+/** The typed lines as models; null when a line is not `name` or `name = alias`. */
+export function parseModels(typed: string): Model[] | null {
+  const models: Model[] = [];
+  for (const line of typed.split("\n")) {
+    if (!line.trim()) continue;
+    const parts = line.split("=").map((part) => part.trim());
+    if (parts.length > 2 || parts.some((part) => !part || /\s/.test(part))) return null;
+    const [name, alias] = parts;
+    models.push(alias && alias !== name ? { name, alias } : { name });
+  }
+  return models;
+}
+
+/** A usable http(s) address with a host. */
+export function isHttpUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return (url.protocol === "https:" || url.protocol === "http:") && url.host !== "";
+  } catch {
+    return false;
+  }
+}
+
+/** Whether the form sends the group's secrets to another address than the stored one. */
+const isMoved = (draft: GroupDraft, stored: Group | undefined) =>
+  !!stored && draft.baseUrl.trim() !== (stored["base-url"] ?? "");
+
+/** Visits what `node` holds, a key by its `@id`, and rebuilds it with what `visit` returns. */
+function mapHidden(node: unknown, visit: (path: string) => unknown, at = ""): unknown {
+  if (node === "$secret") return visit(at);
+  if (!node || typeof node !== "object") return node;
+  if (Array.isArray(node))
+    return node.map((child, i) => mapHidden(child, visit, `${at}/${(child as Key)?.["@id"] ?? i}`));
+  return Object.fromEntries(
+    Object.entries(node).map(([name, child]) => [name, mapHidden(child, visit, `${at}/${name}`)]),
+  );
+}
+
+/** A stored value the server shows as `$secret` and is no key: a header, or a proxy's address. */
+type HiddenField = {
+  path: string;
+  name: string;
+  /** The draft's key it is on. */ key?: number;
+};
+
+/** The fields the form always shows. A header can have the same name. */
+const OWN_FIELD = /^\/(keys\/[^/]+\/)?(api-key|base-url)$/;
+
+/** What the server wants again, besides the keys, before it sends the group's traffic elsewhere. */
+export function hiddenFields(draft: GroupDraft, stored: Group | undefined): HiddenField[] {
+  if (!stored || !isMoved(draft, stored)) return [];
+  const fields: HiddenField[] = [];
+  mapHidden(stored, (path) => {
+    const [, root, id] = path.split("/");
+    const name = path.slice(path.lastIndexOf("/") + 1);
+    const key = root === "keys" ? draft.keys.findIndex((k) => k.id === id) : undefined;
+    if (!OWN_FIELD.test(path) && key !== -1) fields.push({ path, name, key });
+  });
+  return fields;
+}
+
+/** `resend`: the server drops a stored key rather than send it to an address it was not given for. */
+type KeyErrors = { secret?: "required" | "spaces" | "resend"; weight?: true };
+export type DraftErrors = {
+  name?: true;
+  baseUrl?: "required" | "invalid";
+  models?: "required" | "invalid";
+  keys?: KeyErrors[];
+  /** Paths of the hidden fields still to be typed. */
+  hidden?: string[];
+};
+
+function keyErrors(key: KeyDraft, moved: boolean): KeyErrors {
+  const secret = key.secret.trim();
+  const errors: KeyErrors = {};
+  if (secret === "$secret" || (!secret && !key.id)) errors.secret = "required";
+  else if (/\s/.test(secret)) errors.secret = "spaces";
+  else if (!secret && (moved || key.resend)) errors.secret = "resend";
+  if (key.weight.trim() && !(/^\d+$/.test(key.weight.trim()) && Number(key.weight) <= MAX_WEIGHT))
+    errors.weight = true;
+  return errors;
+}
+
+export const MAX_WEIGHT = 1_000_000;
+
+/**
+ * What keeps `draft` from being saved. An OpenAI-compatible group must name its endpoint and the
+ * models it serves; `stored` is the group being edited.
+ */
+export function draftErrors(draft: GroupDraft, compat: boolean, stored?: Group): DraftErrors {
+  const errors: DraftErrors = {};
+  const baseUrl = draft.baseUrl.trim();
+  if (!draft.name.trim() && (!stored || stored.name)) errors.name = true;
+  if (!baseUrl) {
+    if (compat) errors.baseUrl = "required";
+  } else if (!isHttpUrl(baseUrl)) errors.baseUrl = "invalid";
+  const models = parseModels(draft.models);
+  if (!models) errors.models = "invalid";
+  else if (compat && !models.length) errors.models = "required";
+  const keys = draft.keys.map((key) => keyErrors(key, isMoved(draft, stored)));
+  if (keys.some((key) => key.secret || key.weight)) errors.keys = keys;
+  const hidden = hiddenFields(draft, stored)
+    .map(({ path }) => path)
+    .filter((path) => /^(\$secret)?$/.test(draft.hidden?.[path]?.trim() ?? ""));
+  if (hidden.length) errors.hidden = hidden;
+  return errors;
+}
+
+/** Sets a field, or drops it when it has no value, so an unset field stays unset. */
+function put(target: Record<string, unknown>, field: string, value: unknown) {
+  const isEmpty = value === "" || value === undefined || (Array.isArray(value) && !value.length);
+  if (isEmpty) delete target[field];
+  else target[field] = value;
+}
+
+/** The typed models; one the group already had keeps the fields this form does not show. */
+function mergeModels(stored: Model[], typed: Model[]) {
+  const left = [...stored];
+  const take = (fits: (m: Model) => boolean) => {
+    const at = left.findIndex(fits);
+    return at < 0 ? undefined : left.splice(at, 1)[0];
+  };
+  return typed.map((m) => {
+    const known =
+      take((s) => modelText(s) === modelText(m)) ?? take((s) => s.name === m.name) ?? {};
+    const next: Model = { ...known, name: m.name };
+    if (modelText(known) !== modelText(m)) put(next, "alias", m.alias);
+    return next;
+  });
+}
+
+function keyOf(stored: Key | undefined, was: KeyDraft | undefined, now: KeyDraft): Key {
+  const key: Key = { ...stored };
+  if (now.secret.trim()) key["api-key"] = now.secret.trim();
+  if (now.weight.trim() !== (was?.weight ?? ""))
+    put(key, "weight", now.weight.trim() ? Number(now.weight) : undefined);
+  return key;
+}
+
+/**
+ * `group` with what the form changed from `was` to `now`. A field the form left alone keeps the
+ * value `group` has now, and a key someone else added since stays.
+ */
+export function applyDraft(group: Group, was: GroupDraft, now: GroupDraft): Group {
+  const next: Group = { ...group };
+  if (now.name.trim() !== was.name) put(next, "name", now.name.trim());
+  if (now.baseUrl.trim() !== was.baseUrl) put(next, "base-url", now.baseUrl.trim());
+  if (now.prefix.trim() !== was.prefix) put(next, "prefix", now.prefix.trim());
+  if (now.models !== was.models)
+    put(next, "models", mergeModels(group.models ?? [], parseModels(now.models) ?? []));
+  const drafts = new Map(now.keys.map((key) => [key.id, key]));
+  const known = new Map(was.keys.map((key) => [key.id, key]));
+  const kept = (group.keys ?? []).flatMap((key) => {
+    const id = key["@id"];
+    const draft = drafts.get(id);
+    if (draft) return [keyOf(key, known.get(id), draft)];
+    return known.has(id) ? [] : [key];
+  });
+  const added = now.keys.filter((key) => !key.id).map((key) => keyOf(undefined, undefined, key));
+  const all = { ...next, keys: [...kept, ...added] };
+  if (!isMoved(now, group)) return all;
+  return mapHidden(all, (path) => now.hidden?.[path]?.trim() || "$secret") as Group;
+}
+
+/**
+ * The draft of `from` once the server holds `to` instead: what was typed stays, the rest is `to`'s.
+ * A secret was typed for one address, so when that moved the form shows the new one and asks again.
+ * A removed key comes back unless its `auth_index` proves it is still the one that was removed.
+ */
+export function rebaseDraft(from: Group, to: Group, draft: GroupDraft): GroupDraft {
+  const was = draftOf(from);
+  const now = draftOf(to);
+  const moved = now.baseUrl !== was.baseUrl;
+  const kept = (field: "name" | "prefix" | "models") =>
+    draft[field] === was[field] ? now[field] : draft[field];
+  const asked = (key: KeyDraft): KeyDraft =>
+    moved && key.secret.trim() ? { ...key, secret: "", resend: true } : key;
+  const indexOf = (group: Group, id: string | undefined) =>
+    group.keys?.find((key) => key["@id"] === id)?.auth_index;
+  const keys = now.keys.flatMap((key) => {
+    const typed = draft.keys.find(({ id }) => id === key.id);
+    const before = was.keys.find(({ id }) => id === key.id);
+    if (typed)
+      return [asked(typed.weight === before?.weight ? { ...typed, weight: key.weight } : typed)];
+    const index = indexOf(from, key.id);
+    return index && index === indexOf(to, key.id) ? [] : [key];
+  });
+  return {
+    name: kept("name"),
+    baseUrl: moved ? now.baseUrl : draft.baseUrl,
+    prefix: kept("prefix"),
+    models: kept("models"),
+    keys: [...keys, ...draft.keys.filter((key) => !key.id).map(asked)],
+    hidden: moved ? undefined : draft.hidden,
+  };
+}
+
+/** The group a filled add form stores. */
+export const newGroup = (draft: GroupDraft) =>
+  applyDraft({}, { name: "", baseUrl: "", prefix: "", models: "", keys: [] }, draft);

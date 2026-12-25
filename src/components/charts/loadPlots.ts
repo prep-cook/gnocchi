@@ -1,6 +1,6 @@
 // recharts loads once a chart has its data, the page has painted and the browser is idle, so it is
 // never on a page's critical path and does not share the network with the page's own reads: the
-// plot's Skeleton holds the box until then. The plot renders in a transition,
+// plot's grey box holds the place until then. The plot renders in a transition,
 // which React splits into short tasks instead of one long one. Once loaded, a chart renders the
 // plot directly.
 import { startTransition, useEffect, useState } from "react";

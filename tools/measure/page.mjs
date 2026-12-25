@@ -46,7 +46,7 @@ export function installProbe() {
 export function isReady() {
   const main = document.querySelector("[role=main]");
   return (
-    !!main?.querySelector("h1") &&
+    !!main?.querySelector('h1, [aria-level="1"]') &&
     !main.querySelector("[aria-busy=true]") &&
     !main.querySelector(".astryx-skeleton")
   );
@@ -76,7 +76,7 @@ export function readPage({ from, answer }) {
     const values = new Set(rendered.map((e) => round(e.getBoundingClientRect().height)));
     return values.size ? [...values].sort((a, b) => a - b) : null;
   };
-  const h1 = main.querySelector("h1");
+  const h1 = main.querySelector('h1, [aria-level="1"]');
   const content = style(".astryx-layout-content");
 
   const region = state.firstRegion()?.getBoundingClientRect();

@@ -1,107 +1,85 @@
 import type { Config } from "../../lib/api/config.ts";
 
-export const kinds = ["default", "default-raw", "override", "override-raw", "filter"] as const;
+/** The lists the server keeps rules in, in the order it applies them. */
+const kinds = ["default", "default-raw", "override", "override-raw", "filter"] as const;
 export type Kind = (typeof kinds)[number];
+
+/** What a rule does, in the words the pages have for it. */
+export const actions = ["default", "override", "filter"] as const;
+export type Action = (typeof actions)[number];
+
+const actionByKind: Record<Kind, Action> = {
+  default: "default",
+  "default-raw": "default",
+  override: "override",
+  "override-raw": "override",
+  filter: "filter",
+};
+
+export const actionOf = (kind: Kind) => actionByKind[kind];
 
 export const protocols = ["openai", "claude", "gemini", "codex", "antigravity"] as const;
 
-/** One rule as the server keeps it. Hand-edited config can hold anything, so nothing is assumed. */
-export type Rule = Record<string, unknown>;
-
-/** `notList`: the server holds something other than a list for this kind. */
-export type Group = { kind: Kind; entries: unknown[]; notList: boolean };
-
-export const isRule = (entry: unknown): entry is Rule =>
-  typeof entry === "object" && entry !== null && !Array.isArray(entry);
-
-/**
- * What the server holds for `kind`: a kind the file lacks reads as the empty list, which is what
- * the server's 404 fallback reads as, and `null` stays `null`.
- */
-export function storedRules(config: Config, kind: Kind): unknown {
-  const requests = config.requests as Record<string, unknown> | null | undefined;
-  const payload = requests?.payload as Record<string, unknown> | null | undefined;
-  return payload && kind in payload ? payload[kind] : [];
-}
-
-/** The entries in place, whatever they are, so an index here is an index in the stored list. */
-export const rulesOf = (stored: unknown): unknown[] => (Array.isArray(stored) ? stored : []);
-
-/** `null` is an empty key and loses nothing when written; any other non-list is the operator's own. */
-export const isList = (stored: unknown) => stored == null || Array.isArray(stored);
-
-const text = (value: unknown) =>
-  typeof value === "string" ? value : value == null ? "" : (JSON.stringify(value) ?? "");
-
 export type RuleModel = { name: string; protocol?: string };
+/** A filter's params are the paths it removes; every other rule maps a path to its value. */
+export type Rule = { models: RuleModel[]; params: string[] | Record<string, unknown> };
 
-/** A rule's models; an entry that is not an object shows as its JSON. */
-export function modelsOf(rule: Rule): RuleModel[] {
-  const models = Array.isArray(rule.models) ? (rule.models as unknown[]) : [];
-  return models.map((model) => {
-    if (!isRule(model)) return { name: JSON.stringify(model) ?? "" };
-    return model.protocol
-      ? { name: text(model.name), protocol: text(model.protocol) }
-      : { name: text(model.name) };
-  });
+/** The rules stored for `kind`; a kind the config lacks has none. */
+export function rulesOf(config: Config, kind: Kind): Rule[] {
+  const requests = config.requests as { payload?: Partial<Record<Kind, Rule[]>> } | undefined;
+  return requests?.payload?.[kind] ?? [];
 }
 
-/** What a rule sets or removes: the paths of its object, or the entries of a filter's list. */
-export function fieldCount(params: unknown) {
-  if (Array.isArray(params)) return params.length;
-  return params && typeof params === "object" ? Object.keys(params).length : 0;
-}
+/** What a rule sets or removes: its paths. */
+export const fieldsOf = ({ params }: Rule) =>
+  Array.isArray(params) ? params : Object.keys(params);
 
-/** One stored entry as a row for one of its models. */
-export type RuleRow = {
-  /** The row's own; a rule that names two models has two rows. */
-  id: string;
-  /** `<kind>:<index>`: the entry's place in the stored lists. */
-  key: string;
-  /** The model name, `NO_MODEL` or `UNREADABLE`. */
-  name: string;
-  kind: Kind;
-  index: number;
-  entry: unknown;
-  rule: Rule | null;
-  model: RuleModel | null;
-};
+/** One stored rule with its place: `key` is `<kind>:<index>`. */
+export type RuleRow = { key: string; kind: Kind; index: number; rule: Rule };
 
-export const NO_MODEL = "\u0000none";
-export const UNREADABLE = "\u0000unreadable";
+/** A row for each rule, in the order the server applies them: a later one overwrites an earlier. */
+export const rowsOf = (config: Config): RuleRow[] =>
+  kinds.flatMap((kind) =>
+    rulesOf(config, kind).map((rule, index) => ({ key: `${kind}:${index}`, kind, index, rule })),
+  );
 
 /**
- * A row for each model of each rule, in the stored order: the server applies the rules of one kind
- * from first to last, and a later one overwrites an earlier one, so rows of one model name are never
- * brought together. Entries with no model and unreadable ones have a row too.
+ * The key of the rule that gets the focus once `removed` has gone: the one that moved into its
+ * place, else the last of that kind, else the first rule. Undefined when none is left.
  */
-export function rowsOf(lists: { kind: Kind; entries: unknown[] }[]): RuleRow[] {
-  return lists.flatMap(({ kind, entries }) =>
-    entries.flatMap((entry, index) => {
-      const rule = isRule(entry) ? entry : null;
-      const key = `${kind}:${index}`;
-      const models = rule ? modelsOf(rule) : [];
-      return (models.length ? models : [null]).map((model, i) => {
-        const name = model?.name ?? (rule ? NO_MODEL : UNREADABLE);
-        return { id: `${key}:${i}`, key, name, kind, index, entry, rule, model };
-      });
-    }),
-  );
+export function survivorOf(rows: RuleRow[], removed: { kind: Kind; index: number }) {
+  const same = rows.filter((row) => row.kind === removed.kind);
+  return (same[Math.min(removed.index, same.length - 1)] ?? rows[0])?.key;
 }
 
-export type ParamsError = "invalid" | "notList" | "notObject";
-type ParsedParams = { value: unknown } | { error: ParamsError };
-
-/** A filter lists the paths to remove; every other kind maps a path to its value. */
-export function parseParams(kind: Kind, text: string): ParsedParams {
-  let value: unknown;
+/** The JSON value `source` spells, or `source` itself, as text, where it spells none. */
+export function valueOf(source: string): unknown {
   try {
-    value = JSON.parse(text);
+    return JSON.parse(source);
   } catch {
-    return { error: "invalid" };
+    return source;
   }
-  if (kind === "filter") return Array.isArray(value) ? { value } : { error: "notList" };
-  return value && typeof value === "object" && !Array.isArray(value)
-    ? { value }
-    : { error: "notObject" };
+}
+
+/** One line of the add form: a field's path and, unless the rule removes it, its value as typed. */
+export type FieldLine = { id: number; path: string; value: string };
+export type LineError = "empty" | "repeated";
+
+/** The lines whose path is missing, or already named by a line above. */
+export function lineErrors(lines: readonly FieldLine[]): Map<number, LineError> {
+  const errors = new Map<number, LineError>();
+  const seen = new Set<string>();
+  for (const { id, path } of lines) {
+    const name = path.trim();
+    if (!name) errors.set(id, "empty");
+    else if (seen.has(name)) errors.set(id, "repeated");
+    seen.add(name);
+  }
+  return errors;
+}
+
+/** What the lines store: a filter lists the paths, every other action maps a path to its value. */
+export function paramsOf(action: Action, lines: readonly FieldLine[]): Rule["params"] {
+  if (action === "filter") return lines.map(({ path }) => path.trim());
+  return Object.fromEntries(lines.map(({ path, value }) => [path.trim(), valueOf(value)]));
 }

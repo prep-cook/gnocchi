@@ -19,6 +19,7 @@ import {
 } from "./flows-kit.mjs";
 import { modelFlows } from "./flows-models.mjs";
 import { phoneFlows } from "./flows-phone.mjs";
+import { shellFlows } from "./flows-shell.mjs";
 
 const flows = {
   async "a few failed requests leave provider keys in service"(browser, base) {
@@ -103,17 +104,7 @@ const flows = {
     await page.waitForURL(/#activity\?view=logs$/);
   },
 
-  async "on a phone, the drawer's Go to page row opens the palette"(browser, base) {
-    const page = await open(browser, base, "overview");
-    await page.setViewportSize({ width: 390, height: 844 });
-    await page.getByRole("button", { name: /navigation|menu/i }).first().click();
-    await page.getByRole("button", { name: /Go to page/ }).click();
-    const query = page.getByRole("dialog").getByRole("combobox");
-    await query.pressSequentially("Logs", { delay: 60 });
-    await page.getByRole("option").first().waitFor();
-    await query.press("Enter");
-    await page.waitForURL(/#activity\?view=logs$/);
-  },
+  ...shellFlows,
 
   async "the first run's test step says what to do"(browser, base) {
     const page = await open(browser, base, "clients?open=use&step=test");

@@ -4,6 +4,7 @@ import app from "./app.ts";
 import overview from "./overview.ts";
 import use from "./use.ts";
 import accounts from "./accounts.ts";
+import attention from "./attention.ts";
 import providers from "./providers.ts";
 import keys from "./keys.ts";
 import models from "./models.ts";
@@ -13,13 +14,13 @@ import logs from "./logs.ts";
 import config from "./config.ts";
 import connect from "./connect.ts";
 import system from "./system.ts";
-import triage from "./triage.ts";
 
 export default {
   ...app["zh-CN"],
   ...overview["zh-CN"],
   ...use["zh-CN"],
   ...accounts["zh-CN"],
+  ...attention["zh-CN"],
   ...providers["zh-CN"],
   ...keys["zh-CN"],
   ...models["zh-CN"],
@@ -29,5 +30,4 @@ export default {
   ...config["zh-CN"],
   ...connect["zh-CN"],
   ...system["zh-CN"],
-  ...triage["zh-CN"],
 };

@@ -1,21 +1,15 @@
 import ClientKeys from "../../features/keys";
-import { UseWithTools } from "../../features/use";
-import { t } from "../../lib/i18n.ts";
-import { PageHostContext } from "../pageHost.ts";
-import { useDialogParam } from "./PageDialog.tsx";
+import { SetUpTool } from "../../features/use";
+import { useHashParams } from "../useHashRoute.ts";
 
-/**
- * The client keys; "Use with a tool" opens over them from the header and from a key's row. The
- * keys page draws the header's controls itself, since a row opens the dialog with its own key.
- */
+/** The client keys; "Set up a tool" opens over them (`?open=use`), from a key's row or a link. */
 export default function ClientsPage() {
-  const use = useDialogParam("use", ["tool", "key", "step"]);
+  const [params, setParams] = useHashParams();
+  const close = () => setParams({ open: undefined, tool: undefined, key: undefined }, "push");
   return (
     <>
-      <PageHostContext value={{ kind: "tab", title: t("keys.page.title"), tabs: null }}>
-        <ClientKeys />
-      </PageHostContext>
-      <UseWithTools isOpen={use.isOpen} onClose={use.close} />
+      <ClientKeys />
+      {params.open === "use" && <SetUpTool onClose={close} />}
     </>
   );
 }

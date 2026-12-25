@@ -1,7 +1,7 @@
 import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { ProgressBar } from "@astryxdesign/core/ProgressBar";
 import { Text } from "@astryxdesign/core/Text";
-import type { Bar, QuotaWhy } from "../lib/credentials.ts";
+import type { QuotaWhy } from "../lib/credentials.ts";
 import { money, t } from "../lib/i18n.ts";
 import type { Window, WindowLabel } from "../lib/quotaWindows.ts";
 import { span } from "../lib/time.ts";
@@ -9,7 +9,7 @@ import { barVariant } from "../lib/triage.ts";
 import { Words } from "./Words.tsx";
 
 /** A window's title in the current language; Kimi titles are the server's own text. */
-export function windowLabel(label: WindowLabel): string {
+function windowLabel(label: WindowLabel): string {
   if ("text" in label) return label.text;
   switch (label.name) {
     case "session":
@@ -64,24 +64,20 @@ function note(window: Window, staleFor: number | null, now: number) {
 }
 
 /**
- * One quota window as Astryx's ProgressBar with its label, percent used and reset time, or the
- * reason there is no number. Numbers kept past a refused sign-in are greyed and dated.
+ * One quota window as Astryx's ProgressBar with its label, percent left and reset time.
+ * Numbers kept past a refused sign-in are greyed and dated.
  */
 export function QuotaWindow({
-  bar,
+  window,
+  staleFor,
   now,
 }: {
-  bar: Bar;
+  window: Window;
+  /** How old the numbers are when they are kept past a refused sign-in. */
+  staleFor: number | null;
   /** The time the reset is counted from: the list's render time, as accountRow's. */
   now: number;
 }) {
-  if ("why" in bar)
-    return (
-      <Text type="supporting" color="secondary">
-        {quotaWhy(bar.why)}
-      </Text>
-    );
-  const { window, staleFor } = bar;
   const label = windowLabel(window.label);
   const line = note(window, staleFor, now);
   if (window.used === null)
@@ -97,7 +93,7 @@ export function QuotaWindow({
     <VStack gap={1}>
       <ProgressBar
         label={label}
-        value={window.used}
+        value={Math.max(0, 100 - window.used)}
         hasValueLabel
         variant={barVariant(window.used)}
         isDisabled={staleFor !== null}

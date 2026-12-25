@@ -17,11 +17,11 @@
 // - A `components` block in a theme source under src/themes/: the theme sets tokens only, and
 //   component styles come from Astryx.
 // - No module or directory named util, common, helper, shared or misc.
-// - Type roles (src/themes/site/roles.ts): Heading levels 1 to 4; Text and Heading `size`,
+// - Type roles (src/themes/site/roles.ts): Heading levels 2 to 4; Text and Heading `size`,
 //   `weight` and `type` only as the roles table allows, written as literals or `roles.*`; it names
 //   no Heading `type`, since the level sets the scale. A route file (the page a feature's index.ts
-//   exports) has at most one level-1 Heading and renders PageFrame, whose LayoutHeader holds the
-//   page's h1, so the h1 sits at one place on every page.
+//   exports) has at most one Heading with accessibilityLevel 1 and renders PageFrame, whose
+//   LayoutHeader holds the page's title, so the title sits at one place on every page.
 // - Card padding: a Card or ClickableCard takes roles.card.padding (the house style's one card
 //   padding) or 0 (a flush card around a list); the exceptions below say why.
 //
@@ -257,8 +257,9 @@ function attributeOf(element, name) {
 function isPageTitle(node) {
   if (!ts.isJsxOpeningElement(node) && !ts.isJsxSelfClosingElement(node)) return false;
   if (node.tagName.getText() !== "Heading") return false;
-  const level = choicesOf(attributeOf(node, "level")?.initializer);
-  return level?.length === 1 && level[0] === roles.heading.page;
+  // Drawn as level 2, so only the announced level tells it from a section's heading.
+  const level = choicesOf(attributeOf(node, "accessibilityLevel")?.initializer);
+  return level?.length === 1 && level[0] === 1;
 }
 
 function checkTypeRoles(node, fail) {
@@ -267,7 +268,7 @@ function checkTypeRoles(node, fail) {
   if (tag === "Heading") {
     const levels = choicesOf(attributeOf(node, "level")?.initializer);
     if (!levels || levels.some((level) => !HEADING_LEVELS.has(level)))
-      fail("type", node, "Heading level is 1 to 4, a literal or roles.heading.*");
+      fail("type", node, "Heading level is 2 to 4, a literal or roles.heading.*");
   }
   for (const [prop, allowed] of Object.entries(TYPE_PROPS[tag] ?? {})) {
     const attribute = attributeOf(node, prop);
@@ -317,7 +318,8 @@ function checkRouteFile(ast, fail) {
     ts.forEachChild(node, collect);
   };
   collect(ast);
-  if (titles.length > 1) fail("type", titles[1], "a route has one level-1 Heading");
+  if (titles.length > 1)
+    fail("type", titles[1], "a route has one Heading with accessibilityLevel 1");
   if (!rendersFrame(ast)) fail("type", null, "a route renders PageFrame");
 }
 
@@ -371,7 +373,11 @@ function checkFile(file, errors, routes) {
   visit(ast);
   if (routes.has(relativePath)) checkRouteFile(ast, fail);
   if (relativePath === FRAME && !headerHoldsTitle(ast))
-    fail("type", null, "PageFrame draws a LayoutHeader holding the level-1 Heading");
+    fail(
+      "type",
+      null,
+      "PageFrame draws a LayoutHeader holding the Heading with accessibilityLevel 1",
+    );
 }
 
 if (!existsSync(srcDir)) {

@@ -1,249 +1,224 @@
-// The account list: table-inbox's table (`balanced` density, no column dividers, every row a
-// doorway to the detail: click, Enter or Space, Escape closes it; the row keys are
-// `components/rowKeys.ts`, shared with Provider keys) under incident-console's group headers, which
-// fold. Deviations: the stacked rows keep their checkbox, which the template drops, so batch
-// actions still reach every account on a phone; the grouping is not `useTableGroupedRows`, which
-// renders every row. Astryx Table's own windowing takes rows of one height only, so the body is
-// windowed with @tanstack/react-virtual as LogRows.tsx does it: the table gets the headers and
-// rows in view, and the open and focused ones wherever they are, with spacer rows as tall as
-// those left out.
-import { useCallback, useMemo, useState, type Dispatch, type SetStateAction } from "react";
-import * as stylex from "@stylexjs/stylex";
-import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
-import { VStack } from "@astryxdesign/core/Layout";
+// One provider's accounts.
+import { useEffect, useRef, type Dispatch, type ReactNode, type SetStateAction } from "react";
+import { HStack, StackItem, VStack } from "@astryxdesign/core/Layout";
+import { Link } from "@astryxdesign/core/Link";
+import { ProgressBar } from "@astryxdesign/core/ProgressBar";
 import {
-  Table,
-  TableCell,
+  pixel,
+  proportional,
+  useTableSelection,
   useTableSelectionState,
+  useTableSortable,
+  useTableSortableState,
+  type TableColumn,
   type TablePlugin,
 } from "@astryxdesign/core/Table";
-import { GroupHeader } from "../../components/GroupHeader.tsx";
-import type { ListShape } from "../../components/listShape.ts";
-import { isRowItself, onRowKey, rowAt, useReturnFocus } from "../../components/rowKeys.ts";
-import { rowStyles } from "../../components/rowStyles.ts";
-import { stepName } from "../../components/steps.ts";
-import { useFocused, type FocusStore } from "../../components/useHeldPlaces.ts";
-import { scrollParent, useScrollMargin } from "../../components/useScrollMargin.ts";
+import { Text } from "@astryxdesign/core/Text";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
+import { AccountState } from "../../components/AccountState.tsx";
+import { quotaWhy } from "../../components/QuotaWindow.tsx";
+import type { Item } from "../../components/windowed.ts";
+import { WindowedTable } from "../../components/WindowedTable.tsx";
 import type { Row } from "../../lib/accountRows.ts";
+import { sum } from "../../lib/credentials.ts";
 import { t } from "../../lib/i18n.ts";
-import type { Step } from "../../lib/triage.ts";
+import { barVariant } from "../../lib/triage.ts";
+import { layout } from "../../themes/site/layout.ts";
 import { roles } from "../../themes/site/roles.ts";
-import { columnsOf, type RowActions } from "./accountColumns.tsx";
-import { entriesOf, itemsOf, whereIs, withHeld, type Entry, type Item } from "./entries.ts";
+import { AccountMenu, type AccountProps } from "./AccountMenu.tsx";
+import { accountHref, comparators } from "./rows.ts";
 
-const styles = stylex.create({
-  spacer: (height: number) => ({ height, paddingBlock: 0 }),
-});
+/** What is left of the tightest quota, as a bar and a number; only a low one takes a colour. */
+function QuotaLeft({ row }: { row: Row }) {
+  const { left, why } = row.view;
+  if (left === null)
+    return (
+      <Text type={roles.textType.supporting} color="secondary" maxLines={1}>
+        {quotaWhy(why)}
+      </Text>
+    );
+  return (
+    <HStack gap={3} vAlign="center">
+      <StackItem size="fill">
+        <ProgressBar
+          label={t("accounts.table.leftOf", { name: row.name })}
+          isLabelHidden
+          value={left}
+          variant={barVariant(100 - left)}
+        />
+      </StackItem>
+      <VStack width={layout.columns.percent} hAlign="end">
+        <Percent row={row} />
+      </VStack>
+    </HStack>
+  );
+}
 
-// First guesses for the heights; every rendered row is measured, so they only steer the scrollbar
-// until then.
-const ROW_ESTIMATE = 64;
-const STACKED_ESTIMATE = 116;
-const GROUP_ESTIMATE = 48;
-const OVERSCAN = 8;
+const Percent = ({ row }: { row: Row }) => (
+  <Text hasTabularNumbers>
+    {row.view.left === null
+      ? t("accounts.table.none")
+      : t("accounts.table.percent", { left: Math.floor(row.view.left) })}
+  </Text>
+);
 
-export type TableProps = {
-  /** Every account the filters leave: what select-all takes, folded groups included. */
-  scope: Row[];
-  groups: ReadonlyMap<Step, Row[]>;
-  folded: ReadonlySet<Step>;
-  onFold: (step: Step) => void;
+type TableProps = Omit<AccountProps, "row"> & {
+  /** The accounts listed: the provider's, less those the search leaves out. */
+  shown: Row[];
+  /** The search, which a link to an account keeps. */
+  query: string;
+  openId: string;
   selected: Set<string>;
   setSelected: Dispatch<SetStateAction<Set<string>>>;
-  openId: string;
-  /** Whose row stays drawn wherever it is listed, as the open one's does. */
-  focus: FocusStore;
-  onToggle: (row: Row) => void;
-  actions: RowActions;
-  now: number;
-  shape: ListShape;
+  isNarrow: boolean;
 };
 
-function useColumns({ scope, selected, setSelected, now, shape, actions }: TableProps) {
-  const { selectionConfig: selection } = useTableSelectionState<Row>({
-    data: scope,
+type Cell = (row: Row) => ReactNode;
+
+const narrowColumns = (nameAndState: Cell): TableColumn<Row>[] => [
+  {
+    key: "name",
+    header: t("accounts.columns.account"),
+    width: proportional(1),
+    renderCell: nameAndState,
+  },
+  {
+    key: "left",
+    header: t("accounts.columns.leftShort"),
+    width: pixel(layout.columns.countNarrow),
+    align: "end",
+    renderCell: (row) => <Percent row={row} />,
+  },
+];
+
+const wideColumns = (name: Cell, state: Cell): TableColumn<Row>[] => [
+  {
+    key: "name",
+    header: t("accounts.columns.account"),
+    width: proportional(2),
+    sortable: true,
+    renderCell: name,
+  },
+  {
+    key: "state",
+    header: t("accounts.columns.status"),
+    width: proportional(1),
+    sortable: true,
+    renderCell: state,
+  },
+  {
+    key: "left",
+    header: t("accounts.columns.left"),
+    width: proportional(1),
+    sortable: true,
+    renderCell: (row) => <QuotaLeft row={row} />,
+  },
+  {
+    key: "requests",
+    header: t("accounts.columns.requests"),
+    width: pixel(layout.columns.count),
+    align: "end",
+    sortable: true,
+    renderCell: (row) => (
+      <Text hasTabularNumbers>
+        {row.buckets
+          ? t("accounts.table.count", { count: sum(row.buckets.total) })
+          : t("accounts.table.none")}
+      </Text>
+    ),
+  },
+];
+
+export function columnsOf(
+  props: Omit<TableProps, "shown" | "selected" | "setSelected">,
+): TableColumn<Row>[] {
+  const { isNarrow, openId, query, now } = props;
+  const name = (row: Row) => (
+    <Link
+      href={accountHref(row, query)}
+      color="primary"
+      maxLines={1}
+      data-account={row.id}
+      aria-current={row.id === openId ? true : undefined}
+    >
+      {row.name}
+    </Link>
+  );
+  const state = (row: Row) => <AccountState row={row} now={now} />;
+  const menu: TableColumn<Row> = {
+    key: "actions",
+    header: <VisuallyHidden>{t("accounts.columns.actions")}</VisuallyHidden>,
+    width: pixel(layout.columns.menu),
+    renderCell: (row) => <AccountMenu {...props} row={row} />,
+  };
+  const nameAndState = (row: Row) => (
+    <VStack gap={1}>
+      {name(row)}
+      {state(row)}
+    </VStack>
+  );
+  return isNarrow ? [...narrowColumns(nameAndState), menu] : [...wideColumns(name, state), menu];
+}
+
+// The checkbox column's own width ignores the page's padding.
+const flushSelection: TablePlugin<Item<Row>> = {
+  transformColumns: ([first, ...rest]) =>
+    first ? [{ ...first, width: pixel(layout.columns.selection) }, ...rest] : rest,
+};
+
+/** The selection over every listed account, drawn or not. */
+function useSelection(sorted: Row[], { selected, setSelected }: TableProps) {
+  const { selectionConfig: config } = useTableSelectionState<Row>({
+    data: sorted,
     idKey: "key",
     selectedKeys: selected,
     setSelectedKeys: setSelected,
   });
-  const isAll = selection.getIsAllSelected();
-  return useMemo(
-    () => columnsOf({ selection, isAll, now, shape, actions }),
-    [selection, isAll, now, shape, actions],
-  );
-}
-
-/** The template's row activation, the group headers, and what the virtualizer measures. */
-function useRowPlugin(
-  { openId, onToggle, onFold }: TableProps,
-  measure: (el: HTMLTableRowElement | null) => void,
-  moveTo: (order: number) => void,
-) {
-  return useMemo<TablePlugin<Item>>(
-    () => ({
-      transformBodyRow: (props, item) => {
-        if (item.kind === "spacer")
-          return {
-            ...props,
-            htmlProps: { ...props.htmlProps, "aria-hidden": true },
-            children: <TableCell colSpan={999} xstyle={styles.spacer(item.height)} />,
-          };
-        // The table counts its rows on from the first, which is wrong past a spacer.
-        const place = { "data-index": item.index, "aria-rowindex": item.index + 1 };
-        if (item.kind === "group")
-          return {
-            ...props,
-            ref: measure,
-            htmlProps: { ...props.htmlProps, ...place, "data-group": item.step },
-            children: (
-              <GroupHeader
-                step={item.step}
-                count={item.count}
-                label={t("accounts.table.group", { group: stepName(item.step), count: item.count })}
-                isFolded={item.isFolded}
-                onFold={onFold}
-              />
-            ),
-          };
-        const { row, order } = item;
-        const isOpen = row.id === openId;
-        return {
-          ...props,
-          ref: measure,
-          htmlProps: {
-            ...props.htmlProps,
-            ...place,
-            "data-account": row.id,
-            tabIndex: 0,
-            "aria-current": isOpen ? true : undefined,
-            onClick: (event) => {
-              if (isRowItself(event.target)) onToggle(row);
-            },
-            onKeyDown: (event) =>
-              onRowKey(event, { index: order, isOpen, toggle: () => onToggle(row) }, moveTo),
-          },
-          xstyle: props.xstyle.concat(
-            isOpen ? [rowStyles.clickableRow, rowStyles.activeRow] : rowStyles.clickableRow,
-          ),
-        };
-      },
-    }),
-    [openId, onToggle, onFold, measure, moveTo],
-  );
-}
-
-type Listed = ReturnType<typeof entriesOf>;
-
-/**
- * The windowed list's focus: closing the panel scrolls the row that opened it into the window and
- * focuses it, or the header of the group it is folded into; a move to a row outside the window
- * scrolls it in first and focuses it once it is rendered.
- */
-function useRowFocus(
-  { groups, openId }: TableProps,
-  { entries, accountsAt }: Listed,
-  holder: HTMLElement | null,
-  scrollToIndex: (index: number) => void,
-) {
-  const reveal = useCallback(
-    (id: string) => {
-      const place = whereIs(id, entries, groups);
-      if (place) scrollToIndex(place.index);
-      return !!place;
-    },
-    [entries, groups, scrollToIndex],
-  );
-  const rowOf = useCallback(
-    (id: string) => {
-      const step = whereIs(id, entries, groups)?.step;
-      const inBody = step
-        ? `tr[data-group="${step}"] button`
-        : `tr[data-account="${CSS.escape(id)}"]`;
-      return holder?.querySelector<HTMLElement>(`tbody ${inBody}`) ?? null;
-    },
-    [entries, groups, holder],
-  );
-  useReturnFocus(openId, reveal, rowOf);
-  return useCallback(
-    (order: number) => {
-      const to = accountsAt[Math.max(0, Math.min(accountsAt.length - 1, order))];
-      const rendered = rowAt(holder, to);
-      if (rendered) return rendered.focus();
-      scrollToIndex(to);
-      let tries = 60;
-      const focus = () => {
-        const row = rowAt(holder, to);
-        if (row) row.focus();
-        else if (tries-- > 0) requestAnimationFrame(focus);
-      };
-      requestAnimationFrame(focus);
-    },
-    [accountsAt, holder, scrollToIndex],
-  );
-}
-
-/** The entries in view and the held ones, with spacers as tall as those left out. */
-function useWindow(entries: Entry[], shape: ListShape, held: readonly string[]) {
-  const [scroller, setScroller] = useState<HTMLElement | null>(null);
-  const [body, setBody] = useState<HTMLElement | null>(null);
-  const [holder, setHolder] = useState<HTMLElement | null>(null);
-  const anchor = useCallback((el: HTMLElement | null) => {
-    setHolder(el);
-    setScroller(scrollParent(el));
-    setBody(el?.querySelector("tbody") ?? null);
-  }, []);
-  const margin = useScrollMargin(scroller, body);
-  const rowEstimate = shape === "stacked" ? STACKED_ESTIMATE : ROW_ESTIMATE;
-  // eslint-disable-next-line react-hooks/incompatible-library -- the virtualizer's functions are read on every render, which is what this table wants
-  const virtualizer = useVirtualizer({
-    count: entries.length,
-    getScrollElement: () => scroller,
-    estimateSize: (i) => (entries[i].kind === "group" ? GROUP_ESTIMATE : rowEstimate),
-    overscan: OVERSCAN,
-    scrollMargin: margin,
-    getItemKey: (i) => entries[i].key,
-    rangeExtractor: (range) => withHeld(defaultRangeExtractor(range), entries, held),
+  return useTableSelection<Item<Row>>({
+    getIsItemSelected: ({ row }) => !!row && config.getIsItemSelected(row),
+    getIsItemSelectable: ({ row }) => !!row,
+    getRowLabel: ({ row }) => row?.name ?? "",
+    onSelectItem: ({ item, isSelected }) =>
+      item.row && config.onSelectItem({ item: item.row, isSelected }),
+    onSelectAll: config.onSelectAll,
+    getIsAllSelected: config.getIsAllSelected,
+    getIsIndeterminate: config.getIsIndeterminate,
   });
-  const drawn = virtualizer.getVirtualItems();
-  // Nothing is drawn before the scroller is known; a spacer then would only flash.
-  const items = itemsOf(entries, drawn, margin, drawn.length ? virtualizer.getTotalSize() : 0);
-  const scrollToIndex = useCallback(
-    (index: number) => virtualizer.scrollToIndex(index, { align: "auto" }),
-    [virtualizer],
-  );
-  return {
-    anchor,
-    holder,
-    items,
-    scrollToIndex,
-    measure: virtualizer.measureElement,
-  };
+}
+
+/** When the details close and take focus with them, focus goes back to the account's link. */
+function useFocusBack(openId: string) {
+  const was = useRef(openId);
+  useEffect(() => {
+    const closed = was.current;
+    was.current = openId;
+    if (!closed || openId) return;
+    requestAnimationFrame(() => {
+      // Only focus that the closing details dropped; a move made on purpose stays.
+      if (document.activeElement && document.activeElement !== document.body) return;
+      document.querySelector<HTMLElement>(`a[data-account="${CSS.escape(closed)}"]`)?.focus();
+    });
+  }, [openId]);
 }
 
 export function AccountTable(props: TableProps) {
-  const { groups, folded, shape, openId } = props;
-  const columns = useColumns(props);
-  const listed = useMemo(() => entriesOf(groups, folded), [groups, folded]);
-  const { entries } = listed;
-  // Read here and not on the page: the window moves without drawing the page.
-  const held = [openId, useFocused(props.focus)];
-  const { anchor, holder, items, scrollToIndex, measure } = useWindow(entries, shape, held);
-  const moveTo = useRowFocus(props, listed, holder, scrollToIndex);
-  const rowPlugin = useRowPlugin(props, measure, moveTo);
-  const plugins = useMemo(() => ({ rows: rowPlugin }), [rowPlugin]);
+  const { shown, openId, isNarrow } = props;
+  const { sortedData, sortConfig } = useTableSortableState<Row>({
+    data: shown,
+    defaultSort: [{ sortKey: "state", direction: "ascending" }],
+    comparators,
+  });
+  useFocusBack(openId);
+  const selection = useSelection(sortedData, props);
+  const sortable = useTableSortable<Item<Row>>(sortConfig);
   return (
-    <VStack gap={0} ref={anchor}>
-      <Table<Item>
-        data={items}
-        columns={columns}
-        idKey="key"
-        density={roles.table.density}
-        dividers="rows"
-        hasHover
-        verticalAlign="top"
-        plugins={plugins}
-        rowCount={entries.length}
-      />
-    </VStack>
+    <WindowedTable
+      rows={sortedData}
+      keyOf={(row) => row.key}
+      columns={columnsOf(props)}
+      openKey={shown.find((row) => row.id === openId)?.key}
+      isTwoLines={isNarrow}
+      plugins={{ selection, flushSelection, sortable }}
+    />
   );
 }

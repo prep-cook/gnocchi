@@ -31,21 +31,3 @@ const words: Record<Strategy, { name: () => string; help?: () => string }> = {
 export const strategyName = (s: Strategy) => words[s].name();
 /** A strategy's one-line explanation in the current language, where its name is not enough. */
 export const strategyHelp = (s: Strategy) => words[s].help?.();
-
-/** The strategy a configured value selects, aliases included, as cooker reads it: unset is soonest reset; anything else unknown is round robin. */
-export function strategy(value: unknown): Strategy {
-  const v =
-    String(value ?? "")
-      .trim()
-      .toLowerCase() || "soonest-reset";
-  const alias: Record<string, Strategy> = {
-    rr: "round-robin",
-    roundrobin: "round-robin",
-    ff: "fill-first",
-    fillfirst: "fill-first",
-    wrr: "weighted-round-robin",
-    weightedroundrobin: "weighted-round-robin",
-    "reset-first": "soonest-reset",
-  };
-  return strategies.find((s) => s === (alias[v] || v)) || "round-robin";
-}

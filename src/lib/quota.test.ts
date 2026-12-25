@@ -5,7 +5,7 @@ import { fakeServer } from "./api/fakeServer.testSupport.ts";
 
 const server = fakeServer();
 const { connect } = await import("./api/client.ts");
-const { createQuotaChecker, quotaApplies, quotaErrorText } = await import("./quota.ts");
+const { createQuotaChecker, quotaErrorText } = await import("./quota.ts");
 connect({ unauthorized() {}, server() {} });
 
 const account = (auth_index: string, extra: Partial<Credential> = {}) =>
@@ -137,11 +137,6 @@ test("a refusal of this server keeps its code, and the page words it", async () 
     detail: "request failed",
   });
   assert.equal(quotaErrorText(error), "The server's request to the remote server failed.");
-});
-
-test("whether a quota check applies does not depend on the server's routes", () => {
-  assert.equal(quotaApplies(account("i")), true);
-  assert.equal(quotaApplies(account("j", { provider: "gemini" })), false);
 });
 
 test("a stopped checker drops its queue: no source read and no request after stop", async () => {

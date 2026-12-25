@@ -1,1 +1,2 @@
-export { TrafficChart } from "./TrafficChart.tsx";
+export { bucketsOf } from "./buckets.ts";
+export { Traffic } from "./Traffic.tsx";

@@ -13,6 +13,3 @@ import "./site.css";
 import "./document.css";
 
 export { siteTheme } from "./site.js";
-
-/** The closed lamp vocabulary of DESIGN.md; StatusLamp maps each to a StatusDot variant. */
-export type Status = "ready" | "cooling" | "failing" | "disabled";

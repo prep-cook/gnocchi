@@ -105,6 +105,6 @@ export async function open(browser, base, hash, prepare) {
   await page.goto(`${base}/#${hash}`);
   await page.fill("input[type=password]", KEY);
   await page.click('form button:has-text("Connect")');
-  await page.locator("h1").first().waitFor();
+  await page.getByRole("heading", { level: 1 }).first().waitFor();
   return page;
 }

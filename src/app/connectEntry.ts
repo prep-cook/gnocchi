@@ -1,10 +1,11 @@
 import { useHashParams } from "./useHashRoute.ts";
 
 /**
- * The one way to start connecting an account; every "Connect an account" control calls it. It opens
- * the Connect dialog over the page shown, through the hash so the unsaved-changes guard still asks.
+ * The one way to start connecting an account: it opens the wizard over the page shown, through the
+ * hash so the unsaved-changes guard still asks. With a provider the wizard starts at that
+ * provider's own step.
  */
-export function useConnectAccount(): () => void {
+export function useConnectAccount(): (provider?: string) => void {
   const [, setParams] = useHashParams();
-  return () => setParams({ open: "connect" }, "push");
+  return (provider) => setParams({ open: "connect", connect: provider }, "push");
 }
