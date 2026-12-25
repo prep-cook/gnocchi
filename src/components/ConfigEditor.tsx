@@ -25,12 +25,19 @@ import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { icons } from "./icons.ts";
 import { serverKeys } from "../app/serverQueries.ts";
+import { undoOffer } from "../app/undo.ts";
 import { failureNotice, type Action } from "../app/useAction.ts";
 import { useUnsavedChanges } from "../app/useHashRoute.ts";
-import { ConfigChangedError, readConfigValue, replaceConfigValue } from "../lib/api/config.ts";
+import {
+  ConfigChangedError,
+  readConfigValue,
+  replaceConfigValues,
+  type ConfigChange,
+} from "../lib/api/config.ts";
 import { lineDiff } from "../lib/compare.ts";
 import { configSaveFailure } from "../lib/configSaveFailure.ts";
 import { t } from "../lib/i18n.ts";
+import type { NoticeAction } from "../lib/notify.ts";
 import { layout } from "../themes/site/layout.ts";
 import { CodeEditor } from "./CodeEditor.tsx";
 import { FormDialogHeader } from "./FormDialog.tsx";
@@ -87,9 +94,12 @@ function useEditor(source: ConfigSource, action: Action, hashKey: string, onSave
     gcTime: 0,
     refetchOnWindowFocus: false,
   });
-  const editor = useJsonEditor(source.path, read, read.data, action, hashKey, onSaved, (spec) =>
-    replaceConfigValue(source.path, read.data, spec, absent),
-  );
+  const editor = useJsonEditor(source.path, read, read.data, action, hashKey, onSaved, (spec) => ({
+    path: source.path,
+    before: read.data,
+    next: spec,
+    unset: absent,
+  }));
   return { ...editor, isAbsent: read.data === absent };
 }
 
@@ -101,7 +111,7 @@ function useJsonEditor(
   action: Action,
   hashKey: string,
   onSaved: () => void,
-  write: (spec: unknown) => Promise<unknown>,
+  changeOf: (spec: unknown) => ConfigChange,
   onReset: () => void = () => {},
 ) {
   const before = read.isSuccess ? JSON.stringify(baseline, null, 2) : "";
@@ -109,7 +119,7 @@ function useJsonEditor(
   const text = draft ?? before;
   const isDirty = text !== before;
   const release = useUnsavedChanges(isDirty, hashKey);
-  const saving = useSave({ path }, write, action, {
+  const saving = useSave({ path }, changeOf, action, {
     // The saved text is the new server copy, and the next edit starts from it.
     onSaved: () => {
       setDraft(null);
@@ -279,7 +289,7 @@ function JsonEditorDialog({
  */
 function useSave(
   source: ConfigSource,
-  write: (spec: unknown) => Promise<unknown>,
+  changeOf: (spec: unknown) => ConfigChange,
   action: Action,
   then: { onSaved: () => void; onRefused: () => void; onRejected: (draft: string) => void },
 ) {
@@ -293,11 +303,19 @@ function useSave(
   }, []);
   const save = async (next: string) => {
     let saved = false;
+    let offer: NoticeAction | undefined;
+    const reread = () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: serverKeys.config }),
+        queryClient.invalidateQueries({ queryKey: ["config-editor"] }),
+      ]);
     await action.run(async () => {
       setSaving(true);
       setError("");
       try {
-        await write(JSON.parse(next));
+        const change = changeOf(JSON.parse(next));
+        const receipt = await replaceConfigValues([change]);
+        offer = await undoOffer(receipt, [change], reread);
         saved = true;
       } catch (e) {
         if (!mounted.current) return;
@@ -314,7 +332,7 @@ function useSave(
       }
     });
     if (!saved || !mounted.current) return;
-    action.saved(t("app.editor.saved"));
+    action.saved(t("app.editor.saved"), offer);
     then.onSaved();
   };
   return { save, isSaving, error };

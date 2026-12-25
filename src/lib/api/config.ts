@@ -1,5 +1,6 @@
 import { absent, configPath, storedValue } from "../configPath.ts";
 import { ApiError, request } from "./client.ts";
+import type { components } from "./openapi.gen.ts";
 import { routes } from "./routes.ts";
 
 /**
@@ -29,6 +30,8 @@ export type ConfigApplyResult = {
   changes: unknown[];
   restart_required: boolean;
 };
+/** `before` is the revision the write was made over, which an undo restores. */
+export type ConfigWrite = ConfigApplyResult & { before: number };
 
 export async function readConfig(signal?: AbortSignal): Promise<Config> {
   let revision = 0;
@@ -84,9 +87,7 @@ async function providerCheck(
  * as `before` it expects the absent default (`unset`, or null). The server also treats absent
  * values as equal to null, [] and {}. Keep stable `@id` fields in list values.
  */
-export async function replaceConfigValues(
-  changes: readonly ConfigChange[],
-): Promise<ConfigApplyResult> {
+export async function replaceConfigValues(changes: readonly ConfigChange[]): Promise<ConfigWrite> {
   const ops = changes.map(({ path, before, next, unset = null }): ConfigOperation => {
     const expect =
       before === absent || before === undefined ? (unset === absent ? null : unset) : before;
@@ -123,23 +124,55 @@ export function applyResourceOperations(
 }
 
 /** The global revision an apply has to name; each operation carries its own condition. */
-async function configRevision() {
+export async function configRevision() {
   const { revisions } = await request<{ revisions: { rev: number }[] }>(routes.listRevisions, {
     query: { limit: 1 },
   });
   return revisions[0]?.rev ?? 0;
 }
 
-async function applyOperations(ops: unknown[], path: string): Promise<ConfigApplyResult> {
+async function applyOperations(ops: unknown[], path: string): Promise<ConfigWrite> {
   const ifMatch = await configRevision();
   try {
-    return await request<ConfigApplyResult>(routes.applyConfig, { body: { ops }, ifMatch });
+    const receipt = await request<ConfigApplyResult>(routes.applyConfig, {
+      body: { ops },
+      ifMatch,
+    });
+    return { ...receipt, before: ifMatch };
   } catch (error) {
     if (error instanceof ApiError && error.status === 412)
       throw new ConfigChangedError(error.pointer?.replace(/^\//, "") ?? path);
     throw error;
   }
 }
+
+/**
+ * Puts back the values of revision `rev`, over revision `ifMatch` only. History holds no secrets,
+ * so each one keeps the value stored now.
+ */
+export const restoreRevision = (rev: number, ifMatch: number, dryRun = false) =>
+  request<unknown>(routes.restoreRevision, {
+    params: { rev: String(rev) },
+    query: { dry_run: dryRun || undefined },
+    ifMatch,
+  });
+
+export type ConfigReceipt = components["schemas"]["ConfigReceipt"];
+
+/** Every resource as the server exports it, with `$secret` in place of each secret. */
+export const exportConfig = () =>
+  request<components["schemas"]["ConfigExport"]>(routes.exportConfig);
+
+/**
+ * Replaces the whole configuration with an export, over revision `ifMatch` only; `dryRun` only
+ * answers what that would change.
+ */
+export const importConfig = (file: unknown, ifMatch: number, dryRun = false) =>
+  request<ConfigReceipt>(routes.importConfig, {
+    body: file,
+    query: { dry_run: dryRun || undefined },
+    ifMatch,
+  });
 
 export const replaceResource = (resource: ConfigResource, spec: unknown) =>
   applyResourceOperations([

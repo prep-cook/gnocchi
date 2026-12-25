@@ -29,6 +29,7 @@ import {
   groupOf,
   isValid,
   JsonDialog,
+  backupGroup,
   jsonGroups,
   ReviewDialog,
   settingId,
@@ -64,7 +65,7 @@ function useSettings() {
     network: settingsGroups("network", draft),
     requests: settingsGroups("requests", draft),
     logs: settingsGroups("logs", draft),
-    advanced: jsonGroups((key) => setParams({ key }, "push")),
+    advanced: [...jsonGroups((key) => setParams({ key }, "push")), backupGroup()],
     appearance,
     about,
   };

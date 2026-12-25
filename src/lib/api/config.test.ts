@@ -72,7 +72,8 @@ test("multiple changes use one atomic apply with expectations and preserved @id 
   ];
   answerApply(() => Response.json(ok));
   server.sent.length = 0;
-  assert.deepEqual(await replaceConfigValues(changes), ok);
+  // With the revision the write was made over, which an undo restores.
+  assert.deepEqual(await replaceConfigValues(changes), { ...ok, before: 11 });
   assert.equal(applies().length, 1);
   const sent = applies()[0];
   assert.equal(`${sent.method} ${sent.url.pathname}`, "POST /admin/v0/config/apply");

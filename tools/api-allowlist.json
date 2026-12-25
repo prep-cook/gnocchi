@@ -4,8 +4,6 @@
   { "method": "PATCH", "path": "/admin/v0/config/resources/{kind}/{id}", "reason": "Dashboard editors use atomic apply operations with resource revision preconditions." },
   { "method": "DELETE", "path": "/admin/v0/config/resources/{kind}/{id}", "reason": "Dashboard editors use atomic apply operations with resource revision preconditions." },
   { "method": "GET", "path": "/admin/v0/config/revisions/{rev}", "reason": "The dashboard does not expose revision history." },
-  { "method": "POST", "path": "/admin/v0/config/revisions/{rev}/restore", "reason": "Revision restore is an admin API operation without a dashboard action." },
-  { "method": "POST", "path": "/admin/v0/config/import", "reason": "Whole-store import is available to admin clients, not the dashboard editors." },
   { "method": "GET", "path": "/admin/v0/credential-sources", "reason": "Online CLI logins read the source documents they render against; the dashboard lists credentials through /admin/v0/credentials." },
   { "method": "POST", "path": "/admin/v0/credential-sources/batch", "reason": "Online CLI logins save rendered credential documents atomically; dashboard logins persist on the server." },
   { "method": "GET", "path": "/admin/v0/credentials/{id}", "reason": "The list has every member the Accounts panel shows." },

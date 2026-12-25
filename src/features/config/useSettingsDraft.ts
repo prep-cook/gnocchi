@@ -45,6 +45,7 @@ export function useSettingsDraft() {
         isRefused = error instanceof ConfigChangedError;
         return keptDraft(error);
       },
+      true,
     );
     if (ok) {
       reset();

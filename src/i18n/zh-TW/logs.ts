@@ -64,6 +64,8 @@ export default {
     "logs.request.title": "請求日誌",
     "logs.request.what": "請求日誌",
     "logs.request.download": "下載日誌",
+    "logs.request.cut": "失敗回應只顯示前 {size} kB。",
+    "logs.request.failure": "失敗回應",
     "logs.request.copyId": "複製 ID",
     "logs.request.copyFailed": "無法複製 ID。",
     "logs.request.account": "帳號",

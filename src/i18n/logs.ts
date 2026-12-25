@@ -65,6 +65,8 @@ export default {
     "logs.request.title": "Request log",
     "logs.request.what": "the request log",
     "logs.request.download": "Download log",
+    "logs.request.cut": "Only the first {size} kB of the failure text are shown.",
+    "logs.request.failure": "Failure response",
     "logs.request.copyId": "Copy ID",
     "logs.request.copyFailed": "Could not copy the ID.",
     "logs.request.account": "Account",

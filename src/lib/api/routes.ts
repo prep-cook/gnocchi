@@ -12,8 +12,10 @@ export const routes = {
   readConfig: { method: "GET", path: "/admin/v0/config/effective" },
   applyConfig: { method: "POST", path: "/admin/v0/config/apply" },
   listRevisions: { method: "GET", path: "/admin/v0/config/revisions" },
+  restoreRevision: { method: "POST", path: "/admin/v0/config/revisions/{rev}/restore" },
   listClientKeys: { method: "GET", path: "/admin/v0/config/resources/client-key" },
   exportConfig: { method: "GET", path: "/admin/v0/config/export" },
+  importConfig: { method: "POST", path: "/admin/v0/config/import" },
   readResource: { method: "GET", path: "/admin/v0/config/resources/{kind}/{id}" },
 
   listCredentials: { method: "GET", path: "/admin/v0/credentials" },

@@ -1,4 +1,4 @@
-import { useCallback, useState, type KeyboardEvent, type RefObject } from "react";
+import { useCallback, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import { Eye } from "lucide-react";
 import { Button } from "@astryxdesign/core/Button";
@@ -36,6 +36,8 @@ type KeyFieldProps = {
   hasAutoFocus?: boolean;
   /** `lg` on the sign-in card, whose button is as tall. */
   size?: InputGroupProps["size"];
+  /** A button after the show/hide one, joined to the field. */
+  action?: ReactNode;
 };
 
 /** A secret field with a show/hide button and its error; the sign-in card and the add dialogs use it. */
@@ -50,6 +52,7 @@ export function KeyField({
   htmlName,
   hasAutoFocus = true,
   size = "md",
+  action,
 }: KeyFieldProps) {
   const [shown, setShown] = useState(false);
   const toggle = shown ? t("app.signIn.hideKey") : t("app.signIn.showKey");
@@ -100,6 +103,7 @@ export function KeyField({
         icon={<Icon icon={shown ? "eyeSlash" : Eye} />}
         onClick={() => setShown((s) => !s)}
       />
+      {action}
     </InputGroup>
   );
 }

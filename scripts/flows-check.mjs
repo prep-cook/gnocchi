@@ -10,6 +10,7 @@ import { mockServer, open, preview, stop, visit } from "./flows-kit.mjs";
 import { accountFlows } from "./flows-accounts.mjs";
 import { configFlows } from "./flows-config.mjs";
 import { connectFlows } from "./flows-connect.mjs";
+import { moreFlows } from "./flows-more.mjs";
 import { phoneFlows } from "./flows-phone.mjs";
 import { recordFlows } from "./flows-records.mjs";
 import { settingsFlows } from "./flows-settings.mjs";
@@ -24,6 +25,7 @@ const queue = Object.entries({
   ...configFlows,
   ...recordFlows,
   ...settingsFlows,
+  ...moreFlows,
   ...phoneFlows,
 }).filter(([name]) => name.includes(process.argv[2] ?? ""));
 const total = queue.length;

@@ -91,7 +91,10 @@ export const connectFlows = {
     const field = (name) => dialog(page).getByRole("textbox", { name, exact: true });
     await field("Name").fill("flowprovider");
     await field("URL").fill("https://flow.example.invalid/v1");
-    await field("API key").fill("sk-flow-0123456789");
+    // The field and its "Test" button are one group, so the name is said for both.
+    await dialog(page)
+      .getByRole("textbox", { name: /^API key/ })
+      .fill("sk-flow-0123456789");
     await field("Models").fill("flow-model");
     await add.click();
     await dialog(page).getByText("API key added").waitFor();

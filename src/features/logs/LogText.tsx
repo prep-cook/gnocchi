@@ -27,10 +27,15 @@ export function LogText({
         <Bone height={layout.logSkeleton} />
       </VStack>
     );
+  return <LogBlock title={title} code={text} />;
+}
+
+/** A log's or a failed answer's text, with the library's copy. */
+export function LogBlock({ title, code }: { title: string; code: string }) {
   return (
     <CodeBlock
       title={title}
-      code={text}
+      code={code}
       language="http"
       width="100%"
       size="sm"
