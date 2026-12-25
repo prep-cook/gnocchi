@@ -1,10 +1,11 @@
 // Payload rules tab, from the `table-grouped` template: which requests get changed, and how. The
 // template's LayoutHeader is PageFrame's, with the search in its filter row and the page's one jump
-// to Settings before the primary action, as on Provider keys; rules group by the model they match
-// and a rule opens in the detail panel (a bottom sheet on phones).
+// to Settings before the primary action, as on Provider keys; a rule opens in the detail panel (a
+// bottom sheet on phones).
 // Deviations from the template:
-// - No PowerSearch and no "View options" group-by popover: rules group by model only, and a plain
-//   search over model names is the one filter the rules need.
+// - No groups: few rules share a model pattern, so a header would say its one row again, and
+//   the rows keep the order in which the server applies the rules.
+// - No PowerSearch: a plain search over model names is the one filter the rules need.
 // - No row menu: a rule has one action (Remove), so the row carries it as a ghost icon button.
 // - Phones keep the table with two columns (pattern with its action and field count as a second
 //   line, and Remove), as the Models tab does.
@@ -27,14 +28,14 @@ import { roles } from "../../themes/site/roles.ts";
 import { AddRuleDialog } from "./AddRuleDialog.tsx";
 import { RemoveRuleDialog } from "./RemoveRuleDialog.tsx";
 import { RulePanel } from "./RulePanel.tsx";
-import { groupName, RuleTable, type RuleGroup } from "./RuleTable.tsx";
-import { groupByModel, type Group } from "./rules.ts";
+import { patternName, RuleTable } from "./RuleTable.tsx";
+import { rowsOf, type Group, type RuleRow } from "./rules.ts";
 import { useRemoveRule } from "./useRemoveRule.ts";
 import { useRules } from "./useRules.ts";
 
-const search = (groups: RuleGroup[], query: string) => {
+const search = (rows: RuleRow[], query: string) => {
   const q = query.trim().toLowerCase();
-  return q ? groups.filter((g) => groupName(g.name).toLowerCase().includes(q)) : groups;
+  return q ? rows.filter((row) => patternName(row.name).toLowerCase().includes(q)) : rows;
 };
 
 function NotListBanners({ groups }: { groups: Group[] }) {
@@ -49,7 +50,7 @@ function NotListBanners({ groups }: { groups: Group[] }) {
     ));
 }
 
-/** The tab's state: hash keys (search, open rule), the rules grouped by model, the removal. */
+/** The tab's state: hash keys (search, open rule), the rules as rows, the removal. */
 function usePayloadPage(addRef: RefObject<HTMLButtonElement | null>) {
   const [params, setParams] = useHashParams();
   const rules = useRules();
@@ -70,7 +71,7 @@ function usePayloadPage(addRef: RefObject<HTMLButtonElement | null>) {
       return ok;
     },
   });
-  const byModel = groups && groupByModel(groups);
+  const rows = groups && rowsOf(groups);
   const total = groups?.reduce((sum, g) => sum + g.entries.length, 0);
   return {
     ...rules,
@@ -80,17 +81,17 @@ function usePayloadPage(addRef: RefObject<HTMLButtonElement | null>) {
     adding,
     setAdding,
     removal,
-    byModel,
-    shown: byModel && search(byModel, params.q ?? ""),
+    shown: rows && search(rows, params.q ?? ""),
     total,
-    open: byModel?.flatMap((g) => g.rows).find((row) => row.key === params.rule),
+    models: new Set(rows?.map((row) => row.name)).size,
+    open: rows?.find((row) => row.key === params.rule),
     hasRules: !!total || !!groups?.some((g) => g.notList),
   };
 }
 
 type Page = ReturnType<typeof usePayloadPage>;
 
-/** Read error, stored values that are not lists, the empty states, then the grouped table. */
+/** Read error, stored values that are not lists, the empty states, then the table. */
 function Body({ page, addButton }: { page: Page; addButton: ReactNode }) {
   const { config, groups, shown, hasRules, open, removal } = page;
   return (
@@ -127,7 +128,7 @@ function Body({ page, addButton }: { page: Page; addButton: ReactNode }) {
       )}
       {(config.isPending || !!shown?.length) && (
         <RuleTable
-          groups={shown}
+          rows={shown}
           openKey={open?.key}
           focus={removal.focus}
           onOpen={(row) => page.setOpen(row.key)}
@@ -158,7 +159,7 @@ const panelOf = (page: Page) => {
 export default function PayloadRules() {
   const addRef = useRef<HTMLButtonElement>(null);
   const page = usePayloadPage(addRef);
-  const { groups, action, change, removal, byModel, hasRules } = page;
+  const { groups, action, change, removal, hasRules } = page;
   const addButton = (
     <AddButton
       ref={addRef}
@@ -173,9 +174,9 @@ export default function PayloadRules() {
       title={t("payload.page.title")}
       width="full"
       meta={
-        byModel && (
+        groups && (
           <Text type={roles.textType.supporting} color="secondary">
-            {t("payload.page.meta", { rules: page.total ?? 0, models: byModel.length })}
+            {t("payload.page.meta", { rules: page.total ?? 0, models: page.models })}
           </Text>
         )
       }

@@ -1,13 +1,11 @@
-// The table-grouped body: one group per model name, its header a full-width row that folds the
-// group, then one row per rule (model pattern, action, number of fields, remove).
+// The table-grouped body without its groups: one row per rule and model (model pattern, action,
+// number of fields, remove).
 import { icons } from "../../components/icons.ts";
 import { providerIcon } from "../../components/ProviderIcon.tsx";
 import { rowStyles } from "../../components/rowStyles.ts";
 import { label } from "../../lib/credentials.ts";
-import { Fragment, useEffect, useRef, useState, type KeyboardEvent } from "react";
-import * as stylex from "@stylexjs/stylex";
+import { useEffect, useRef, type KeyboardEvent } from "react";
 import { useAppShellMobile } from "@astryxdesign/core/AppShell";
-import { Badge } from "@astryxdesign/core/Badge";
 import { Icon } from "@astryxdesign/core/Icon";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
@@ -22,20 +20,12 @@ import {
 } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { Token } from "@astryxdesign/core/Token";
-import { colorVars } from "@astryxdesign/core/theme/tokens.stylex";
 import { t } from "../../lib/i18n.ts";
 import { layout } from "../../themes/site/layout.ts";
 import { roles } from "../../themes/site/roles.ts";
 import { fieldCount, NO_MODEL, UNREADABLE, type RuleRow } from "./rules.ts";
 
-export type RuleGroup = { name: string; rows: RuleRow[] };
-
-const styles = stylex.create({
-  // table-grouped: the group header fills the row with the muted background.
-  groupHeader: { cursor: "pointer", backgroundColor: colorVars["--color-background-muted"] },
-});
-
-export const groupName = (name: string) => {
+export const patternName = (name: string) => {
   if (name === NO_MODEL) return t("payload.group.noModels");
   if (name === UNREADABLE) return t("payload.row.unreadable");
   return name;
@@ -74,9 +64,7 @@ function Pattern({ row, isMobile }: { row: RuleRow; isMobile: boolean }) {
   return (
     <VStack gap={1}>
       <HStack gap={2} vAlign="center" wrap="wrap">
-        <Text type={roles.textType.identifier}>
-          {row.model ? row.model.name : groupName(row.rule ? NO_MODEL : UNREADABLE)}
-        </Text>
+        <Text type={roles.textType.identifier}>{patternName(row.name)}</Text>
         {row.model?.protocol && (
           <Token
             label={label(row.model.protocol)}
@@ -139,38 +127,6 @@ function RuleRowView({ row, isMobile, isOpen, focused, onOpen, onRemove }: RowPr
   );
 }
 
-function GroupHeader({
-  group,
-  open,
-  span,
-  onToggle,
-}: {
-  group: RuleGroup;
-  open: boolean;
-  span: number;
-  onToggle: () => void;
-}) {
-  return (
-    <TableRow
-      role="button"
-      tabIndex={0}
-      aria-expanded={open}
-      onClick={onToggle}
-      onKeyDown={onActivate(onToggle)}
-    >
-      <TableCell colSpan={span} xstyle={styles.groupHeader}>
-        <HStack gap={2} vAlign="center">
-          <Icon icon={open ? "chevronDown" : "chevronRight"} size="sm" color="secondary" />
-          <Text type={roles.textType.identifier} weight={roles.textWeight.strong}>
-            {groupName(group.name)}
-          </Text>
-          <Badge variant="neutral" label={String(group.rows.length)} />
-        </HStack>
-      </TableCell>
-    </TableRow>
-  );
-}
-
 type Column = { key: string; header: string; isEnd?: boolean };
 
 const columnsFor = (isMobile: boolean): Column[] => [
@@ -184,7 +140,7 @@ const columnsFor = (isMobile: boolean): Column[] => [
   { key: "actions", header: t("payload.col.actions"), isEnd: true },
 ];
 
-/** The column headings; the grouped body is hand-built rows, so the Table draws none itself. */
+/** The column headings; the body is hand-built rows, so the Table draws none itself. */
 function Header({ columns }: { columns: Column[] }) {
   return (
     <TableHeader>
@@ -210,14 +166,14 @@ function SkeletonRows({ span }: { span: number }) {
 }
 
 export function RuleTable({
-  groups,
+  rows,
   openKey,
   focus,
   onOpen,
   onRemove,
 }: {
   /** Undefined while the config loads. */
-  groups: RuleGroup[] | undefined;
+  rows: RuleRow[] | undefined;
   openKey: string | undefined;
   /** `<kind>:<index>` of the Remove button that should hold focus, if any. */
   focus: string | null;
@@ -225,40 +181,22 @@ export function RuleTable({
   onRemove: (row: RuleRow) => void;
 }) {
   const isMobile = useAppShellMobile().isMobile;
-  const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
   const columns = columnsFor(isMobile);
-  const toggle = (name: string) =>
-    setFolded((prev) => {
-      const next = new Set(prev);
-      if (!next.delete(name)) next.add(name);
-      return next;
-    });
   return (
-    <Table density={roles.table.density} dividers="rows" hasHover={!!groups}>
+    <Table density={roles.table.density} dividers="rows" hasHover={!!rows}>
       <Header columns={columns} />
       <TableBody>
-        {groups ? (
-          groups.map((group) => (
-            <Fragment key={group.name}>
-              <GroupHeader
-                group={group}
-                open={!folded.has(group.name)}
-                span={columns.length}
-                onToggle={() => toggle(group.name)}
-              />
-              {!folded.has(group.name) &&
-                group.rows.map((row) => (
-                  <RuleRowView
-                    key={row.key}
-                    row={row}
-                    isMobile={isMobile}
-                    isOpen={row.key === openKey}
-                    focused={row.key === focus}
-                    onOpen={() => onOpen(row)}
-                    onRemove={() => onRemove(row)}
-                  />
-                ))}
-            </Fragment>
+        {rows ? (
+          rows.map((row) => (
+            <RuleRowView
+              key={row.id}
+              row={row}
+              isMobile={isMobile}
+              isOpen={row.key === openKey}
+              focused={row.key === focus}
+              onOpen={() => onOpen(row)}
+              onRemove={() => onRemove(row)}
+            />
           ))
         ) : (
           <SkeletonRows span={columns.length} />

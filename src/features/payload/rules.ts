@@ -52,10 +52,14 @@ export function fieldCount(params: unknown) {
   return params && typeof params === "object" ? Object.keys(params).length : 0;
 }
 
-/** One stored entry as a row under one of its models. */
+/** One stored entry as a row for one of its models. */
 export type RuleRow = {
+  /** The row's own; a rule that names two models has two rows. */
+  id: string;
   /** `<kind>:<index>`: the entry's place in the stored lists. */
   key: string;
+  /** The model name, `NO_MODEL` or `UNREADABLE`. */
+  name: string;
   kind: Kind;
   index: number;
   entry: unknown;
@@ -67,23 +71,22 @@ export const NO_MODEL = "\u0000none";
 export const UNREADABLE = "\u0000unreadable";
 
 /**
- * The rules grouped by model name, in the order the names first appear; a rule that names two
- * models shows under both. Entries with no model and unreadable entries get a group of their own,
- * keyed by `NO_MODEL` and `UNREADABLE`.
+ * A row for each model of each rule, in the stored order: the server applies the rules of one kind
+ * from first to last, and a later one overwrites an earlier one, so rows of one model name are never
+ * brought together. Entries with no model and unreadable ones have a row too.
  */
-export function groupByModel(lists: { kind: Kind; entries: unknown[] }[]) {
-  const groups = new Map<string, RuleRow[]>();
-  const add = (name: string, row: RuleRow) => groups.set(name, [...(groups.get(name) ?? []), row]);
-  for (const { kind, entries } of lists)
-    entries.forEach((entry, index) => {
+export function rowsOf(lists: { kind: Kind; entries: unknown[] }[]): RuleRow[] {
+  return lists.flatMap(({ kind, entries }) =>
+    entries.flatMap((entry, index) => {
       const rule = isRule(entry) ? entry : null;
-      const base = { key: `${kind}:${index}`, kind, index, entry, rule };
-      if (!rule) return add(UNREADABLE, { ...base, model: null });
-      const models = modelsOf(rule);
-      if (!models.length) add(NO_MODEL, { ...base, model: null });
-      for (const model of models) add(model.name, { ...base, model });
-    });
-  return [...groups].map(([name, rows]) => ({ name, rows }));
+      const key = `${kind}:${index}`;
+      const models = rule ? modelsOf(rule) : [];
+      return (models.length ? models : [null]).map((model, i) => {
+        const name = model?.name ?? (rule ? NO_MODEL : UNREADABLE);
+        return { id: `${key}:${i}`, key, name, kind, index, entry, rule, model };
+      });
+    }),
+  );
 }
 
 export type ParamsError = "invalid" | "notList" | "notObject";
