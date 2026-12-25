@@ -5,13 +5,13 @@ import { Icon } from "@astryxdesign/core/Icon";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { Step as StepperStep, Stepper } from "@astryxdesign/core/Stepper";
 import { Heading, Text } from "@astryxdesign/core/Text";
+import { LineSkeleton } from "../../components/LineSkeleton.tsx";
 import { icons } from "../../components/icons.ts";
 import { ReadError } from "../../components/ReadError.tsx";
 import { flag } from "../../lib/firstRun.ts";
 import { t } from "../../lib/i18n.ts";
 import { notify } from "../../lib/notify.ts";
 import { roles } from "../../themes/site/roles.ts";
-import { LineSkeleton } from "./LineSkeleton.tsx";
 import type { Serving } from "./summary.ts";
 
 /**

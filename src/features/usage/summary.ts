@@ -1,6 +1,15 @@
 import type { Credential } from "../../lib/api/credentials.ts";
 import type { ApiKeyUsage, UsageRecord } from "../../lib/api/observability.ts";
-import { buckets, provider, sum, sumBuckets, type Buckets } from "../../lib/credentials.ts";
+import { provider, sum, sumBuckets, type Buckets } from "../../lib/credentials.ts";
+import { isFailing } from "../../lib/providerGroups.ts";
+import {
+  axisOf,
+  isCounted,
+  keysOf,
+  reportOf,
+  totalTraffic,
+  type Traffic,
+} from "../../lib/traffic.ts";
 import { cleanEvent, type UsageEvent } from "../../lib/usage.ts";
 
 export type Source = {
@@ -8,20 +17,54 @@ export type Source = {
   via: "accounts" | "keys";
   provider: string;
   /** Null when the server reports no history for this source. */
-  buckets: Buckets | null;
+  buckets: Traffic | null;
   total: number;
   failed: number;
+  /** Whether half or more of its requests failed. */
+  isFailing: boolean;
 };
 
-function byProvider(via: Source["via"], entries: [string, Buckets | null][]): Source[] {
-  const groups = new Map<string, (Buckets | null)[]>();
-  for (const [p, b] of entries) {
-    const list = groups.get(p);
-    if (list) list.push(b);
-    else groups.set(p, [b]);
+function byProvider(files: Credential[]) {
+  const groups = new Map<string, Credential[]>();
+  for (const file of files) {
+    const group = groups.get(provider(file));
+    if (group) group.push(file);
+    else groups.set(provider(file), [file]);
   }
-  return [...groups].map(([p, list]) => {
-    const b = sumBuckets(list);
+  return [...groups];
+}
+
+type ReadTimes = { files: number; usage: number };
+
+/** Both answers as reports, and the buckets they share. `at` is when each was received. */
+function reportsOf(files: Credential[] | null, usage: ApiKeyUsage | null, at: ReadTimes) {
+  const accounts = reportOf(at.files, files ?? []);
+  const keys = reportOf(at.usage, keysOf(usage));
+  return { accounts, keys, axis: axisOf([accounts, keys]) };
+}
+
+/** Whether the provider keys' answer is in the numbers, as Overview decides it. */
+export function areKeysCounted(...reads: Parameters<typeof reportsOf>) {
+  const { keys, axis } = reportsOf(...reads);
+  return isCounted(keys, axis);
+}
+
+/**
+ * One row per provider through accounts and per provider through provider keys, all on the same
+ * buckets: those where half or more of the requests failed first, then the busiest first. A read
+ * without an answer (null) contributes no rows, nor does a kept answer that is not counted.
+ */
+export function sources(
+  files: Credential[] | null,
+  usage: ApiKeyUsage | null,
+  at: ReadTimes,
+): Source[] {
+  const { accounts, keys, axis } = reportsOf(files, usage, at);
+  // An answer whose histories are empty has nothing to leave out.
+  const isPast = (r: typeof keys) =>
+    r.at < axis.at && r.histories.some((h) => h.length > 0) && !isCounted(r, axis);
+  const source = (via: Source["via"], p: string, own: ReturnType<typeof reportOf>): Source => {
+    const b = totalTraffic([own], axis);
     return {
       key: `${via}:${p}`,
       via,
@@ -29,46 +72,25 @@ function byProvider(via: Source["via"], entries: [string, Buckets | null][]): So
       buckets: b,
       total: b ? sum(b.total) : 0,
       failed: b ? sum(b.failed) : 0,
+      isFailing: isFailing(b),
     };
-  });
-}
-
-/**
- * One row per provider through accounts and per provider through provider keys, busiest first.
- * A source that is not read (null) contributes no rows.
- */
-export function sources(files: Credential[] | null, usage: ApiKeyUsage | null): Source[] {
+  };
+  const ownFiles = isPast(accounts) ? [] : (files ?? []);
+  const ownKeys: ApiKeyUsage = isPast(keys) ? {} : (usage ?? {});
   return [
-    ...byProvider(
-      "accounts",
-      (files ?? []).map((a) => [provider(a), buckets(a)]),
+    ...byProvider(ownFiles).map(([p, own]) => source("accounts", p, reportOf(at.files, own))),
+    ...Object.entries(ownKeys).map(([p, perKey]) =>
+      source("keys", p, reportOf(at.usage, Object.values(perKey))),
     ),
-    ...byProvider(
-      "keys",
-      Object.entries(usage ?? {}).flatMap(([p, perKey]) =>
-        Object.values(perKey).map((entry): [string, Buckets | null] => [p, buckets(entry)]),
-      ),
-    ),
-  ].sort((x, y) => y.total - x.total);
+  ].sort((x, y) => Number(y.isFailing) - Number(x.isFailing) || y.total - x.total);
 }
 
 /** The buckets of the source `key`, or of every source when it is empty or unknown. */
-export function trafficOf(rows: Source[], key: string): Buckets | null {
+export function trafficOf(rows: Source[], key: string): Traffic | null {
   const one = rows.find((r) => r.key === key);
-  return one ? one.buckets : sumBuckets(rows.map((r) => r.buckets));
-}
-
-/** Each bucket's time span as the server writes it ("14:50-15:00"), oldest first. */
-export function bucketTimes(
-  files: Credential[] | null,
-  usage: ApiKeyUsage | null,
-  length: number,
-): string[] {
-  const keys = Object.values(usage ?? {}).flatMap((perKey) => Object.values(perKey));
-  const reported = [...(files ?? []), ...keys].find(
-    (source) => source.recent_requests?.length === length,
-  )?.recent_requests;
-  return Array.from({ length }, (_, i) => reported?.[i]?.time ?? "");
+  if (one) return one.buckets;
+  const all = sumBuckets(rows.map((r) => r.buckets));
+  return all && { ...all, times: rows.find((r) => r.buckets)?.buckets?.times ?? [] };
 }
 
 /**

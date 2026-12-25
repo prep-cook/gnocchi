@@ -107,8 +107,6 @@ export class ConnectionError extends Error {
   }
 }
 
-export const notImplemented = (e: unknown) => e instanceof ApiError && e.notImplemented;
-
 // "METHOD /pattern" of every route this server answered as not implemented, this session.
 const missing = new Set<string>();
 const listeners = new Set<() => void>();

@@ -1,8 +1,8 @@
 import { HStack } from "@astryxdesign/core/Layout";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Heading, Text } from "@astryxdesign/core/Text";
-import { layout } from "../../themes/site/layout.ts";
-import { roles } from "../../themes/site/roles.ts";
+import { layout } from "../themes/site/layout.ts";
+import { roles } from "../themes/site/roles.ts";
 
 /**
  * One line of text still loading: an empty line of the text `role` holds the line's height, so the text

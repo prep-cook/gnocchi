@@ -72,7 +72,7 @@ Six hash routes are defined. Not every screen needs its own page, so the remaini
 | Accounts (`accounts`) | Which accounts cannot serve, why, and what do I do about each? | `table-inbox`, with the group headers of `incident-console` | One table in the five groups of Grouped lists; columns: account, status and reason, quota used, requests, next step. Views: Accounts, Provider keys (`?view=providers`) |
 | Clients (`clients`) | Which key do I use, and how do I revoke one? | `table-page` (minimal) | Dialog: Use with a tool (`?open=use`), from the header and from a key's row menu |
 | Models (`models`) | Which models can clients ask for, and where do they go? | `table-filter` | Views: Models, Payload rules (`?view=payload`) |
-| Activity (`activity`) | Where does traffic come from, and what happened to a request? | `dashboard-comparison`, `table-filter` | Views: Usage, Logs (`?view=logs`) |
+| Activity (`activity`) | Does something fail, where does traffic come from, and what happened to a request? | `dashboard-comparison`, `table-filter` | Usage: one line with the requests and the failed share, then the sources where half or more failed, which also come first in the table. Views: Usage, Logs (`?view=logs`) |
 | Settings (`settings`) | Which server setting do I change, and what does it affect? | `settings-sidebar` | Dialog: System (`?open=about`) |
 | Sign-in (not a route) | Which server do I connect to, and what do I enter? | `login-card` | — |
 | Connect an account (dialog over any page, `?open=connect`) | Which kind of account, and how far is the authorization? | `form-wizard-dialog` | After the type is chosen only that flow shows |

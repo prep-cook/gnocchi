@@ -143,6 +143,58 @@ const flows = {
     assert.equal(await page.getByText("gemini-interactions").count(), 0);
   },
 
+  async "Usage names a source that fails and lists it first"(browser, base) {
+    let isDown = false;
+    const each = (list, counts) => list.map((b) => ({ ...b, ...counts }));
+    const page = await open(browser, base, "activity", async (p) => {
+      // An account with many more requests, none failed.
+      await accounts(p, (list) =>
+        many(list, 1, () => ({ recent_requests: each(list[0].recent_requests, { success: 50, failed: 0 }) })),
+      );
+      await keyUsage(p, (keys) =>
+        isDown
+          ? null
+          : keys.map((k) => ({
+              ...k,
+              recent_requests: each(k.recent_requests, { success: 1, failed: k.provider === "gemini" ? 1 : 0 }),
+            })),
+      );
+    });
+    await shows(page, /^Half or more of the requests failed: Gemini provider keys$/);
+    const first = page.locator("tbody tr").first();
+    await first.getByText("Half or more of its requests failed").waitFor();
+    assert.match(await first.textContent(), /Gemini provider keys/);
+    isDown = true;
+    // The last report stands, and the notice says why it is an old one.
+    await page
+      .getByText("Provider key traffic is not up to date: The usage store does not answer.")
+      .waitFor({ timeout: 20_000 });
+    await first.getByText("Half or more of its requests failed").waitFor();
+    isDown = false;
+    // The next poll is 10 s after the one that failed, so a request before that is the button's.
+    const again = page.waitForResponse("**/admin/v0/usage/upstream-keys", { timeout: 3_000 });
+    await page.getByRole("button", { name: "Retry" }).click();
+    assert.equal((await again).status(), 200);
+    await page.getByText(/^Provider key traffic is not up to date/).waitFor({ state: "hidden", timeout: 3_000 });
+    await first.getByText("Half or more of its requests failed").waitFor();
+  },
+
+  async "Usage names a failure of the key traffic that follows a server without the route"(browser, base) {
+    const route = "**/admin/v0/usage/upstream-keys";
+    const answers = [refusal(501, "not_implemented", "No such route."), null];
+    const page = await open(browser, base, "activity", (p) =>
+      p.route(route, async (r) => {
+        const next = answers.length ? answers.shift() : refusal(502, "usage_unavailable", "The usage store does not answer.");
+        await (next ? r.fulfill(next) : r.fallback());
+      }),
+    );
+    await shows(page, "Provider key traffic is not reported by this server");
+    await page
+      .getByText("Provider key traffic is not up to date: The usage store does not answer.")
+      .waitFor({ timeout: 40_000 });
+    await page.getByRole("button", { name: "Retry" }).waitFor();
+  },
+
   async "the conflict toast goes away after a save that succeeds"(browser, base) {
     const page = await open(browser, base, "settings");
     await page.getByRole("tab", { name: "Logging" }).or(page.getByRole("button", { name: "Logging" })).or(page.getByRole("link", { name: "Logging" })).first().click();
@@ -339,6 +391,15 @@ const flows = {
     await page.getByRole("dialog").getByRole("textbox", { name: /^Models/ }).waitFor();
   },
 
+  async "Usage without any report of the provider keys names the server's reason"(browser, base) {
+    const page = await open(browser, base, "activity", (p) => keyUsage(p, () => null));
+    await shows(
+      page,
+      "Provider key traffic did not load and is not counted: The usage store does not answer.",
+    );
+    assert.equal(await page.getByRole("row", { name: /provider keys/ }).count(), 0);
+  },
+
   async "a slow usage read holds up neither a linked key group nor, after 2 s, the list"(browser, base) {
     let release;
     const held = new Promise((resolve) => (release = resolve));
@@ -436,10 +497,10 @@ const flows = {
     });
     // 20 of the account and 20 of each of the mock's four keys.
     await page.getByText(/^100 requests in 200 min/).first().waitFor();
-    const missing = page.getByText("Provider key traffic did not load and is not counted.");
-    assert.equal(await missing.count(), 0);
+    const stale = page.getByText("Provider key traffic is not up to date.");
+    assert.equal(await stale.count(), 0);
     isDown = true;
-    await missing.waitFor({ timeout: 30_000 });
+    await stale.waitFor({ timeout: 30_000 });
     // The accounts moved on by a bucket, so each key's oldest request is off the chart.
     await page.getByText(/^96 requests in 200 min/).first().waitFor({ timeout: 30_000 });
     // Ready and failing still come from the kept report.
