@@ -40,6 +40,7 @@ SOFTWARE.`;
 const FALLBACK: Record<string, string> = {
   "@stylexjs/stylex": MIT_META,
   "@astryxdesign/core": MIT_META.replace(META, "(c) 2026 Meta Platforms, Inc"),
+  "@astryxdesign/theme-neutral": MIT_META.replace(META, "(c) 2026 Meta Platforms, Inc"),
 };
 
 // Root directory of the package a module or asset path lives in, or null outside node_modules.

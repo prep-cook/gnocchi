@@ -71,7 +71,7 @@ function GroupTabs({ active, onSelect }: { active: Group; onSelect: (group: Grou
       <TabList
         role="tablist"
         aria-label={t("config.nav.label")}
-        isFullBleed
+        edge="bleed"
         value={active}
         onChange={(value) => isGroup(value) && onSelect(value)}
       >
