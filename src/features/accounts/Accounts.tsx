@@ -1,65 +1,52 @@
-// Accounts, from the table-inbox template: which accounts cannot serve, and when they come back.
-// The header holds the h1, Connect account as the one primary action, and the
-// inbox's views; the list indexes the detail, which opens beside it (a bottom sheet on phones).
-// Deviations from the template, each with its reason:
-// - The views ("Needs attention", "All") are a SegmentedControl in the header's filter row, not
-//   a TabList: a tab strip reads as switching place, which is the side nav's job (R-addendum-nav),
-//   and a choice inside one view is a SegmentedControl or Select in its toolbar.
-// - The family and the status filters are one Selector each beside the views; an Overview card's
-//   reason (`?show=<reason>`) lands in the status Selector, whose first option clears it. The
-//   template has one dimension of views, the accounts list has three (family, view, status). The
-//   views' counts show on the row; the per-family and per-status counts only in the open menus.
-// - The selection band replaces the filter row in place, as the template swaps it for the tabs,
-//   so ticking a box never moves the list under the pointer.
-// - No hover row actions: a 1,000-row list would mount four buttons per row; the batch band and
-//   the detail panel carry the actions.
+// Accounts: every account, grouped by what it asks of the operator (lib/triage.ts), so those that
+// need a person come first. From the table-inbox template: the header holds the h1 and Connect
+// account as the one primary action, and the list indexes the detail, which opens beside it (a
+// bottom sheet on phones). Deviations from the template, each with its reason:
+// - No views: the groups say what a "needs attention" view said, and nothing is hidden.
+// - The family and the status filters are one Selector each; a link's reason (`?show=<reason>`)
+//   lands in the status Selector, whose first option clears it. The per-family and per-status
+//   counts show only in the open menus.
+// - The selection band replaces the toolbar in place, as the template swaps it for the tabs, so
+//   ticking a box never moves the list under the pointer.
+// - One action at a row's end, the step that moves the account on; the batch band and the detail
+//   panel carry the rest.
 // - The reading pane is the shared detail panel (`roles.detailPanel`, a BottomSheet on phones),
 //   not the template's two-thirds pane: the list is what this page is for, the detail is short.
 // - The list is virtualized (DESIGN.md "Pages"), as LogRows.tsx does it.
 import { icons } from "../../components/icons.ts";
-import { ListFilters } from "../../components/ListFilters.tsx";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAppShellMobile } from "@astryxdesign/core/AppShell";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { FileInput } from "@astryxdesign/core/FileInput";
 import { Icon } from "@astryxdesign/core/Icon";
-import { HStack, StackItem, VStack } from "@astryxdesign/core/Layout";
+import { VStack } from "@astryxdesign/core/Layout";
 import { useConnectAccount } from "../../app/connectEntry.ts";
 import { PageFrame } from "../../app/PageFrame.tsx";
-import { useQuota } from "../../app/QuotaProvider.tsx";
-import { useCredentials } from "../../app/serverQueries.ts";
+import { useAccountRows } from "../../app/useAccountRows.ts";
 import { useHashParams, useHashRoute } from "../../app/useHashRoute.ts";
-import { CountedSelector } from "../../components/CountedSelector.tsx";
-import { MissingActions, useAvailable } from "../../components/MissingActions.tsx";
+import { MissingActions } from "../../components/MissingActions.tsx";
 import { useListShape, type ListShape } from "../../components/listShape.ts";
 import { ReadError } from "../../components/ReadError.tsx";
-import { providerIcon } from "../../components/ProviderIcon.tsx";
+import { useHeldPlaces } from "../../components/useHeldPlaces.ts";
+import { isShow, showOf, type Row } from "../../lib/accountRows.ts";
 import { routes } from "../../lib/api/routes.ts";
-import { label } from "../../lib/credentials.ts";
 import { t } from "../../lib/i18n.ts";
+import { byStep, type Step } from "../../lib/triage.ts";
 import { roles } from "../../themes/site/roles.ts";
 import { AccountPanel } from "./AccountPanel.tsx";
-import { AccountTable, LoadingTable } from "./AccountTable.tsx";
+import { LoadingTable, type RowActions } from "./accountColumns.tsx";
+import { AccountTable } from "./AccountTable.tsx";
 import { BatchBar } from "./BatchBar.tsx";
 import {
   asPicked,
-  countBy,
-  familiesOf,
-  hasShow,
   inScope,
-  inView,
-  isShow,
   pickHashes,
   pruneSelection,
-  shows,
-  toRows,
+  unpick,
   type Filters,
   type Picked,
-  type Row,
-  unpick,
 } from "./rows.ts";
-import { showWord } from "./words.ts";
+import { Toolbar, UploadInput, useCheckAll } from "./Toolbar.tsx";
 import { useWrites, type Writes } from "./writes.tsx";
 
 const missing = () => [
@@ -87,15 +74,13 @@ function useNow(isFast: boolean) {
 }
 
 /**
- * The filters and the open row, kept in the hash (`#accounts/<id>?provider=codex&list=all&show=
- * cooling&q=`). `view` names the route's view (Accounts, Provider keys), so the inbox view is `list`.
+ * The filters and the open row, kept in the hash (`#accounts/<id>?provider=codex&show=cooling&q=`).
  */
 function useFilters() {
   const [params, setParams] = useHashParams();
   const { arg } = useHashRoute();
   const filters: Filters = {
     provider: params.provider ?? "",
-    view: params.list === "all" ? "all" : "needs",
     show: isShow(params.show) ? params.show : "",
     search: params.q ?? "",
   };
@@ -115,7 +100,6 @@ const pick = (f: Partial<Filters>) =>
   Object.fromEntries(
     Object.entries({
       provider: f.provider,
-      list: f.view === undefined ? undefined : f.view === "all" ? "all" : "",
       show: f.show,
       q: f.search,
     })
@@ -123,203 +107,36 @@ const pick = (f: Partial<Filters>) =>
       .map(([k, v]) => [k, v || undefined]),
   );
 
-function useRows(now: number) {
-  const credentials = useCredentials({ poll: true });
-  const quota = useQuota();
-  const rows = useMemo(
-    () =>
-      toRows(
-        credentials.data?.credentials ?? [],
-        {
-          limits: quota.limits,
-          isLive: (a) => {
-            const r = quota.reading(a);
-            return !!r && "windows" in r;
-          },
-          hasSource: quota.hasSource,
-        },
-        now,
-      ),
-    [credentials.data, quota, now],
-  );
-  return { credentials, quota, rows };
-}
-
-/** Upload credential JSON files; the field empties again once they are sent. */
-function UploadInput({ writes }: { writes: Writes }) {
-  const isAvailable = useAvailable();
-  return (
-    <FileInput
-      label={t("accounts.actions.upload")}
-      isLabelHidden
-      placeholder={t("accounts.actions.upload")}
-      accept=".json,application/json"
-      isMultiple
-      value={[]}
-      isLoading={writes.isBusy("upload")}
-      isDisabled={!isAvailable(routes.uploadCredentials)}
-      onChange={(files) => {
-        const list = Array.isArray(files) ? files : files ? [files] : [];
-        if (list.length) void writes.upload(list);
-      }}
-    />
-  );
-}
-
-type Collected = {
-  scope: Row[];
-  shown: Row[];
-  needs: number;
-  checking: boolean;
-  checkAll: () => Promise<void>;
-};
-
-/** The rows the filters leave, the views' counts, and the quota check of every row. */
-function useCollection(
-  rows: Row[],
-  filters: Filters,
-  quota: ReturnType<typeof useQuota>,
-): Collected {
-  const [checking, setChecking] = useState(false);
-  const { provider, show, search, view } = filters;
+/** The accounts the filters leave, by group, and which groups are folded. */
+function useGroups(rows: Row[], filters: Filters, openId: string) {
+  const { places, focus, listProps } = useHeldPlaces(rows, openId);
+  const { provider, show, search } = filters;
   const scope = useMemo(
-    () => inScope(rows, { provider, show, search }),
-    [rows, provider, show, search],
+    () =>
+      inScope(
+        rows,
+        { provider, show, search },
+        (r) => places.get(r.key)?.show ?? showOf(r),
+        (r) => places.get(r.key)?.row ?? r,
+      ),
+    [rows, places, provider, show, search],
   );
-  const shown = useMemo(() => inView(scope, view), [scope, view]);
-  const needs = useMemo(() => scope.filter((r) => !r.view.ready).length, [scope]);
-  const checkAll = async () => {
-    setChecking(true);
-    await quota.checkAll(rows.map((r) => r.account));
-    setChecking(false);
-  };
-  return { scope, shown, needs, checking, checkAll };
+  const groups = useMemo(() => byStep(scope, places), [scope, places]);
+  const [folded, setFolded] = useState<ReadonlySet<Step>>(() => new Set());
+  const onFold = useCallback(
+    (step: Step) =>
+      setFolded((now) => {
+        const next = new Set(now);
+        if (!next.delete(step)) next.add(step);
+        return next;
+      }),
+    [],
+  );
+  return { scope, groups, folded, onFold, focus, listProps };
 }
 
-/** The family and status Selectors, each option with how many accounts it keeps. */
-function FilterSelectors({
-  rows,
-  filters,
-  setFilters,
-}: {
-  rows: Row[];
-  filters: Filters;
-  setFilters: (changes: Partial<Filters>) => void;
-}) {
-  const families = familiesOf(rows);
-  const familyCounts = countBy(rows, families, (r, p) => r.provider === p);
-  // Each status as it would narrow the current family and search.
-  const unfiltered = inScope(rows, {
-    provider: filters.provider,
-    show: "",
-    search: filters.search,
-  });
-  const statusCounts = countBy(unfiltered, shows, hasShow);
-  return (
-    <>
-      {/* Drawn with one family too, so the row does not grow once the accounts arrive. */}
-      <CountedSelector
-        label={t("app.list.family")}
-        allLabel={t("app.list.allFamilies")}
-        value={filters.provider}
-        onChange={(provider) => setFilters({ provider })}
-        options={families.map((p) => ({
-          value: p,
-          label: label(p),
-          icon: providerIcon(p),
-          count: familyCounts.get(p) ?? 0,
-        }))}
-      />
-      <CountedSelector
-        label={t("app.list.status")}
-        allLabel={t("app.list.anyStatus")}
-        value={filters.show}
-        onChange={(s) =>
-          // Ready and low-quota accounts can serve, so the "needs attention" view would hide them.
-          setFilters(
-            isShow(s)
-              ? { show: s, ...(s === "ready" || s === "low" ? { view: "all" } : {}) }
-              : { show: "" },
-          )
-        }
-        options={shows.map((s) => ({
-          value: s,
-          label: showWord(s),
-          count: statusCounts.get(s) ?? 0,
-        }))}
-      />
-    </>
-  );
-}
-
-/** The inbox's filter row: views, family, status and search, then the list's own actions. */
-function FilterRow({
-  rows,
-  filters,
-  setFilters,
-  collected,
-  quota,
-  writes,
-  isStacked,
-}: {
-  rows: Row[];
-  filters: Filters;
-  setFilters: (changes: Partial<Filters>) => void;
-  collected: Collected;
-  quota: ReturnType<typeof useQuota>;
-  writes: Writes;
-  /** A phone: the views take their own line, so their counts arriving never rewrap the row. */
-  isStacked: boolean;
-}) {
-  return (
-    <ListFilters
-      filters={filters}
-      setFilters={setFilters}
-      needs={collected.needs}
-      total={collected.scope.length}
-      isStacked={isStacked}
-      searchLabel={t("accounts.filters.search")}
-      searchHint={t("accounts.filters.searchHint")}
-      selectors={<FilterSelectors rows={rows} filters={filters} setFilters={setFilters} />}
-    >
-      <StackItem size="fill" />
-      <HStack gap={2} vAlign="center">
-        <UploadInput writes={writes} />
-        <Button
-          label={
-            collected.checking ? t("accounts.actions.checking") : t("accounts.actions.checkQuotas")
-          }
-          icon={<Icon icon={icons.refresh} size="sm" />}
-          tooltip={t("accounts.actions.checkQuotasHint")}
-          isLoading={collected.checking}
-          isDisabled={!rows.some((r) => quota.canCheck(r.account))}
-          onClick={() => void collected.checkAll()}
-        />
-      </HStack>
-    </ListFilters>
-  );
-}
-
-/** Why the views leave no rows, and the way back to rows. */
-function EmptyView({
-  filters,
-  setFilters,
-}: {
-  filters: Filters;
-  setFilters: (changes: Partial<Filters>) => void;
-}) {
-  const filtered = !!(filters.provider || filters.show || filters.search);
-  if (!filtered && filters.view === "needs")
-    return (
-      <EmptyState
-        icon={<Icon icon={icons.allClear} size="lg" />}
-        title={t("accounts.empty.allServe")}
-        headingLevel={roles.heading.section}
-        actions={
-          <Button label={t("accounts.empty.showAll")} onClick={() => setFilters({ view: "all" })} />
-        }
-      />
-    );
+/** No account matches the filters, and the way back to rows. */
+function NoMatch({ setFilters }: { setFilters: (changes: Partial<Filters>) => void }) {
   return (
     <EmptyState
       icon={<Icon icon={icons.search} size="lg" />}
@@ -363,11 +180,13 @@ type Page = ReturnType<typeof useAccountsPage>;
 function useAccountsPage(listShape: ListShape) {
   const { filters, setFilters, openId, go } = useFilters();
   const now = useNow(!!openId);
-  const { credentials, quota, rows } = useRows(now);
+  const { credentials, quota, rows } = useAccountRows(now);
   const [picked, setPicked] = useState<Picked>(() => new Map());
   const writes = useWrites((accounts) => setPicked((p) => unpick(p, accounts)));
   const connect = useConnectAccount();
-  const collected = useCollection(rows, filters, quota);
+  // Kept here, so it outlives the toolbar while the selection band is in its place.
+  const check = useCheckAll(rows, quota);
+  const grouped = useGroups(rows, filters, openId);
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const present = pruneSelection(rows, selected);
   if (present !== selected) setSelected(present);
@@ -378,24 +197,31 @@ function useAccountsPage(listShape: ListShape) {
   const { isMobile } = useAppShellMobile();
   const shape: ListShape = isMobile ? "stacked" : listShape;
   const onToggle = useCallback((r: Row) => go(r.id === openId ? "" : r.id), [go, openId]);
+  const actions: RowActions = {
+    connect,
+    open: (r) => go(r.id),
+    enable: (r) => writes.setStatus(rows, new Set([r.key]), false),
+    isEnabling: (key) => writes.isBusy("enable", new Set([key])),
+  };
   const onDeleted = (keys: string[]) => {
     setSelected((s) => new Set([...s].filter((k) => !keys.includes(k))));
     if (open && keys.includes(open.key)) go("");
   };
   return {
     ...{ filters, setFilters, openId, go, now, credentials, quota, rows, writes, connect },
-    ...{ collected, picked, selected, setSelected, open, isMobile, shape, onToggle, onDeleted },
+    ...{ grouped, picked, selected, setSelected, open, isMobile, shape },
+    ...{ actions, onToggle, onDeleted, check },
   };
 }
 
-/** The filter row, or in its place the selection band while rows are ticked. */
+/** The toolbar, or in its place the selection band while rows are ticked. */
 function Band({ page }: { page: Page }) {
-  const { rows, filters, setFilters, collected, quota, writes, selected, setSelected } = page;
+  const { rows, filters, setFilters, grouped, check, writes, selected, setSelected } = page;
   if (selected.size > 0)
     return (
       <BatchBar
         rows={asPicked(rows, page.picked)}
-        shown={collected.shown}
+        shown={grouped.scope}
         tab={filters.provider}
         selected={selected}
         setSelected={setSelected}
@@ -405,8 +231,8 @@ function Band({ page }: { page: Page }) {
   // Drawn while the list loads too, so the rows land where the skeleton was.
   if (!rows.length && !page.credentials.isPending) return null;
   return (
-    <FilterRow
-      {...{ rows, filters, setFilters, collected, quota, writes }}
+    <Toolbar
+      {...{ rows, filters, setFilters, check, writes }}
       isStacked={page.shape === "stacked"}
     />
   );
@@ -414,21 +240,25 @@ function Band({ page }: { page: Page }) {
 
 /** The list, its skeleton, or why it is empty. */
 function List({ page }: { page: Page }) {
-  const { credentials, rows, collected, filters, setFilters, writes, connect } = page;
+  const { credentials, rows, grouped, setFilters, writes, connect } = page;
   if (credentials.isPending) return <LoadingTable shape={page.shape} />;
   if (!credentials.data) return null;
   if (!rows.length) return <NoAccounts writes={writes} connect={connect} />;
-  if (!collected.shown.length) return <EmptyView filters={filters} setFilters={setFilters} />;
+  const { listProps, ...groups } = grouped;
+  if (!groups.scope.length) return <NoMatch setFilters={setFilters} />;
   return (
-    <AccountTable
-      shown={collected.shown}
-      selected={page.selected}
-      setSelected={page.setSelected}
-      openId={page.openId}
-      onToggle={page.onToggle}
-      now={page.now}
-      shape={page.shape}
-    />
+    <VStack gap={0} {...listProps}>
+      <AccountTable
+        {...groups}
+        selected={page.selected}
+        setSelected={page.setSelected}
+        openId={page.openId}
+        onToggle={page.onToggle}
+        actions={page.actions}
+        now={page.now}
+        shape={page.shape}
+      />
+    </VStack>
   );
 }
 

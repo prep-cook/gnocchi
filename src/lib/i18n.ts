@@ -10,6 +10,7 @@ import overview from "../i18n/overview.ts";
 import payload from "../i18n/payload.ts";
 import providers from "../i18n/providers.ts";
 import system from "../i18n/system.ts";
+import triage from "../i18n/triage.ts";
 import usage from "../i18n/usage.ts";
 import use from "../i18n/use.ts";
 
@@ -30,6 +31,7 @@ const areas = [
   config,
   connect,
   system,
+  triage,
 ] as const;
 type KeysOf<Area> = Area extends { en: infer Messages } ? keyof Messages : never;
 export type MessageKey = KeysOf<(typeof areas)[number]>;

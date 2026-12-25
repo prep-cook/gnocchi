@@ -10,6 +10,7 @@ import { KeyField } from "../../components/KeyField.tsx";
 import { familyName } from "../../components/keyFamilies.ts";
 import { t } from "../../lib/i18n.ts";
 import type { Family, Group } from "../../lib/providerGroups.ts";
+import { joinHan } from "../../lib/words.ts";
 import {
   applyDraft,
   draftErrors,
@@ -255,11 +256,11 @@ export function GroupDialog({
   };
   return (
     <FormDialog
-      title={
+      title={joinHan(
         stored
           ? t("providers.edit.title", { family: familyName(family) })
-          : t("providers.add.title", { family: familyName(family) })
-      }
+          : t("providers.add.title", { family: familyName(family) }),
+      )}
       submitLabel={stored ? t("providers.edit.submit") : t("providers.add.submit")}
       busy={busy}
       onSubmit={form.submit}

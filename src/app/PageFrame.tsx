@@ -60,6 +60,16 @@ const styles = stylex.create({
     justifyContent: "flex-end",
     marginBlockStart: "var(--spacing-4)",
   },
+  // LayoutContent starts 16 px under the header's line. A table that comes first has its own head
+  // for that, and pulls itself up only as LayoutContent's direct child, which it is not here. Any
+  // heading before the table keeps the padding, as a banner, a card or a phone's filters do.
+  column: {
+    marginBlockStart: {
+      default: null,
+      ":has(> :first-child table):not(:has(> :first-child :is(h2, h3)))":
+        "calc(-1 * var(--spacing-4))",
+    },
+  },
 });
 
 // Only a phone shows the detail panel as a sheet, so the desktop never loads it.
@@ -332,6 +342,7 @@ export function PageFrame(props: FrameProps) {
               gap={roles.gap.section}
               paddingBlockEnd={roles.page.bottomPadding}
               maxWidth={width === "reading" ? roles.content.settingsWidth : undefined}
+              xstyle={styles.column}
             >
               {children}
               {footer}

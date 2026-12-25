@@ -1,4 +1,4 @@
-// Provider keys' filter row and list body, as Accounts lays out its own: the views, the family and
+// Provider keys' filter row and list body: the views, the family and
 // status Selectors and the search in one row; then the list, its skeleton, or why it is empty.
 import { icons } from "../../components/icons.ts";
 import { ListFilters } from "../../components/ListFilters.tsx";

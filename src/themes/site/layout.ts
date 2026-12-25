@@ -54,6 +54,11 @@ export const layout = {
   // tabular digits, then the 20 ten-minute bars at one width, so every row's count and timeline
   // start at the same x. The column holds both plus the cell's inline padding.
   requests: { count: "5ch", strip: 120, column: 200 },
+  // The last column of Accounts: one 32 px button with the longest action ("Sign in again") on one
+  // line, plus the cell's inline padding, which at the page's edge is the page's own 24.
+  nextColumn: 160,
+  // The end of an Overview row whose quota runs low: a bar and its percent.
+  windowBar: 128,
   // A page hosted in a dialog (PageDialog) and the Use with a tool wizard: one height for every
   // step of a wizard, so the frame does not jump between steps; tall enough that Connect's longest
   // step, the list of ways, does not scroll at 1440x900, and the viewport less 2rem on a phone so

@@ -11,13 +11,16 @@ import {
   ChartBarDecreasing,
   ChartColumn,
   CircleCheck,
+  CircleGauge,
   Download,
+  Hourglass,
   Key,
   KeyRound,
   Layers,
   LayoutDashboard,
   Plug,
   Plus,
+  PowerOff,
   Radio,
   RefreshCw,
   Save,
@@ -25,7 +28,9 @@ import {
   Send,
   ServerCog,
   Trash2,
+  Upload,
   Users,
+  Wrench,
 } from "lucide-react";
 
 export const icons = {
@@ -33,6 +38,7 @@ export const icons = {
   add: Plus,
   refresh: RefreshCw,
   download: Download,
+  upload: Upload,
   delete: Trash2,
   save: Save,
   test: Send,
@@ -55,6 +61,11 @@ export const icons = {
   logs: ScrollText,
   server: ServerCog,
   settings: "wrench",
-  attention: "warning",
   allClear: "success",
+  attention: "warning",
+  // what an account asks for (lib/triage.ts)
+  repair: Wrench,
+  waiting: Hourglass,
+  lowQuota: CircleGauge,
+  switchedOff: PowerOff,
 } as const satisfies Record<string, IconProps["icon"]>;

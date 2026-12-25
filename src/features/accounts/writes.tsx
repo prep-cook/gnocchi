@@ -7,6 +7,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { serverKeys } from "../../app/serverQueries.ts";
 import { useAction } from "../../app/useAction.ts";
+import type { Row } from "../../lib/accountRows.ts";
 import { ApiError, ConnectionError } from "../../lib/api/client.ts";
 import {
   deleteCredentials,
@@ -19,8 +20,10 @@ import {
 import { list, t } from "../../lib/i18n.ts";
 import { serverErrorText } from "../../lib/serverErrors.ts";
 import { partialText, sendAtOnce, sendEach } from "./batch.ts";
-import { onePerFile, reach, toSwitch, type Row } from "./rows.ts";
+import { isFor, onePerFile, reach, toSwitch, type UnderWay } from "./rows.ts";
 import { checkUploads } from "./uploads.ts";
+
+const NONE: ReadonlySet<string> = new Set();
 
 /** A question before a destructive or far-reaching write. */
 type Ask = { title: string; description: string; actionLabel: string; run: () => void };
@@ -39,7 +42,13 @@ function report(done: string, failed: { name: string; why?: string }[]) {
 
 /** What every write needs from the page: the one action, the list reread, and the question. */
 type Context = {
-  run: (id: string, work: () => Promise<unknown>, success?: string) => Promise<boolean>;
+  /** `keys` are the accounts it was asked for, whose buttons `id` show busy. */
+  run: (
+    id: string,
+    keys: ReadonlySet<string>,
+    work: () => Promise<unknown>,
+    success?: string,
+  ) => Promise<boolean>;
   /**
    * Rereads the list; false when the reread failed, which the list shows as its own error, so
    * a write that succeeded still reports success.
@@ -51,6 +60,9 @@ type Context = {
   repick: (accounts: Credential[]) => void;
   ask: (ask: Ask) => void;
 };
+
+/** The accounts a write changes: those of the selection it skips are not busy, those of one file are. */
+const keysOf = (rows: Row[]) => new Set(rows.map((r) => r.key));
 
 const repicking = (c: Context, rows: Row[]) => ({
   reload: c.reload,
@@ -66,6 +78,7 @@ function setStatus(c: Context, rows: Row[], selected: ReadonlySet<string>, disab
   const go = () =>
     void c.run(
       disabled ? "disable" : "enable",
+      keysOf(units),
       () => sendAtOnce(repicking(c, units), () => switchCredentials(accounts, disabled)),
       disabled ? t("accounts.batch.disabled", { count }) : t("accounts.batch.enabled", { count }),
     );
@@ -86,6 +99,7 @@ function refresh(c: Context, files: Row[][], selected: ReadonlySet<string>) {
   const doneText = (count: number) => t("accounts.batch.refreshed", { count });
   return c.run(
     "refresh",
+    keysOf(files.flat()),
     async () => {
       const send = (g: Row[]) => refreshCredential(pickOf(g).account.id);
       const failed = await sendEach(c, files, send);
@@ -119,6 +133,7 @@ function remove(
   const go = () =>
     void c.run(
       "delete",
+      keysOf(deletable.flat()),
       () => sendAtOnce(repicking(c, deletable.flat()), send),
       t("accounts.batch.deleted", { count: deletable.length }),
     );
@@ -137,6 +152,7 @@ function remove(
 const upload = (c: Context, files: File[]) =>
   c.run(
     "upload",
+    NONE,
     async () => {
       const { accepted, refused: unfit } = await checkUploads(files);
       const known = new Map(c.current().map((a) => [a.id, a.document_hash]));
@@ -165,7 +181,7 @@ export type Writes = ReturnType<typeof useWrites>;
 export function useWrites(repick: (accounts: Credential[]) => void) {
   const action = useAction("accounts");
   const queryClient = useQueryClient();
-  const [pressed, setPressed] = useState("");
+  const [underWay, setUnderWay] = useState<UnderWay>({ id: "", keys: NONE });
   const [question, setQuestion] = useState<Ask | null>(null);
   const mounted = useRef(false);
   useEffect(() => {
@@ -176,9 +192,9 @@ export function useWrites(repick: (accounts: Credential[]) => void) {
   }, []);
   const c: Context = {
     // The busy mark moves only when the action takes the work; a press while busy does nothing.
-    run: (id, work, success) =>
+    run: (id, keys, work, success) =>
       action.run(async () => {
-        setPressed(id);
+        setUnderWay({ id, keys });
         await work();
       }, success),
     reload: () =>
@@ -216,7 +232,8 @@ export function useWrites(repick: (accounts: Credential[]) => void) {
     /** The account as the list shows it now. */
     current: (id: string) => c.current().find((a) => a.id === id),
     ask: c.ask,
-    isBusy: (id: string) => action.busy && pressed === id,
+    /** The button `id` started the write under way, for one of `keys` when they are given. */
+    isBusy: (id: string, keys?: ReadonlySet<string>) => action.busy && isFor(underWay, id, keys),
     setStatus: (rows: Row[], selected: ReadonlySet<string>, disabled: boolean) =>
       setStatus(c, rows, selected, disabled),
     refresh: (files: Row[][], selected: ReadonlySet<string>) => refresh(c, files, selected),

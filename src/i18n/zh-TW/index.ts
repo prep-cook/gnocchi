@@ -13,6 +13,7 @@ import logs from "./logs.ts";
 import config from "./config.ts";
 import connect from "./connect.ts";
 import system from "./system.ts";
+import triage from "./triage.ts";
 
 export default {
   ...app["zh-TW"],
@@ -28,4 +29,5 @@ export default {
   ...config["zh-TW"],
   ...connect["zh-TW"],
   ...system["zh-TW"],
+  ...triage["zh-TW"],
 };

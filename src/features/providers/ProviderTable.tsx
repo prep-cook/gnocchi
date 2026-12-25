@@ -1,8 +1,8 @@
 // The key groups on the Accounts list's frame (table-inbox): one flat row per group, its family on
 // the second line, every row a doorway to the detail panel (click, Enter or Space; Escape closes
-// it; the arrows, Home and End move between rows), the open row one step past hover. The columns
-// are Accounts' where they mean the same thing (name, status, requests, at the same widths); the
-// keys column takes the room of the quota columns a group lacks. Below the list's stacking width
+// it; the arrows, Home and End move between rows), the open row one step past hover. The
+// requests column is as wide as Accounts'; the keys column takes the room that list gives its
+// reasons and quotas. Below the list's stacking width
 // (a phone) each row is one summary cell, as on Accounts. A server holds a handful of groups, so
 // the list is not windowed.
 import { rowStyles } from "../../components/rowStyles.ts";

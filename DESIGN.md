@@ -69,7 +69,7 @@ Six hash routes are defined. Not every screen needs its own page, so the remaini
 | Route (`#id`) | Answers first | Template | Views (side nav) and dialogs |
 | --- | --- | --- | --- |
 | Overview (`overview`) | Can the proxy serve now, and what needs me? | `dashboard-alert-rail` | Three tiles (can serve, requests, failure share); "Needs attention", one card per reason with accounts, each linking to where it is fixed, or one all-clear line; two chart cards. The first attention card is inside the first screen on a phone |
-| Accounts (`accounts`) | Which accounts cannot serve, and when do they recover? | `table-inbox` | Views: Accounts, Provider keys (`?view=providers`) |
+| Accounts (`accounts`) | Which accounts cannot serve, why, and what do I do about each? | `table-inbox`, with the group headers of `incident-console` | One table in the five groups of Grouped lists; columns: account, status and reason, quota used, requests, next step. Views: Accounts, Provider keys (`?view=providers`) |
 | Clients (`clients`) | Which key do I use, and how do I revoke one? | `table-page` (minimal) | Dialog: Use with a tool (`?open=use`), from the header and from a key's row menu |
 | Models (`models`) | Which models can clients ask for, and where do they go? | `table-filter` | Views: Models, Payload rules (`?view=payload`) |
 | Activity (`activity`) | Where does traffic come from, and what happened to a request? | `dashboard-comparison`, `table-filter` | Views: Usage, Logs (`?view=logs`) |
@@ -124,6 +124,15 @@ The precedent is the BoothDex admin console, itself built from the same template
 - Low-frequency detail (raw JSON, empty groups, import forms) starts collapsed or lives in the detail panel.
 - The preferences dialog's About panel lists the build and the server in one `MetadataList`: version, commit, build time, config layout, routing strategy, auth directory, remote management (a lamp with its word) and dashboard source. A value the server does not send reads "Not reported". The panel ends with the release check, whose outcomes are: up to date (`success`); update available with a link to the releases (`info`); cannot compare (`info`); no release published yet (`info`; the server's 502 `invalid_response`); checks disabled (`info`); anything else an error banner with Retry.
 
+### Grouped lists
+
+Overview and Accounts group the accounts by what each one asks of the operator. `src/lib/triage.ts` is the only mapping from an account's state to its group, colour and icon; a state the dashboard does not know goes to "needs you".
+
+- Order: needs you, coming back, low quota, can serve, disabled. Inside a group: soonest back first, then fullest window, then soonest weekly reset. A group with no account is not drawn. Overview lists the first three groups, at most eight accounts each, with a link to the rest.
+- Header: icon, name, count. On Accounts it is a muted band across the table with one button that folds the group (`aria-expanded`). Select-all and the batch bar's count cover folded accounts too.
+- Row end: the one action that moves the account on (sign in again, see why, enable). An account that waits or serves has none; on Overview its row ends in the time it is back or the quota used.
+- An account that is open or has focus keeps its place while its state changes. It also stays listed under the search and the status it was listed under. It moves with the first change of the list after it is let go (`src/components/useHeldPlaces.ts`). The counts on Overview follow the present state, not the held place.
+
 ### Roles
 
 A role that repeats across pages has one value. Sizes, spacing, type, radii, control heights, heading levels, card use and link colour come from the house style: one size for each role keeps a dense page from looking cluttered. Colours stay Rosé Pine. The Astryx templates settle the rest. Spacing and sizes inside one template's own composition (its gaps, a toolbar's `size="sm"`) stay as that template writes them. Values are in `src/themes/site/roles.ts` and `layout.ts`; `check:ui` enforces the type rows, and `npm run measure` enforces the rendered values. A template's typography value (`Text size="sm"`, for example) enters a page only after it is added to `roles.ts` with a named use and its source, so text stays one scale across pages.
@@ -164,8 +173,8 @@ Follow the templates: each row is one tab stop, and Enter or Space opens its det
 | Account, key, model, log rows | One `Row` pattern on Astryx `List`/`Table`: status lamp and label, name and secondary line, metrics, row menu |
 | Detail | Astryx `LayoutPanel` with `MetadataList`; `BottomSheet` on phones (Roles) |
 | Edits | Astryx `Dialog purpose="form"`; config edits show a diff and reread before write |
-| Quota windows | Astryx `ProgressBar` with label and reset time |
-| Traffic per source (20 × 10 min) | The `dashboard-alert-rail` template's own `UptimeStrip`: one cell per bucket, neutral volume, gold or love by failure share, accessible summary |
+| Quota windows | Astryx `ProgressBar` with label and reset time; amber from where an account counts as low (`LOW_FROM`), red once used up |
+| Traffic per account or key group (20 × 10 min) | `RequestSparkline`: the count, then one bar per bucket with the failed part on top, and one tooltip |
 | Charts | See Charts |
 | Writes | Busy button, one write at a time, success toast, failure toast that stays with the server's text; deletes confirm in `AlertDialog` |
 | Notices | See Notifications |

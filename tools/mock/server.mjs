@@ -2,8 +2,11 @@
 // Mock Management and admin config APIs. Zero dependencies, deterministic for a seed.
 //
 //   node server.mjs [--port 0] [--accounts 1000] [--seed 1] [--key mock] [--release v0.0.0-mock]
+//                   [--scenario cases]
 //
 // --release none answers the release check as the server does for a repository with no release yet.
+// --scenario cases serves the 40 hand-written accounts of scenario.mjs in place of generated ones,
+// which do not change by themselves, and the provider-key usage fails: every state the pages draw is on screen at once.
 //
 // Response shapes follow cooker's management handlers. State lives in memory: write routes
 // answer like the real server and change what the next read returns. GET /credentials changes about
@@ -14,6 +17,7 @@ import http from "node:http";
 import { readFileSync } from "node:fs";
 import { parseArgs, isDeepStrictEqual } from "node:util";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { scenarioAccounts } from "./scenario.mjs";
 
 const { values: opt } = parseArgs({
   options: {
@@ -25,10 +29,13 @@ const { values: opt } = parseArgs({
     churn: { type: "string", default: "0.05" },
     quiet: { type: "boolean", default: false },
     release: { type: "string", default: "v0.0.0-mock" },
+    scenario: { type: "string", default: "" },
   },
 });
-const N = Math.max(0, Number(opt.accounts));
-const CHURN = Number(opt.churn);
+if (!["", "cases"].includes(opt.scenario)) throw new Error(`unknown --scenario ${opt.scenario}`);
+const IS_CASES = opt.scenario === "cases";
+const N = IS_CASES ? 0 : Math.max(0, Number(opt.accounts));
+const CHURN = IS_CASES ? 0 : Number(opt.churn);
 const KEY = opt.key;
 const VERSION = "cooker-mock";
 const EXPOSED_HEADERS = "X-Ck-Trace-Id, X-Ck-Version, X-Ck-Commit, X-Ck-Build-Date, X-SERVER-VERSION, X-SERVER-BUILD-DATE, Location, Retry-After, ETag, X-Request-Id, OpenAI-Request-Id";
@@ -221,6 +228,7 @@ function makeAccount(i) {
 
 const accounts = [];
 for (let i = 0; i < N; i++) accounts.push(makeAccount(i));
+if (IS_CASES) accounts.push(...scenarioAccounts(startedAt));
 accounts.sort((x, y) => (x.name.toLowerCase() < y.name.toLowerCase() ? -1 : x.name.toLowerCase() > y.name.toLowerCase() ? 1 : 0));
 
 /** The wire form of one account, cached until the account changes. */
@@ -237,6 +245,7 @@ function wire(a) {
 
 /** Move every bucket window when the server-relative clock crosses a ten-minute boundary. */
 function slideBuckets() {
+  if (IS_CASES) return;
   const idx = Math.floor((Date.now() - bucketOrigin) / BUCKET_MS);
   while (bucketIndex < idx) {
     bucketIndex++;
@@ -250,6 +259,7 @@ function slideBuckets() {
 
 /** Live traffic: about CHURN of the accounts that can serve receive requests. */
 function churn() {
+  if (!CHURN) return;
   const live = accounts.filter((a) => !a.disabled && !a.unavailable);
   const k = Math.min(live.length, Math.max(live.length ? 1 : 0, Math.round(accounts.length * CHURN)));
   const seen = new Set();
@@ -788,6 +798,7 @@ on("GET", "/admin/v0/server/latest-version", () =>
 
 // Usage
 on("GET", "/admin/v0/usage/upstream-keys", () => {
+  if (IS_CASES) return refuse(502, "usage_unavailable", "usage store is not reachable");
   const entries = (items) =>
     Object.fromEntries(
       items.map((k) => [

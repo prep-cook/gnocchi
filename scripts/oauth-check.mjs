@@ -159,7 +159,7 @@ try {
   await page.goto(url);
   await signIn(page, "orb-dashboard-test-only");
   await main.waitFor();
-  await page.evaluate(() => (location.hash = "#accounts?list=all"));
+  await page.evaluate(() => (location.hash = "#accounts"));
   await main.getByText("operator@example.invalid").first().waitFor();
   await connectDialog();
 
@@ -353,11 +353,11 @@ try {
     const held = { ...claudeNew, name: "claude-held.json", auth_index: "claude-held", email: "held@example.invalid" };
     (files = [fixture, held]), (usage = 401), (reads = 0);
     // Signing in again loads the new list (Accounts itself rereads only every 10 s).
-    await page.evaluate(() => (location.hash = "#accounts?list=all"));
+    await page.evaluate(() => (location.hash = "#accounts"));
     await page.getByRole("button", { name: "Sign out", exact: true }).click();
     await signIn(page, "orb-dashboard-test-only");
     await main.waitFor();
-    await page.evaluate(() => (location.hash = "#accounts?list=all"));
+    await page.evaluate(() => (location.hash = "#accounts"));
     await main.getByText("held@example.invalid").first().waitFor({ timeout: 15_000 });
     await main.getByRole("button", { name: "Check quotas", exact: true }).click();
     for (let i = 0; i < 50 && !reads; i++) await page.waitForTimeout(100);
@@ -424,7 +424,7 @@ try {
       await leave();
       pass(`${provider}: device code ${code} shown, polled to completion`);
     }
-    await page.evaluate(() => (location.hash = "#accounts?list=all"));
+    await page.evaluate(() => (location.hash = "#accounts"));
     for (const email of ["claude-login@example.invalid", "codex-login@example.invalid", "meta-login@example.invalid", "xai-login@example.invalid"])
       await main.getByText(email).first().waitFor({ timeout: 15_000 });
     for (const provider of ["Kimi", "Devin"])
