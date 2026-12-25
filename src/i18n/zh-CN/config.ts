@@ -34,8 +34,10 @@ export default {
     "config.label.disableControlPanel": "关闭管理页",
     "config.hint.disableControlPanel": "管理 API 仍可使用。",
     "config.label.host": "监听地址",
-    "config.hint.host": "127.0.0.1 只接受本机连接。",
+    "config.hint.host":
+      "127.0.0.1 只接受本机连接。留空时，没有客户端密钥则限本机，有密钥后监听所有网络接口。",
     "config.label.port": "端口",
+    "config.hint.port": "默认为 0，由系统选择可用端口。",
     "config.label.enable": "使用 HTTPS",
     "config.label.cert": "证书文件",
     "config.label.key": "私钥文件",
@@ -88,7 +90,7 @@ export default {
     "config.row.notSet": "未设置",
     "config.hint.sessionAffinityTtl": "例如 30m 或 1h。",
     "config.hint.disableCooling": "开启后，失败的账号不休息，照常轮到。",
-    "config.hint.allowRemote": "允许从其他电脑打开管理页。",
-    "config.hint.logsMaxTotalSizeMb": "日志文件最多可以占用的磁盘空间。",
+    "config.hint.allowRemote": "允许从其他电脑打开管理页。设置 CK_MANAGEMENT_PASSWORD 时始终允许。",
+    "config.hint.logsMaxTotalSizeMb": "日志文件夹最多可以占用的磁盘空间，0 表示不限。",
   },
 };

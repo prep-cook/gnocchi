@@ -2,6 +2,7 @@ import { t } from "./i18n.ts";
 
 /** routing.strategy values, in the order the dashboard offers them. */
 export const strategies = [
+  "random",
   "round-robin",
   "fill-first",
   "weighted-round-robin",
@@ -11,6 +12,10 @@ export type Strategy = (typeof strategies)[number];
 
 // Round robin needs no explanation beyond its name.
 const words: Record<Strategy, { name: () => string; help?: () => string }> = {
+  random: {
+    name: () => t("app.strategy.random"),
+    help: () => t("app.strategyHelp.random"),
+  },
   "round-robin": {
     name: () => t("app.strategy.roundRobin"),
   },

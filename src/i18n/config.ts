@@ -56,6 +56,7 @@ export const hinted = [
   "allowedHosts",
   "disableControlPanel",
   "host",
+  "port",
   "trustedProxies",
   "proxyUrl",
   "tlsHandshakeTimeoutSeconds",
@@ -114,8 +115,10 @@ export default {
     "config.label.disableControlPanel": "Turn off the dashboard",
     "config.hint.disableControlPanel": "The Management API keeps working.",
     "config.label.host": "Listen address",
-    "config.hint.host": "127.0.0.1 accepts this computer only.",
+    "config.hint.host":
+      "127.0.0.1 accepts this computer only. Empty: this computer only until there is a client key, then every network interface.",
     "config.label.port": "Port",
+    "config.hint.port": "0, the default, lets the system pick a free port.",
     "config.label.enable": "Use HTTPS",
     "config.label.cert": "Certificate file",
     "config.label.key": "Key file",
@@ -168,7 +171,9 @@ export default {
     "config.row.notSet": "Not set",
     "config.hint.sessionAffinityTtl": "Such as 30m or 1h.",
     "config.hint.disableCooling": "When on, a failed account does not rest and keeps its turn.",
-    "config.hint.allowRemote": "Lets other computers open the dashboard.",
-    "config.hint.logsMaxTotalSizeMb": "The most disk space the log files may take.",
+    "config.hint.allowRemote":
+      "Lets other computers open the dashboard. Always allowed when CK_MANAGEMENT_PASSWORD is set.",
+    "config.hint.logsMaxTotalSizeMb":
+      "The most disk space the log folder may take. 0 means no limit.",
   },
 };

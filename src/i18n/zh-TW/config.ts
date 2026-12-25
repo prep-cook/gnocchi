@@ -34,8 +34,10 @@ export default {
     "config.label.disableControlPanel": "關閉管理頁",
     "config.hint.disableControlPanel": "管理 API 仍可使用。",
     "config.label.host": "監聽位址",
-    "config.hint.host": "127.0.0.1 只接受本機連線。",
+    "config.hint.host":
+      "127.0.0.1 只接受本機連線。留空時，沒有用戶端金鑰就限本機，有金鑰後監聽所有網路介面。",
     "config.label.port": "連接埠",
+    "config.hint.port": "預設為 0，由系統挑選可用的連接埠。",
     "config.label.enable": "使用 HTTPS",
     "config.label.cert": "憑證檔",
     "config.label.key": "私密金鑰檔",
@@ -88,7 +90,7 @@ export default {
     "config.row.notSet": "未設定",
     "config.hint.sessionAffinityTtl": "例如 30m 或 1h。",
     "config.hint.disableCooling": "開啟後，失敗的帳號不休息，照常輪到。",
-    "config.hint.allowRemote": "允許從其他電腦開啟管理頁。",
-    "config.hint.logsMaxTotalSizeMb": "日誌檔最多可以佔用的磁碟空間。",
+    "config.hint.allowRemote": "允許從其他電腦開啟管理頁。設定 CK_MANAGEMENT_PASSWORD 時一律允許。",
+    "config.hint.logsMaxTotalSizeMb": "日誌資料夾最多可以佔用的磁碟空間，0 表示不限。",
   },
 };

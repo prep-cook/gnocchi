@@ -22,17 +22,36 @@ const setting = (path: string) => settings.find((s) => s.path === path)!;
 
 test("shown takes the draft, then the stored value, then the server default", () => {
   const port = setting("server/port");
-  assert.equal(shown({}, port, {}), 8317);
+  assert.equal(shown({}, port, {}), 0);
   assert.equal(shown({ server: { port: 9000 } }, port, {}), 9000);
   assert.equal(shown({ server: { port: 9000 } }, port, { "server/port": 9001 }), 9001);
 });
 
 test("changes skips a value drafted back to the saved one or to the default of an unset key", () => {
   const config = { server: { port: 9000 } };
-  assert.deepEqual(changes(config, { "server/port": 9000, "routing/session-affinity": false }), []);
+  assert.deepEqual(changes(config, { "server/port": 9000, "routing/session-affinity": true }), []);
   const [change] = changes(config, { "server/port": 9001 });
   assert.equal(change?.before, 9000);
   assert.equal(change?.after, 9001);
+});
+
+test("an unset key shows what the server does, and another choice than that is stored", () => {
+  for (const [path, unset, other] of [
+    ["routing/strategy", "random", "soonest-reset"],
+    ["routing/session-affinity", true, false],
+    ["server/port", 0, 8317],
+  ] as const) {
+    assert.equal(shown({}, setting(path), {}), unset, path);
+    const chosen = editDraft({}, {}, path, other);
+    assert.deepEqual(changes({}, chosen.values, chosen.baseline), [
+      { setting: setting(path), before: absent, after: other },
+    ]);
+    const back = editDraft({}, chosen.values, path, unset, chosen.baseline);
+    assert.deepEqual(back, { values: {}, baseline: {} });
+  }
+  // From a stored value, choosing what an unset key means is a change like any other.
+  const stored = { routing: { strategy: "fill-first" } };
+  assert.equal(changes(stored, { "routing/strategy": "random" })[0]?.after, "random");
 });
 
 test("diffText writes dotted keys and marks an unset key", () => {
@@ -60,8 +79,9 @@ test("a duration is within what the server keeps", () => {
 
 test("a number must be whole and in range, and nothing swaps it for one that is", () => {
   const port = setting("server/port");
-  for (const wrong of [0, 65_536, 1.5, NaN, null]) assert.equal(isValid(port, wrong), false);
-  assert.equal(isValid(port, 8317), true);
+  for (const wrong of [-1, 65_536, 1.5, NaN, null]) assert.equal(isValid(port, wrong), false);
+  // 0 lets the system pick a free port.
+  for (const right of [0, 8317]) assert.equal(isValid(port, right), true);
   const [change] = changes({ server: { port: 9000 } }, { "server/port": 99_999 });
   assert.equal(change.after, 99_999);
 });
