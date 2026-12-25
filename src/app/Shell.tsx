@@ -5,7 +5,6 @@
 // top bar.
 
 import { lazy, Suspense, useEffect, useState } from "react";
-import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { AppShell, useAppShellMobile } from "@astryxdesign/core/AppShell";
 import { Badge } from "@astryxdesign/core/Badge";
 import { Center } from "@astryxdesign/core/Center";
@@ -20,6 +19,7 @@ import {
   useSideNavCollapse,
 } from "@astryxdesign/core/SideNav";
 import { Spinner } from "@astryxdesign/core/Spinner";
+import { ConfirmDialog } from "../components/ConfirmDialog.tsx";
 import { icons } from "../components/icons.ts";
 import { useAttentionCount } from "./useAttention.ts";
 import { t } from "../lib/i18n.ts";
@@ -214,7 +214,7 @@ function usePrefetchPages() {
 function DiscardChanges() {
   const { isBlocked, stay, discard } = useBlockedNavigation();
   return (
-    <AlertDialog
+    <ConfirmDialog
       isOpen={isBlocked}
       onOpenChange={(open) => !open && stay()}
       title={t("app.unsaved.title")}

@@ -70,6 +70,33 @@ export const shellFlows = {
     await until(async () => (await top(page)).includes("DIV"), "the toast in the top layer");
   },
 
+  async "a row menu opens with the keyboard, and gives the focus back when it closes"({ open }) {
+    const page = await open("clients");
+    const closed = () => page.locator("[popover]").count();
+    const before = await closed();
+    const more = page.getByRole("button", { name: /^Actions for/ }).last();
+    await more.focus();
+    await page.keyboard.press("Enter");
+    const first = page.getByRole("menuitem").first();
+    await until(() => first.evaluate((e) => e === document.activeElement), "the first item focused");
+    assert.ok((await closed()) > before, "the menu was in the page before it was opened");
+    await page.keyboard.press("Escape");
+    await until(() => more.evaluate((e) => e === document.activeElement), "the button focused again");
+    await page.keyboard.press("Enter");
+    await first.waitFor();
+  },
+
+  async "closed menus and dialogs are not in the page"({ open }) {
+    // A password manager counts each of them, open or closed, and stops after about eight.
+    const layers = (page) => page.locator("[popover], dialog").count();
+    const page = await open("accounts?open=connect&connect=openai-compatibility");
+    await dialog(page).waitFor();
+    await until(async () => (await layers(page)) <= 6, "at most six over the accounts");
+    const settings = await open("overview?open=settings&section=access");
+    await dialog(settings).waitFor();
+    await until(async () => (await layers(settings)) <= 3, "at most three over the settings");
+  },
+
   async "a banner says that the server is gone, and leaves when it answers"({ open }) {
     const page = await open("overview");
     const banner = page.getByRole("alert").filter({ hasText: "Connection lost" });

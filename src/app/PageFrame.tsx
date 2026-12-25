@@ -23,9 +23,9 @@ import {
   StackItem,
   VStack,
 } from "@astryxdesign/core/Layout";
-import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { ResizeHandle, useResizable } from "@astryxdesign/core/Resizable";
 import { Heading } from "@astryxdesign/core/Text";
+import { ActionMenu } from "../components/ActionMenu.tsx";
 import { t } from "../lib/i18n.ts";
 import { layout } from "../themes/site/layout.ts";
 import { roles } from "../themes/site/roles.ts";
@@ -192,8 +192,7 @@ function FrameHeader({ title, start, actions, secondary = [], toolbar, isPhone }
 /** The secondary controls, before the primary one: buttons, or the rows of one menu. */
 function Secondary({ actions, isMenu }: { actions: readonly HeaderAction[]; isMenu: boolean }) {
   if (!actions.length) return null;
-  if (isMenu)
-    return <MoreMenu label={t("app.list.moreActions")} alignment="end" items={[...actions]} />;
+  if (isMenu) return <ActionMenu label={t("app.list.moreActions")} items={[...actions]} />;
   return actions.map(({ icon, ...action }) => (
     <Button
       key={action.label}

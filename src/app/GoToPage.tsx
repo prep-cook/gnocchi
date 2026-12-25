@@ -17,6 +17,7 @@ import { Kbd } from "@astryxdesign/core/Kbd";
 import { HStack } from "@astryxdesign/core/Layout";
 import { Text } from "@astryxdesign/core/Text";
 import { createStaticSource, type SearchSource } from "@astryxdesign/core/Typeahead";
+import { useIsPresent } from "../components/useIsPresent.ts";
 import { icons } from "../components/icons.ts";
 import { providerName } from "../components/keyFamilies.ts";
 import { providerIcon } from "../components/ProviderIcon.tsx";
@@ -190,6 +191,8 @@ export function GoToPage({
   const [, setParams] = useHashParams();
   const isTouch = useMediaQuery(layout.touch);
   useHotkeys([{ keys: "mod+k", onPress: () => onOpenChange(true), allowInInputs: true }]);
+  const isPresent = useIsPresent(isOpen);
+  if (!isPresent) return null;
   return (
     <CommandPalette
       isOpen={isOpen}

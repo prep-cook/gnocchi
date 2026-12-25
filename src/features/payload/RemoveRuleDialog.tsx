@@ -1,5 +1,5 @@
 import { useState, type RefObject } from "react";
-import { AlertDialog } from "@astryxdesign/core/AlertDialog";
+import { ConfirmDialog } from "../../components/ConfirmDialog.tsx";
 import { t } from "../../lib/i18n.ts";
 import type { RuleRow } from "./rules.ts";
 import { modelNames } from "./words.ts";
@@ -24,7 +24,7 @@ export function RemoveRuleDialog({
   const [named, setNamed] = useState(target);
   if (target && target !== named) setNamed(target);
   return (
-    <AlertDialog
+    <ConfirmDialog
       ref={dialogRef}
       isOpen={target !== null}
       onOpenChange={(open) => !open && !busy && onClose()}

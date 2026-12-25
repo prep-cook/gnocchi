@@ -3,9 +3,9 @@ import { useRef, useState } from "react";
 import * as stylex from "@stylexjs/stylex";
 import { FileInput } from "@astryxdesign/core/FileInput";
 import { VStack } from "@astryxdesign/core/Layout";
-import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import type { IconProps } from "@astryxdesign/core/Icon";
 import { Spinner } from "@astryxdesign/core/Spinner";
+import { ActionMenu } from "../../components/ActionMenu.tsx";
 import type { useQuota } from "../../app/QuotaProvider.tsx";
 import { useAvailable } from "../../app/useAvailable.ts";
 import { icons } from "../../components/icons.ts";
@@ -57,9 +57,8 @@ export function ListMenu({
           }}
         />
       </VStack>
-      <MoreMenu
+      <ActionMenu
         label={t("app.list.moreActions")}
-        alignment="end"
         icon={running ? <Spinner size="sm" aria-label={running} /> : undefined}
         items={[
           {

@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { CodeBlock } from "@astryxdesign/core/CodeBlock";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
+import { ConfirmDialog } from "../../components/ConfirmDialog.tsx";
 import { FormDialog } from "../../components/FormDialog.tsx";
 import { SaveKey } from "../../components/SaveKey.tsx";
 import { t } from "../../lib/i18n.ts";
@@ -62,7 +62,7 @@ export function ReviewDialog({
           />
         </HStack>
       </VStack>
-      <AlertDialog
+      <ConfirmDialog
         isOpen={isDiscarding}
         onOpenChange={setDiscarding}
         title={t("app.unsaved.title")}

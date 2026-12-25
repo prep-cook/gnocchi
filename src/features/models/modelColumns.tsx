@@ -3,9 +3,9 @@ import type { DropdownMenuOption } from "@astryxdesign/core/DropdownMenu";
 import { Icon } from "@astryxdesign/core/Icon";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { Link } from "@astryxdesign/core/Link";
-import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
+import { ActionMenu } from "../../components/ActionMenu.tsx";
 import { actionsColumn } from "../../components/actionsColumn.tsx";
 import { icons } from "../../components/icons.ts";
 import { providerIcon } from "../../components/ProviderIcon.tsx";
@@ -131,11 +131,10 @@ export function modelColumns(
     );
   };
   const menu = actionsColumn<ModelItem>(t("models.col.actions"), (row) => (
-    <MoreMenu
+    <ActionMenu
       ref={bind(row.key)}
       label={t("models.row.menu", { model: row.id })}
       size="sm"
-      alignment="end"
       items={menuItems(row, actions)}
     />
   ));

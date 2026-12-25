@@ -1,6 +1,6 @@
 // What can be done to one API key group, and its state as words.
 import type { DropdownMenuOption } from "@astryxdesign/core/DropdownMenu";
-import { MoreMenu } from "@astryxdesign/core/MoreMenu";
+import { ActionMenu } from "../../components/ActionMenu.tsx";
 import type { GroupAction } from "../../app/useGroupWrites.ts";
 import { icons } from "../../components/icons.ts";
 import { stepState } from "../../components/stepState.ts";
@@ -54,11 +54,10 @@ export function GroupMenu({
       ]
     : [remove];
   return (
-    <MoreMenu
+    <ActionMenu
       label={t("providers.group.actions", { name })}
       size={showDetails ? roles.rowAction.size : "md"}
       variant={showDetails ? roles.rowAction.variant : "secondary"}
-      alignment="end"
       items={items}
     />
   );

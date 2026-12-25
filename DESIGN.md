@@ -55,7 +55,7 @@ There is one palette, light and dark. Its values are written once, as roles in `
 - Scale: the library's default (base 14, ratio 1.2); the theme sets no size. Body, label, code and h4 14 on a 20 px line; section and card title (h3) 17/24; page title (h2) 20/28, announced as level 1; a figure is a heading at the page title's size; supporting text 12/20.
 - Weights are 400, 500 and 600 only. Headings are semibold in every locale, and the theme sets the library's bold to 600.
 - An action on a page, in a row or in the details panel is a button with an icon and words, and the same action has the same icon everywhere. Dialog footers, the rows of Settings, "Clear", "Try again" and "Show more" are words alone.
-- The toast region is in the browser's top layer only while a toast is up. An empty one there makes password managers turn off their menu.
+- The toast region is in the browser's top layer only while a toast is up. Closed menus and dialogs are not in the page (`ActionMenu`, `ConfirmDialog`). Password managers count both and turn off their own menu.
 - Controls are the library's: `--size-element-sm` 28 (row actions, icon buttons with a 16 px glyph), `md` 32 (buttons, inputs), `lg` 36. Radii are the library's.
 
 ## Layout

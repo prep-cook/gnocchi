@@ -5,7 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
-import { MoreMenu } from "@astryxdesign/core/MoreMenu";
+import { ActionMenu } from "../../components/ActionMenu.tsx";
 import { useAction } from "../../app/useAction.ts";
 import { useAvailable } from "../../app/useAvailable.ts";
 import { icons } from "../../components/icons.ts";
@@ -28,9 +28,8 @@ export function LogMenu({ showsOwn, onToggleOwn }: { showsOwn: boolean; onToggle
   };
   return (
     <>
-      <MoreMenu
+      <ActionMenu
         label={t("app.list.moreActions")}
-        alignment="end"
         items={[
           {
             label: showsOwn ? t("logs.own.hide") : t("logs.own.show"),

@@ -4,9 +4,9 @@ import * as stylex from "@stylexjs/stylex";
 import { Button } from "@astryxdesign/core/Button";
 import { Card } from "@astryxdesign/core/Card";
 import { Icon } from "@astryxdesign/core/Icon";
-import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { TableSelectionToolbar } from "@astryxdesign/core/Table";
+import { ActionMenu } from "../../components/ActionMenu.tsx";
 import { icons } from "../../components/icons.ts";
 import { useAvailable } from "../../app/useAvailable.ts";
 import type { Row } from "../../lib/accountRows.ts";
@@ -107,7 +107,8 @@ export function SelectionBar(props: Props) {
               isDisabled={!canDisable}
               onClick={() => writes.setStatus(rows, selected, true)}
             />
-            <MoreMenu
+            <ActionMenu
+              alignment="start"
               label={t("accounts.batch.more")}
               icon={running ? <Spinner size="sm" aria-label={running.label} /> : undefined}
               items={items.map(({ label, icon, isDisabled, onClick }) => ({

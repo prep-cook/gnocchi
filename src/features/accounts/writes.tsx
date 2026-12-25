@@ -4,7 +4,7 @@
 // refreshing and uploading rereads the list after each request so the table shows progress.
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { AlertDialog } from "@astryxdesign/core/AlertDialog";
+import { ConfirmDialog } from "../../components/ConfirmDialog.tsx";
 import { serverKeys } from "../../app/serverQueries.ts";
 import { useAction } from "../../app/useAction.ts";
 import type { Row } from "../../lib/accountRows.ts";
@@ -247,7 +247,7 @@ export function useWrites(repick: (accounts: Credential[]) => void) {
     ask: setQuestion,
   };
   const dialog = (
-    <AlertDialog
+    <ConfirmDialog
       isOpen={!!question}
       onOpenChange={(open) => !open && setQuestion(null)}
       title={question?.title ?? ""}

@@ -1,7 +1,7 @@
 // What can be done to one account, in its row's menu and in its details.
 import type { DropdownMenuItemData, DropdownMenuOption } from "@astryxdesign/core/DropdownMenu";
-import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Spinner } from "@astryxdesign/core/Spinner";
+import { ActionMenu } from "../../components/ActionMenu.tsx";
 import { useConnectAccount } from "../../app/connectEntry.ts";
 import type { useQuota } from "../../app/QuotaProvider.tsx";
 import { icons } from "../../components/icons.ts";
@@ -186,11 +186,10 @@ export function AccountMenu({ place, ...props }: AccountProps & { place: MenuPla
   });
   const items: DropdownMenuOption[] = [...actions.map(item), { type: "divider" }, item(remove)];
   return (
-    <MoreMenu
+    <ActionMenu
       label={t("accounts.actions.of", { name: row.name })}
       size={isInDetails ? "md" : roles.rowAction.size}
       variant={isInDetails ? "secondary" : roles.rowAction.variant}
-      alignment="end"
       icon={running ? <Spinner size="sm" aria-label={running.label} /> : undefined}
       items={items}
     />

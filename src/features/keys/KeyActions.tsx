@@ -3,7 +3,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { HStack } from "@astryxdesign/core/Layout";
-import { MoreMenu } from "@astryxdesign/core/MoreMenu";
+import { ActionMenu } from "../../components/ActionMenu.tsx";
 import { useAction } from "../../app/useAction.ts";
 import { icons } from "../../components/icons.ts";
 import { revealClientKey, type ClientKey } from "../../lib/api/clientKeys.ts";
@@ -76,10 +76,9 @@ export function KeyActions({
         size="sm"
         onClick={onSetUp}
       />
-      <MoreMenu
+      <ActionMenu
         label={t("keys.row.menu", { key: name })}
         size="sm"
-        alignment="end"
         items={[
           {
             label: isShown ? t("keys.row.hide") : t("keys.row.show"),

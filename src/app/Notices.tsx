@@ -2,11 +2,9 @@ import { useEffect, useState } from "react";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { useToast, type ToastDismissFn } from "@astryxdesign/core/Toast";
+import { LEAVE_MS } from "../components/useIsPresent.ts";
 import { t } from "../lib/i18n.ts";
 import { dismissNotice, onDismissNotice, onNotice, placement, type Notice } from "../lib/notify.ts";
-
-/** Longer than a toast takes to leave. */
-const LEAVE_MS = 1000;
 
 /**
  * Shows success, info and error notices as toasts and takes one down on request; PageWarning
