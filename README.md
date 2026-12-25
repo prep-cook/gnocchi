@@ -41,7 +41,7 @@ cooker serves the dashboard from its own binary, at `/management.html`. It takes
 
 The archive holds the built files at its root, so unpack it into an empty directory. `manifest.json` lists the sha256 of every other file and the server contract the build was made against. `licenses.json` holds the license of every bundled package.
 
-To release, set `version` in `package.json` and `package-lock.json`, then push the tag `v<version>`. The release workflow runs the gates, publishes the archive with its sha256 and attests it. `gh attestation verify gnocchi-<version>.tar.gz --repo prep-cook/gnocchi` checks the attestation.
+To release, set `version` in `package.json` and `package-lock.json`, then push the tag `v<version>`. Only alpha versions such as `0.1.0-alpha.1` are published for now, each as a prerelease. The release workflow runs the gates, publishes the archive with its sha256 and attests it. `gh attestation verify gnocchi-<version>.tar.gz --repo prep-cook/gnocchi` checks the attestation.
 
 ## The server contract
 
