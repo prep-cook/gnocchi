@@ -91,7 +91,7 @@ export function ModelDetails({
         [t("models.panel.context"), limit(row.context)],
         [t("models.panel.output"), limit(row.output)],
       ]}
-      record={!row.upstream && <Aliases aliases={row.aliases} />}
+      record={(!row.upstream || row.aliases.length > 0) && <Aliases aliases={row.aliases} />}
       onClose={onClose}
     />
   );

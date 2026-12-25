@@ -26,7 +26,7 @@ export default {
     "attention.fix.addKey": "Add key",
     "attention.fix.addModels": "Add models",
     "attention.fix.logs": "View logs",
-    "attention.facts.recent": "Last 200 minutes",
+    "attention.facts.recent": "Last 200 min",
     "attention.facts.requests":
       "{total, plural, one {# request} other {# requests}}, {failed, number} failed",
     "attention.panel.label": "Details",

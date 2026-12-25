@@ -21,10 +21,9 @@ export function ResultCount({
 }) {
   const announce = useAnnounce({ hasReplace: true });
   const words = count === undefined ? "" : t("app.results.count", { count });
-  // With no rows left the empty state speaks.
   useEffect(() => {
-    if (count) announce(words);
-  }, [announce, count, words]);
+    if (words) announce(words);
+  }, [announce, words]);
   if (count === undefined) return null;
   return (
     <HStack gap={2} vAlign="center">

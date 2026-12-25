@@ -33,7 +33,7 @@ export const layout = {
     // A provider's card: the type, the state's button, the switch and the row menu, the last with
     // the cell's own inset.
     type: 128,
-    rowAction: 112,
+    rowAction: 160,
     switch: 64,
     cardMenu: 60,
     // The percent, or the word that there is no quota, on a phone.
@@ -55,7 +55,9 @@ export const layout = {
     rate: 120,
     // Copy, set up and the menu, with the last column's inset.
     actions: 280,
-    actionsNarrow: 200,
+    actionsNarrow: 224,
+    // "Output tokens", with the last column's inset.
+    tokens: 136,
     requestId: 120,
     // A day and a time, in Chinese the longest.
     date: 192,

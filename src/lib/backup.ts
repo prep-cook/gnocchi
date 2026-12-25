@@ -49,11 +49,12 @@ function lostIn(now: unknown, next: unknown): number {
   if (Array.isArray(now)) {
     const rest: unknown[] = Array.isArray(next) ? next.slice() : [];
     return now.reduce<number>((lost, item: unknown) => {
-      const at = rest.findIndex((other) =>
-        isObject(other) && other["@id"]
-          ? isObject(item) && other["@id"] === item["@id"]
-          : isSameEntry(item, other),
-      );
+      const id = isObject(item) ? item["@id"] : undefined;
+      const named = rest.findIndex((other) => id && isObject(other) && other["@id"] === id);
+      const at =
+        named >= 0
+          ? named
+          : rest.findIndex((o) => !(isObject(o) && o["@id"]) && isSameEntry(item, o));
       return lost + lostIn(item, at < 0 ? undefined : rest.splice(at, 1)[0]);
     }, 0);
   }

@@ -180,7 +180,7 @@ export default function AccountsPage() {
           <Filters
             view={page.view}
             setView={page.setView}
-            count={page.view.q || page.view.state ? page.shown.length : undefined}
+            count={page.count}
             onClear={() => page.setView({ q: "", state: "" })}
           />
         )

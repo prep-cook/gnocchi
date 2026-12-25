@@ -110,7 +110,7 @@ export default {
     "accounts.columns.plan": "方案",
     "accounts.panel.cooling": "冷卻中的模型",
     "accounts.panel.file": "檔案名稱",
-    "accounts.panel.lastRefresh": "上次重新整理權杖",
+    "accounts.panel.lastRefresh": "權杖更新",
     "accounts.actions.use": "啟用 {name}",
     "accounts.list.more": "顯示其餘 {count, number} 個",
     "accounts.list.next": "再顯示 {next, number} 個（尚有 {rest, number} 個）",

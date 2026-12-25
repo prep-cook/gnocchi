@@ -80,14 +80,14 @@ function columnsOf(isPhone: boolean, hrefOf: HrefOf): TableColumn<LiveRequest>[]
     {
       key: "input",
       header: t("logs.columns.input"),
-      width: pixel(layout.columns.rate),
+      width: pixel(layout.columns.tokens),
       align: "end",
       renderCell: (r) => number(count(r.input)),
     },
     {
       key: "output",
       header: t("logs.columns.output"),
-      width: pixel(layout.columns.rate),
+      width: pixel(layout.columns.tokens),
       align: "end",
       renderCell: (r) => number(count(r.output)),
     },

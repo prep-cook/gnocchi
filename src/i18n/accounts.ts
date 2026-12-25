@@ -78,7 +78,7 @@ export default {
     "accounts.state.limited": "Limited",
     "accounts.state.ready": "Ready",
     "accounts.state.signIn": "Sign-in expired",
-    "accounts.state.suspended": "Suspended by the provider",
+    "accounts.state.suspended": "Suspended",
     "accounts.state.backIn": "Back in {time}",
     "accounts.state.unavailable": "Unavailable",
     "accounts.upload.notJson": "not a JSON file",
@@ -102,7 +102,7 @@ export default {
     "accounts.next.signIn": "Sign in again to keep using it.",
     "accounts.next.suspended":
       "cooker switched this account off. Enable it again once the provider has restored it.",
-    "accounts.panel.recent": "Last {minutes, number} minutes",
+    "accounts.panel.recent": "Last {minutes, number} min",
     "accounts.panel.requests":
       "{total, plural, one {# request} other {# requests}}, {failed, number} failed",
     "accounts.state.backAt": "Back {at, date, ::EEEjjmm}",
@@ -117,7 +117,7 @@ export default {
     "accounts.columns.plan": "Plan",
     "accounts.panel.cooling": "Models cooling",
     "accounts.panel.file": "File name",
-    "accounts.panel.lastRefresh": "Last token refresh",
+    "accounts.panel.lastRefresh": "Token refresh",
     "accounts.actions.use": "Use {name}",
     "accounts.list.more": "Show {count, number} more",
     "accounts.list.next": "Show {next, number} more of {rest, number}",

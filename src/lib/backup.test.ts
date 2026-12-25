@@ -45,6 +45,9 @@ test("secrets missing from a resource that stays are counted, list entries by id
   // Entries without an `@id` in the file pair as the server pairs them.
   const unnamed = { ...provider, spec: { keys: [{ "api-key": "$secret" }] } };
   assert.equal(lost(unnamed, management, relay).keys, 1);
+  // A new key before "a" does not stand in for it: "a" is named, and has no value.
+  const added = { ...provider, spec: { keys: [{ "api-key": "new" }, { "@id": "a" }, key("b")] } };
+  assert.equal(lost(added, management, relay).keys, 1);
 });
 
 test("a resource that goes is counted as removed, not as keys", () => {

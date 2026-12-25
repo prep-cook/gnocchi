@@ -304,7 +304,9 @@ export const accountFlows = {
   },
 
   async "a key group opens its details, its form and its delete question"({ open }) {
-    const page = await open("accounts");
+    const page = await open("accounts?q=openrouter");
+    await page.getByText("1 result", { exact: true }).first().waitFor();
+    await page.getByRole("button", { name: "Clear", exact: true }).click();
     const compat = card(page, "OpenAI-compatible");
     await compat.getByRole("link", { name: "openrouter" }).click();
     await page.getByRole("heading", { level: 3, name: "openrouter" }).waitFor();

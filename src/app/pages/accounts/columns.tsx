@@ -226,7 +226,7 @@ function wideColumns(props: ColumnsProps): TableColumn<Item>[] {
   const requests: TableColumn<Item> = {
     key: "requests",
     header: requestsHeader(page),
-    width: pixel(layout.columns.countNarrow),
+    width: pixel(layout.columns.count),
     align: "end",
     renderCell: (item) => <Requests item={item} />,
   };

@@ -67,7 +67,7 @@ export default {
     "providers.edit.weight": "密钥 {n} 的权重",
     "providers.edit.weightInvalid": "请输入 0 到 {max, number} 的整数。",
     "providers.edit.removeKey": "移除密钥 {n}",
-    "providers.status.errors": "可用，部分请求失败",
+    "providers.status.errors": "部分请求失败",
     "providers.status.noModels": "没有模型",
     "providers.group.actions": "{name} 的操作",
     "providers.group.delete": "删除",

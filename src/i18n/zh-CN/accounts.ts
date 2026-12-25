@@ -110,7 +110,7 @@ export default {
     "accounts.columns.plan": "套餐",
     "accounts.panel.cooling": "冷却中的模型",
     "accounts.panel.file": "文件名",
-    "accounts.panel.lastRefresh": "上次刷新令牌",
+    "accounts.panel.lastRefresh": "令牌更新",
     "accounts.actions.use": "启用 {name}",
     "accounts.list.more": "显示其余 {count, number} 个",
     "accounts.list.next": "再显示 {next, number} 个（还有 {rest, number} 个）",

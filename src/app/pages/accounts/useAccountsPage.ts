@@ -22,6 +22,7 @@ import {
 import { accountsHref, type Row } from "../../../lib/accountRows.ts";
 import { entryId } from "../../../lib/providerGroups.ts";
 import { initialFolded, storeFolded } from "../../preferences.ts";
+import { parseHash } from "../../routes.ts";
 import { useAccountRows } from "../../useAccountRows.ts";
 import { useAction } from "../../useAction.ts";
 import { useGroupWrites } from "../../useGroupWrites.ts";
@@ -143,6 +144,9 @@ export function useAccountsPage(afterDelete: () => void) {
     return { card, items, drawn: drawnIn(card.id, items) };
   });
   const listed = cards.filter((c) => c.items.length);
+  /** The rows that the search and the filter leave; undefined while neither is used. */
+  const count =
+    view.q || view.state ? listed.reduce((sum, c) => sum + c.items.length, 0) : undefined;
   // The accounts on screen: not those of a folded card or past a card's cut.
   const shown = listed
     .filter((c) => !folded.has(c.card.id))
@@ -155,11 +159,14 @@ export function useAccountsPage(afterDelete: () => void) {
   const close = () => go("");
   const onDeleted = (keys: string[]) => {
     selection.setSelected((s) => new Set([...s].filter((k) => !keys.includes(k))));
-    if (open && keys.includes(open.key)) close();
+    // The answer may come once another page or row is open: that one stays.
+    const at = parseHash(location.hash);
+    if (at.route.id !== "accounts" || !open || at.params.open !== open.id) return;
+    if (keys.includes(open.key)) close();
   };
   return {
     ...{ credentials, quota, rows, groups, selection, writes, now, view },
-    ...{ openId, open, openEntry, held, cards, listed, shown, folded, setFolded },
+    ...{ openId, open, openEntry, held, cards, listed, count, shown, folded, setFolded },
     ...{ apart, showMore, touch, hrefOf, go, close, onDeleted },
     isLoading: credentials.isPending || groups.keys.isPending,
     target: params.provider ?? "",
