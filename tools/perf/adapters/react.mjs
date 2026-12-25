@@ -30,8 +30,7 @@ export default {
 
   login: {
     key: "input[type=password]",
-    // The sign-in Connect button is type="button"; Enter in the field submits through onEnter.
-    submit: 'form button:has-text("Connect")',
+    submit: "form button[type=submit]",
     // Shown once the session is open.
     done: '[role=main] :is(h1, [aria-level="1"])',
     // Shown when sign-in is refused.
