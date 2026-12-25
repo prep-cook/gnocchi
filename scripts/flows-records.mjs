@@ -109,6 +109,47 @@ export const recordFlows = {
     );
   },
 
+  async "a narrowed list says how many are left; the toolbar and its empty state clear it"({
+    open,
+  }) {
+    const page = await open("activity?view=logs&tab=app");
+    await rows(page).first().waitFor();
+    const search = page.getByRole("searchbox", { name: "Search text or a request ID" });
+    const count = page.locator("[role=main]").getByText(/^\d+ results?$/);
+    const clear = page.getByRole("button", { name: "Clear", exact: true });
+    const spoken = page.locator("[data-astryx-live-region]");
+    assert.equal(await count.count(), 0);
+    assert.equal(await clear.count(), 0);
+
+    const word = (await rows(page).first().getByRole("link").innerText()).trim();
+    await search.fill(word);
+    await count.waitFor();
+    const found = await count.innerText();
+    await until(async () => (await spoken.allInnerTexts()).join(" ").includes(found), "announced");
+
+    await search.fill("no-such-line");
+    await count.filter({ hasText: /^0 results$/ }).waitFor();
+    await page.getByRole("heading", { name: "Nothing matches" }).waitFor();
+    await page.getByRole("combobox", { name: "Filter" }).click();
+    await page.getByRole("option", { name: "Errors only" }).click();
+    await page.waitForURL(/filter=error/);
+    await page.getByRole("button", { name: "Clear filters" }).click();
+    await page.waitForURL((url) => !url.hash.includes("filter="));
+    assert.equal(await search.inputValue(), "");
+    await rows(page).first().waitFor();
+    assert.equal(await count.count(), 0);
+
+    await page.getByRole("button", { name: "Error logs" }).click();
+    await rows(page).first().waitFor();
+    await page.getByRole("searchbox", { name: "Search file names" }).fill("error-");
+    await count.waitFor();
+    await clear.click();
+    await count.waitFor({ state: "detached" });
+    await page.getByRole("searchbox", { name: "Search file names" }).fill("no-such-file");
+    await page.getByRole("button", { name: "Clear filters" }).click();
+    await rows(page).first().waitFor();
+  },
+
   async "the failure rate on Overview leads to the error logs"({ open }) {
     const page = await open("overview");
     await page.getByText("Failure rate", { exact: true }).click();

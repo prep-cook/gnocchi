@@ -5,6 +5,7 @@ import { Icon } from "@astryxdesign/core/Icon";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { icons } from "../../components/icons.ts";
+import { NoMatch } from "../../components/Narrowed.tsx";
 import { providerIcon } from "../../components/ProviderIcon.tsx";
 import { ReadError } from "../../components/ReadError.tsx";
 import { SettingOff } from "../../components/SettingOff.tsx";
@@ -101,6 +102,7 @@ export function LiveRequests({
   canStart,
   onStart,
   hrefOf,
+  onClear,
 }: {
   live: ReturnType<typeof useLiveRequests>;
   shown: LiveRequest[];
@@ -109,6 +111,7 @@ export function LiveRequests({
   canStart: boolean;
   onStart: () => void;
   hrefOf: HrefOf;
+  onClear: (() => void) | undefined;
 }) {
   const icon = <Icon icon={icons.live} size="lg" />;
   const empty = () => {
@@ -147,7 +150,7 @@ export function LiveRequests({
       {!live.requests.length ? (
         live.failure === null && empty()
       ) : !shown.length ? (
-        <EmptyState title={t("logs.empty.noMatch")} headingLevel={roles.heading.section} />
+        <NoMatch title={t("logs.empty.noMatch")} onClear={onClear} />
       ) : (
         <WindowedTable
           rows={shown}

@@ -1,13 +1,17 @@
 import { Button } from "@astryxdesign/core/Button";
 import { useClipboard } from "@astryxdesign/core/hooks";
 import { Icon } from "@astryxdesign/core/Icon";
+import { VStack } from "@astryxdesign/core/Layout";
 import { Link } from "@astryxdesign/core/Link";
+import { Text } from "@astryxdesign/core/Text";
 import { Details } from "../../components/Details.tsx";
 import { icons } from "../../components/icons.ts";
+import { PanelBlock } from "../../components/PanelBlock.tsx";
 import { StateText } from "../../components/Titled.tsx";
 import { label } from "../../lib/credentials.ts";
 import { accountsHref } from "../../lib/accountRows.ts";
 import { t } from "../../lib/i18n.ts";
+import { roles } from "../../themes/site/roles.ts";
 import { isChannel, modelStepOf, stateOf, type Down, type ModelRow } from "./modelConfig.ts";
 import { providerHref } from "./serving.ts";
 import { detailReasonOf } from "./words.ts";
@@ -20,6 +24,24 @@ const nextSteps: Record<Down["to"], () => string> = {
 
 /** A token limit; 0 is a limit the catalog does not state. */
 const limit = (n: number) => (n > 0 ? t("models.panel.tokens", { n }) : t("models.panel.noLimit"));
+
+function Aliases({ aliases }: { aliases: readonly string[] }) {
+  return (
+    <PanelBlock title={t("models.col.aliases")}>
+      {aliases.length ? (
+        <VStack gap={1}>
+          {aliases.map((alias) => (
+            <Text key={alias} type={roles.textType.identifier} wordBreak="break-word">
+              {alias}
+            </Text>
+          ))}
+        </VStack>
+      ) : (
+        <Text color="secondary">{t("models.row.noAlias")}</Text>
+      )}
+    </PanelBlock>
+  );
+}
 
 export function ModelDetails({
   row,
@@ -65,12 +87,11 @@ export function ModelDetails({
             {groupName ?? label(channel)}
           </Link>,
         ],
-        row.upstream
-          ? [t("models.panel.upstream"), row.upstream]
-          : [t("models.col.aliases"), row.aliases.join(", ") || t("models.row.noAlias")],
+        ...(row.upstream ? [[t("models.panel.upstream"), row.upstream] as const] : []),
         [t("models.panel.context"), limit(row.context)],
         [t("models.panel.output"), limit(row.output)],
       ]}
+      record={!row.upstream && <Aliases aliases={row.aliases} />}
       onClose={onClose}
     />
   );

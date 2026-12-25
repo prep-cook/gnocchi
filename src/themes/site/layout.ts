@@ -13,6 +13,9 @@ export const layout = {
   // The detail panel beside a list, as the table-filter template sizes it: wide enough for a
   // MetadataList's label column, narrow enough to leave the table its columns.
   detailPanel: { defaultSize: 380, minSize: 320, maxSize: 480 },
+  // The label column of the facts in a details panel, beside their values: the longest label,
+  // on one line in every language.
+  detailLabel: 104,
   // The small form dialog (FormDialog), wide enough for two fields side by side.
   formDialog: 480,
   // The wizard dialog (Wizard): connecting an account and setting up a tool.

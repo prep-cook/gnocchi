@@ -6,6 +6,7 @@ import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table"
 import { Text } from "@astryxdesign/core/Text";
 import { icons } from "../../components/icons.ts";
 import { LoadingTable } from "../../components/loadingRows.tsx";
+import { NoMatch } from "../../components/Narrowed.tsx";
 import { ReadError } from "../../components/ReadError.tsx";
 import { SettingOff } from "../../components/SettingOff.tsx";
 import { WindowedTable } from "../../components/WindowedTable.tsx";
@@ -67,12 +68,14 @@ export function AppLog({
   isOff,
   isPhone,
   hrefOf,
+  onClear,
 }: {
   tail: ReturnType<typeof useLogTail>;
   shown: LogLine[];
   isOff: boolean;
   isPhone: boolean;
   hrefOf: (arg: string) => string;
+  onClear: (() => void) | undefined;
 }) {
   if (isOff)
     return (
@@ -105,7 +108,7 @@ export function AppLog({
           headingLevel={roles.heading.section}
         />
       ) : !shown.length ? (
-        <EmptyState title={t("logs.empty.noMatch")} headingLevel={roles.heading.section} />
+        <NoMatch title={t("logs.empty.noMatch")} onClear={onClear} />
       ) : (
         <WindowedTable
           rows={shown}

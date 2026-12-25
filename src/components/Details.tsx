@@ -81,7 +81,7 @@ export function Details({
       {note && <Text wordBreak="break-word">{note}</Text>}
       {actions && <HStack gap={2}>{actions}</HStack>}
       {facts && (
-        <MetadataList columns="single" label={{ position: "top" }}>
+        <MetadataList columns="single" label={{ position: "start", width: layout.detailLabel }}>
           {facts.map(([label, value]) => (
             <MetadataListItem key={label} label={label}>
               {value}

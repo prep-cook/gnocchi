@@ -10,11 +10,13 @@ import { Divider } from "@astryxdesign/core/Divider";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { useMediaQuery } from "@astryxdesign/core/hooks";
 import { Icon } from "@astryxdesign/core/Icon";
+import { IconButton } from "@astryxdesign/core/IconButton";
 import {
   HStack,
   Layout,
   LayoutContent,
   LayoutFooter,
+  LayoutHeader,
   StackItem,
   VStack,
 } from "@astryxdesign/core/Layout";
@@ -218,17 +220,46 @@ function WideFrame({ settings, footer, onOpenChange }: FrameProps) {
   );
 }
 
+/** A section's title and its description, over its cards. */
+function SectionHeading({ settings }: { settings: Settings }) {
+  const { isSearching, open } = settings;
+  return (
+    <VStack gap={0.5}>
+      <Heading level={roles.heading.page} accessibilityLevel={2}>
+        {isSearching ? t("app.settings.results") : t(`app.section.${open}`)}
+      </Heading>
+      {!isSearching && (
+        <Text type={roles.textType.supporting} color="secondary">
+          {t(`app.sectionHint.${open}`)}
+        </Text>
+      )}
+    </VStack>
+  );
+}
+
+/** The settings-dialog template's narrow shell: the dialog's name, search, tabs, then the section. */
 function NarrowFrame({ settings, footer, onOpenChange }: FrameProps) {
   return (
     <Layout
       height="fill"
       padding={4}
       header={
-        <DialogHeader
-          title={t("app.settings.title")}
-          onOpenChange={onOpenChange}
-          hasDivider={false}
-        />
+        <LayoutHeader padding={0} hasDivider>
+          <HStack gap={2} vAlign="center" paddingInline={4} paddingBlock={3}>
+            <StackItem size="fill">
+              <Heading level={roles.heading.inCard} accessibilityLevel={1}>
+                {t("app.settings.title")}
+              </Heading>
+            </StackItem>
+            <IconButton
+              label={t("app.dialog.close")}
+              variant={roles.rowAction.variant}
+              size={roles.rowAction.size}
+              icon={<Icon icon="close" size="sm" />}
+              onClick={() => onOpenChange(false)}
+            />
+          </HStack>
+        </LayoutHeader>
       }
       content={
         <LayoutContent padding={0}>
@@ -255,7 +286,8 @@ function NarrowFrame({ settings, footer, onOpenChange }: FrameProps) {
             </VStack>
             <Divider />
             <StackItem size="fill">
-              <VStack padding={4} isScrollable height="100%">
+              <VStack gap={4} padding={4} isScrollable height="100%">
+                <SectionHeading settings={settings} />
                 <Panel settings={settings} />
               </VStack>
             </StackItem>

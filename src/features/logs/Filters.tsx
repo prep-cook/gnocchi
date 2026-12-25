@@ -6,6 +6,7 @@ import { Selector } from "@astryxdesign/core/Selector";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { icons } from "../../components/icons.ts";
+import { ResultCount } from "../../components/Narrowed.tsx";
 import { t } from "../../lib/i18n.ts";
 import { logTabs, type LogTab } from "../../lib/logsHref.ts";
 import { layout } from "../../themes/site/layout.ts";
@@ -57,6 +58,8 @@ export function Filters({
   onTerm,
   filter,
   onFilter,
+  count,
+  onClear,
   source,
 }: {
   tab: LogTab;
@@ -65,6 +68,9 @@ export function Filters({
   onTerm: (term: string) => void;
   filter: string;
   onFilter: (filter: string) => void;
+  /** The rows the search and the filter leave; undefined while neither narrows the list. */
+  count: number | undefined;
+  onClear: () => void;
   /** The key group the address asks for: one more choice, which only a link brings. */
   source?: { value: string; label: string };
 }) {
@@ -82,7 +88,7 @@ export function Filters({
           />
         ))}
       </TabList>
-      <HStack gap={2} vAlign="center">
+      <HStack gap={2} vAlign="center" wrap="wrap">
         <StackItem size="fill">
           <TextInput
             type="search"
@@ -107,6 +113,7 @@ export function Filters({
             ]}
           />
         )}
+        <ResultCount count={count} onClear={onClear} />
       </HStack>
     </VStack>
   );

@@ -4,11 +4,13 @@ import { useRef, type RefObject } from "react";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Icon } from "@astryxdesign/core/Icon";
+import { HStack, StackItem } from "@astryxdesign/core/Layout";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { icons } from "../../components/icons.ts";
 import { AddButton } from "../../app/AddButton.tsx";
 import { PageFrame } from "../../app/PageFrame.tsx";
 import { useHashParams } from "../../app/useHashRoute.ts";
+import { ResultCount } from "../../components/Narrowed.tsx";
 import { ReadError } from "../../components/ReadError.tsx";
 import { removeConfirmed } from "../../lib/api/configRemoval.ts";
 import { t } from "../../lib/i18n.ts";
@@ -137,16 +139,24 @@ export default function PayloadRules() {
       }
       toolbar={
         (page.config.isPending || !!rows?.length) && (
-          <TextInput
-            type="search"
-            label={t("payload.page.search")}
-            isLabelHidden
-            placeholder={t("payload.page.searchHint")}
-            value={page.query}
-            onChange={page.setQuery}
-            startIcon={icons.search}
-            hasClear
-          />
+          <HStack gap={2} vAlign="center" wrap="wrap">
+            <StackItem size="fill">
+              <TextInput
+                type="search"
+                label={t("payload.page.search")}
+                isLabelHidden
+                placeholder={t("payload.page.searchHint")}
+                value={page.query}
+                onChange={page.setQuery}
+                startIcon={icons.search}
+                hasClear
+              />
+            </StackItem>
+            <ResultCount
+              count={page.query && rows?.length ? page.shown?.length : undefined}
+              onClear={() => page.setQuery(undefined)}
+            />
+          </HStack>
         )
       }
       panel={panelOf(page)}

@@ -1,7 +1,6 @@
 // Models: which models a client can ask for, and the aliases and exclusions that change that. Both
 // tabs are one table in foldable groups under one search and provider filter.
 import { useState, type RefObject } from "react";
-import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { useClipboard, useMediaQuery } from "@astryxdesign/core/hooks";
 import { Icon } from "@astryxdesign/core/Icon";
@@ -14,6 +13,7 @@ import { AddButton } from "../../app/AddButton.tsx";
 import { PageFrame } from "../../app/PageFrame.tsx";
 import { icons } from "../../components/icons.ts";
 import { LoadingTable } from "../../components/loadingRows.tsx";
+import { NoMatch, ResultCount } from "../../components/Narrowed.tsx";
 import { providerIcon } from "../../components/ProviderIcon.tsx";
 import { ReadError } from "../../components/ReadError.tsx";
 import { label } from "../../lib/credentials.ts";
@@ -131,9 +131,12 @@ type Page = ReturnType<typeof useModelPage>;
 function Filters({
   view,
   groups,
+  count,
   search,
 }: {
   view: View;
+  /** The rows the search and the filter leave; undefined while neither narrows the table. */
+  count: number | undefined;
   /** The OpenAI-compatible groups that list models. */
   groups: string[];
   search: RefObject<HTMLInputElement | null>;
@@ -154,7 +157,7 @@ function Filters({
           icon={<Icon icon={icons.alias} size="sm" />}
         />
       </TabList>
-      <HStack gap={2} vAlign="center">
+      <HStack gap={2} vAlign="center" wrap="wrap">
         <StackItem size="fill">
           <TextInput
             ref={search}
@@ -182,6 +185,7 @@ function Filters({
             })),
           ]}
         />
+        <ResultCount count={count} onClear={view.clear} />
       </HStack>
     </VStack>
   );
@@ -213,15 +217,7 @@ function Listing<T extends Record<string, unknown> & { key: string; group: strin
     );
   if (rows.length)
     return <Grouped rows={rows} columns={columns} folded={items.folded} onFold={items.onFold} />;
-  if (view.query || view.provider)
-    return (
-      <EmptyState
-        icon={<Icon icon={icons.search} size="lg" />}
-        title={noMatch}
-        headingLevel={roles.heading.section}
-        actions={<Button label={t("models.empty.clear")} onClick={view.clear} />}
-      />
-    );
+  if (view.query || view.provider) return <NoMatch title={noMatch} onClear={view.clear} />;
   if (!empty) return null;
   return (
     <EmptyState
@@ -329,6 +325,8 @@ export default function Models() {
   const page = useModelPage();
   const { view, settings, data, open, setDialog, start } = page;
   useFocusBack(open?.key);
+  const rows = view.tab === "rules" ? page.items.rules : page.items.models;
+  const count = view.query || view.provider ? rows?.length : undefined;
   const close = () => view.setOpen(undefined);
   return (
     <PageFrame
@@ -341,7 +339,7 @@ export default function Models() {
         },
       ]}
       actions={<AddButton label={t("models.page.add")} onClick={() => view.setAdding(true)} />}
-      toolbar={<Filters view={view} groups={data.groups} search={page.search} />}
+      toolbar={<Filters view={view} groups={data.groups} count={count} search={page.search} />}
       panel={
         open && {
           label: t("models.panel.label", { model: open.id }),

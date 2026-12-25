@@ -38,10 +38,8 @@ const protocolWord = ({ protocol }: RuleModel) =>
 /** The protocol a rule is limited to; model by model where its models differ. */
 export function protocolsOf(models: readonly RuleModel[]) {
   const words = [...new Set(models.map(protocolWord))];
-  if (words.length < 2) return words.join("");
-  return joined(
-    models.map((model) =>
-      t("payload.row.withProtocol", { model: modelWord(model), protocol: protocolWord(model) }),
-    ),
+  if (words.length < 2) return words;
+  return models.map((model) =>
+    t("payload.row.withProtocol", { model: modelWord(model), protocol: protocolWord(model) }),
   );
 }

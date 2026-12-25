@@ -4,7 +4,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { useMediaQuery } from "@astryxdesign/core/hooks";
 import { Icon } from "@astryxdesign/core/Icon";
-import { VStack } from "@astryxdesign/core/Layout";
+import { HStack, StackItem, VStack } from "@astryxdesign/core/Layout";
 import { Table, pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -15,6 +15,7 @@ import { useClientKeys } from "../../app/serverQueries.ts";
 import { useHashParams } from "../../app/useHashRoute.ts";
 import { icons } from "../../components/icons.ts";
 import { LoadingTable } from "../../components/loadingRows.tsx";
+import { ResultCount } from "../../components/Narrowed.tsx";
 import { ReadError } from "../../components/ReadError.tsx";
 import type { ClientKey } from "../../lib/api/clientKeys.ts";
 import { keyName, keysMatching } from "../../lib/clientKeys.ts";
@@ -165,15 +166,23 @@ export default function ClientKeys() {
         <AddButton label={t("keys.page.add")} onClick={() => setParams({ open: "add" }, "push")} />
       }
       toolbar={
-        <TextInput
-          label={t("keys.search.field")}
-          isLabelHidden
-          placeholder={t("keys.search.field")}
-          startIcon={icons.search}
-          hasClear
-          value={search}
-          onChange={setSearch}
-        />
+        <HStack gap={2} vAlign="center" wrap="wrap">
+          <StackItem size="fill">
+            <TextInput
+              label={t("keys.search.field")}
+              isLabelHidden
+              placeholder={t("keys.search.field")}
+              startIcon={icons.search}
+              hasClear
+              value={search}
+              onChange={setSearch}
+            />
+          </StackItem>
+          <ResultCount
+            count={search && keys?.length ? keysMatching(keys, search).length : undefined}
+            onClear={() => setSearch("")}
+          />
+        </HStack>
       }
     >
       {query.isError && (

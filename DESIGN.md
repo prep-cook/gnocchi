@@ -58,17 +58,25 @@ There is one palette, light and dark. Its values are written once, as roles in `
 
 ## Layout
 
-Every screen starts from an Astryx template and is built from the library's components. The table holds what the comment at the head of each file names; a page whose comment names none is not given one here.
+Every screen starts from an Astryx template and is built from the library's components. Spacing inside one template's own composition stays as that template writes it.
 
 | Screen | Template | File |
 | --- | --- | --- |
 | Shell | `shell-side-nav` | `src/app/Shell.tsx` |
+| Overview | `dashboard` | `src/features/overview/Overview.tsx` |
 | Needs handling | `incident-console` | `src/features/attention/Attention.tsx` |
-| Overview, Accounts, Clients, Models, Payload rules, Usage, Logs | None named; all in the one frame | `src/app/PageFrame.tsx` |
-| Details beside a list | `table-filter`, its panel's size | `src/themes/site/layout.ts` |
+| Accounts | `table-collapsible` | `src/app/pages/AccountsPage.tsx` |
+| Client keys | `table` | `src/features/keys/ClientKeys.tsx` |
+| Models | None named; the one frame | `src/features/models/Models.tsx` |
+| Payload rules | `table` | `src/features/payload/PayloadRules.tsx` |
+| Usage | `dashboard` | `src/features/usage/Usage.tsx` |
+| Application log, live requests | `table-filter` | `src/features/logs/AppLog.tsx`, `src/features/logs/LiveRequests.tsx` |
+| Error logs | `table` | `src/features/logs/ErrorLogs.tsx` |
+| Details beside a list | `table-filter`, its panel | `src/components/Details.tsx` |
 | Settings | `settings-dialog` | `src/app/settings/SettingsDialog.tsx` |
 | Sign-in | `login-card` | `src/app/SignIn.tsx` |
 | Add an account, Set up a tool | `form-wizard-dialog` | `src/components/Wizard.tsx` |
+| Add key | The `DialogFormDialog` block | `src/features/keys/AddKeyDialog.tsx` |
 | JSON editor | The `DialogFormDialog` block | `src/components/ConfigEditor.tsx` |
 
 ### Routes
@@ -103,7 +111,7 @@ There are six hash routes. A second page of a route is a view (`?view=`), and a 
 
 ### Settings (`settings-dialog`)
 
-- One dialog holds every setting. The side lists the sections under what they change: this server (routing, access, network, requests, logs, advanced), this browser (appearance), help (about). A search above them shows matching settings from every section. On a phone the sections are tabs.
+- One dialog holds every setting. The side lists the sections under what they change: this server (routing, access, network, requests, logs, advanced), this browser (appearance), help (about). A search above them shows matching settings from every section. On a phone the sections are tabs, and the dialog reads as the template's narrow shell: a small title with the close button, the search, the tabs, then the section's title and description.
 - A setting is one row: icon, name, one line of explanation, control. Rows that belong together share a card with a small title (`src/app/settings/SettingsRows.tsx`). Values too large for a row open in the JSON dialog.
 - Changes to the server collect until "Save changes", which shows them for review before it writes; closing with unsaved changes asks first. A refused save leaves the review open with the reason. Appearance applies at once.
 - Advanced ends with a Backup card: Export downloads the configuration without secrets, named with the date; Import opens a dialog that says what happens to stored keys, shows how many resources the file adds, changes and removes, and writes on one confirmation.
@@ -111,7 +119,7 @@ There are six hash routes. A second page of a route is a view (`?view=`), and a 
 
 ### Sign-in (`login-card`)
 
-- The logo, then one flat card, centred: the title, a status line (icon, host, and whether `GET /healthz` answers, rechecked every 10 s while the tab is shown), the key field with a show/hide button, "Remember on this device", the primary button, and the help as a closed `Collapsible`.
+- The logo, then one flat card with the template's padding (8), centred: the title, a status line (icon, host, and whether `GET /healthz` answers, rechecked every 10 s while the tab is shown), the key field with a show/hide button, "Remember on this device", the primary button, and the help as a closed `Collapsible`.
 - The button is never greyed out. With an empty field it focuses the field and shows the field's error; while signing in it shows the busy state, and one press sends one request.
 - Sign-in errors are the field's error status, so the field describes them.
 
@@ -131,6 +139,9 @@ Adding an account and setting up a tool are wizards of three steps in one frame 
 - A section's title, a card's name and a provider's title have their icon before them (`Titled`); a page's title has none.
 - Cards hold a few related facts: a figure, a group of settings. A provider's card holds its table. Other lists, tables and logs are flat with hairline dividers. Where a page shows two or more lists (Needs handling), each stands in a card with padding 0 and `spacious` rows; on a phone they stay flat.
 - What a row opens is one component, `Details`, always in one order: name, state, one sentence, what can be done, the facts, the record. On a phone it is a bottom sheet.
+- A fact's label stands beside its value, in a column of `layout.detailLabel`; a long value wraps under itself. A value that is a list or code stands under its own heading in the record.
+- A view has one primary button. A button in the details is primary only where the page has no primary button of its own.
+- A list that its search or filter narrows ends its toolbar with the number of rows left and Clear; with none left it shows the search icon, a title and Clear filters. Both are `src/components/Narrowed.tsx`. On a phone the count may take a second row.
 - The application log and the live requests can be long: `WindowedTable` draws only the rows in view, and the open and focused ones wherever they are.
 - The record of a failed live request is the provider's failure text, then the request log, each in the log's code block with copy. The failure text is cut at 200 kB and is held only while Logs is open.
 
@@ -204,6 +215,8 @@ A row's name is a link or a button that opens its details, so each row's details
 
 Motion covers press feedback, toast entry and exit and panel open and close. There are no page transitions and no row entrance stagger: a list that refreshes every 10 s must not move.
 
+One component is restyled, for reduced motion: `Bone` (`src/components/LineSkeleton.tsx`) sets a skeleton's opacity to 1 under `prefers-reduced-motion`, because Astryx holds the pulse at its faintest step there, too faint to see.
+
 ## Charts
 
 - Charts use recharts; Astryx has no chart component. They live in one module (`src/components/charts/`), loaded on demand.
@@ -213,12 +226,13 @@ Motion covers press feedback, toast entry and exit and panel open and close. The
 - Hover or focus shows a bucket's tooltip, and the arrow keys step through buckets; a mouse click draws no browser outline, and keyboard focus draws Astryx's focus ring.
 - Bars, grid lines across the value axis only. The plot is 14rem high, 12rem on a phone, and the failures 8rem (`src/themes/site/charts.ts`).
 - Charts draw only what the API has: total and failed requests in twenty 10-minute buckets. The same numbers follow as a table for a screen reader.
+- Without a history the plot's box shows a compact `EmptyState` "No data yet", and with a history but no request "No requests in this period". The box keeps the plot's height.
 
 ## Not doing
 
 - No gradients, glass or glow.
 - No top bar: the brand is the side nav's heading, and the page title is the page's h1.
-- No custom selected-item decoration and no style overrides on Astryx navigation components, or on any component: the theme sets tokens only (gate: `check:ui`; a `components` block in a theme source fails).
+- No custom selected-item decoration and no style overrides on Astryx navigation components, or on any component: the theme sets tokens only (gate: `check:ui`; a `components` block in a theme source fails). The one exception is under Motion.
 - No disabled-grey primary buttons: a primary action stays pressable and explains itself (with focus and a field error, or a banner) instead of greying out.
 - No long explanatory paragraphs above data: none under the title; what needs saying is a collapsed section or one muted note after the data.
 - No second accent: peach in its places (primary button, links, focus ring, chart volume) and no other hue outside a state.

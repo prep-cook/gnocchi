@@ -40,7 +40,6 @@ export default {
     "models.empty.catalog": "没有模型定义",
     "models.empty.noMatch": "没有匹配的模型",
     "models.empty.noRuleMatch": "没有匹配的规则",
-    "models.empty.clear": "清除筛选",
     "models.empty.rules": "没有规则",
     "models.read.config": "模型规则",
     "models.read.accounts": "账号",
