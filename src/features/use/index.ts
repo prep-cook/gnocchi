@@ -1,1 +1,1 @@
-export { UseWithTools } from "./UseWithTools.tsx";
+export { SetUpTool } from "./SetUpTool.tsx";

@@ -8,7 +8,7 @@ import { keyFamiliesOf } from "./exclusions.ts";
 import { channels, isChannel, type Alias, type Channel, type Down } from "./modelConfig.ts";
 
 const accountsHref = (provider: string) => `#accounts?provider=${encodeURIComponent(provider)}`;
-const keysHref = (family: string) => `#accounts?view=providers&provider=${family}`;
+const keysHref = (family: string) => `${accountsHref(family)}&tab=keys`;
 
 /** Whether some of the keys can serve, or nothing says that they cannot. */
 const mayServe = (entries: Entry[]) => countKeys(entries).ready !== 0;
@@ -50,7 +50,7 @@ export function downOf(channel: Channel, accounts: Row[], entries: Entry[]): Dow
   }
   // Nobody signs in to AI Studio: it issues the Gemini API keys.
   return channel === "aistudio"
-    ? { why: "none", to: "addKey", href: "#accounts?view=providers&add=gemini" }
+    ? { why: "none", to: "addKey", href: "#accounts?open=connect&connect=gemini" }
     : { why: "none", to: "connect", href: "#accounts?open=connect" };
 }
 

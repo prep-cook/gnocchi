@@ -7,8 +7,8 @@ import { useServing } from "./useServing.ts";
 /**
  * The rows of both views for the chosen families and search. Models wait for the config (their
  * aliases and exclusions come from it), for the catalogs of these families to answer and, a moment
- * at most, for what says which can be served, so rows never pop in; a family whose catalog cannot be read is listed in `failed` and the
- * others still show.
+ * at most, for what says which can be served, so rows never pop in; a family whose catalog cannot
+ * be read is listed in `failed` and the others still show.
  */
 export function useModelRows(settings: ModelSettings, family: Channel | undefined, query: string) {
   const families = family ? [family] : channels;
@@ -51,6 +51,5 @@ export function useModelRows(settings: ModelSettings, family: Channel | undefine
     failedNames: failed.map(label).join(", "),
     failure: failed.map((channel) => catalogOf(channel)?.error).find(Boolean),
     retry: () => failed.forEach((channel) => void catalogOf(channel)?.refetch()),
-    modelsOf: (channel: Channel) => catalogOf(channel)?.data?.map((model) => model.id) ?? [],
   };
 }

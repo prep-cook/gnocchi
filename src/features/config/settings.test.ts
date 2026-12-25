@@ -1,17 +1,20 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { dynamicKeys, hinted } from "../../i18n/config.ts";
+import { dynamicKeys, hinted, jsonSections } from "../../i18n/config.ts";
 import { absent } from "../../lib/configPath.ts";
 import {
+  cards,
   changes,
   draftAfterFailure,
   editDraft,
   diffText,
+  groupOf,
   groups,
   isValid,
   locksOut,
   settingId,
   settings,
+  settingsOf,
   shown,
 } from "./settings.ts";
 
@@ -19,17 +22,36 @@ const setting = (path: string) => settings.find((s) => s.path === path)!;
 
 test("shown takes the draft, then the stored value, then the server default", () => {
   const port = setting("server/port");
-  assert.equal(shown({}, port, {}), 8317);
+  assert.equal(shown({}, port, {}), 0);
   assert.equal(shown({ server: { port: 9000 } }, port, {}), 9000);
   assert.equal(shown({ server: { port: 9000 } }, port, { "server/port": 9001 }), 9001);
 });
 
 test("changes skips a value drafted back to the saved one or to the default of an unset key", () => {
   const config = { server: { port: 9000 } };
-  assert.deepEqual(changes(config, { "server/port": 9000, "routing/session-affinity": false }), []);
+  assert.deepEqual(changes(config, { "server/port": 9000, "routing/session-affinity": true }), []);
   const [change] = changes(config, { "server/port": 9001 });
   assert.equal(change?.before, 9000);
   assert.equal(change?.after, 9001);
+});
+
+test("an unset key shows what the server does, and another choice than that is stored", () => {
+  for (const [path, unset, other] of [
+    ["routing/strategy", "random", "soonest-reset"],
+    ["routing/session-affinity", true, false],
+    ["server/port", 0, 8317],
+  ] as const) {
+    assert.equal(shown({}, setting(path), {}), unset, path);
+    const chosen = editDraft({}, {}, path, other);
+    assert.deepEqual(changes({}, chosen.values, chosen.baseline), [
+      { setting: setting(path), before: absent, after: other },
+    ]);
+    const back = editDraft({}, chosen.values, path, unset, chosen.baseline);
+    assert.deepEqual(back, { values: {}, baseline: {} });
+  }
+  // From a stored value, choosing what an unset key means is a change like any other.
+  const stored = { routing: { strategy: "fill-first" } };
+  assert.equal(changes(stored, { "routing/strategy": "random" })[0]?.after, "random");
 });
 
 test("diffText writes dotted keys and marks an unset key", () => {
@@ -57,8 +79,9 @@ test("a duration is within what the server keeps", () => {
 
 test("a number must be whole and in range, and nothing swaps it for one that is", () => {
   const port = setting("server/port");
-  for (const wrong of [0, 65_536, 1.5, NaN, null]) assert.equal(isValid(port, wrong), false);
-  assert.equal(isValid(port, 8317), true);
+  for (const wrong of [-1, 65_536, 1.5, NaN, null]) assert.equal(isValid(port, wrong), false);
+  // 0 lets the system pick a free port.
+  for (const right of [0, 8317]) assert.equal(isValid(port, right), true);
   const [change] = changes({ server: { port: 9000 } }, { "server/port": 99_999 });
   assert.equal(change.after, 99_999);
 });
@@ -108,10 +131,11 @@ test("a setting put back is out of the draft, so a refused write does not bring 
   );
 });
 
-test("every group, setting and unit has its names in the catalog", () => {
+test("every card, setting and unit has its names in the catalog", () => {
   const listed = new Set(dynamicKeys);
   const wanted = [
-    ...groups.flatMap((g) => [`config.group.${g}`]),
+    ...Object.values(cards).flatMap((c) => c.map((id) => `config.card.${id}`)),
+    ...jsonSections.map((id) => `config.json.${id}`),
     ...settings.map((s) => `config.label.${settingId(s)}`),
     ...hinted.map((id) => `config.hint.${id}`),
     ...settings.flatMap((s) => (s.kind === "number" && s.units ? [`config.unit.${s.units}`] : [])),
@@ -187,4 +211,11 @@ test("saving a list without the name the dashboard is open under locks this brow
     assert.equal(locksOut(after([]), host), false, host);
   // Another setting's change says nothing about the list.
   assert.equal(locksOut(changes(config, { "server/port": 9001 }), "panel.example"), false);
+});
+
+test("every setting stands on one card, and every card has some", () => {
+  const listed = groups.flatMap((g) => cards[g].flatMap((c) => settingsOf(c)));
+  assert.deepEqual(listed.map((s) => s.path).sort(), settings.map((s) => s.path).sort());
+  for (const g of groups) for (const c of cards[g]) assert.ok(settingsOf(c).length, c);
+  assert.equal(groupOf(setting("server/trusted-proxies")), "network");
 });

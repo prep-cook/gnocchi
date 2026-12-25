@@ -1,1 +1,1 @@
-export { default } from "./Connect.tsx";
+export { Connect as default } from "./Connect.tsx";

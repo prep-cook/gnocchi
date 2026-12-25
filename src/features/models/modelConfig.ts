@@ -1,4 +1,3 @@
-import type { SearchableItem } from "@astryxdesign/core/Typeahead";
 import type { Config } from "../../lib/api/config.ts";
 import type { ModelDefinition } from "../../lib/api/routing.ts";
 import type { Credential } from "../../lib/api/credentials.ts";
@@ -20,7 +19,7 @@ export const isChannel = (value: unknown): value is Channel => channels.includes
 
 /** `fork` keeps the upstream name available beside the alias. */
 export type Alias = { name: string; alias: string; fork?: boolean };
-export type Section = "model-alias" | "excluded-models";
+type Section = "model-alias" | "excluded-models";
 
 export const configPath = (section: Section, channel: Channel) => `oauth/${section}/${channel}`;
 
@@ -59,26 +58,20 @@ export const takesAlias = (
   isLoading: boolean,
 ) => !isLoading && (!usable || usable.has(channel));
 
-/**
- * The provider and model of the alias form. `channel` is unset until the user picks a provider or
- * a model; `typed` names a model the catalog does not list. `resets` counts the provider changes:
- * the model field is keyed by it, so it starts empty after each.
- */
-export type AliasTarget = {
-  channel?: Channel;
-  picked: SearchableItem | null;
-  typed: string;
-  resets: number;
-};
+/** What the alias form names: a model, and the provider once one is chosen or a model typed. */
+export type AliasTarget = { channel?: Channel; model: string };
 
-type TargetChange = { channel: Channel } | { picked: SearchableItem | null } | { typed: string };
-
-/** A new provider drops the model; a model keeps the provider it was chosen under, `shown`. */
-export function retarget(target: AliasTarget, shown: Channel, change: TargetChange): AliasTarget {
+/** Another provider drops the model; a model keeps the provider it was typed under, `shown`. */
+export function retarget(
+  target: AliasTarget,
+  shown: Channel,
+  change: { channel: Channel } | { model: string },
+): AliasTarget {
   if ("channel" in change)
-    return { channel: change.channel, picked: null, typed: "", resets: target.resets + 1 };
-  const next = { ...target, ...change };
-  return next.picked || next.typed.trim() ? { ...next, channel: target.channel ?? shown } : next;
+    return { channel: change.channel, model: change.channel === shown ? target.model : "" };
+  return change.model.trim()
+    ? { channel: target.channel ?? shown, ...change }
+    : { ...target, ...change };
 }
 
 export type AliasProblems = { name?: "required"; alias?: "required" | "duplicate" | "same" };
@@ -96,9 +89,6 @@ export function aliasProblems(name: string, alias: string, list: Alias[]): Alias
   else if (list.some((a) => a.alias.trim().toLowerCase() === lower)) problem = "duplicate";
   return { name: name ? undefined : "required", alias: problem };
 }
-
-export const newAlias = (name: string, alias: string, keep: boolean): Alias =>
-  keep ? { name, alias, fork: true } : { name, alias };
 
 /**
  * The server's `wildcard`, which it applies to the
@@ -161,7 +151,7 @@ export interface ModelRow extends Record<string, unknown> {
 }
 
 /** Hidden somewhere, but not everywhere: then the page never calls the model excluded. */
-export const isPartlyExcluded = (row: ModelRow) =>
+const isPartlyExcluded = (row: ModelRow) =>
   !!row.excludedBy && (!!row.isPartial || !!row.servedBy?.length);
 
 const stepOfWhy: Record<Down["why"], ModelStep> = {
@@ -177,6 +167,27 @@ export function modelStepOf(row: ModelRow): ModelStep {
   if (row.excludedBy && !isPartlyExcluded(row)) return "excluded";
   if (row.down) return stepOfWhy[row.down.why];
   return row.excludedBy ? "partlyExcluded" : "available";
+}
+
+/** The rows in the order of their groups; inside a group, as the catalogs list them. */
+export const inStepOrder = (rows: ModelRow[]) =>
+  [...rows].sort((a, b) => modelSteps.indexOf(modelStepOf(a)) - modelSteps.indexOf(modelStepOf(b)));
+
+const stateOfStep: Record<ModelStep, "attention" | "off" | "info" | "ready"> = {
+  down: "attention",
+  available: "ready",
+  partlyExcluded: "info",
+  excluded: "off",
+  unlisted: "off",
+  unconnected: "off",
+};
+
+/** How a model's reason is marked: what waits or was switched off is not marked as a task. */
+export function stateOf(row: ModelRow) {
+  const step = modelStepOf(row);
+  if (step === "down" && row.down?.why === "wait") return "waiting" as const;
+  if (step === "down" && row.down?.why === "off") return "off" as const;
+  return stateOfStep[step];
 }
 
 /** One family's catalog with its aliases and exclusions. Gemini-format limits are read too. */
@@ -201,6 +212,7 @@ export function modelRows(
 }
 
 export interface RuleRow extends Record<string, unknown> {
+  /** By content, so a row keeps it when one above it is removed. */
   key: string;
   channel: Channel;
   kind: "alias" | "excluded";
@@ -210,23 +222,21 @@ export interface RuleRow extends Record<string, unknown> {
   /** The upstream model of an alias, or the excluded pattern. */
   pattern: string;
   alias?: string;
-  fork?: boolean;
 }
 
 export function ruleRows(channel: Channel, aliases: Alias[], excluded: string[]): RuleRow[] {
   return [
     ...aliases.map((a, index) => ({
-      key: `${channel}/alias/${index}`,
+      key: `${channel}/alias/${a.alias}`,
       channel,
       kind: "alias" as const,
       index,
       confirmed: a,
       pattern: a.name,
       alias: a.alias,
-      fork: a.fork,
     })),
     ...excluded.map((pattern, index) => ({
-      key: `${channel}/excluded/${index}`,
+      key: `${channel}/excluded/${pattern}`,
       channel,
       kind: "excluded" as const,
       index,
@@ -240,60 +250,4 @@ export function ruleRows(channel: Channel, aliases: Alias[], excluded: string[])
 export function matchesQuery(texts: (string | undefined)[], query: string) {
   const q = query.trim().toLowerCase();
   return !q || texts.some((text) => text?.toLowerCase().includes(q));
-}
-
-/**
- * Token counts as `200K`, `1.5K`, `1M` in every language, as model cards write them (a Chinese
- * compact form would read 20万); null when the definition gives no limit.
- */
-export function kilo(n: number) {
-  return n > 0
-    ? new Intl.NumberFormat("en", {
-        notation: "compact",
-        maximumFractionDigits: 1,
-      }).format(n)
-    : null;
-}
-
-/** DESIGN.md "Pages": a long list pages at 20 rows. */
-export const PAGE_SIZE = 20;
-
-/** The rows of a 1-based page, the page clamped to the ones that exist. */
-export function pageOf<T>(rows: T[], page: number) {
-  const last = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
-  const at = Math.min(Math.max(1, Math.trunc(page) || 1), last);
-  return { page: at, rows: rows.slice((at - 1) * PAGE_SIZE, at * PAGE_SIZE) };
-}
-
-/** A row of the model table: a group's header, or a model. */
-export type Item =
-  | { kind: "step"; key: string; step: ModelStep; count: number; isFolded: boolean }
-  | { kind: "model"; key: string; row: ModelRow };
-
-/**
- * One page of the models under their groups' headers; `total` counts the rows of the open groups.
- * A header is on every page that has rows of its group, a folded one where its rows would start.
- */
-export function pageItems(rows: ModelRow[], page: number, folded: ReadonlySet<ModelStep>) {
-  const groups = modelSteps
-    .map((step) => ({ step, rows: rows.filter((row) => modelStepOf(row) === step) }))
-    .filter((group) => group.rows.length);
-  const open = groups.flatMap(({ step, rows: own }) => (folded.has(step) ? [] : own));
-  const shown = pageOf(open, page);
-  const from = (shown.page - 1) * PAGE_SIZE;
-  const to = from + shown.rows.length;
-  let next = 0;
-  const items = groups.flatMap(({ step, rows: own }): Item[] => {
-    const isFolded = folded.has(step);
-    const start = next;
-    if (!isFolded) next += own.length;
-    const here = isFolded ? [] : own.slice(Math.max(0, from - start), Math.max(0, to - start));
-    const startsHere = start >= from && (start < to || to === open.length);
-    if (isFolded ? !startsHere : !here.length) return [];
-    return [
-      { kind: "step", key: `step:${step}`, step, count: own.length, isFolded },
-      ...here.map((row): Item => ({ kind: "model", key: row.key, row })),
-    ];
-  });
-  return { page: shown.page, items, total: open.length };
 }

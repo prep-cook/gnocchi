@@ -2,7 +2,7 @@
 // refuses when the server value changed since the editor opened.
 // Template: the DialogFormDialog block: Dialog `purpose="form"`, a Layout with the DialogHeader,
 // the content, and Cancel beside the primary action at the end of a LayoutFooter; only the content
-// scrolls. Deviation: the preferences dialog's size (layout.settingsDialog), not the block's 480,
+// scrolls. Deviation: the settings dialog's size (layout.settingsDialog), not the block's 480,
 // for every editor, since code lines are long.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";

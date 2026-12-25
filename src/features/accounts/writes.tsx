@@ -17,6 +17,7 @@ import {
   type Credential,
   type CredentialList,
 } from "../../lib/api/credentials.ts";
+import { credName } from "../../lib/credentials.ts";
 import { list, t } from "../../lib/i18n.ts";
 import { serverErrorText } from "../../lib/serverErrors.ts";
 import { partialText, sendAtOnce, sendEach } from "./batch.ts";
@@ -146,16 +147,15 @@ function remove(
 }
 
 /**
- * Upload credential files: the new ones together, then each one that replaces a file of the list,
+ * Send credential files: the new ones together, then each one that replaces a file of `known`,
  * which names the document it replaces. The outcome names each one refused here or by the server.
  */
-const upload = (c: Context, files: File[]) =>
+const sendUploads = (c: Context, files: File[], known: ReadonlyMap<string, string | undefined>) =>
   c.run(
     "upload",
     NONE,
     async () => {
       const { accepted, refused: unfit } = await checkUploads(files);
-      const known = new Map(c.current().map((a) => [a.id, a.document_hash]));
       const added = accepted.filter((f) => !known.get(f.name));
       const units = accepted.filter((f) => known.get(f.name)).map((f) => [f]);
       if (added.length) units.unshift(added);
@@ -174,6 +174,27 @@ const upload = (c: Context, files: File[]) =>
     },
     t("accounts.done.uploaded", { count: files.length }),
   );
+
+/** Upload credential files, asking first when some have the file name of an account. */
+function upload(c: Context, files: File[]) {
+  const held = c.current().filter((a) => files.some((f) => f.name === a.id));
+  // The documents as the question names them: one that was written since is not replaced.
+  const known = new Map(held.map((a) => [a.id, a.document_hash]));
+  const go = () => void sendUploads(c, files, known);
+  if (!held.length) return go();
+  const each = [...known.keys()].map((file) =>
+    t("accounts.confirm.fileWith", {
+      file,
+      names: list(held.filter((a) => a.id === file).map(credName)),
+    }),
+  );
+  c.ask({
+    title: t("accounts.confirm.replaceTitle", { count: held.length }),
+    description: t("accounts.confirm.replaceFiles", { files: list(each) }),
+    actionLabel: t("accounts.actions.replace"),
+    run: go,
+  });
+}
 
 export type Writes = ReturnType<typeof useWrites>;
 
@@ -218,7 +239,7 @@ export function useWrites(repick: (accounts: Credential[]) => void) {
       title={question?.title ?? ""}
       description={question?.description ?? ""}
       actionLabel={question?.actionLabel ?? ""}
-      cancelLabel={t("accounts.confirm.cancel")}
+      cancelLabel={t("app.dialog.cancel")}
       onAction={() => {
         question?.run();
         setQuestion(null);

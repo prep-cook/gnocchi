@@ -1,143 +1,162 @@
-import { useState, type ReactNode, type Ref } from "react";
+import { useState, type Ref } from "react";
 import { Button } from "@astryxdesign/core/Button";
-import { CodeBlock } from "@astryxdesign/core/CodeBlock";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { useClipboard } from "@astryxdesign/core/hooks";
 import { Icon } from "@astryxdesign/core/Icon";
-import { HStack, VStack } from "@astryxdesign/core/Layout";
-import { Text } from "@astryxdesign/core/Text";
+import { IconButton } from "@astryxdesign/core/IconButton";
+import { HStack, StackItem, VStack } from "@astryxdesign/core/Layout";
+import { Spinner } from "@astryxdesign/core/Spinner";
+import { Heading, Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
+import { icons } from "../../components/icons.ts";
 import { ReadError } from "../../components/ReadError.tsx";
 import { t } from "../../lib/i18n.ts";
 import { notify } from "../../lib/notify.ts";
+import { span } from "../../lib/time.ts";
+import { roles } from "../../themes/site/roles.ts";
 import { isWebAddress, owner } from "./flow.ts";
-import type { Flow, SignIn } from "./useSignIn.ts";
+import type { Flow } from "./settle.ts";
+import type { SignIn } from "./useSignIn.ts";
 
-function Step({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <VStack gap={2}>
-      <Text type="body" weight="bold">
-        {title}
-      </Text>
-      {children}
-    </VStack>
-  );
+/** Copies `text`; the icon turns into a check, so only a copy that failed gets a toast. */
+function useCopy(text: string, copied: string) {
+  const { copy, isCopied } = useClipboard({ announce: copied });
+  return {
+    icon: <Icon icon={isCopied ? "check" : "copy"} size="sm" />,
+    onClick: () =>
+      void copy(text).then((ok) => ok || notify("error", t("connect.wait.copyFailed"))),
+  };
 }
 
-function CopyLink({ url }: { url: string }) {
-  const { copy, isCopied } = useClipboard({ announce: t("connect.wait.linkCopied") });
+function UserCode({ code }: { code: string }) {
+  const copyCode = useCopy(code, t("connect.wait.codeCopied"));
   return (
-    <Button
-      label={t("connect.wait.copyLink")}
-      variant="secondary"
-      icon={<Icon icon={isCopied ? "check" : "copy"} />}
-      onClick={() =>
-        void copy(url).then((ok) =>
-          ok
-            ? notify("success", t("connect.wait.linkCopied"))
-            : notify("error", t("connect.wait.copyFailed")),
-        )
-      }
-    />
+    <HStack gap={2} vAlign="center">
+      <Heading level={2} accessibilityLevel={4}>
+        {code}
+      </Heading>
+      <IconButton label={t("connect.wait.copyCode")} variant="ghost" size="sm" {...copyCode} />
+    </HStack>
   );
 }
 
 /** The redirect page did not load: the operator pastes its address, which carries the code. */
-function CallbackFallback({ signIn }: { signIn: SignIn }) {
+function PasteAddress({ signIn }: { signIn: SignIn }) {
   const [address, setAddress] = useState("");
   const [failure, setFailure] = useState("");
-  const send = () => {
-    if (signIn.busy) return;
+  const [isSending, setSending] = useState(false);
+  const send = async () => {
+    if (isSending) return;
     const value = address.trim();
-    if (!isWebAddress(value)) return setFailure(t("connect.callback.invalid"));
+    if (!isWebAddress(value)) return setFailure(t("connect.paste.invalid"));
     setFailure("");
-    void signIn.sendCallback(value);
+    setSending(true);
+    setFailure(await signIn.sendCallback(value));
+    setSending(false);
   };
   return (
-    <Collapsible trigger={t("connect.callback.trigger")} defaultIsOpen={false}>
-      <VStack gap={2}>
-        {/* The address carries the OAuth code and state, so it stays masked. */}
-        <TextInput
-          label={t("connect.callback.label")}
-          type="password"
-          value={address}
-          onChange={setAddress}
-          onEnter={send}
-          autoComplete="off"
-          status={failure ? { type: "error", message: failure } : undefined}
-        />
-        <HStack>
-          <Button
-            label={t("connect.callback.send")}
-            variant="secondary"
-            isLoading={signIn.pending === "callback"}
-            onClick={send}
+    <Collapsible
+      trigger={
+        <Text type="supporting" color="secondary">
+          {t("connect.paste.trigger")}
+        </Text>
+      }
+      defaultIsOpen={false}
+    >
+      <HStack gap={2} vAlign="end" paddingBlockStart={2}>
+        <StackItem size="fill">
+          {/* The address carries the OAuth code and state, so it stays masked. */}
+          <TextInput
+            label={t("connect.paste.label")}
+            type="password"
+            value={address}
+            onChange={setAddress}
+            onEnter={() => void send()}
+            autoComplete="off"
+            status={failure ? { type: "error", message: failure } : undefined}
           />
-        </HStack>
-      </VStack>
+        </StackItem>
+        <Button label={t("connect.paste.send")} isLoading={isSending} onClick={() => void send()} />
+      </HStack>
     </Collapsible>
   );
 }
 
-/** Waiting for approval: the steps on the provider's page and the fallback; Back cancels. */
-export function Waiting({
-  flow,
-  signIn,
-  lead,
-}: {
-  flow: Flow;
-  signIn: SignIn;
-  lead: Ref<HTMLButtonElement>;
-}) {
-  const who = owner(flow.provider);
-  const open = (
-    <HStack gap={2} wrap="wrap">
-      <Button
-        ref={lead}
-        label={t("connect.wait.open")}
-        variant="primary"
-        icon={<Icon icon="externalLink" />}
-        href={flow.url}
-        target="_blank"
-        rel="noopener noreferrer"
-      />
-      <CopyLink url={flow.url} />
-    </HStack>
-  );
+/** What the wizard is waiting for now. */
+function progress(flow: Flow | null, polledAt: number) {
+  if (!flow) return t("connect.wait.starting");
+  if (flow.phase === "verifying") return t("connect.wait.checking");
+  if (flow.callbackSent) return t("connect.wait.finishing");
+  if (!flow.expiresAt) return t("connect.wait.updates");
+  const left = flow.expiresAt - Math.max(polledAt, flow.at);
+  return left > 0
+    ? t("connect.wait.expiresIn", { time: span(left) })
+    : t("connect.wait.codeExpired");
+}
+
+type WaitingProps = { provider: string; signIn: SignIn; lead: Ref<HTMLButtonElement> };
+
+/** Step 2 of a sign-in: the provider's page to approve on, once it is asked for. */
+export function Waiting(props: WaitingProps) {
+  const { provider, signIn, lead } = props;
   return (
-    <VStack gap={4}>
-      <Step title={t("connect.wait.openStep", { owner: who })}>
-        {open}
-        {flow.userCode && (
-          <Text type="supporting" color="secondary">
-            {t("connect.wait.anyDevice")}
-          </Text>
-        )}
-      </Step>
-      {flow.userCode ? (
-        <Step title={t("connect.wait.codeStep")}>
-          <CodeBlock
-            code={flow.userCode}
-            language="plaintext"
-            onCopy={() => notify("success", t("connect.wait.codeCopied"))}
-            onCopyError={() => notify("error", t("connect.wait.copyFailed"))}
-          />
-        </Step>
+    <VStack gap={5}>
+      <VStack gap={1}>
+        <Heading level={roles.heading.card}>
+          {t("connect.wait.title", { owner: owner(provider) })}
+        </Heading>
+        <Text color="secondary">
+          {signIn.flow?.userCode ? t("connect.wait.enterCode") : t("connect.wait.approve")}
+        </Text>
+      </VStack>
+      {signIn.isStarted ? (
+        <SignInPage {...props} />
       ) : (
-        <Step title={t("connect.wait.approveStep")}>
-          <Text type="body" color="secondary">
-            {t("connect.wait.updates")}
-          </Text>
-        </Step>
-      )}
-      {!flow.device && <CallbackFallback signIn={signIn} />}
-      {signIn.statusError !== null && (
-        <ReadError
-          error={signIn.statusError}
-          what={t("connect.wait.status")}
-          retry={signIn.retryStatus}
-        />
+        <HStack>
+          <Button
+            ref={lead}
+            label={t("connect.wait.get")}
+            variant="primary"
+            onClick={() => void signIn.start(provider)}
+          />
+        </HStack>
       )}
     </VStack>
+  );
+}
+
+/** The link to the provider's page, and what is waited for. */
+function SignInPage({ signIn, lead }: WaitingProps) {
+  const { flow, statusError } = signIn;
+  const copyLink = useCopy(flow?.url ?? "", t("connect.wait.linkCopied"));
+  const isWaiting = flow?.phase === "wait";
+  return (
+    <>
+      {flow?.userCode && <UserCode code={flow.userCode} />}
+      <HStack gap={2} wrap="wrap">
+        <Button
+          ref={lead}
+          label={t("connect.wait.open")}
+          variant="primary"
+          icon={<Icon icon={icons.external} size="sm" />}
+          isLoading={!flow}
+          href={flow?.url}
+          target="_blank"
+          rel="noopener noreferrer"
+        />
+        <Button label={t("connect.wait.copyLink")} isLoading={!flow} {...copyLink} />
+      </HStack>
+      {isWaiting && statusError !== null ? (
+        <ReadError error={statusError} what={t("connect.wait.status")} retry={signIn.retryStatus} />
+      ) : (
+        <HStack gap={2} vAlign="center">
+          <Spinner size="sm" />
+          <Text type="supporting" color="secondary">
+            {progress(flow, signIn.polledAt)}
+          </Text>
+        </HStack>
+      )}
+      {isWaiting && !flow.device && <PasteAddress signIn={signIn} />}
+    </>
   );
 }

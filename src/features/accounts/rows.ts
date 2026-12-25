@@ -1,10 +1,8 @@
 import { matchesWords } from "../../lib/search.ts";
-import { rowKey, showOf, type Row, type Show } from "../../lib/accountRows.ts";
+import { rowKey, type Row } from "../../lib/accountRows.ts";
 import type { Credential, CredentialFields } from "../../lib/api/credentials.ts";
-import { label } from "../../lib/credentials.ts";
-
-/** The filters in the hash: family ("" is every family), status ("" is any) and search. */
-export type Filters = { provider: string; show: Show | ""; search: string };
+import { label, sum } from "../../lib/credentials.ts";
+import { stepOf, type Step } from "../../lib/triage.ts";
 
 /**
  * What the row shows contains every word of `search`, ignoring case: name, email, note, file,
@@ -12,7 +10,6 @@ export type Filters = { provider: string; show: Show | ""; search: string };
  */
 export function matches(row: Row, search: string) {
   const a = row.account;
-  const sub = row.view.sub;
   return matchesWords(
     [
       row.name,
@@ -21,32 +18,37 @@ export function matches(row: Row, search: string) {
       a.name,
       label(row.provider),
       a.id_token?.plan_type,
-      sub?.kind === "detail" ? sub.text : null,
+      row.view.state.detail,
     ],
     search,
   );
 }
 
-/** The families with accounts, in the order their first account sorts. */
-export const familiesOf = (rows: Row[]) => [...new Set(rows.map((r) => r.provider))];
+/** A provider's own page, or with `account` the account open on it. */
+export function accountsHref(provider: string, search = "", account = "") {
+  const query = new URLSearchParams({ provider, ...(search && { q: search }) });
+  return `#accounts${account && `/${encodeURIComponent(account)}`}?${query}`;
+}
+export const accountHref = (row: Row, search = "") => accountsHref(row.provider, search, row.id);
 
-/**
- * Rows of the family that match the search and the status. `showIn` is the status a row is listed
- * under and `was` the row as it was then, which for a held account are the ones it had
- * (`placesOf`): either one matches, as does what the account is and says now.
- */
-export const inScope = (
-  rows: Row[],
-  f: Filters,
-  showIn: (r: Row) => Show = showOf,
-  was: (r: Row) => Row = (r) => r,
-) =>
-  rows.filter(
-    (r) =>
-      (!f.provider || r.provider === f.provider) &&
-      (!f.show || showIn(r) === f.show || showOf(r) === f.show) &&
-      (matches(r, f.search) || matches(was(r), f.search)),
-  );
+// Subtraction would make NaN of two unknown (infinite) values.
+const compare = (a: number, b: number) => (a < b ? -1 : a > b ? 1 : 0);
+const order: Step[] = ["act", "wait", "low", "serving", "off"];
+/** Ready with a low quota is still ready, so it sorts among the ready ones. */
+const placeOf = (r: Row) => order.indexOf(stepOf(r.view) === "low" ? "serving" : stepOf(r.view));
+const requestsOf = (r: Row) => (r.buckets ? sum(r.buckets.total) : -1);
+
+/** What needs handling first, then what comes back, the soonest first, then the rest. */
+export const comparators = {
+  name: (a: Row, b: Row) => a.name.localeCompare(b.name),
+  state: (a: Row, b: Row) =>
+    placeOf(a) - placeOf(b) ||
+    (stepOf(a.view) === "wait"
+      ? compare(a.view.state.until ?? Infinity, b.view.state.until ?? Infinity)
+      : 0),
+  left: (a: Row, b: Row) => compare(a.view.left ?? Infinity, b.view.left ?? Infinity),
+  requests: (a: Row, b: Row) => requestsOf(a) - requestsOf(b),
+};
 
 /** The write under way: the button that started it, and the keys of the accounts it is for. */
 export type UnderWay = { id: string; keys: ReadonlySet<string> };
@@ -54,13 +56,6 @@ export type UnderWay = { id: string; keys: ReadonlySet<string> };
 /** Whether the write is of the button `id`, and for one of `keys` when they are given. */
 export const isFor = (write: UnderWay, id: string, keys?: ReadonlySet<string>) =>
   write.id === id && (!keys || [...keys].some((key) => write.keys.has(key)));
-
-/** How many of `rows` each status filter keeps, and each family holds. */
-export const countBy = <K extends string>(
-  rows: Row[],
-  keys: readonly K[],
-  has: (r: Row, k: K) => boolean,
-) => new Map(keys.map((k) => [k, rows.filter((r) => has(r, k)).length]));
 
 // Accounts that share one file change together: a delete removes the file. A runtime-only
 // account has no file and stands alone.
@@ -127,18 +122,6 @@ export const asPicked = (rows: Row[], picked: Picked): Row[] =>
   rows.map((r) =>
     picked.has(r.key) ? { ...r, account: { ...r.account, document_hash: picked.get(r.key) } } : r,
   );
-
-/**
- * Selected rows the filters leave out, and where they are: all in one family other than the one
- * filtered to (`provider`), or hidden by the filters (`provider` null).
- */
-export function hiddenSelection(picked: Row[], shown: Row[], tab: string) {
-  const visible = new Set(shown.map((r) => r.key));
-  const hidden = picked.filter((r) => !visible.has(r.key));
-  const other = hidden[0]?.provider;
-  const onTab = !!tab && hidden.every((r) => r.provider === other && r.provider !== tab);
-  return { count: hidden.length, provider: onTab ? other : null };
-}
 
 const numberFields = ["priority", "weight", "request_retry"] as const;
 type NumberField = (typeof numberFields)[number];

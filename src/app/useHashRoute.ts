@@ -16,10 +16,10 @@ let parsed = parseHash(hash);
 let place: Place = { route: parsed.route, arg: parsed.arg };
 let params: Params = parsed.params;
 let query = new URLSearchParams(params).toString();
-/** What a held-back change would do, while the discard question is open. */
-let blocked: (() => void) | null = null;
-/** The dirty forms, each with the query key that holds it open, if any. */
-const dirty = new Map<symbol, string | undefined>();
+/** What a held-back change would do and the forms it closes, while the discard question is open. */
+let blocked: { resume: () => void; closes: symbol[] } | null = null;
+/** The dirty forms, each with the query key that holds it open, if any. Exported for the test. */
+export const dirty = new Map<symbol, string | undefined>();
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((listener) => listener());
 
@@ -33,32 +33,48 @@ let index = indexOf(history.state) ?? 0;
 const mark = (at: number) => history.replaceState({ ...history.state, index: at }, "");
 mark(index);
 
-function sync() {
+/**
+ * The dirty forms that a change of the hash closes: one held open by a query key (an editor at
+ * `?key=`) when that key or its dialog (`?open=`) changes, since the next page may have a `key` of
+ * its own; any other when the page or its open row does (`moves`).
+ */
+export const closedBy = (
+  forms: ReadonlyMap<symbol, string | undefined>,
+  moves: boolean,
+  from: Params,
+  to: Params,
+) => {
+  const changes = (key: string) => (to[key] ?? "") !== (from[key] ?? "");
+  return [...forms]
+    .filter(([, key]) => (key ? changes(key) || changes("open") : moves))
+    .map(([id]) => id);
+};
+
+/** Follows the address, or holds the change back and asks. Exported for the test. */
+export function sync() {
   if (location.hash === hash) return;
   const next = parseHash(location.hash);
   const moves = next.route !== place.route || next.arg !== place.arg;
-  // A form held open by a query key (an editor at `?key=`) is left when that key changes too.
-  const leaves =
-    moves ||
-    [...dirty.values()].some((key) => key && (next.params[key] ?? "") !== (params[key] ?? ""));
+  const closes = closedBy(dirty, moves, params, next.params);
   const landed = indexOf(history.state);
-  if (leaves && dirty.size) {
+  if (closes.length) {
     if (landed === null) {
       // A new navigation: the browser already added its entry and cut Forward; that entry
       // shows this page again, and Discard navigates anew.
       const target = location.hash;
       history.replaceState({ ...history.state, index: index + 1 }, "", here(hash));
       index += 1;
-      blocked = () => {
+      const resume = () => {
         location.hash = target;
       };
+      blocked = { resume, closes };
     } else {
       // Back or Forward: step back onto the entry the user left, which leaves every entry as it
       // was; Discard then makes the same traversal again. The step's own hashchange lands on
       // this hash and is ignored above.
       const delta = landed - index;
       history.go(-delta);
-      blocked = () => history.go(delta);
+      blocked = { resume: () => history.go(delta), closes };
     }
     emit();
     return;
@@ -153,24 +169,29 @@ export function useUnsavedChanges(isDirty: boolean, hashKey?: string) {
  */
 export function leaveOrAsk(leave: () => void) {
   if (!dirty.size) return leave();
-  blocked = leave;
+  blocked = { resume: leave, closes: [...dirty.keys()] };
   emit();
+}
+
+/** Gives up the forms the held-back change closes, and makes it. */
+export function discard() {
+  const held = blocked;
+  blocked = null;
+  // A form that stays open under the closed one keeps asking.
+  held?.closes.forEach((id) => dirty.delete(id));
+  emit();
+  held?.resume();
 }
 
 /** The navigation the unsaved guard held back, for the shell's discard question. */
 export function useBlockedNavigation() {
-  const resume = useSyncExternalStore(subscribe, () => blocked);
+  const held = useSyncExternalStore(subscribe, () => blocked);
   return {
-    isBlocked: resume !== null,
+    isBlocked: held !== null,
     stay: () => {
       blocked = null;
       emit();
     },
-    discard: () => {
-      blocked = null;
-      dirty.clear();
-      emit();
-      resume?.();
-    },
+    discard,
   };
 }

@@ -1,0 +1,143 @@
+// The providers behind the chart: a row's name shows that source alone in it, and again all.
+import { useMediaQuery } from "@astryxdesign/core/hooks";
+import { Icon } from "@astryxdesign/core/Icon";
+import { HStack } from "@astryxdesign/core/Layout";
+import { Link } from "@astryxdesign/core/Link";
+import { ProgressBar } from "@astryxdesign/core/ProgressBar";
+import {
+  pixel,
+  proportional,
+  Table,
+  useTableSortable,
+  useTableSortableState,
+  type TableColumn,
+} from "@astryxdesign/core/Table";
+import { Text } from "@astryxdesign/core/Text";
+import { icons } from "../../components/icons.ts";
+import { LoadingTable } from "../../components/loadingRows.tsx";
+import { providerIcon } from "../../components/ProviderIcon.tsx";
+import { currentLocale, t } from "../../lib/i18n.ts";
+import { layout } from "../../themes/site/layout.ts";
+import { roles } from "../../themes/site/roles.ts";
+import { sourceName } from "./sourceName.ts";
+import type { Source } from "./summary.ts";
+
+type Line = {
+  id: string;
+  name: string;
+  provider: string;
+  requests: number;
+  failed: number;
+  rate: number;
+  isFailing: boolean;
+};
+
+const lineOf = (s: Source): Line => ({
+  id: s.key,
+  name: sourceName(s),
+  provider: s.provider,
+  requests: s.total,
+  failed: s.failed,
+  rate: s.total ? s.failed / s.total : 0,
+  isFailing: s.isFailing,
+});
+
+const count = (n: number) => <Text hasTabularNumbers>{n.toLocaleString(currentLocale())}</Text>;
+
+/** At half or more the provider itself is failing, so the rate carries the attention mark. */
+function Rate({ line }: { line: Line }) {
+  return (
+    <HStack gap={2} vAlign="center" hAlign="end" wrap="nowrap">
+      {line.isFailing && (
+        <Icon icon={icons.attention} size="sm" color="error" label={t("usage.sources.failing")} />
+      )}
+      <Text hasTabularNumbers>{t("usage.sources.percent", { n: line.rate })}</Text>
+    </HStack>
+  );
+}
+
+function columnsOf(chosen: string, all: number, isNarrow: boolean): TableColumn<Line>[] {
+  const name: TableColumn<Line> = {
+    key: "name",
+    header: t("usage.sources.source"),
+    width: proportional(1, { minWidth: layout.columns.source }),
+    renderCell: (r) => (
+      <HStack gap={2} vAlign="center" wrap="nowrap">
+        <Icon icon={providerIcon(r.provider)} size="sm" />
+        <Link
+          href={r.id === chosen ? "#activity" : `#activity?provider=${encodeURIComponent(r.id)}`}
+          aria-current={r.id === chosen ? "true" : undefined}
+          color="primary"
+          maxLines={1}
+        >
+          {r.name}
+        </Link>
+      </HStack>
+    ),
+  };
+  const requests: TableColumn<Line> = {
+    key: "requests",
+    header: t("usage.sources.requests"),
+    width: pixel(isNarrow ? layout.columns.countNarrow : layout.columns.count),
+    align: "end",
+    sortable: !isNarrow,
+    renderCell: (r) => count(r.requests),
+  };
+  const rate: TableColumn<Line> = {
+    key: "rate",
+    header: t("usage.sources.failedShare"),
+    width: pixel(layout.columns.rate),
+    align: "end",
+    sortable: !isNarrow,
+    renderCell: (r) => <Rate line={r} />,
+  };
+  if (isNarrow) return [name, requests, rate];
+  const share: TableColumn<Line> = {
+    key: "share",
+    header: t("usage.sources.share"),
+    width: proportional(1, { minWidth: layout.columns.bar }),
+    renderCell: (r) => (
+      <ProgressBar
+        label={t("usage.sources.shareOf", { source: r.name })}
+        isLabelHidden
+        value={r.requests}
+        max={all || 1}
+        variant="neutral"
+      />
+    ),
+  };
+  const failed: TableColumn<Line> = {
+    key: "failed",
+    header: t("usage.sources.failed"),
+    width: pixel(layout.columns.count),
+    align: "end",
+    sortable: true,
+    renderCell: (r) => count(r.failed),
+  };
+  return [name, requests, share, failed, rate];
+}
+
+/** `rows` undefined: still on their way. */
+export function SourceTable({ rows, chosen }: { rows: Source[] | undefined; chosen: string }) {
+  const isNarrow = useMediaQuery(layout.phone);
+  const lines = (rows ?? []).map(lineOf);
+  const all = lines.reduce((n, r) => n + r.requests, 0);
+  const { sortedData, sortConfig } = useTableSortableState<Line>({
+    data: lines,
+    defaultSort: [{ sortKey: "requests", direction: "descending" }],
+  });
+  const sortable = useTableSortable<Line>(sortConfig);
+  const columns = columnsOf(chosen, all, isNarrow);
+  if (!rows) return <LoadingTable label={t("usage.sources.loading")} columns={columns} />;
+  return (
+    <Table<Line>
+      data={sortedData}
+      columns={columns}
+      idKey="id"
+      density={roles.table.density}
+      dividers="rows"
+      hasHover
+      plugins={{ sortable }}
+    />
+  );
+}

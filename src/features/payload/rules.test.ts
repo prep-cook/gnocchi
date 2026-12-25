@@ -1,111 +1,93 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  fieldCount,
-  isList,
-  isRule,
-  modelsOf,
-  NO_MODEL,
-  parseParams,
+  fieldsOf,
+  lineErrors,
+  paramsOf,
   rowsOf,
   rulesOf,
-  storedRules,
-  UNREADABLE,
+  survivorOf,
+  valueOf,
+  type Rule,
 } from "./rules.ts";
 
-test("a filter takes a list and every other kind takes an object", () => {
-  assert.deepEqual(parseParams("filter", '["a.b"]'), { value: ["a.b"] });
-  assert.deepEqual(parseParams("filter", '{"a":1}'), { error: "notList" });
-  assert.deepEqual(parseParams("override", '{"a":1}'), { value: { a: 1 } });
-  assert.deepEqual(parseParams("default-raw", "[1]"), { error: "notObject" });
-  assert.deepEqual(parseParams("default", "null"), { error: "notObject" });
+const line = (id: number, path: string, value = "") => ({ id, path, value });
+const rule = (name: string, params: Rule["params"] = { x: 1 }): Rule => ({
+  models: [{ name }],
+  params,
+});
+const configOf = (payload: Record<string, Rule[]>) => ({ requests: { payload } });
+
+test("a value that is JSON goes out as that value and anything else as text", () => {
+  for (const [typed, value] of [
+    ["32000", 32000],
+    ["-0.7", -0.7],
+    [" 1 ", 1],
+    ["true", true],
+    ["false", false],
+    ["null", null],
+    ['[1, "a"]', [1, "a"]],
+    ['{"type": "enabled"}', { type: "enabled" }],
+    ['"32000"', "32000"],
+    ["medium", "medium"],
+    ["True", "True"],
+    ["{type: enabled}", "{type: enabled}"],
+    ["", ""],
+  ] as const)
+    assert.deepEqual(valueOf(typed), value, typed);
 });
 
-test("text that is not JSON is invalid for every kind", () => {
-  assert.deepEqual(parseParams("filter", "["), { error: "invalid" });
-  assert.deepEqual(parseParams("default", ""), { error: "invalid" });
+test("the lines of the form become an object of values, or a filter's list of paths", () => {
+  const lines = [line(0, " max_tokens ", "32000"), line(3, "thinking.type", "enabled")];
+  const params = { max_tokens: 32000, "thinking.type": "enabled" };
+  assert.deepEqual(paramsOf("default", lines), params);
+  assert.deepEqual(paramsOf("override", lines), params);
+  assert.deepEqual(paramsOf("filter", lines), ["max_tokens", "thinking.type"]);
 });
 
-test("a kind the file lacks is the empty list and null stays null", () => {
-  assert.deepEqual(storedRules({}, "default"), []);
+test("an empty path and a repeated one are errors at their own line", () => {
+  const errors = lineErrors([line(0, "user"), line(1, " "), line(2, "metadata"), line(5, "user ")]);
   assert.deepEqual(
-    storedRules({ requests: { payload: { override: [{ params: {} }] } } }, "default"),
-    [],
-  );
-  assert.equal(storedRules({ requests: { payload: { default: null } } }, "default"), null);
-  assert.deepEqual(rulesOf(null), []);
-});
-
-test("entries that are not objects keep their place in the list", () => {
-  const stored = [{ params: {} }, null, "text", 3, [1]];
-  assert.equal(rulesOf(stored).length, 5);
-  assert.deepEqual(rulesOf(stored).map(isRule), [true, false, false, false, false]);
-  assert.deepEqual(rulesOf({ params: {} }), []);
-});
-
-test("a model entry that is not an object shows as its JSON and nothing throws", () => {
-  assert.deepEqual(modelsOf({ models: [{ name: "gpt-5*", protocol: "codex" }, { name: "a" }] }), [
-    { name: "gpt-5*", protocol: "codex" },
-    { name: "a" },
-  ]);
-  assert.deepEqual(
-    modelsOf({ models: [null, "x", {}] }).map((m) => m.name),
-    ["null", '"x"', ""],
-  );
-  assert.deepEqual(modelsOf({ models: "gpt" }), []);
-  assert.deepEqual(modelsOf({}), []);
-});
-
-test("a rule has a row for each of its models, and an entry without a readable one has a row", () => {
-  const rows = rowsOf([
-    { kind: "default", entries: [{ models: [{ name: "a" }, { name: "b" }], params: { x: 1 } }] },
-    {
-      kind: "filter",
-      entries: [{ models: [{ name: "a", protocol: "gemini" }] }, 7, { params: [] }],
-    },
-  ]);
-  assert.deepEqual(
-    rows.map((r) => [r.name, r.key]),
+    [...errors],
     [
-      ["a", "default:0"],
-      ["b", "default:0"],
-      ["a", "filter:0"],
-      [UNREADABLE, "filter:1"],
-      [NO_MODEL, "filter:2"],
+      [1, "empty"],
+      [5, "repeated"],
     ],
   );
-  assert.equal(new Set(rows.map((r) => r.id)).size, rows.length);
-  assert.deepEqual(rows[2].model, { name: "a", protocol: "gemini" });
+  assert.equal(lineErrors([line(0, "a"), line(1, "a.b")]).size, 0);
 });
 
-test("rules keep the order they are applied in, so the last row that matches a model wins", () => {
-  const rule = (name: string, x: number) => ({ models: [{ name }], params: { x } });
-  const rows = rowsOf([
-    { kind: "override", entries: [rule("gpt-4*", 1), rule("gpt-*", 2), rule("gpt-4*", 3)] },
-    { kind: "filter", entries: [rule("gpt-*", 4)] },
-  ]);
+test("a config without rules, or without the kind, has none", () => {
+  assert.deepEqual(rulesOf({}, "default"), []);
+  assert.deepEqual(rulesOf(configOf({ override: [rule("a")] }), "default"), []);
+  assert.deepEqual(rowsOf({}), []);
+});
+
+test("rows keep the order the rules are applied in and name their place", () => {
+  const rows = rowsOf(
+    configOf({ filter: [rule("a", ["user"])], override: [rule("b"), rule("a"), rule("b")] }),
+  );
   assert.deepEqual(
-    rows.map((r) => [r.name, r.key, r.rule?.params]),
+    rows.map((row) => [row.key, row.rule.models?.[0].name]),
     [
-      ["gpt-4*", "override:0", { x: 1 }],
-      ["gpt-*", "override:1", { x: 2 }],
-      ["gpt-4*", "override:2", { x: 3 }],
-      ["gpt-*", "filter:0", { x: 4 }],
+      ["override:0", "b"],
+      ["override:1", "a"],
+      ["override:2", "b"],
+      ["filter:0", "a"],
     ],
   );
 });
 
-test("fieldCount counts an object's paths and a filter's entries", () => {
-  assert.equal(fieldCount({ a: 1, b: 2 }), 2);
-  assert.equal(fieldCount(["a"]), 1);
-  assert.equal(fieldCount(null), 0);
-  assert.equal(fieldCount("x"), 0);
+test("fieldsOf names an object's paths and a filter's entries", () => {
+  assert.deepEqual(fieldsOf(rule("a", { a: 1, "b.c": 2 })), ["a", "b.c"]);
+  assert.deepEqual(fieldsOf(rule("a", ["a", "b"])), ["a", "b"]);
+  assert.deepEqual(fieldsOf({ models: [{ name: "*" }] }), []);
 });
 
-test("only an object, string or number stored for a kind counts as not a list", () => {
-  assert.equal(isList([]), true);
-  assert.equal(isList(null), true);
-  assert.equal(isList({ models: [] }), false);
-  assert.equal(isList("text"), false);
-  assert.equal(isList(7), false);
+test("after a removal the focus goes to the next rule of the kind, then to any", () => {
+  const rows = rowsOf(configOf({ default: [rule("a")], override: [rule("b"), rule("c")] }));
+  assert.equal(survivorOf(rows, { kind: "override", index: 0 }), "override:0");
+  assert.equal(survivorOf(rows, { kind: "override", index: 2 }), "override:1");
+  assert.equal(survivorOf(rows, { kind: "filter", index: 0 }), "default:0");
+  assert.equal(survivorOf([], { kind: "filter", index: 0 }), undefined);
 });

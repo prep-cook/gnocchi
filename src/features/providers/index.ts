@@ -1,1 +1,1 @@
-export { default } from "./ProviderKeys.tsx";
+export { ProviderKeys } from "./ProviderKeys.tsx";

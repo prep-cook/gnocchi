@@ -34,7 +34,10 @@ const main = page.getByRole("main");
 const dialog = page.getByRole("dialog");
 const button = (name) => dialog.getByRole("button", { name, exact: true });
 const pass = (t) => console.log(`PASS ${t}`);
-const way = (provider) => dialog.getByRole("checkbox", { name: new RegExp(`^${provider.replace(/[().]/g, "\\$&")}(?! \\()`) });
+const way = (provider) => dialog.getByRole("radio", { name: provider, exact: true });
+// The result's title for an account that is new, or one signed in to again.
+const connected = () => dialog.getByText(/ account added$|^Signed in to the .+ account again$/);
+const unknownTitle = "The sign-in’s result is not available";
 /** The toasts, if any, must not still say a sign-in is in progress once it has finished. */
 async function noProgressToast(when) {
   const toast = await page.getByRole("region", { name: "Notifications" }).textContent({ timeout: 500 }).catch(() => "");
@@ -42,7 +45,7 @@ async function noProgressToast(when) {
 }
 
 async function choose(provider) {
-  // The box is visually hidden under its card: toggle it from the keyboard.
+  // The radio is visually hidden under its card: pick it from the keyboard.
   await way(provider).press("Space");
   await button("Continue").click();
 }
@@ -53,23 +56,25 @@ async function begin(provider) {
   const href = await dialog.getByRole("link", { name: "Open sign-in page" }).getAttribute("href");
   return { href, state: new URL(href).searchParams.get("state") };
 }
-/** Back to the choice of a way, from a result. */
-async function leave() {
-  await button("Back").click();
-  await way("Claude").waitFor();
-}
-/** Back while a sign-in waits cancels it on the server. */
-async function cancel() {
-  const sent = page.waitForRequest((r) => r.method() === "DELETE" && /\/sign-ins\/[^/]+$/.test(new URL(r.url()).pathname), { timeout: 5000 });
-  await leave();
-  await sent;
-}
 const connectDialog = async () => {
   await page.evaluate(() => (location.hash = "#overview?open=connect"));
   await way("Claude").waitFor();
 };
+/** From a result to the choice of a way: the wizard is closed and opened again. */
+async function leave() {
+  await button("Close").click();
+  await dialog.waitFor({ state: "detached" });
+  await connectDialog();
+}
+/** Back while a sign-in waits cancels it on the server. */
+async function cancel() {
+  const sent = page.waitForRequest((r) => r.method() === "DELETE" && /\/sign-ins\/[^/]+$/.test(new URL(r.url()).pathname), { timeout: 5000 });
+  await button("Back").click();
+  await way("Claude").waitFor();
+  await sent;
+}
 async function paste(redirect) {
-  await dialog.getByText("The browser ended on a page that won’t load").click();
+  await dialog.getByText("Page won’t open after signing in?").click();
   await dialog.getByLabel("Paste that page’s full address").fill(redirect);
   await button("Send").click();
 }
@@ -159,7 +164,7 @@ try {
   await page.goto(url);
   await signIn(page, "orb-dashboard-test-only");
   await main.waitFor();
-  await page.evaluate(() => (location.hash = "#accounts"));
+  await page.evaluate(() => (location.hash = "#accounts?provider=claude"));
   await main.getByText("operator@example.invalid").first().waitFor();
   await connectDialog();
 
@@ -192,11 +197,9 @@ try {
     for (const input of ["javascript:alert(1)", "data:text/html,unsafe", "file:///tmp/unsafe", "mailto:unsafe@example.invalid"]) {
       loginUrl = input;
       await choose("Claude");
-      const refused = page.getByText("The server returned an unsafe sign-in URL.").first();
-      await refused.waitFor();
+      await dialog.getByText("The server returned an unsafe sign-in URL.").first().waitFor();
       assert.equal(await dialog.getByRole("link", { name: "Open sign-in page" }).count(), 0);
-      await page.getByRole("button", { name: /^Dismiss/ }).first().click();
-      await refused.waitFor({ state: "hidden" });
+      await leave();
     }
     pass("stub: javascript, data, file and mailto URLs cannot start a session");
 
@@ -204,12 +207,12 @@ try {
     // back, and claims success only for exactly one new credential name of exactly this
     // built-in provider between two successful reads; anything else is "Result unavailable".
     loginUrl = "https://provider.example.invalid/authorize?state=expired";
-    const unknown = "The proxy no longer has this sign-in’s result. Check Accounts to see whether it was added.";
+    const unknown = unknownTitle;
     const kimi = { name: "kimi-old.json", type: "kimi", email: "old@example.invalid", updated_at: "2026-11-01T09:00:00Z" };
     const fresh = (name, type) => ({ name, type, email: `${name}@example.invalid`, updated_at: "2026-11-03T09:00:00Z" });
     for (const [what, who, before, after, expected, fail] of [
       ["no new credential", "Kimi", [kimi], [kimi], unknown],
-      ["one new name", "Kimi", [kimi], [kimi, fresh("kimi-new", "kimi")], "kimi-new@example.invalid appeared during this sign-in."],
+      ["one new name", "Kimi", [kimi], [kimi, fresh("kimi-new", "kimi")], "kimi-new@example.invalid"],
       // A refresh, an upload or another sign-in rewrites a file: same name, newer mtime.
       ["an unrelated rewrite", "Kimi", [kimi], [{ ...kimi, updated_at: "2026-11-03T09:00:00Z" }], unknown],
       ["a failed read after", "Kimi", [kimi], [kimi, fresh("kimi-new", "kimi")], "fixture: read failed", true],
@@ -224,22 +227,23 @@ try {
       assert.equal(polls.length, 0, `${what}: no status reads while the tab is hidden`);
       const back = Date.now();
       await page.evaluate(() => window.__setHidden(false));
-      await dialog.getByText(expected, { exact: true }).waitFor({ timeout: 5000 });
+      // A read that fails decides nothing: the wizard says so and keeps waiting.
+      await dialog.getByText(expected, { exact: !fail }).first().waitFor({ timeout: 5000 });
       assert.ok(polls.length === 1 && polls[0] - back < 1000, `${what}: one status read as the tab came back (${polls.map((t) => t - back)} ms)`);
-      const phase = fail ? "Waiting for approval" : expected === unknown ? "Result unavailable" : "Connected";
-      await dialog.getByText(phase, { exact: true }).waitFor();
+      if (fail) assert.equal(await connected().count(), 0, `${what}: not claimed as added`);
+      else if (expected !== unknown) await connected().waitFor();
       assert.ok(!/in rotation/.test(await dialog.textContent()), `${what}: no "in rotation" claim`);
       await page.screenshot({ path: `${out}/oauth-expired-${what.replaceAll(" ", "-")}.png` });
       // A failed read decides nothing: Retry reads again, and the new name then counts.
       if (fail) {
         credsFail = false;
         await button("Retry").click();
-        await dialog.getByText("kimi-new@example.invalid appeared during this sign-in.", { exact: true }).waitFor({ timeout: 5000 });
+        await dialog.getByText("kimi-new@example.invalid", { exact: true }).waitFor({ timeout: 5000 });
       }
       await leave();
     }
     credsFail = false;
-    pass("stub: returning to the tab reads the status at once; a forgotten sign-in counts only one new name of exactly its built-in provider, read successfully, and is otherwise \"Result unavailable\"; a failed read offers Retry and decides nothing");
+    pass("stub: returning to the tab reads the status at once; a forgotten sign-in counts only one new name of exactly its built-in provider, read successfully, and is otherwise \"not available\"; a failed read offers Retry and decides nothing");
 
     // A status reply delayed past a cancel and a new start belongs to the old sign-in only.
     (files = [kimi]), (status = { status: "pending" });
@@ -267,99 +271,85 @@ try {
     status = { status: "completed" };
     await page.evaluate(() => (window.__setHidden(true), window.__setHidden(false)));
     await dialog.getByText("Saved on the server.", { exact: true }).waitFor({ timeout: 5000 });
-    await dialog.getByText("Connected", { exact: true }).waitFor();
+    await connected().waitFor();
     assert.ok(!/in rotation/.test(await dialog.textContent()), 'ok: no "in rotation" claim');
     await page.screenshot({ path: `${out}/oauth-ok-disabled.png` });
     await leave();
     pass("stub: an ordinary successful sign-in says it was saved, never that it is in rotation");
 
-    // A confirmed sign-in with a new Claude credential: its usage is read once, the bars come
-    // from that read, and Connect another starts the next sign-in.
+    // A confirmed sign-in with a new Claude credential: its usage is read once, and Add another
+    // starts the next sign-in.
     const claudeNew = { name: "claude-new.json", type: "claude", auth_index: "claude-new", email: "new@example.invalid", status: "active", updated_at: "2026-11-05T09:00:00Z" };
-    const connected = async (after, code, end = { status: "completed" }) => {
+    const signedInTo = async (after, code, end = { status: "completed" }) => {
       (files = [fixture]), (status = { status: "pending" }), (usage = code), (reads = 0);
       await begin("Claude");
       (files = after), (status = end);
       await page.evaluate(() => (window.__setHidden(true), window.__setHidden(false)));
     };
-    await connected([fixture, claudeNew], 200);
-    await dialog.getByText("Connected", { exact: true }).waitFor({ timeout: 5000 });
+    const another = async () => {
+      status = { status: "pending" }; // a new sign-in reads its status at once
+      await button("Add another").click();
+      await begin("Claude");
+      await cancel();
+    };
+    await signedInTo([fixture, claudeNew], 200);
+    await connected().waitFor({ timeout: 5000 });
     await dialog.getByText("new@example.invalid").waitFor();
-    assert.deepEqual(await dialog.getByRole("progressbar").evaluateAll((m) => m.map((e) => Number(e.getAttribute("aria-valuenow")))), [37, 62]);
     assert.deepEqual([reads, readFor], [1, "claude-new"], "one usage read, of the new account");
-    assert.match(await dialog.textContent(), /Claude: Ready/);
     assert.ok(!/in rotation/.test(await dialog.textContent()), 'verified: no "in rotation" claim');
     await page.screenshot({ path: `${out}/oauth-verified.png` });
-    status = { status: "pending" }; // a new sign-in reads its status at once
-    await button("Connect another Claude account").click();
-    await dialog.getByText("Waiting for approval").waitFor();
-    await cancel();
-    pass("stub: a verified sign-in reads usage once, shows those bars, and Connect another starts a new sign-in");
+    await another();
+    pass("stub: a verified sign-in reads usage once, names the account, and Add another starts a new sign-in");
 
     // The same, when the server forgot the sign-in and the new name decides it: the usage
     // read must still find the new account in the reloaded list.
-    await connected([fixture, { ...claudeNew, name: "claude-late.json", auth_index: "claude-late", email: "late@example.invalid" }], 200, null);
-    await dialog.getByText("Connected", { exact: true }).waitFor({ timeout: 5000 });
-    await dialog.getByRole("progressbar").first().waitFor({ timeout: 5000 });
+    await signedInTo([fixture, { ...claudeNew, name: "claude-late.json", auth_index: "claude-late", email: "late@example.invalid" }], 200, null);
+    await connected().waitFor({ timeout: 5000 });
+    await dialog.getByText("late@example.invalid").waitFor();
     assert.deepEqual([reads, readFor], [1, "claude-late"], "one usage read, of the account found by its new name");
-    status = { status: "pending" }; // a new sign-in reads its status at once
-    await button("Connect another Claude account").click();
-    await dialog.getByText("Waiting for approval").waitFor();
-    await cancel();
-    pass("stub: a forgotten sign-in found by its new name still gets its usage read and bars");
+    await another();
+    pass("stub: a forgotten sign-in found by its new name still gets its usage read");
 
-    // The provider refuses the new token's usage read: the error, no bars, and Try again
-    // within 2 minutes sends nothing.
+    // The provider refuses the new token's usage read. Signing in again within 2 minutes saves a
+    // new token but makes no read: the old refusal must not stand in for it.
     const refusedNew = { ...claudeNew, name: "claude-refused.json", auth_index: "claude-refused", email: "refused@example.invalid" };
-    await connected([fixture, refusedNew], 401);
-    await dialog.getByText("Provider refused", { exact: true }).waitFor({ timeout: 5000 });
+    await signedInTo([fixture, refusedNew], 401);
+    await dialog.getByText("Claude refused this account").waitFor({ timeout: 5000 });
     await dialog.getByText(/rejected the account's token \(HTTP 401\)/).first().waitFor();
-    assert.equal(await dialog.getByRole("progressbar").count(), 0, "no bars for a refused read");
     await page.screenshot({ path: `${out}/oauth-refused.png` });
-    await button("Try again").click();
-    await page.getByText(/Read moments ago/).first().waitFor();
-    assert.equal(reads, 1, "Try again within 2 minutes sends nothing");
-    assert.equal(await button("Sign in again").count(), 1);
-    pass("stub: a refused usage read shows the provider's error without bars, and Try again respects the 2-minute wait");
-
-    // Signing in again within 2 minutes saves a new token but makes no read: the old refusal
-    // must not stand in for it.
     (status = { status: "pending" }), (usage = 200);
-    await button("Sign in again").click();
+    await button("Retry").click();
     await dialog.getByText("Waiting for approval").waitFor();
     (files = [fixture, { ...refusedNew, updated_at: "2026-11-05T10:00:00Z" }]), (status = { status: "completed" });
     await page.evaluate(() => (window.__setHidden(true), window.__setHidden(false)));
-    await dialog.getByText("Connected", { exact: true }).waitFor({ timeout: 5000 });
-    await dialog.getByText("Usage not read: read under 2 minutes ago.").waitFor();
+    await connected().waitFor({ timeout: 5000 });
     assert.equal(reads, 1, "no read within 2 minutes");
-    assert.equal(await dialog.getByRole("progressbar").count(), 0, "no bars from an older read");
     await leave();
-    pass("stub: signing in again within 2 minutes says usage was not read instead of reusing the old result");
+    pass("stub: a refused usage read shows the provider's error, and signing in again within 2 minutes does not reuse it");
 
     // A usage read that fails for another reason (HTTP 500) is not a refused token.
-    await connected([fixture, { ...claudeNew, name: "claude-500.json", auth_index: "claude-500", email: "five@example.invalid" }], 500);
-    await dialog.getByText("Connected", { exact: true }).waitFor({ timeout: 5000 });
-    await dialog.getByText(/The provider answered HTTP 500/).first().waitFor();
-    await dialog.getByText("Usage read failed", { exact: true }).first().waitFor();
-    assert.equal(await dialog.getByRole("progressbar").count(), 0, "no bars for a failed read");
-    assert.equal(await button("Sign in again").count(), 0);
+    await signedInTo([fixture, { ...claudeNew, name: "claude-500.json", auth_index: "claude-500", email: "five@example.invalid" }], 500);
+    await connected().waitFor({ timeout: 5000 });
+    assert.equal(await dialog.getByText(/refused this account/).count(), 0);
     await leave();
-    pass("stub: a usage read that fails without rejecting the token says so, not \"Provider refused\"");
+    pass("stub: a usage read that fails without rejecting the token does not say the provider refused");
 
-    // A read of the old token still in flight (here from Accounts' Check quotas) when the
+    // A read of the old token still in flight (here from Accounts' Check all quotas) when the
     // account signs in again: its answer (401) must not be shown as the new token's result.
     let release;
     hold = { promise: new Promise((r) => (release = r)) };
     const held = { ...claudeNew, name: "claude-held.json", auth_index: "claude-held", email: "held@example.invalid" };
     (files = [fixture, held]), (usage = 401), (reads = 0);
     // Signing in again loads the new list (Accounts itself rereads only every 10 s).
-    await page.evaluate(() => (location.hash = "#accounts"));
+    await button("Close").click();
     await page.getByRole("button", { name: "Sign out", exact: true }).click();
     await signIn(page, "orb-dashboard-test-only");
     await main.waitFor();
-    await page.evaluate(() => (location.hash = "#accounts"));
+    await page.evaluate(() => (location.hash = "#accounts?provider=claude"));
     await main.getByText("held@example.invalid").first().waitFor({ timeout: 15_000 });
-    await main.getByRole("button", { name: "Check quotas", exact: true }).click();
+    await page.evaluate(() => (location.hash = "#accounts"));
+    await main.getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("menuitem", { name: "Check all quotas" }).click();
     for (let i = 0; i < 50 && !reads; i++) await page.waitForTimeout(100);
     assert.equal(reads, 1, "the old read is in flight");
     await connectDialog();
@@ -367,19 +357,18 @@ try {
     await begin("Claude");
     (files = [fixture, { ...held, updated_at: "2026-11-05T11:00:00Z" }]), (status = { status: "completed" });
     await page.evaluate(() => (window.__setHidden(true), window.__setHidden(false)));
-    await dialog.getByText("Usage not read: read under 2 minutes ago.").waitFor({ timeout: 5000 });
+    await connected().waitFor({ timeout: 5000 });
     release();
     hold = null;
     await page.waitForTimeout(1000);
-    await dialog.getByText("Connected", { exact: true }).waitFor();
-    assert.equal(await dialog.getByText("Usage not read: read under 2 minutes ago.").count(), 1, "still not read after the old read lands");
-    assert.equal(await dialog.getByRole("progressbar").count(), 0);
+    await connected().waitFor();
+    assert.equal(await dialog.getByText(/refused this account/).count(), 0, "still not refused after the old read lands");
     assert.equal(reads, 1, "no second read");
     await leave();
     pass("stub: an old read still in flight across a re-sign-in is never shown as the new token's result");
 
     // The sign-in is found (forgotten state), then the account list fails to reload: the read
-    // cannot be made, and the panel says why instead of claiming a recent read.
+    // cannot be made, and the result says why.
     (files = [fixture]), (status = { status: "pending" }), (usage = 200), (reads = 0);
     await begin("Claude");
     (files = [fixture, { ...claudeNew, name: "claude-noreload.json", auth_index: "claude-noreload", email: "noreload@example.invalid" }]),
@@ -389,9 +378,8 @@ try {
     await dialog.getByText("fixture: read failed").first().waitFor({ timeout: 5000 });
     assert.match(await dialog.textContent(), /Could not load accounts/);
     assert.equal(reads, 0, "no read queued");
-    assert.equal(await dialog.getByText(/read under 2 minutes ago/).count(), 0);
     credsLeft = Infinity;
-    pass("stub: a failed account-list reload after sign-in says the read failed, not that it was recent");
+    pass("stub: a failed account-list reload after sign-in says the read failed");
   } else if (mode === "fake") {
     for (const [provider, redirect, email] of [
       ["Claude", (s) => `http://localhost:54545/callback?code=fake-code&state=${s}`, "claude-login@example.invalid"],
@@ -400,7 +388,7 @@ try {
       const { href, state } = await begin(provider);
       assert.ok(href.startsWith("https://") && state, `${provider}: provider link ${href}`);
       await paste(redirect(state));
-      await dialog.getByText("Connected", { exact: true }).waitFor({ timeout: 20_000 });
+      await connected().waitFor({ timeout: 20_000 });
       await noProgressToast(`${provider} connected`);
       await page.screenshot({ path: `${out}/oauth-${provider.toLowerCase()}-connected.png` });
       await leave();
@@ -411,7 +399,7 @@ try {
       const { state } = await begin("Devin");
       assert.ok(state, "Devin: provider link carries a state");
       await paste(`${new URL(url).origin}/callback?code=fake-devin-code&state=${state}`);
-      await dialog.getByText("Connected", { exact: true }).waitFor({ timeout: 20_000 });
+      await connected().waitFor({ timeout: 20_000 });
       await noProgressToast("Devin connected");
       await leave();
       pass("Devin: authorize link, pasted callback to the server's /callback, code exchange, credential saved");
@@ -420,15 +408,16 @@ try {
       await choose(provider);
       await dialog.getByText(code).waitFor();
       if (provider === "Kimi") await page.screenshot({ path: `${out}/oauth-kimi-device-code.png` });
-      await dialog.getByText("Connected", { exact: true }).waitFor({ timeout: 30_000 });
+      await connected().waitFor({ timeout: 30_000 });
       await leave();
       pass(`${provider}: device code ${code} shown, polled to completion`);
     }
-    await page.evaluate(() => (location.hash = "#accounts"));
-    for (const email of ["claude-login@example.invalid", "codex-login@example.invalid", "meta-login@example.invalid", "xai-login@example.invalid"])
-      await main.getByText(email).first().waitFor({ timeout: 15_000 });
-    for (const provider of ["Kimi", "Devin"])
-      await main.locator("tbody tr[data-account]").filter({ hasText: provider }).first().waitFor({ timeout: 15_000 });
+    await button("Close").click();
+    for (const [provider, email] of [["claude", "claude-login"], ["codex", "codex-login"], ["meta", "meta-login"], ["xai", "xai-login"], ["kimi"], ["devin"]]) {
+      await page.evaluate((p) => (location.hash = `#accounts?provider=${p}`), provider);
+      const listed = email ? main.getByText(`${email}@example.invalid`) : main.locator("tbody tr");
+      await listed.first().waitFor({ timeout: 15_000 });
+    }
     await page.screenshot({ path: `${out}/oauth-credentials-after.png`, fullPage: true });
     pass("all six new credentials are listed on Accounts");
 
@@ -439,23 +428,24 @@ try {
     const said = await answered.textContent();
     if (said.includes("Waiting")) pass(`Antigravity sign-in is implemented here (${said.trim()})`);
     else {
-      assert.equal(await way("Antigravity").isDisabled(), true);
-      pass(`unimplemented provider: "${said.trim()}" and the choice is disabled`);
+      await leave();
+      assert.equal(await way("Antigravity").count(), 0);
+      pass(`unimplemented provider: "${said.trim()}" and the choice is gone`);
     }
   } else {
     const { state } = await begin("Codex");
     await paste(`http://localhost:1455/auth/callback?code=fake-code&state=${state}`);
-    await dialog.getByText("Failed", { exact: true }).waitFor({ timeout: 30_000 });
+    await dialog.getByText("Codex sign-in failed").waitFor({ timeout: 30_000 });
     const problem = await dialog.getByText(/exchange/i).first().textContent();
     assert.ok(/exchange/i.test(problem), problem);
     await noProgressToast("Codex failed");
     await page.screenshot({ path: `${out}/oauth-codex-failed.png` });
     pass(`Codex with an unreachable token endpoint fails honestly: "${problem.trim()}"`);
-    await button("Start again").click();
+    await button("Retry").click();
     await dialog.getByText("Waiting for approval").waitFor();
     await cancel();
     await noProgressToast("Codex cancelled");
-    pass("Start again opens a new session; Cancel ends it; no in-progress toast remains after any end state");
+    pass("Retry opens a new session; Back ends it; no in-progress toast remains after any end state");
   }
   assert.deepEqual(errors, []);
 } finally {

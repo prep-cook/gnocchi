@@ -1,1 +1,1 @@
-export { About } from "./About.tsx";
+export { useAbout } from "./useAbout.tsx";

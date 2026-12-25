@@ -1,0 +1,52 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { newGroup } from "../../lib/groupDraft.ts";
+import { changeForm, draftOf, emptyForm, errorsOf, keyFamily, type KeyForm } from "./keyForm.ts";
+
+const filled: KeyForm = {
+  family: "openai-compatibility",
+  name: "relay",
+  baseUrl: "https://a.example/v1",
+  secret: "sk-1",
+  models: "m1, m2 = two，m3",
+};
+
+test("models are separated by commas of either width", () => {
+  assert.deepEqual(errorsOf(filled), {});
+  assert.deepEqual(newGroup(draftOf(filled)), {
+    name: "relay",
+    "base-url": "https://a.example/v1",
+    models: [{ name: "m1" }, { name: "m2", alias: "two" }, { name: "m3" }],
+    keys: [{ "api-key": "sk-1" }],
+  });
+});
+
+test("a provider with its own address needs the key alone and stores no hidden field", () => {
+  const claude: KeyForm = { ...filled, family: "claude" };
+  assert.deepEqual(errorsOf(claude), {});
+  assert.deepEqual(newGroup(draftOf(claude)), { keys: [{ "api-key": "sk-1" }] });
+  assert.deepEqual(errorsOf({ ...emptyForm, family: "claude" }), {
+    keys: [{ secret: "required" }],
+  });
+});
+
+test("an OpenAI-compatible provider needs every field", () => {
+  assert.deepEqual(errorsOf(emptyForm), {
+    name: true,
+    baseUrl: "required",
+    models: "required",
+    keys: [{ secret: "required" }],
+  });
+});
+
+test("another provider starts with an empty form, so no secret or endpoint goes to it", () => {
+  assert.deepEqual(changeForm(filled, { family: "claude" }), { ...emptyForm, family: "claude" });
+  assert.deepEqual(changeForm(filled, { family: filled.family }), filled);
+  assert.deepEqual(changeForm(filled, { secret: "sk-2" }), { ...filled, secret: "sk-2" });
+});
+
+test("the key form opens for a provider that has keys and no sign-in", () => {
+  assert.equal(keyFamily("gemini"), "gemini");
+  for (const other of ["claude", "vertex", "kimi", "nobody", undefined])
+    assert.equal(keyFamily(other), undefined, other ?? "none");
+});

@@ -12,6 +12,8 @@
 // Usage: CHROME_PATH=... node scripts/cross-site-check.mjs <base-url> <management-key>
 import { assertPrivateCredentialStore } from "./private-credential-store.mjs";
 import { chromium } from "playwright-core";
+import { pageTitle } from "./page-title.mjs";
+import { signIn as connect } from "./sign-in.mjs";
 import { createServer } from "node:http";
 import assert from "node:assert/strict";
 
@@ -125,14 +127,13 @@ try {
 
   const signIn = async (origin) => {
     const page = await open(`${origin}/management.html`);
-    await page.locator('input[type="password"]').fill(secret);
-    await page.getByRole("button", { name: "Connect", exact: true }).click();
+    await connect(page, secret);
     return page;
   };
   const shut = await signIn(renamed);
   await shut.getByText(SETTING).first().waitFor();
   pass("the dashboard under an unlisted name shows which setting to change");
-  await (await signIn(server.origin)).getByRole("heading", { name: "Overview", level: 1 }).waitFor();
+  await pageTitle(await signIn(server.origin), "Overview").waitFor();
   pass("the dashboard signs in by address");
 
   await allow(["panel.example", "rebind.example"]);
@@ -144,7 +145,7 @@ try {
     assert.equal(status, want, `${method} from a listed site: ${text}`);
   }
   pass("a listed site's reads and writes with the key reach the API");
-  await (await signIn(renamed)).getByRole("heading", { name: "Overview", level: 1 }).waitFor();
+  await pageTitle(await signIn(renamed), "Overview").waitFor();
   pass("the dashboard signs in under a listed name");
   await refused(await open(at("evil.example")), config, "another site beside a listed one");
 } finally {

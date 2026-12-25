@@ -4,19 +4,12 @@ import { icons } from "../components/icons.ts";
 import { t } from "../lib/i18n.ts";
 import { PageLoadError, pageChunks, type Chunk } from "./chunks.ts";
 
-type RouteView = { id: string; title(): string; icon: IconProps["icon"] };
+type RouteId = keyof typeof pageChunks;
 
-export type PageRoute = {
+type PageRoute = {
   /** The hash segment: `#accounts`. */
-  id: string;
-  title(): string;
-  /** A semantic icon name from the theme or an icon component. */
-  icon: IconProps["icon"];
+  id: RouteId;
   page: ComponentType;
-  /** The route's pages, each `#<id>?view=<view>`; the first has no `?view=`. */
-  views?: readonly RouteView[];
-  /** The route's side-nav item when that differs from its title. */
-  navTitle?: () => string;
   preload(): Promise<unknown>;
 };
 
@@ -39,107 +32,76 @@ function page(source: Chunk<{ default: ComponentType }>) {
   };
 }
 
-// The pages; the first route is the landing page. A route's pages are `?view=` of it and dialogs
-// are `?open=`. The side nav groups them in `navSections`.
-export const routes: readonly PageRoute[] = [
-  {
-    id: "overview",
-    title: () => t("app.nav.overview"),
-    icon: icons.overview,
-    ...page(pageChunks.overview),
-  },
-  {
-    id: "accounts",
-    title: () => t("app.nav.accounts"),
-    icon: icons.accounts,
-    views: [
-      { id: "accounts", title: () => t("app.nav.accounts"), icon: icons.accounts },
-      { id: "providers", title: () => t("app.nav.providers"), icon: icons.providerKeys },
-    ],
-    ...page(pageChunks.accounts),
-  },
-  {
-    id: "clients",
-    title: () => t("app.nav.clients"),
-    navTitle: () => t("keys.page.title"),
-    icon: icons.clientKeys,
-    ...page(pageChunks.clients),
-  },
-  {
-    id: "models",
-    title: () => t("app.nav.models"),
-    icon: icons.models,
-    views: [
-      { id: "models", title: () => t("app.nav.models"), icon: icons.models },
-      { id: "payload", title: () => t("app.nav.payload"), icon: icons.payload },
-    ],
-    ...page(pageChunks.models),
-  },
-  {
-    id: "activity",
-    title: () => t("app.nav.activity"),
-    icon: icons.activity,
-    views: [
-      { id: "usage", title: () => t("app.nav.usage"), icon: icons.traffic },
-      { id: "logs", title: () => t("app.nav.logs"), icon: icons.logs },
-    ],
-    ...page(pageChunks.activity),
-  },
-  {
-    id: "settings",
-    title: () => t("app.nav.settings"),
-    navTitle: () => t("app.nav.config"),
-    icon: icons.settings,
-    ...page(pageChunks.settings),
-  },
-];
+/** The pages; the first route is the landing page. Dialogs are `?open=` over any of them. */
+export const routes: readonly PageRoute[] = (Object.keys(pageChunks) as RouteId[]).map((id) => ({
+  id,
+  ...page(pageChunks[id]),
+}));
 
-/** One side-nav item: a route, or one of its views. */
-export type NavRef = { route: string; view?: string };
+/** One side-nav item: a route, or with `view` the second page of one (`#models?view=payload`). */
+export type NavItem = {
+  route: RouteId;
+  view?: string;
+  title(): string;
+  icon: IconProps["icon"];
+};
 
-/**
- * The side nav, as the house style draws it: a small heading per section over its items,
- * never collapsed: Monitor first with Overview in it, and Logs under Server.
- */
-export const navSections: readonly { id: string; title(): string; items: readonly NavRef[] }[] = [
+type NavSection = {
+  id: string;
+  /** None over the first items, which stand alone. */
+  title?: () => string;
+  items: readonly NavItem[];
+};
+
+/** The side nav. Settings is not here: it stands in the nav's footer and opens a dialog. */
+export const navSections: readonly NavSection[] = [
   {
-    id: "monitor",
-    title: () => t("app.nav.activity"),
-    items: [{ route: "overview" }, { route: "activity", view: "usage" }],
+    id: "top",
+    items: [
+      { route: "overview", title: () => t("app.nav.overview"), icon: icons.overview },
+      { route: "attention", title: () => t("app.nav.attention"), icon: icons.attention },
+    ],
   },
   {
     id: "accounts",
     title: () => t("app.nav.accounts"),
     items: [
-      { route: "accounts", view: "accounts" },
-      { route: "accounts", view: "providers" },
+      { route: "accounts", title: () => t("app.nav.accounts"), icon: icons.accounts },
+      { route: "clients", title: () => t("keys.page.title"), icon: icons.keys },
     ],
   },
   {
     id: "models",
     title: () => t("app.nav.models"),
     items: [
-      { route: "models", view: "models" },
-      { route: "models", view: "payload" },
+      { route: "models", title: () => t("app.nav.models"), icon: icons.models },
+      {
+        route: "models",
+        view: "payload",
+        title: () => t("app.nav.payload"),
+        icon: icons.payload,
+      },
     ],
   },
   {
-    id: "server",
-    title: () => t("app.nav.settings"),
-    items: [{ route: "settings" }, { route: "clients" }, { route: "activity", view: "logs" }],
+    id: "records",
+    title: () => t("app.nav.records"),
+    items: [
+      { route: "activity", title: () => t("app.nav.usage"), icon: icons.requests },
+      { route: "activity", view: "logs", title: () => t("app.nav.logs"), icon: icons.logs },
+    ],
   },
 ];
 
-/** "Go to page" lists the pages and, under them, their tabs and dialogs. */
-export const destinations: readonly { hash: string; route: string; title(): string }[] = [
-  ...routes.map((r) => ({ hash: `#${r.id}`, route: r.id, title: () => r.title() })),
-  { hash: "#accounts?view=providers", route: "accounts", title: () => t("app.nav.providers") },
-  { hash: "#accounts?open=connect", route: "accounts", title: () => t("app.nav.connect") },
-  { hash: "#clients?open=use", route: "clients", title: () => t("app.nav.use") },
-  { hash: "#models?view=payload", route: "models", title: () => t("app.nav.payload") },
-  { hash: "#activity?view=logs", route: "activity", title: () => t("app.nav.logs") },
-  { hash: "#settings?open=about", route: "settings", title: () => t("app.nav.system") },
-];
+const navItems = navSections.flatMap((s) => s.items);
+
+export const hrefOf = ({ route, view }: NavItem) => `#${route}${view ? `?view=${view}` : ""}`;
+
+/** The side-nav item of the page shown. */
+export function navItemOf(route: PageRoute, view?: string): NavItem {
+  const own = navItems.filter((i) => i.route === route.id);
+  return own.find((i) => i.view === view) ?? own[0];
+}
 
 /**
  * The page a hash names, the rest of its path and its query (`#accounts/<id>?provider=codex`); an

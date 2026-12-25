@@ -7,7 +7,7 @@ import { entriesOf } from "../../lib/providerGroups.ts";
 import { downModels, downOf, otherProviders, wholeCatalogs } from "./serving.ts";
 
 const now = Date.parse("2026-11-08T12:00:00Z");
-const quota = { limits: () => null, isLive: () => false, hasSource: () => false };
+const quota = { limits: () => null, hasSource: () => false };
 const off = { disabled: true };
 const broken = { status: "error", status_message: "boom" };
 const cooling = {
@@ -52,11 +52,11 @@ test("the link goes to the accounts or keys that say why, else to where one is a
   const failing = entries({ claude: [oneKey] }, usageOf("claude", 1, 9));
   assert.deepEqual(downOf("claude", accounts("claude", off), failing), {
     ...{ why: "act", to: "why" },
-    href: "#accounts?view=providers&provider=claude",
+    href: "#accounts?provider=claude&tab=keys",
   });
   assert.equal(downOf("claude", accounts("claude", off), [])?.href, "#accounts?provider=claude");
   assert.equal(downOf("meta", [], [])?.href, "#accounts?open=connect");
-  assert.equal(downOf("aistudio", [], [])?.href, "#accounts?view=providers&add=gemini");
+  assert.equal(downOf("aistudio", [], [])?.href, "#accounts?open=connect&connect=gemini");
 });
 
 test("keys that serve or that no usage report tells of keep a provider from being down", () => {
@@ -111,7 +111,7 @@ const claudeWhy = (id: string, groups: object[], ...states: object[]) =>
   })("claude", id);
 
 test("a key with a model list serves that list only, one without it the whole catalog", () => {
-  const unlisted = { why: "unlisted", to: "why", href: "#accounts?view=providers&provider=claude" };
+  const unlisted = { why: "unlisted", to: "why", href: "#accounts?provider=claude&tab=keys" };
   assert.deepEqual(claudeWhy("claude-haiku-4-5", [sonnetOnly]), unlisted);
   assert.equal(claudeWhy("claude-sonnet-4-5", [sonnetOnly]), undefined);
   assert.equal(claudeWhy("claude-haiku-4-5", [{ ...oneKey, models: [] }]), undefined);

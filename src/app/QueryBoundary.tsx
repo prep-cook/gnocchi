@@ -11,7 +11,7 @@ import { PageLoadError } from "./chunks.ts";
  * Catches a page that failed to render or to load its chunk, so the shell stays up and the page
  * shows an error with a retry instead of the whole app unmounting. Retry clears failed queries and
  * renders the page again; a chunk that failed to load offers a reload instead, since retrying
- * cannot fetch it. `resetKey` (the route) clears the error when the user moves on.
+ * cannot fetch it. `resetKey` (the page shown) clears the error when the user moves on.
  */
 function PageError({ error, retry }: { error: unknown; retry: () => void }) {
   const chunk = error instanceof PageLoadError;

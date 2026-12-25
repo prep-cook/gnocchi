@@ -168,18 +168,3 @@ export async function revealResource(kind: string, id: string): Promise<ExportRe
 
 export const isUsableSecret = (value: unknown): value is string =>
   typeof value === "string" && value.length > 0 && value !== "$secret";
-
-/** Resolve both persisted identities, never a redacted value or a list position. */
-export async function revealProviderKey(providerId: string, keyId: string): Promise<string> {
-  const resource = await revealResource("provider", providerId);
-  const spec = resource.spec;
-  const keys = spec && typeof spec === "object" && "keys" in spec ? spec.keys : undefined;
-  const entries: unknown[] = Array.isArray(keys) ? keys : [];
-  const entry = entries.find(
-    (item) => item && typeof item === "object" && "@id" in item && item["@id"] === keyId,
-  );
-  const key: unknown =
-    entry && typeof entry === "object" && "api-key" in entry ? entry["api-key"] : undefined;
-  if (!isUsableSecret(key)) throw new ConfigChangedError(`provider/${providerId}/${keyId}`);
-  return key;
-}

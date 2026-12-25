@@ -1,7 +1,6 @@
 {
   "@typescript-eslint/no-base-to-string": {
     "src/lib/api/fakeServer.testSupport.ts": 1,
-    "src/lib/routing.ts": 1,
     "src/lib/time.ts": 1
   },
   "@typescript-eslint/no-floating-promises": {
@@ -25,7 +24,7 @@
   },
   "complexity": {
     "src/lib/api/client.ts": 1,
-    "src/lib/credentials.ts": 2,
+    "src/lib/credentials.ts": 1,
     "src/lib/quotaWindows.ts": 3,
     "src/lib/usage.ts": 1,
     "tools/contract.mjs": 2,

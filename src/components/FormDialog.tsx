@@ -2,8 +2,9 @@ import type { ReactNode } from "react";
 import { Button } from "@astryxdesign/core/Button";
 import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
 import { Icon } from "@astryxdesign/core/Icon";
-import { HStack, Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
+import { HStack, Layout, LayoutContent, LayoutFooter, StackItem } from "@astryxdesign/core/Layout";
 import { t } from "../lib/i18n.ts";
+import { layout } from "../themes/site/layout.ts";
 
 /** A dialog's title row; while a write is on its way the close control is busy instead. */
 export function FormDialogHeader({
@@ -11,22 +12,30 @@ export function FormDialogHeader({
   subtitle,
   busy,
   busyLabel = t("app.dialog.closeWhileSaving"),
+  hasDivider,
   onClose,
 }: {
   title: string;
   subtitle?: ReactNode;
   busy: boolean;
   busyLabel?: string;
+  hasDivider?: boolean;
   onClose: () => void;
 }) {
   if (!busy)
     return (
-      <DialogHeader title={title} subtitle={subtitle} onOpenChange={(open) => !open && onClose()} />
+      <DialogHeader
+        title={title}
+        subtitle={subtitle}
+        hasDivider={hasDivider}
+        onOpenChange={(open) => !open && onClose()}
+      />
     );
   return (
     <DialogHeader
       title={title}
       subtitle={subtitle}
+      hasDivider={hasDivider}
       endContentEdgeCompensation="all"
       endContent={
         <Button
@@ -43,9 +52,10 @@ export function FormDialogHeader({
 }
 
 /**
- * A form in a dialog: title, the fields, and Cancel beside the primary action. A write cannot be
- * called back once sent, so while `busy` nothing closes it and both buttons show the busy state.
- * While `isSubmitWaiting`, for a read the write depends on, only the primary action does.
+ * A form in a dialog: title, the fields, Cancel at the start and the primary action at the end. A
+ * write cannot be called back once sent, so while `busy` nothing closes it and both buttons show
+ * the busy state. While `isSubmitWaiting`, for a read the write depends on, only the primary
+ * action does.
  */
 export function FormDialog({
   title,
@@ -66,19 +76,29 @@ export function FormDialog({
 }) {
   const close = () => !busy && onClose();
   return (
-    <Dialog isOpen onOpenChange={(open) => !open && close()} purpose="form">
+    <Dialog
+      isOpen
+      onOpenChange={(open) => !open && close()}
+      width={layout.formDialog}
+      purpose="form"
+    >
       <Layout
-        header={<FormDialogHeader title={title} busy={busy} onClose={close} />}
+        height="fill"
+        padding={4}
+        defaultHasDividers
+        header={<FormDialogHeader title={title} busy={busy} hasDivider={false} onClose={close} />}
         content={<LayoutContent>{children}</LayoutContent>}
         footer={
           <LayoutFooter>
-            <HStack gap={2} hAlign="end">
-              <Button
-                label={t("app.dialog.cancel")}
-                variant="secondary"
-                isLoading={busy}
-                onClick={close}
-              />
+            <HStack gap={2}>
+              <StackItem size="fill">
+                <Button
+                  label={t("app.dialog.cancel")}
+                  variant="secondary"
+                  isLoading={busy}
+                  onClick={close}
+                />
+              </StackItem>
               <Button
                 label={submitLabel}
                 variant="primary"

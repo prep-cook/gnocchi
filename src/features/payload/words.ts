@@ -1,32 +1,47 @@
+import { label } from "../../lib/credentials.ts";
 import { t } from "../../lib/i18n.ts";
-import { isRule, modelsOf, type Kind, type ParamsError, type RuleModel } from "./rules.ts";
+import { fieldsOf, type Action, type LineError, type Rule, type RuleModel } from "./rules.ts";
 
-const meanings: Record<Kind, () => string> = {
-  default: () => t("payload.kind.default"),
-  "default-raw": () => t("payload.kind.defaultRaw"),
-  override: () => t("payload.kind.override"),
-  "override-raw": () => t("payload.kind.overrideRaw"),
-  filter: () => t("payload.kind.filter"),
+const actionWords: Record<Action, () => string> = {
+  default: () => t("payload.action.default"),
+  override: () => t("payload.action.override"),
+  filter: () => t("payload.action.filter"),
+};
+const effects: Record<Action, () => string> = {
+  default: () => t("payload.effect.default"),
+  override: () => t("payload.effect.override"),
+  filter: () => t("payload.effect.filter"),
+};
+const lineErrorWords: Record<LineError, () => string> = {
+  empty: () => t("payload.add.pathRequired"),
+  repeated: () => t("payload.add.pathRepeated"),
 };
 
-export const kindMeaning = (kind: Kind) => meanings[kind]();
+export const actionWord = (action: Action) => actionWords[action]();
+export const effectOf = (action: Action) => effects[action]();
+export const lineErrorWord = (error: LineError) => lineErrorWords[error]();
 
-const paramsMessages: Record<ParamsError, () => string> = {
-  invalid: () => t("payload.add.invalid"),
-  notList: () => t("payload.add.notList"),
-  notObject: () => t("payload.add.notObject"),
-};
+const joined = (names: readonly string[]) => names.join(t("payload.row.separator"));
 
-export const paramsMessage = (error: ParamsError) => paramsMessages[error]();
+const modelWord = ({ name }: RuleModel) => name || t("payload.row.noModel");
 
-/** A model pattern with the protocol it is limited to, if any. */
-export const modelWord = (model: RuleModel) =>
-  model.protocol
-    ? t("payload.row.withProtocol", { model: model.name, protocol: model.protocol })
-    : model.name;
+/** Every model a rule applies to; never empty, since it is the link that opens the rule. */
+export const modelNames = ({ models }: Rule) =>
+  joined((models ?? []).map(modelWord)) || t("payload.row.noModel");
 
-/** What an entry applies to, for the confirmation: its models, or that it cannot be read. */
-export function entryLabel(entry: unknown) {
-  if (!isRule(entry)) return t("payload.row.unreadable");
-  return modelsOf(entry).map(modelWord).join(", ") || t("payload.row.noModels");
+/** Every field a rule changes, or that it has none. */
+export const fieldNames = (rule: Rule) => joined(fieldsOf(rule)) || t("payload.row.noFields");
+
+const protocolWord = ({ protocol }: RuleModel) =>
+  protocol ? label(protocol) : t("payload.add.anyProtocol");
+
+/** The protocol a rule is limited to; model by model where its models differ. */
+export function protocolsOf(models: readonly RuleModel[]) {
+  const words = [...new Set(models.map(protocolWord))];
+  if (words.length < 2) return words.join("");
+  return joined(
+    models.map((model) =>
+      t("payload.row.withProtocol", { model: modelWord(model), protocol: protocolWord(model) }),
+    ),
+  );
 }

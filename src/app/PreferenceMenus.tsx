@@ -1,22 +1,22 @@
-import { Languages, Moon, Sun } from "lucide-react";
+import { Moon, Sun } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
 } from "@astryxdesign/core/DropdownMenu";
-import { Icon, type IconProps } from "@astryxdesign/core/Icon";
+import { Icon } from "@astryxdesign/core/Icon";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { useMediaQuery } from "@astryxdesign/core/hooks";
 import { HStack } from "@astryxdesign/core/Layout";
+import { icons } from "../components/icons.ts";
 import { isLocale, localeName, locales, t } from "../lib/i18n.ts";
 import { usePreferences } from "./preferences.ts";
 import { layout } from "../themes/site/layout.ts";
 
 /**
- * Flips light and dark relative to what is shown, as BoothDex's ColorModeToggle; until the first
- * press the page follows the system.
+ * Flips light and dark relative to what is shown; until the first press the page follows the system.
  */
-export function ColorModeToggle({ iconSize = "md" }: { iconSize?: "sm" | "md" }) {
+export function ColorModeToggle({ size = "md" }: { size?: "sm" | "md" }) {
   const { mode, setMode } = usePreferences();
   const prefersDark = useMediaQuery("(prefers-color-scheme: dark)");
   const isDark = mode === "dark" || (mode === "system" && prefersDark);
@@ -26,7 +26,8 @@ export function ColorModeToggle({ iconSize = "md" }: { iconSize?: "sm" | "md" })
       label={label}
       tooltip={label}
       variant="ghost"
-      icon={<Icon icon={isDark ? Sun : Moon} size={iconSize} />}
+      size={size}
+      icon={<Icon icon={isDark ? Sun : Moon} size={size} />}
       onClick={() => setMode(isDark ? "light" : "dark")}
     />
   );
@@ -47,26 +48,38 @@ function LanguageOptions() {
   );
 }
 
-const trigger = (label: string, icon: IconProps["icon"]) => ({
-  label,
-  tooltip: label,
-  icon: <Icon icon={icon} size="md" />,
-  isIconOnly: true,
-  variant: "ghost" as const,
-});
+export function LanguageMenu({
+  size = "md",
+  alignment = "end",
+}: {
+  size?: "sm" | "md";
+  alignment?: "start" | "end";
+}) {
+  const label = t("app.locale.label");
+  return (
+    <DropdownMenu
+      menuMaxHeight={layout.menuMaxHeight}
+      button={{
+        label,
+        tooltip: label,
+        icon: <Icon icon={icons.language} size={size} />,
+        isIconOnly: true,
+        variant: "ghost",
+        size,
+      }}
+      hasChevron={false}
+      alignment={alignment}
+    >
+      <LanguageOptions />
+    </DropdownMenu>
+  );
+}
 
 export function PreferenceMenus() {
   return (
     <HStack gap={1} vAlign="center">
-      <ColorModeToggle />
-      <DropdownMenu
-        menuMaxHeight={layout.menuMaxHeight}
-        button={trigger(t("app.locale.label"), Languages)}
-        hasChevron={false}
-        alignment="end"
-      >
-        <LanguageOptions />
-      </DropdownMenu>
+      <LanguageMenu size="sm" />
+      <ColorModeToggle size="sm" />
     </HStack>
   );
 }

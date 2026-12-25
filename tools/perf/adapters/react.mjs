@@ -12,7 +12,7 @@
 // Astryx AppShell renders the page area as <div role="main">, not <main>.
 
 const pageReady =
-  "(() => { const m = document.querySelector('[role=main]'); const h = m && m.querySelector('h1'); return !!h && h.textContent.trim().startsWith(ctx.title) && !m.querySelector('[aria-busy=\"true\"]') && !m.querySelector('.astryx-skeleton'); })()";
+  "(() => { const m = document.querySelector('[role=main]'); const h = m && m.querySelector('h1, [aria-level=\"1\"]'); return !!h && h.textContent.trim().startsWith(ctx.title) && !m.querySelector('[aria-busy=\"true\"]') && !m.querySelector('.astryx-skeleton'); })()";
 
 /** Account rows of the Accounts table: each has its selection checkbox (group headers do not). */
 const rows = "[role=main] tbody tr:has(input[type=checkbox])";
@@ -29,7 +29,7 @@ export default {
     // The sign-in Connect button is type="button"; Enter in the field submits through onEnter.
     submit: 'form button:has-text("Connect")',
     // Shown once the session is open.
-    done: "[role=main] h1",
+    done: '[role=main] :is(h1, [aria-level="1"])',
     // Shown when sign-in is refused.
     error: "form [role=alert]",
   },

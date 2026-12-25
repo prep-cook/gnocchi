@@ -57,6 +57,7 @@ export function useRuleRemoval(
   );
   return {
     dialog,
+    isOpen: asking !== null,
     ask: (row: RuleRow) => new Promise<boolean>((done) => setAsking({ row, done })),
   };
 }

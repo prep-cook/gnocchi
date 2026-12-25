@@ -1,14 +1,18 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useAvailable } from "../../components/MissingActions.tsx";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { focusManager, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useAvailable } from "../../app/useAvailable.ts";
 import { listErrorLogs, readLogs, readRequestLog } from "../../lib/api/logs.ts";
+import { drainUsageQueue, type UsageRecord } from "../../lib/api/observability.ts";
 import { routes } from "../../lib/api/routes.ts";
 import { appendPage, type Tail } from "./lines.ts";
+import { drains } from "./live.ts";
 
 export const logKeys = {
   tail: ["logs", "tail"] as const,
   requests: ["logs", "request"] as const,
   request: (id: string) => ["logs", "request", id] as const,
   errors: ["logs", "errors"] as const,
+  queue: ["logs", "usage-queue"] as const,
 };
 
 const FOLLOW_MS = 3_000;
@@ -53,3 +57,68 @@ export const useErrorLogs = (isShown: boolean) =>
     queryFn: async ({ signal }) => (await listErrorLogs(signal)).files,
     enabled: isShown,
   });
+
+const DRAIN_MS = 3_000;
+
+/** Whether the browser tab is shown, as TanStack's focus manager tracks it. */
+const useShown = () =>
+  useSyncExternalStore(
+    (changed) => focusManager.subscribe(changed),
+    () => focusManager.isFocused(),
+  );
+
+type Handlers = {
+  onBatch: (batch: (UsageRecord | string)[]) => void;
+  onError: (error: unknown) => void;
+};
+
+/**
+ * The reads of the usage queue: up to 500 records every 3 s while `isOpen`. The server removes what
+ * it hands out, so a read that was sent is never cancelled: its records go to `onBatch` whatever
+ * happened meanwhile. They are not cached, and a failure is not retried. A read that waits for the
+ * network outlives `enabled`, so it asks what `follow` was last told just before it goes out.
+ */
+export function queueDrain() {
+  let canRead = false;
+  return {
+    /** Tells the reads whether they may go out; the returned function stops them. */
+    follow: (isOpen: boolean) => {
+      canRead = isOpen;
+      return () => void (canRead = false);
+    },
+    query: (isOpen: boolean, { onBatch, onError }: Handlers) => ({
+      queryKey: logKeys.queue,
+      queryFn: async () => {
+        if (!canRead) return 0;
+        try {
+          const batch = await drainUsageQueue(500);
+          onBatch(batch);
+          return batch.length;
+        } catch (error) {
+          onError(error);
+          throw error;
+        }
+      },
+      enabled: isOpen,
+      refetchInterval: DRAIN_MS,
+      refetchIntervalInBackground: false,
+      refetchOnWindowFocus: false,
+      retry: false,
+      gcTime: 0,
+    }),
+  };
+}
+
+/** Takes the records off the server's usage queue while `drains` allows. */
+export function useUsageDrain({
+  isLive,
+  isOpenTab,
+  ...handlers
+}: { isLive: boolean; isOpenTab: boolean } & Handlers) {
+  const isVisible = useShown();
+  const isOpen = drains({ isLive, isOpenTab, isVisible });
+  const [drain] = useState(queueDrain);
+  // Declared before the query, whose first read then finds that it may go out.
+  useEffect(() => drain.follow(isOpen), [drain, isOpen]);
+  useQuery(drain.query(isOpen, handlers));
+}

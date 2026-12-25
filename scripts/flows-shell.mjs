@@ -1,0 +1,70 @@
+// The flows of flows-check.mjs in the frame around every page: side nav, title row, sign-in and a
+// lost server.
+import assert from "node:assert/strict";
+import { KEY, dialog, shows } from "./flows-kit.mjs";
+import { pageTitle } from "./page-title.mjs";
+import { signIn } from "./sign-in.mjs";
+
+// The side nav's pages, each with the title of its page, its address and whether it is a route of
+// its own rather than the second view of one.
+const PAGES = [
+  ["Overview", "#overview", true],
+  ["Needs handling", "#attention", true],
+  ["Accounts", "#accounts", true],
+  ["Client keys", "#clients", true],
+  ["Models", "#models", true],
+  ["Payload rules", "#models?view=payload", false],
+  ["Usage", "#activity", true],
+  ["Logs", "#activity?view=logs", false],
+];
+
+export const shellFlows = {
+  async "every side bar entry opens its page, with the title at one place"({ open }) {
+    const page = await open("overview");
+    const nav = page.getByRole("navigation", { name: "Side navigation" });
+    const places = [];
+    for (const [name, hash, isRoute] of [...PAGES.slice(1), PAGES[0]]) {
+      // The entry that needs handling carries its count.
+      await nav.getByRole("link", { name: new RegExp(`^${name}( \\d+)?$`) }).click();
+      await page.waitForURL((url) => url.hash === hash);
+      const title = pageTitle(page, name);
+      await title.waitFor();
+      const box = await title.boundingBox();
+      places.push(`${Math.round(box.x)},${Math.round(box.y + box.height / 2)}`);
+      // A view of the same route is not a new page: the focus stays on its link.
+      if (isRoute)
+        await page.waitForFunction(() =>
+          document.activeElement?.matches('[role=main] :is(h1, [aria-level="1"])'),
+        );
+    }
+    assert.equal(new Set(places).size, 1, `titles at ${places.join(" ")}`);
+    await nav.getByRole("button", { name: "Settings" }).click();
+    await dialog(page).getByRole("heading", { name: "Routing" }).waitFor();
+  },
+
+  async "a wrong key is said, and the right one signs in after it"({ visit }) {
+    const page = await visit("overview");
+    await signIn(page, "wrong");
+    await shows(page, "Wrong key.");
+    assert.equal(await page.getByRole("navigation").count(), 0);
+    await signIn(page, KEY);
+    await pageTitle(page, "Overview").waitFor();
+  },
+
+  async "a banner says that the server is gone, and leaves when it answers"({ open }) {
+    const page = await open("overview");
+    const banner = page.getByRole("alert").filter({ hasText: "Connection lost" });
+    await page.getByRole("heading", { name: "Accounts available" }).waitFor();
+    assert.equal(await banner.count(), 0);
+    const down = (route) => route.abort();
+    await page.route("**/healthz", down);
+    await page.route("**/admin/v0/**", down);
+    await page.getByRole("link", { name: "Client keys", exact: true }).click();
+    await banner.waitFor();
+    await page.unroute("**/healthz", down);
+    await page.unroute("**/admin/v0/**", down);
+    // The banner's own check asks every 10 s.
+    await banner.waitFor({ state: "detached", timeout: 15_000 });
+    await page.getByRole("button", { name: /^Actions for Key 1/ }).waitFor();
+  },
+};

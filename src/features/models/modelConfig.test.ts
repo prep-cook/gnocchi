@@ -3,17 +3,15 @@ import { test } from "node:test";
 import {
   aliasProblems,
   aliasStart,
-  kilo,
+  inStepOrder,
   matchesQuery,
   modelRows,
   modelStepOf,
-  newAlias,
-  pageItems,
-  pageOf,
   readList,
   retarget,
   ruleRows,
   signedIn,
+  stateOf,
   takesAlias,
   wildcard,
   type AliasTarget,
@@ -32,13 +30,8 @@ test("readList reads a stored null and a missing key as the empty list", () => {
   assert.deepEqual(readList({}, "model-alias", "claude"), []);
 });
 
-test("an alias sets fork only when the original is kept", () => {
-  assert.deepEqual(newAlias("m", "a", true), { name: "m", alias: "a", fork: true });
-  assert.deepEqual(newAlias("m", "a", false), { name: "m", alias: "a" });
-});
-
 test("aliasProblems follows the server: required, same as upstream, taken, all ignoring case", () => {
-  const list = [newAlias("m", " Sonnet ", false)];
+  const list = [{ name: "m", alias: " Sonnet " }];
   assert.deepEqual(aliasProblems("", "", list), { name: "required", alias: "required" });
   assert.deepEqual(aliasProblems("x", "sonnet", list), { name: undefined, alias: "duplicate" });
   assert.deepEqual(aliasProblems("x", "SONNET", list), { name: undefined, alias: "duplicate" });
@@ -55,7 +48,10 @@ test("modelRows reads either limit spelling, its aliases and the pattern that hi
       { ...base, id: "Claude-3-Opus", context_length: 200_000, max_completion_tokens: 64_000 },
       { ...base, id: "g", display_name: "G", input_token_limit: 1_048_576 },
     ],
-    [newAlias(" claude-3-opus ", "opus", false), newAlias("g", "gee", true)],
+    [
+      { name: " claude-3-opus ", alias: "opus" },
+      { name: "g", alias: "gee", fork: true },
+    ],
     ["*-preview", "CLAUDE-3-*"],
   );
   assert.deepEqual(opus, {
@@ -70,9 +66,6 @@ test("modelRows reads either limit spelling, its aliases and the pattern that hi
   });
   assert.equal(gemini.name, "G");
   assert.equal(gemini.excludedBy, undefined);
-  assert.equal(kilo(gemini.context), "1M");
-  assert.equal(kilo(gemini.output), null);
-  assert.equal(kilo(512), "512");
 });
 
 test("wildcard matches as the server does", () => {
@@ -89,46 +82,28 @@ test("wildcard matches as the server does", () => {
     assert.equal(wildcard(p, v), ok, `${p} ${v}`);
 });
 
-test("ruleRows keeps each entry's stored index", () => {
-  const rows = ruleRows("codex", [newAlias("m", "a", true)], ["x", "y"]);
+test("ruleRows keeps each entry's stored index, and a key that outlives a removal above it", () => {
+  const alias = { name: "m", alias: "a", fork: true };
+  const rows = ruleRows("codex", [alias], ["x", "y"]);
   assert.deepEqual(
     rows.map((r) => r.confirmed),
-    [newAlias("m", "a", true), "x", "y"],
+    [alias, "x", "y"],
   );
   assert.deepEqual(
-    rows.map((r) => [r.kind, r.index, r.pattern, r.alias, r.fork]),
+    rows.map((r) => [r.kind, r.index, r.pattern, r.alias]),
     [
-      ["alias", 0, "m", "a", true],
-      ["excluded", 0, "x", undefined, undefined],
-      ["excluded", 1, "y", undefined, undefined],
+      ["alias", 0, "m", "a"],
+      ["excluded", 0, "x", undefined],
+      ["excluded", 1, "y", undefined],
     ],
   );
+  assert.equal(ruleRows("codex", [], ["y"])[0]?.key, rows[2]?.key);
 });
 
 test("matchesQuery looks at every text, ignoring case and outer spaces", () => {
   assert.equal(matchesQuery(["claude-opus", "Opus Four"], "  OPUS "), true);
   assert.equal(matchesQuery(["claude-opus", undefined], "four"), false);
   assert.equal(matchesQuery([], "  "), true);
-});
-
-test("pageOf clamps the page and slices 20 rows", () => {
-  const rows = Array.from({ length: 45 }, (_, i) => i);
-  assert.deepEqual(pageOf(rows, 3), { page: 3, rows: [40, 41, 42, 43, 44] });
-  assert.equal(pageOf(rows, 9).page, 3);
-  assert.equal(pageOf(rows, Number.NaN).page, 1);
-  assert.deepEqual(pageOf([], 2), { page: 1, rows: [] });
-});
-
-test("token counts read the same in every language", async () => {
-  const { setLocale } = await import("../../lib/i18n.ts");
-  try {
-    assert.equal(kilo(1500), "1.5K");
-    assert.equal(kilo(1_048_576), "1M");
-    setLocale("zh-CN");
-    assert.equal(kilo(200_000), "200K");
-  } finally {
-    setLocale("en");
-  }
 });
 
 test("an alias is offered for the families that have a signed-in account", () => {
@@ -152,33 +127,26 @@ test("an API key stored as an account file is not a signed-in account", () => {
   assert.deepEqual([...(usable ?? [])], ["codex", "vertex"]);
 });
 
-test("the alias form keeps the provider a model was chosen under", () => {
-  const empty: AliasTarget = { picked: null, typed: "", resets: 0 };
-  const model = { id: "m", label: "m" };
-  // Until something is chosen the provider may still follow the accounts.
-  assert.equal(retarget(empty, "claude", { typed: "" }).channel, undefined);
-  assert.equal(retarget(empty, "claude", { picked: null }).channel, undefined);
-  const picked = retarget(empty, "claude", { picked: model });
-  assert.deepEqual(picked, { channel: "claude", picked: model, typed: "", resets: 0 });
-  assert.equal(retarget(empty, "claude", { typed: "m" }).channel, "claude");
+test("the alias form keeps the provider a model was typed under", () => {
+  const empty: AliasTarget = { model: "" };
+  // Until something is typed the provider may still follow the accounts.
+  assert.equal(retarget(empty, "claude", { model: " " }).channel, undefined);
+  const typed = retarget(empty, "claude", { model: "m" });
+  assert.deepEqual(typed, { channel: "claude", model: "m" });
   // Taking the model away does not hand the choice back, nor does a later default change it.
-  assert.equal(retarget(picked, "codex", { picked: null }).channel, "claude");
-  assert.equal(retarget(picked, "codex", { typed: "n" }).channel, "claude");
+  assert.equal(retarget(typed, "codex", { model: "" }).channel, "claude");
+  assert.equal(retarget(typed, "codex", { model: "n" }).channel, "claude");
 });
 
-test("a new provider in the alias form drops the picked and the typed model", () => {
-  const chosen: AliasTarget = {
-    channel: "claude",
-    picked: { id: "m", label: "m" },
-    typed: "m",
-    resets: 0,
-  };
-  assert.deepEqual(retarget(chosen, "claude", { channel: "codex" }), {
+test("a new provider in the alias form drops the model", () => {
+  const typed: AliasTarget = { channel: "claude", model: "m" };
+  assert.deepEqual(retarget(typed, "claude", { channel: "codex" }), {
     channel: "codex",
-    picked: null,
-    typed: "",
-    resets: 1,
+    model: "",
   });
+  // One that a row opened the form with was never typed, and goes too.
+  assert.equal(retarget({ model: "m" }, "claude", { channel: "codex" }).model, "");
+  assert.deepEqual(retarget(typed, "claude", { channel: "claude" }), typed);
 });
 
 test("the alias form saves nothing while the accounts load, and any family when they cannot be read", () => {
@@ -212,36 +180,25 @@ test("a model nothing can serve needs a look, unless the operator excluded it ev
 test("a model of a provider that was never connected is no task, so it is listed last", () => {
   assert.equal(modelStepOf(row("a", { down: none })), "unconnected");
   assert.equal(modelStepOf(row("a", { down: none, excludedBy: "a" })), "excluded");
-  const unlisted = { why: "unlisted", to: "why", href: "#accounts?view=providers" } as const;
+  const unlisted = {
+    why: "unlisted",
+    to: "why",
+    href: "#accounts?provider=claude&tab=keys",
+  } as const;
   assert.equal(modelStepOf(row("a", { down: unlisted })), "unlisted");
   const hidden = row("hidden", { excludedBy: "h*" });
   const limited = row("limited", { down: unlisted });
-  const rows = [row("none", { down: none }), limited, hidden, row("off", { down })];
-  const listed = pageItems(rows, 1, new Set()).items.flatMap((i) =>
-    i.kind === "model" ? [i.row.id] : [],
+  const rows = [row("none", { down: none }), limited, hidden, row("off", { down }), row("ok")];
+  assert.deepEqual(
+    inStepOrder(rows).map((r) => r.id),
+    ["off", "ok", "hidden", "limited", "none"],
   );
-  assert.deepEqual(listed, ["off", "hidden", "limited", "none"]);
 });
 
-test("the models are listed by group, each page under the headers of the rows it has", () => {
-  const rows = [
-    row("hidden", { excludedBy: "h*" }),
-    ...Array.from({ length: 21 }, (_, i) => row(`m${i}`)),
-    row("dead", { down }),
-  ];
-  const brief = (page: number, folded: Parameters<typeof pageItems>[2] = new Set()) => {
-    const { items, total } = pageItems(rows, page, folded);
-    const heads = items.flatMap((i) => (i.kind === "step" ? [`${i.step} ${i.count}`] : []));
-    return { heads, models: items.length - heads.length, total };
-  };
-  assert.deepEqual(brief(1), { heads: ["down 1", "available 21"], models: 20, total: 23 });
-  assert.deepEqual(brief(2), { heads: ["available 21", "excluded 1"], models: 3, total: 23 });
-  // A folded group keeps its header, on the one page where its rows would start.
-  const isFolded = new Set(["available"] as const);
-  const heads = ["down 1", "available 21", "excluded 1"];
-  assert.deepEqual(brief(1, isFolded), { heads, models: 2, total: 2 });
-  const all = new Set(["down", "available", "excluded"] as const);
-  assert.deepEqual(brief(1, all), { heads, models: 0, total: 0 });
-  const [first] = pageItems(rows, 1, new Set()).items.slice(1);
-  assert.equal(first?.key, "claude/dead");
+test("only a model that a person has to put right is marked for attention", () => {
+  const state = (why: "act" | "wait" | "off") => stateOf(row("a", { down: { ...down, why } }));
+  assert.deepEqual([state("act"), state("wait"), state("off")], ["attention", "waiting", "off"]);
+  assert.equal(stateOf(row("a")), "ready");
+  assert.equal(stateOf(row("a", { excludedBy: "a" })), "off");
+  assert.equal(stateOf(row("a", { excludedBy: "a", isPartial: true })), "info");
 });

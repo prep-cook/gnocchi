@@ -6,5 +6,8 @@ import { families, type Family } from "../lib/providerGroups.ts";
 
 export const isFamily = (value: unknown): value is Family => families.includes(value as Family);
 
+/** A provider's name, whether it is known for its accounts or its API keys. */
+export const providerName = (id: string) => (isFamily(id) ? familyName(id) : label(id));
+
 export const familyName = (family: Family) =>
   family === "openai-compatibility" ? t("providers.family.openaiCompatibility") : label(family);

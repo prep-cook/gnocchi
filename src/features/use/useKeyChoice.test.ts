@@ -9,12 +9,13 @@ const { selectedClientKey, selectedPlaintext } = await import("./useKeyChoice.ts
 const first: ClientKey = { id: "client-a", ord: 0, rev: 2, spec: { key: "$secret" } };
 const second: ClientKey = { id: "client-b", ord: 1, rev: 3, spec: { key: "$secret" } };
 
-test("client selection follows resource IDs through reordering and deletion", () => {
+test("client selection follows resource IDs, and never puts another key in place of a gone one", () => {
   assert.equal(selectedClientKey([first, second], second.id), second);
   assert.equal(selectedClientKey([second, first], second.id), second);
   assert.equal(selectedClientKey([second], second.id), second);
-  assert.equal(selectedClientKey([first], second.id), first);
-  assert.equal(selectedClientKey([first, second], "1"), first);
+  assert.equal(selectedClientKey([first], second.id), undefined);
+  assert.equal(selectedClientKey([first, second], "1"), undefined);
+  assert.equal(selectedClientKey([first, second], undefined), first);
   assert.equal(selectedClientKey(undefined, second.id), undefined);
   assert.equal(selectedClientKey([], second.id), undefined);
 });

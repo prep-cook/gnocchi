@@ -1,73 +1,68 @@
 import type { ReactNode } from "react";
 import { VStack } from "@astryxdesign/core/Layout";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Table, type TableColumn } from "@astryxdesign/core/Table";
 import { layout } from "../themes/site/layout.ts";
 import { roles } from "../themes/site/roles.ts";
-import { TwoLines } from "./TwoLines.tsx";
+import { Bone, LineSkeleton } from "./LineSkeleton.tsx";
 
-/** A table row whose `item` is null while the table's data loads. */
-export type LoadingRow<T> = { id: string; item: T | null };
-
-/** Three placeholder rows, so a loading table keeps its shape. */
-export const placeholderRows: LoadingRow<never>[] = [
-  { id: "a", item: null },
-  { id: "b", item: null },
-  { id: "c", item: null },
-];
-
-/** A `renderCell` that draws `render(item)`, or a value-sized skeleton on a placeholder row. */
-export const loadingCell =
-  <T,>(render: (item: T) => ReactNode) =>
-  ({ item }: LoadingRow<T>) =>
-    item === null ? (
-      <Skeleton width={layout.valueSkeleton.width} height={layout.valueSkeleton.height} />
-    ) : (
-      render(item)
-    );
-
-const LIST_LOADING_ROWS = 8;
-const listPlaceholders = Array.from({ length: LIST_LOADING_ROWS }, (_, i) => ({ key: String(i) }));
-const GROUP = "group";
-const groupedPlaceholders = [{ key: GROUP }, ...listPlaceholders];
-
-const twoLineCell = (r: { key: string }) => (
-  <TwoLines
-    first={<Skeleton width="100%" height={layout.valueSkeleton.height} index={Number(r.key)} />}
-    second={"\u00a0"}
-  />
+/** Named once for a screen reader; the grey shapes inside say nothing. */
+const Busy = ({ label, children }: { label: string; children: ReactNode }) => (
+  <VStack gap={roles.gap.card} role="status" aria-busy aria-label={label}>
+    {children}
+  </VStack>
 );
 
-/** The first row of a grouped list is a group's header: one short line, in the first column. */
-const groupedCell = (isFirst: boolean) => (r: { key: string }) =>
-  r.key !== GROUP
-    ? twoLineCell(r)
-    : isFirst && (
-        <Skeleton width={layout.valueSkeleton.width} height={layout.valueSkeleton.height} />
-      );
+type ShapeRow = { id: string };
+const shapeRows: ShapeRow[] = Array.from({ length: 6 }, (_, i) => ({ id: String(i) }));
+
+const buttonShape = <Bone width={layout.rowControl} height={layout.rowControl} radius={2} />;
+
+/** The line of a cell, and in a phone's first column the line folded under it. */
+function LineShape({ row, isFirst, lines }: { row: number; isFirst: boolean; lines: 1 | 2 }) {
+  const { first, second, other } = layout.tableSkeleton;
+  const width = isFirst ? first[row % first.length] : other;
+  return (
+    <VStack gap={1}>
+      <LineSkeleton role="body" width={width} index={row} />
+      {isFirst && lines === 2 && <LineSkeleton role="supporting" width={second} index={row} />}
+    </VStack>
+  );
+}
 
 /**
- * A credential list's shape while its first read is pending (Accounts, Provider keys): its
- * columns over eight skeleton rows of two lines, so the rows land where the skeleton was.
+ * A table on its way: the loaded table's own columns over grey lines, with a button in the column
+ * `actions`. `lines`: those of the first column, two where a phone folds the rest under it.
  */
-export function ListSkeleton({
+export function LoadingTable<T extends Record<string, unknown>>({
   label,
   columns,
-  isGrouped = false,
+  lines = 1,
 }: {
   label: string;
-  columns: { key: string; header: string; width: TableColumn<{ key: string }>["width"] }[];
-  isGrouped?: boolean;
+  columns: TableColumn<T>[];
+  lines?: 1 | 2;
 }) {
+  const shapes = columns.map(({ key, header, width, align }, i): TableColumn<ShapeRow> => ({
+    key,
+    header,
+    width,
+    align,
+    renderCell: ({ id }) =>
+      key === "actions" ? (
+        buttonShape
+      ) : (
+        <LineShape row={Number(id)} isFirst={i === 0} lines={lines} />
+      ),
+  }));
   return (
-    <VStack gap={0} aria-busy aria-label={label}>
-      <Table
-        data={isGrouped ? groupedPlaceholders : listPlaceholders}
-        columns={columns.map((c, i) => ({ ...c, renderCell: groupedCell(i === 0) }))}
-        idKey="key"
+    <Busy label={label}>
+      <Table<ShapeRow>
+        data={shapeRows}
+        columns={shapes}
+        idKey="id"
         density={roles.table.density}
         dividers="rows"
       />
-    </VStack>
+    </Busy>
   );
 }

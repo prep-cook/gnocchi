@@ -5,7 +5,7 @@ import { fakeServer } from "./fakeServer.testSupport.ts";
 const server = fakeServer();
 const { connect } = await import("./client.ts");
 // The fake server must install location before the client reads its module-level base URL.
-const { ConfigChangedError, patchResource, readResource, replaceResource, revealProviderKey } =
+const { ConfigChangedError, patchResource, readResource, replaceResource } =
   await import("./config.ts");
 const { createClientKey, deleteClientKey, listClientKeys, revealClientKey } =
   await import("./clientKeys.ts");
@@ -53,27 +53,16 @@ test("client creation and deletion use resource identity and revision", async ()
   });
 });
 
-test("explicit reveal joins client and provider child identities, not list positions", async () => {
+test("explicit reveal finds the key by its identity, not its list position", async () => {
   server.sent.length = 0;
   server.answer = () =>
     Response.json({
       resources: [
         { kind: "client-key", id: "other", spec: { key: "wrong" } },
-        {
-          kind: "provider",
-          id: "provider-stable",
-          spec: {
-            keys: [
-              { "@id": "other-child", "api-key": "wrong-provider-key" },
-              { "@id": "child-stable", "api-key": "actual-provider-key" },
-            ],
-          },
-        },
         { kind: "client-key", id: resource.id, spec: { key: "actual-client-key" } },
       ],
     });
   assert.equal(await revealClientKey(resource.id), "actual-client-key");
-  assert.equal(await revealProviderKey("provider-stable", "child-stable"), "actual-provider-key");
   assert.ok(
     server.sent.every(
       ({ url }) =>
@@ -81,7 +70,6 @@ test("explicit reveal joins client and provider child identities, not list posit
         url.searchParams.get("include_secrets") === "true",
     ),
   );
-  await assert.rejects(revealProviderKey("provider-stable", "gone-child"), ConfigChangedError);
 });
 
 test("resource writes reject a stale revision without retry", async () => {

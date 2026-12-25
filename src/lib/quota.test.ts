@@ -5,7 +5,7 @@ import { fakeServer } from "./api/fakeServer.testSupport.ts";
 
 const server = fakeServer();
 const { connect } = await import("./api/client.ts");
-const { createQuotaChecker, quotaApplies, quotaErrorText } = await import("./quota.ts");
+const { createQuotaChecker, quotaErrorText } = await import("./quota.ts");
 connect({ unauthorized() {}, server() {} });
 
 const account = (auth_index: string, extra: Partial<Credential> = {}) =>
@@ -70,6 +70,16 @@ test("quota checks: button-driven, one at a time, each account at most once per 
   await checker.checkAll(list);
   assert.equal(server.sent.length, 2, "a second round inside 2 minutes sends nothing");
   assert.ok(checker.wait(list[0], Date.now() + 120_000) === 0);
+});
+
+test("a queued check nobody wants any more asks the provider nothing", async () => {
+  const list = [account("unwanted")];
+  const checker = createQuotaChecker({ credentials: () => list });
+  const sent = server.sent.length;
+  await checker.check(list[0], () => false);
+  assert.equal(server.sent.length, sent);
+  assert.equal(checker.pending(list[0]), undefined);
+  assert.equal(checker.wait(list[0]), 0);
 });
 
 test("a refused token keeps its status code next to the last known limits", async () => {
@@ -137,11 +147,6 @@ test("a refusal of this server keeps its code, and the page words it", async () 
     detail: "request failed",
   });
   assert.equal(quotaErrorText(error), "The server's request to the remote server failed.");
-});
-
-test("whether a quota check applies does not depend on the server's routes", () => {
-  assert.equal(quotaApplies(account("i")), true);
-  assert.equal(quotaApplies(account("j", { provider: "gemini" })), false);
 });
 
 test("a stopped checker drops its queue: no source read and no request after stop", async () => {

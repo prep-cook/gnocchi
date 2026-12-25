@@ -1,4 +1,4 @@
-// The settings-dialog template's row idiom: a muted card of divided rows, each row a name and its
+// The rows of the settings dialog: a muted card of divided rows, each row a name and its
 // explanation with the control beside it, or under it once the panel is narrow.
 
 import { Children, type ReactNode } from "react";
@@ -8,6 +8,21 @@ import { Divider } from "@astryxdesign/core/Divider";
 import { Icon, type IconProps } from "@astryxdesign/core/Icon";
 import { HStack, Stack, StackItem, VStack } from "@astryxdesign/core/Layout";
 import { Text } from "@astryxdesign/core/Text";
+import { roles } from "../../themes/site/roles.ts";
+
+/** One setting, as the dialog lists it and its search finds it. */
+export type SettingsEntry = {
+  id: string;
+  title: string;
+  hint?: string;
+  icon: IconProps["icon"];
+  control: ReactNode;
+  /** The hint changes while the dialog is open, so a change is read out. */
+  isLive?: boolean;
+};
+
+/** Settings that stand on one card. */
+export type SettingsGroup = { title: string; entries: SettingsEntry[] };
 
 /** The panel column rows measure themselves against. */
 const PANEL_CONTAINER = "settings-panel";
@@ -36,15 +51,13 @@ export const row = stylex.create({
 });
 
 /** A filled, divided group of rows; the rows carry the inset, so the card has none. */
-export function SettingsCard({ title, children }: { title?: string; children: ReactNode }) {
+export function SettingsCard({ title, children }: { title: string; children: ReactNode }) {
   const rows = Children.toArray(children);
   return (
     <VStack gap={1.5}>
-      {title != null && (
-        <Text type="supporting" weight="semibold" color="secondary">
-          {title}
-        </Text>
-      )}
+      <Text type="supporting" weight={roles.textWeight.emphasis} color="secondary">
+        {title}
+      </Text>
       <Card padding={0} width="100%" variant="muted">
         <VStack as="ul" role="list" gap={0}>
           {rows.map((item, index) => (
@@ -63,17 +76,7 @@ export function SettingsCard({ title, children }: { title?: string; children: Re
  * One setting: icon, name and explanation, then the control. Pass the control `isLabelHidden`: the
  * row is its visible label.
  */
-export function SettingsRow({
-  title,
-  description,
-  icon,
-  control,
-}: {
-  title: string;
-  description?: ReactNode;
-  icon: IconProps["icon"];
-  control?: ReactNode;
-}) {
+export function SettingsRow({ title, hint, icon, control, isLive }: Omit<SettingsEntry, "id">) {
   return (
     <VStack padding={ROW_PADDING} gap={2}>
       <Stack xstyle={row.line}>
@@ -85,15 +88,15 @@ export function SettingsRow({
             </VStack>
             <VStack gap={0.5}>
               <Text type="label">{title}</Text>
-              {description != null && (
-                <Text type="supporting" color="secondary">
-                  {description}
+              {hint && (
+                <Text type="supporting" color="secondary" role={isLive ? "status" : undefined}>
+                  {hint}
                 </Text>
               )}
             </VStack>
           </HStack>
         </StackItem>
-        {control != null && <VStack xstyle={row.control}>{control}</VStack>}
+        <VStack xstyle={row.control}>{control}</VStack>
       </Stack>
     </VStack>
   );

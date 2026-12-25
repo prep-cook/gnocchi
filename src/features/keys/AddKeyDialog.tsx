@@ -1,63 +1,72 @@
 import { useState } from "react";
 import { Button } from "@astryxdesign/core/Button";
-import { HStack, VStack } from "@astryxdesign/core/Layout";
+import { useClipboard } from "@astryxdesign/core/hooks";
+import { Icon } from "@astryxdesign/core/Icon";
+import { VStack } from "@astryxdesign/core/Layout";
+import { TextInput } from "@astryxdesign/core/TextInput";
+import { useClientKeyWrite } from "../../app/serverQueries.ts";
+import { useAction } from "../../app/useAction.ts";
 import { FormDialog } from "../../components/FormDialog.tsx";
-import { KeyField } from "../../components/KeyField.tsx";
+import { icons } from "../../components/icons.ts";
+import { createClientKey } from "../../lib/api/clientKeys.ts";
 import { keyProblem, newKey } from "../../lib/clientKeys.ts";
 import { t } from "../../lib/i18n.ts";
+import { notify } from "../../lib/notify.ts";
 
-/** The add-key form. Mounted only while open, so every opening starts empty. */
-export function AddKeyDialog({
-  busy,
-  add,
-  onClose,
-}: {
-  busy: boolean;
-  /** Creates one resource; true when it was stored. */
-  add: (key: string) => Promise<boolean>;
-  onClose: () => void;
-}) {
-  const [draft, setDraft] = useState("");
+/**
+ * The add-key form, opening with a new random key shown in full; adding also copies it, the one
+ * time it is on screen unasked. Mounted only while open, so every opening makes a new key.
+ */
+export function AddKeyDialog({ onClose }: { onClose: () => void }) {
+  const action = useAction("keys");
+  const write = useClientKeyWrite(action);
+  const { copy } = useClipboard();
+  const [draft, setDraft] = useState(newKey);
   const [error, setError] = useState("");
+
+  const edit = (value: string) => {
+    setDraft(value);
+    setError("");
+  };
 
   const submit = async () => {
     const key = draft.trim();
     const problem = keyProblem(key);
     if (problem === "required") return setError(t("keys.add.required"));
     if (problem === "spaces") return setError(t("app.clientKey.spaces"));
-    if (await add(key)) onClose();
+    let copied = false;
+    const added = await write(async () => {
+      await createClientKey(key);
+      copied = await copy(key);
+    });
+    if (!added) return;
+    if (copied) action.saved(t("keys.add.copied"));
+    else notify("error", t("keys.add.copyFailed"));
+    onClose();
   };
 
   return (
     <FormDialog
-      title={t("keys.add.title")}
+      title={t("keys.page.add")}
       submitLabel={t("keys.add.submit")}
-      busy={busy}
+      busy={action.busy}
       onSubmit={() => void submit()}
       onClose={onClose}
     >
-      <VStack gap={3}>
-        <KeyField
+      <VStack gap={3} hAlign="start">
+        <TextInput
           label={t("keys.add.field")}
-          kind="new"
-          secret={draft}
-          failure={error}
-          onChange={(value) => {
-            setDraft(value);
-            setError("");
-          }}
-          submit={() => void submit()}
+          width="100%"
+          value={draft}
+          status={error ? { type: "error", message: error } : undefined}
+          onChange={edit}
+          onEnter={() => void submit()}
         />
-        <HStack>
-          <Button
-            label={t("keys.add.generate")}
-            variant="secondary"
-            onClick={() => {
-              setDraft(newKey());
-              setError("");
-            }}
-          />
-        </HStack>
+        <Button
+          label={t("keys.add.regenerate")}
+          icon={<Icon icon={icons.refresh} size="sm" />}
+          onClick={() => edit(newKey())}
+        />
       </VStack>
     </FormDialog>
   );

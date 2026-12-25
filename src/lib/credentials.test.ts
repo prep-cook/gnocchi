@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
-import { accountRow, buckets, credName, credState, label, level, sumBuckets, upstreamMessage, type Bar, type Limits } from "./credentials.ts";
+import { accountRow, buckets, credName, credState, label, sumBuckets, upstreamMessage, type Limits } from "./credentials.ts";
 import type { Window, WindowLabel } from "./quotaWindows.ts";
 
 const now = Date.parse("2026-10-02T12:00:00Z");
@@ -41,11 +41,6 @@ test("traffic buckets: absent history stays absent; sums align to the newest buc
   assert.deepEqual(sumBuckets([a, null, b]), { total: [1, 13, 23], failed: [0, 1, 20] });
 });
 
-test("grille levels: zero is dark, any traffic is visible, the peak is full", () => {
-  assert.deepEqual([0, 1, 50, 51, 100].map((n) => level(n, 100)), [0, 1, 2, 3, 4]);
-  assert.equal(level(5, 0), 0);
-});
-
 test("expired sign-ins ask for a new sign-in; other errors stay errors", () => {
   assert.equal(credState({ status: "error", status_message: "refresh token was revoked" }, now).state, "signIn");
   assert.equal(credState({ status: "error", status_message: "upstream returned 401" }, now).state, "signIn");
@@ -53,68 +48,42 @@ test("expired sign-ins ask for a new sign-in; other errors stay errors", () => {
   assert.equal(credState({ unavailable: true, status_message: "upstream 503" }, now).state, "unavailable");
 });
 
-test("account rows: status words, honest unknowns, low, last used and weekly order", () => {
-  const traffic = (last: number) => Array.from({ length: 20 }, (_, i) => ({ success: i === last ? 2 : 0 }));
+test("account rows: honest unknowns, low, what is left and weekly order", () => {
   const w = (label: WindowLabel, used: number, inMs = 3_600_000) => ({ label, used, reset: at(inMs) });
   const session = { name: "session" } as const;
-  const checked = (windows: Window[], ago = 3 * 60_000) => ({ windows, at: now - ago });
-  const row = (a: object, q: Limits = null, live = true, source = true) =>
-    accountRow({ status: "active", ...a }, q, live, source, now);
-  const used = (bar: Bar) => ("window" in bar ? [bar.window.used, bar.staleFor] : bar.why);
-
-  // In use only for a ready account with a request in the latest bucket; never for a disabled one.
-  const serving = row({ recent_requests: traffic(19) });
-  assert.deepEqual([serving.serving, serving.word, serving.sub], [true, { kind: "inUse" }, { kind: "serving" }]);
-  assert.deepEqual(row({ disabled: true, recent_requests: traffic(19) }).word, { kind: "state" });
-  assert.deepEqual(row({ disabled: true }).sub, { kind: "notInRotation" });
-  assert.deepEqual(row({ recent_requests: traffic(16) }).last, { kind: "ago", ms: 30 * 60_000 });
-  assert.deepEqual(row({ recent_requests: traffic(19) }).last, { kind: "now" });
-  assert.deepEqual(row({ recent_requests: traffic(-1) }).last, { kind: "notIn", minutes: 200 });
-  assert.equal(row({}).last, null);
+  const checked = (windows: Window[]) => ({ windows, at: now });
+  const row = (a: object, q: Limits = null, source = true) => accountRow({ status: "active", ...a }, q, source, now);
 
   // Unknown quota says why and is never a number.
-  assert.equal(used(row({}).session), "notChecked");
-  assert.equal(used(row({}, { error: { reason: "status", status: 500 } }).weekly), "readFailed");
-  assert.equal(used(row({}, null, false, false).weekly), "noSource");
-  assert.equal(used(row({ disabled: true }, { error: { reason: "failed", code: "", detail: "x" } }).session), "notChecked");
-  assert.equal(used(row({}, checked([w(session, 40)])).weekly), "notReported");
-  assert.equal(used(row({}, checked([])).session), "noWindows");
-  assert.deepEqual(row({}).age, { kind: "never" });
-  assert.deepEqual(row({ disabled: true }).age, { kind: "disabled" });
+  assert.deepEqual([row({}).why, row({}).left], ["notChecked", null]);
+  assert.equal(row({}, { error: { reason: "status", status: 500 } }).why, "readFailed");
+  assert.equal(row({}, null, false).why, "noSource");
+  assert.equal(row({ disabled: true }, { error: { reason: "failed", code: "", detail: "x" } }).why, "notChecked");
+  assert.equal(row({}, checked([])).why, "noWindows");
+  assert.equal(row({}, checked([{ label: session, used: null, reset: "" }])).why, "notReported");
 
   // The all-models week wins over a scoped one listed first; it orders the rows.
   const claude = row({}, checked([w({ name: "weekModel", model: "Opus" }, 90, 86_400_000), w(session, 20), w({ name: "weekAll" }, 48, 2 * 86_400_000)]));
-  assert.deepEqual(used(claude.weekly), [48, null]);
   assert.equal(claude.next, now + 2 * 86_400_000);
-  assert.deepEqual(claude.age, { kind: "checked", at: now - 3 * 60_000 });
   assert.equal(row({}, checked([w(session, 20)])).next, Infinity);
-  const codex = row({}, checked([w({ name: "fiveHourLimit" }, 91, 47 * 60_000), w({ name: "weeklyLimit" }, 63)]), false);
-  assert.deepEqual([used(codex.session), codex.age], [[91, null], { kind: "seen", at: now - 3 * 60_000 }]);
-  // A Codex window of another length is weekly when it is about a week long.
+  // A Codex window of another length is weekly when it is about a week long; so is a Kimi one.
   const week = row({}, checked([w({ name: "lengthLimit", seconds: 7 * 86_400 + 3600 }, 12)]));
-  assert.deepEqual(used(week.weekly), [12, null]);
+  assert.equal(week.next, now + 3_600_000);
+  const kimi = row({}, checked([w({ text: "Pro · 5h" }, 90, 60_000), w({ text: "Pro · 7d" }, 30), w({ text: "Pro · monthly" }, 95, 60_000)]));
+  assert.equal(kimi.next, now + 3_600_000);
 
-  // Windows titled by text (Kimi limits) are recognised by their length; any reported window can make a row Low.
-  const kimi = row({}, checked([w({ text: "Pro · 5h" }, 90), w({ text: "Pro · 7d" }, 30), w({ text: "Pro · monthly" }, 95)]));
-  assert.deepEqual([used(kimi.session), used(kimi.weekly)], [[90, null], [30, null]]);
-  assert.deepEqual([kimi.low, kimi.sub], [true, { kind: "low", window: { text: "Pro · monthly" }, used: 95 }]);
-  // Low: a ready account at 85% or more of either window says which.
-  assert.deepEqual([codex.low, codex.sub], [true, { kind: "low", window: "session", used: 91 }]);
+  // The window with the least left counts, whichever it is; one past its limit has nothing left.
+  assert.deepEqual([kimi.left, kimi.low], [5, true]);
+  assert.equal(row({}, checked([w(session, 104)])).left, 0);
+  // Low: a ready account at 85% or more of any window.
   assert.equal(row({}, checked([w(session, 84.9), w({ name: "weeklyLimit" }, 10)])).low, false);
-  assert.deepEqual(row({}, checked([w(session, 8), w({ name: "weeklyLimit" }, 86)])).sub, { kind: "low", window: "weekly", used: 86 });
-  assert.deepEqual(row({}, checked([w(session, 8)])).sub, { kind: "canServe" });
-  // A Low row reads Low with the warning lamp and keeps its line while serving.
-  const busyLow = row({ recent_requests: traffic(19) }, checked([w(session, 92)]));
-  assert.deepEqual([busyLow.word, busyLow.lamp, busyLow.ready, busyLow.serving, busyLow.sub], [{ kind: "low" }, "warn", true, true, { kind: "low", window: "session", used: 92 }]);
+  assert.equal(row({}, checked([w(session, 8), w({ name: "weeklyLimit" }, 85)])).low, true);
   const cooling = row({ cooldowns: [{ scope: "credential", retry_at: at(20 * 60_000) }] }, checked([w(session, 100)]));
-  assert.deepEqual(cooling.word, { kind: "coolingUntil", until: now + 20 * 60_000 });
-  assert.deepEqual(cooling.sub, { kind: "coolingDown" });
-  assert.deepEqual([cooling.low, cooling.ready, cooling.attention], [false, false, false]);
+  assert.deepEqual([cooling.low, cooling.ready], [false, false]);
 
-  // Sign in again: the last numbers stay, marked with their age.
-  const refused = row({ status: "error", status_message: "401 unauthorized" }, checked([w(session, 41)], 3 * 3_600_000));
-  assert.deepEqual([refused.state.state, refused.sub, refused.stale, refused.attention], ["signIn", { kind: "tokenRefused" }, true, true]);
-  assert.deepEqual(used(refused.session), [41, 3 * 3_600_000]);
+  // Sign in again: the last numbers stay, marked as old.
+  const refused = row({ status: "error", status_message: "401 unauthorized" }, checked([w(session, 41)]));
+  assert.deepEqual([refused.state.state, refused.left, refused.stale], ["signIn", 59, true]);
 });
 
 test("credential name: server-masked accounts stay intact and labels take precedence", () => {
@@ -130,4 +99,11 @@ test("a disabled account's notice is not an upstream error", () => {
 
 test("the usage report's name for an Interactions key reads as the family does", () => {
   assert.equal(label("gemini-interactions"), label("interactions"));
+});
+
+test("an account switched off by the server needs a person; one the operator switched off does not", () => {
+  const off = (status_message?: string) => credState({ disabled: true, status_message }, now);
+  assert.equal(off().state, "disabled");
+  assert.equal(off("disabled via management API").state, "disabled");
+  assert.deepEqual(off("account suspended"), { lamp: "bad", state: "suspended", detail: "account suspended" });
 });

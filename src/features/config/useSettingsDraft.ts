@@ -1,0 +1,73 @@
+import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { keptDraft, serverKeys, useConfig, useConfigChanges } from "../../app/serverQueries.ts";
+import { useAction } from "../../app/useAction.ts";
+import { useUnsavedChanges } from "../../app/useHashRoute.ts";
+import { ConfigChangedError, type Config } from "../../lib/api/config.ts";
+import { absent } from "../../lib/configPath.ts";
+import { t } from "../../lib/i18n.ts";
+import { changes, draftAfterFailure, editDraft, type Change, type Draft } from "./settings.ts";
+
+/**
+ * The changed settings of every group, kept until they are saved or dropped; leaving with some
+ * asks first. `round` is bumped when the draft is dropped, so the fields' typed text starts again
+ * from the server's.
+ */
+export function useSettingsDraft() {
+  const config = useConfig();
+  const [{ values, baseline }, setDraft] = useState<{ values: Draft; baseline: Draft }>({
+    values: {},
+    baseline: {},
+  });
+  const [round, setRound] = useState(0);
+  const queryClient = useQueryClient();
+  const action = useAction("config");
+  const apply = useConfigChanges(action);
+  const pending = config.data ? changes(config.data, values, baseline) : [];
+  useUnsavedChanges(pending.length > 0, "open");
+  const reset = () => {
+    setDraft({ values: {}, baseline: {} });
+    setRound((n) => n + 1);
+  };
+  /** All of `list` or nothing, each against the stored value it was changed from; whether it is in. */
+  const save = async (list: readonly Change[]) => {
+    let isRefused = false;
+    const ok = await apply(
+      () =>
+        list.map(({ setting, before, after }) => ({
+          path: setting.path,
+          before,
+          next: after,
+          unset: absent,
+        })),
+      t("config.review.saved"),
+      (error) => {
+        isRefused = error instanceof ConfigChangedError;
+        return keptDraft(error);
+      },
+    );
+    if (ok) {
+      reset();
+      return true;
+    }
+    // The config was read again before the write settled, so this compares against that copy.
+    const latest = queryClient.getQueryData<Config>(serverKeys.config);
+    if (latest) setDraft((d) => draftAfterFailure(isRefused, latest, d));
+    return false;
+  };
+  return {
+    config,
+    action,
+    values,
+    pending,
+    round,
+    reset,
+    save,
+    set: (path: string, value: unknown) =>
+      setDraft((d) =>
+        config.data ? editDraft(config.data, d.values, path, value, d.baseline) : d,
+      ),
+  };
+}
+
+export type SettingsDraft = ReturnType<typeof useSettingsDraft>;

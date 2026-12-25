@@ -3,16 +3,24 @@ import { absent, storedValue } from "../../lib/configPath.ts";
 import type { MessageKey } from "../../lib/i18n.ts";
 import { strategies } from "../../lib/routing.ts";
 
-/** The settings groups, in the order the page lists them (by task, not by config section). */
-export const groups = ["routing", "access", "network", "requests", "logging", "advanced"] as const;
-export type Group = (typeof groups)[number];
+/** The cards of each group of settings, by task, not by config section. */
+export const cards = {
+  routing: ["accounts", "retry", "cooldown"],
+  access: ["management"],
+  network: ["listen", "https", "proxies"],
+  requests: ["connection"],
+  logs: ["appLog", "records"],
+} as const;
+export type Group = keyof typeof cards;
+type Card = (typeof cards)[Group][number];
+export const groups = Object.keys(cards) as Group[];
 
 type Unit = "seconds" | "megabytes" | "bytes";
 
 type Base = {
   /** Config key path, as the Management API writes it. */
   path: string;
-  group: Group;
+  card: Card;
   /** The server reads it at start only (docs/CONFIGURATION.md). */
   restart?: true;
 };
@@ -40,75 +48,75 @@ const NANOSECONDS: Record<string, number> = {
 
 /**
  * Every setting with a control, with the value the server uses when it is absent
- * (docs/CONFIGURATION.md). Other sections are edited as JSON under Advanced.
+ * (docs/CONFIGURATION.md). Other sections are edited as JSON.
  */
 export const settings: readonly Setting[] = [
   {
     path: "routing/strategy",
-    group: "routing",
+    card: "accounts",
     kind: "choice",
-    fallback: "soonest-reset",
+    fallback: "random",
     options: strategies,
   },
-  { path: "routing/session-affinity", group: "routing", kind: "switch", fallback: false },
+  { path: "routing/session-affinity", card: "accounts", kind: "switch", fallback: true },
   {
     path: "routing/session-affinity-ttl",
-    group: "routing",
+    card: "accounts",
     kind: "text",
     fallback: "1h",
     format: "duration",
   },
-  { path: "routing/retry/request-retry", group: "routing", kind: "number", fallback: 0, min: 0 },
+  { path: "routing/retry/request-retry", card: "retry", kind: "number", fallback: 0, min: 0 },
   {
     path: "routing/retry/max-retry-credentials",
-    group: "routing",
+    card: "retry",
     kind: "number",
     fallback: 0,
     min: 0,
   },
   {
     path: "routing/retry/max-retry-interval",
-    group: "routing",
+    card: "retry",
     kind: "number",
     fallback: 0,
     min: 0,
     units: "seconds",
   },
-  { path: "routing/cooldown/disable-cooling", group: "routing", kind: "switch", fallback: false },
+  { path: "routing/cooldown/disable-cooling", card: "cooldown", kind: "switch", fallback: false },
   {
     path: "routing/cooldown/transient-error-cooldown-seconds",
-    group: "routing",
+    card: "cooldown",
     kind: "number",
     fallback: 0,
     units: "seconds",
   },
   {
     path: "routing/cooldown/save-cooldown-status",
-    group: "routing",
+    card: "cooldown",
     kind: "switch",
     fallback: false,
   },
-  { path: "management/allow-remote", group: "access", kind: "switch", fallback: false },
-  { path: "management/allowed-hosts", group: "access", kind: "list", fallback: [] },
-  { path: "management/disable-control-panel", group: "access", kind: "switch", fallback: false },
-  { path: "server/host", group: "network", kind: "text", fallback: "", restart: true },
+  { path: "management/allow-remote", card: "management", kind: "switch", fallback: false },
+  { path: "management/allowed-hosts", card: "management", kind: "list", fallback: [] },
+  { path: "management/disable-control-panel", card: "management", kind: "switch", fallback: false },
+  { path: "server/host", card: "listen", kind: "text", fallback: "", restart: true },
   {
     path: "server/port",
-    group: "network",
+    card: "listen",
     kind: "number",
-    fallback: 8317,
-    min: 1,
+    fallback: 0,
+    min: 0,
     max: 65535,
     restart: true,
   },
-  { path: "server/tls/enable", group: "network", kind: "switch", fallback: false, restart: true },
-  { path: "server/tls/cert", group: "network", kind: "text", fallback: "", restart: true },
-  { path: "server/tls/key", group: "network", kind: "text", fallback: "", restart: true },
-  { path: "server/trusted-proxies", group: "network", kind: "list", fallback: [], restart: true },
-  { path: "requests/proxy-url", group: "requests", kind: "text", fallback: "", format: "proxy" },
+  { path: "server/tls/enable", card: "https", kind: "switch", fallback: false, restart: true },
+  { path: "server/tls/cert", card: "https", kind: "text", fallback: "", restart: true },
+  { path: "server/tls/key", card: "https", kind: "text", fallback: "", restart: true },
+  { path: "server/trusted-proxies", card: "proxies", kind: "list", fallback: [], restart: true },
+  { path: "requests/proxy-url", card: "connection", kind: "text", fallback: "", format: "proxy" },
   {
     path: "requests/tls-handshake-timeout-seconds",
-    group: "requests",
+    card: "connection",
     kind: "number",
     fallback: 0,
     min: 0,
@@ -116,35 +124,39 @@ export const settings: readonly Setting[] = [
   },
   {
     path: "server/max-request-body-bytes",
-    group: "requests",
+    card: "connection",
     kind: "number",
     fallback: 0,
     units: "bytes",
   },
   {
     path: "observability/logs/logging-to-file",
-    group: "logging",
+    card: "appLog",
     kind: "switch",
     fallback: false,
   },
   {
     path: "observability/logs/logs-max-total-size-mb",
-    group: "logging",
+    card: "appLog",
     kind: "number",
     fallback: 0,
     min: 0,
     units: "megabytes",
   },
-  { path: "observability/logs/request-log", group: "logging", kind: "switch", fallback: false },
+  { path: "observability/logs/request-log", card: "records", kind: "switch", fallback: false },
   {
     path: "observability/usage/usage-statistics-enabled",
-    group: "logging",
+    card: "records",
     kind: "switch",
     fallback: false,
   },
 ];
 
-export const settingsOf = (group: Group) => settings.filter((s) => s.group === group);
+export const settingsOf = (card: Card) => settings.filter((s) => s.card === card);
+
+/** The group a setting stands in. */
+export const groupOf = (setting: Setting) =>
+  groups.find((g) => (cards[g] as readonly Card[]).includes(setting.card)) ?? groups[0];
 
 type SettingId = MessageKey extends infer K
   ? K extends `config.label.${infer Id}`

@@ -23,7 +23,7 @@ import {
   type DraftErrors,
   type GroupDraft,
   type KeyDraft,
-} from "./groupDraft.ts";
+} from "../../lib/groupDraft.ts";
 
 const urlMessage = {
   required: () => t("providers.add.urlRequired"),
@@ -172,7 +172,7 @@ function EditFields({ form }: { form: Form }) {
       ))}
       {draft.keys.map((key, index) => (
         <KeyRow
-          key={key.id ?? `new-${index}`}
+          key={key.id ?? `new-${key.row}`}
           form={form}
           index={index}
           onChange={(changes) =>

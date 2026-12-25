@@ -13,10 +13,6 @@ export function useAccountRows(now: number) {
         credentials.data?.credentials ?? [],
         {
           limits: quota.limits,
-          isLive: (a) => {
-            const r = quota.reading(a);
-            return !!r && "windows" in r;
-          },
           hasSource: quota.hasSource,
         },
         now,

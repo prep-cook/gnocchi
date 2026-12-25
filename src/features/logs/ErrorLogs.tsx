@@ -1,23 +1,24 @@
-// The error logs: one row per file the server kept for a failed request, newest as listed.
+// The error logs: one row per file the server kept for a failed request, as listed.
 import { useState } from "react";
-import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Icon } from "@astryxdesign/core/Icon";
-import { HStack, VStack } from "@astryxdesign/core/Layout";
-import { List, ListItem } from "@astryxdesign/core/List";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
+import { IconButton } from "@astryxdesign/core/IconButton";
+import { VStack } from "@astryxdesign/core/Layout";
+import { pixel, proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { Timestamp } from "@astryxdesign/core/Timestamp";
-import { icons } from "../../components/icons.ts";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useAction } from "../../app/useAction.ts";
-import { Identifier } from "../../components/Identifier.tsx";
+import { icons } from "../../components/icons.ts";
+import { LoadingTable } from "../../components/loadingRows.tsx";
 import { ReadError } from "../../components/ReadError.tsx";
 import { downloadErrorLog, type ErrorLogFile } from "../../lib/api/logs.ts";
 import { saveBlob } from "../../lib/download.ts";
 import { t } from "../../lib/i18n.ts";
 import { layout } from "../../themes/site/layout.ts";
 import { roles } from "../../themes/site/roles.ts";
-import type { useErrorLogs } from "./queries.ts";
+import { filesMatching } from "./lines.ts";
+import { useErrorLogs } from "./queries.ts";
 
 /** Downloads are reads: they wait for one another, not for the page's writes. */
 function useDownload() {
@@ -32,53 +33,67 @@ function useDownload() {
   return { pending, download };
 }
 
-function FileRow({
-  file,
-  isPending,
-  onDownload,
-}: {
-  file: ErrorLogFile;
-  isPending: boolean;
-  onDownload: () => void;
-}) {
-  return (
-    <ListItem
-      label={<Identifier breakAt="name">{file.name}</Identifier>}
-      description={
-        <HStack gap={2} vAlign="center" wrap="wrap">
-          {file.modified > 0 && (
-            <Timestamp value={file.modified} format="date_time" color="secondary" />
-          )}
-          <Text type="supporting" color="secondary" hasTabularNumbers>
-            {t("logs.errors.size", { size: file.size / 1024 })}
-          </Text>
-        </HStack>
-      }
-      endContent={
-        <Button
-          label={t("logs.errors.download")}
-          variant={roles.rowAction.variant}
-          size={roles.rowAction.size}
-          icon={<Icon icon={icons.download} size="sm" />}
-          isLoading={isPending}
-          onClick={onDownload}
-        />
-      }
-    />
-  );
+const date = (f: ErrorLogFile) =>
+  f.modified > 0 && <Timestamp value={f.modified} format="date_time" />;
+const size = (f: ErrorLogFile) => t("logs.errors.size", { size: f.size / 1024 });
+
+function columnsOf(
+  isPhone: boolean,
+  { pending, download }: ReturnType<typeof useDownload>,
+): TableColumn<ErrorLogFile>[] {
+  const actions: TableColumn<ErrorLogFile> = {
+    key: "actions",
+    header: <VisuallyHidden>{t("logs.columns.actions")}</VisuallyHidden>,
+    width: pixel(layout.columns.menu),
+    renderCell: (f) => (
+      <IconButton
+        label={t("logs.errors.download", { name: f.name })}
+        variant={roles.rowAction.variant}
+        size={roles.rowAction.size}
+        icon={<Icon icon={icons.download} size="sm" />}
+        isLoading={pending === f.name}
+        onClick={() => void download(f.name)}
+      />
+    ),
+  };
+  const name = { key: "name", header: t("logs.columns.file"), width: proportional(1) };
+  if (isPhone)
+    return [
+      {
+        ...name,
+        renderCell: (f) => (
+          <VStack gap={1}>
+            <Text>{f.name}</Text>
+            <Text type="supporting" color="secondary" hasTabularNumbers>
+              {date(f)} {size(f)}
+            </Text>
+          </VStack>
+        ),
+      },
+      actions,
+    ];
+  return [
+    { ...name, renderCell: (f) => <Text>{f.name}</Text> },
+    {
+      key: "modified",
+      header: t("logs.columns.time"),
+      width: pixel(layout.columns.date),
+      renderCell: date,
+    },
+    {
+      key: "size",
+      header: t("logs.columns.size"),
+      width: pixel(layout.columns.count),
+      align: "end",
+      renderCell: (f) => <Text hasTabularNumbers>{size(f)}</Text>,
+    },
+    actions,
+  ];
 }
 
-/** The error log files: `files` is their read, `shown` those matching the search. */
-export function ErrorLogs({
-  files,
-  shown,
-  onShowAll,
-}: {
-  files: ReturnType<typeof useErrorLogs>;
-  shown: ErrorLogFile[] | undefined;
-  onShowAll: () => void;
-}) {
-  const { pending, download } = useDownload();
+export function ErrorLogs({ term, isPhone }: { term: string; isPhone: boolean }) {
+  const files = useErrorLogs(true);
+  const columns = columnsOf(isPhone, useDownload());
   if (files.isError)
     return (
       <ReadError
@@ -87,41 +102,34 @@ export function ErrorLogs({
         retry={() => void files.refetch()}
       />
     );
-  if (!files.data || !shown)
+  if (!files.data)
     return (
-      <VStack gap={3} aria-busy aria-label={t("logs.errors.loading")}>
-        {[0, 1, 2].map((i) => (
-          <Skeleton key={i} width="100%" height={layout.valueSkeleton.height} index={i} />
-        ))}
-      </VStack>
+      <LoadingTable
+        label={t("app.read.loading", { what: t("logs.errors.what") })}
+        columns={columns}
+        lines={isPhone ? 2 : 1}
+      />
     );
   if (!files.data.length)
     return (
       <EmptyState
-        icon={<Icon icon={icons.logs} size="lg" />}
+        icon={<Icon icon={icons.failed} size="lg" />}
         title={t("logs.errors.empty")}
         headingLevel={roles.heading.section}
       />
     );
+  const shown = filesMatching(files.data, term);
   if (!shown.length)
-    return (
-      <EmptyState
-        icon={<Icon icon="search" size="lg" />}
-        title={t("logs.errors.noMatch")}
-        headingLevel={roles.heading.section}
-        actions={<Button label={t("logs.errors.showAll")} onClick={onShowAll} />}
-      />
-    );
+    return <EmptyState title={t("logs.empty.noMatch")} headingLevel={roles.heading.section} />;
   return (
-    <List hasDividers>
-      {shown.map((f) => (
-        <FileRow
-          key={f.name}
-          file={f}
-          isPending={pending === f.name}
-          onDownload={() => void download(f.name)}
-        />
-      ))}
-    </List>
+    <Table<ErrorLogFile>
+      data={shown}
+      columns={columns}
+      idKey="name"
+      density={roles.table.density}
+      dividers="rows"
+      textOverflow="truncate"
+      hasHover
+    />
   );
 }

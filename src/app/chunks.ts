@@ -32,11 +32,11 @@ type PageModule = { default: ComponentType };
 /** Each route's page chunk, by route id (routes.ts); the first is the landing page. */
 export const pageChunks = {
   overview: chunk<PageModule>(() => import("../features/overview/index.ts")),
+  attention: chunk<PageModule>(() => import("../features/attention/index.ts")),
   accounts: chunk<PageModule>(() => import("./pages/AccountsPage.tsx")),
   clients: chunk<PageModule>(() => import("./pages/ClientsPage.tsx")),
   models: chunk<PageModule>(() => import("./pages/ModelsPage.tsx")),
   activity: chunk<PageModule>(() => import("./pages/ActivityPage.tsx")),
-  settings: chunk<PageModule>(() => import("./pages/SettingsPage.tsx")),
 };
 
 /** The shell, the quota checker and everything they share with the pages. */
