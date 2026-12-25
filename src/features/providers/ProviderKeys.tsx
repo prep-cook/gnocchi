@@ -20,13 +20,14 @@ import { icons } from "../../components/icons.ts";
 import { PageFrame } from "../../app/PageFrame.tsx";
 import { usePreferences } from "../../app/preferences.ts";
 import { useApiKeyUsage, useConfig } from "../../app/serverQueries.ts";
+import { useShortLabel } from "../../app/shortLabel.ts";
 import { useAction } from "../../app/useAction.ts";
 import { useHashParams } from "../../app/useHashRoute.ts";
 import { familyName, isFamily } from "../../components/keyFamilies.ts";
 import { useListShape, type ListShape } from "../../components/listShape.ts";
 import { providerIcon } from "../../components/ProviderIcon.tsx";
 import { ReadError } from "../../components/ReadError.tsx";
-import { SettingsLink } from "../../components/SettingsLink.tsx";
+import { settingsAction } from "../../components/settingsAction.ts";
 import { ApiError } from "../../lib/api/client.ts";
 import { t } from "../../lib/i18n.ts";
 import {
@@ -77,6 +78,7 @@ function AddMenu({
     onClick: () => onPick(f),
   });
   const unused = families.filter((f) => !configured.has(f));
+  const shortLabel = useShortLabel();
   return (
     <DropdownMenu
       menuMaxHeight={layout.menuMaxHeight}
@@ -85,6 +87,7 @@ function AddMenu({
         variant: roles.primaryAction.variant,
         icon: <Icon icon={icons.add} size="sm" />,
         isDisabled,
+        ...shortLabel,
       }}
       alignment="end"
       items={[
@@ -272,14 +275,10 @@ export default function ProviderKeys() {
     <PageFrame
       title={t("providers.page.title")}
       width="full"
-      actions={
-        <>
-          <SettingsLink editorKey="api-keys" />
-          {/* The empty state carries Add itself, so the page keeps one primary action. Drawn,
-              disabled, while the config loads, so the header does not grow when it arrives. */}
-          {(config.isPending || !!entries?.length) && addMenu}
-        </>
-      }
+      secondary={[settingsAction("api-keys")]}
+      // The empty state carries Add itself, so the page keeps one primary action. Drawn, disabled,
+      // while the config loads, so the header does not grow when it arrives.
+      actions={(config.isPending || !!entries?.length) && addMenu}
       panel={panel}
       toolbar={!isMobile && band}
     >

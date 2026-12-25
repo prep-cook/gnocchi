@@ -16,10 +16,11 @@ import { Icon } from "@astryxdesign/core/Icon";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { icons } from "../../components/icons.ts";
+import { AddButton } from "../../app/AddButton.tsx";
 import { PageFrame } from "../../app/PageFrame.tsx";
 import { useHashParams } from "../../app/useHashRoute.ts";
 import { ReadError } from "../../components/ReadError.tsx";
-import { SettingsLink } from "../../components/SettingsLink.tsx";
+import { settingsAction } from "../../components/settingsAction.ts";
 import { removeConfirmed } from "../../lib/api/configRemoval.ts";
 import { t } from "../../lib/i18n.ts";
 import { roles } from "../../themes/site/roles.ts";
@@ -159,11 +160,9 @@ export default function PayloadRules() {
   const page = usePayloadPage(addRef);
   const { groups, action, change, removal, byModel, hasRules } = page;
   const addButton = (
-    <Button
+    <AddButton
       ref={addRef}
       label={t("payload.page.add")}
-      variant={roles.primaryAction.variant}
-      icon={<Icon icon={icons.add} />}
       isDisabled={page.config.isPending}
       onClick={() => page.setAdding(true)}
     />
@@ -180,14 +179,10 @@ export default function PayloadRules() {
           </Text>
         )
       }
-      actions={
-        <>
-          <SettingsLink editorKey="requests/payload" />
-          {/* Drawn, disabled, while the config loads, so the header does not grow when it arrives;
-              with no rules the empty state carries Add. */}
-          {(page.config.isPending || hasRules) && addButton}
-        </>
-      }
+      secondary={[settingsAction("requests/payload")]}
+      // Drawn, disabled, while the config loads, so the header does not grow when it arrives; with
+      // no rules the empty state carries Add.
+      actions={(page.config.isPending || hasRules) && addButton}
       toolbar={
         (page.config.isPending || hasRules) && (
           <TextInput

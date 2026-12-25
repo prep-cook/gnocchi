@@ -105,6 +105,7 @@ export default {
     "app.list.anyStatus": "任意状态",
     "app.list.chosen": "{field}：{value}",
     "app.list.clear": "清除筛选",
+    "app.list.add": "添加",
     "app.list.moreActions": "更多操作",
     "app.unsaved.title": "放弃未保存的更改？",
     "app.unsaved.description": "离开页面会丢失这些更改。",

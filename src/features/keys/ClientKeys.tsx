@@ -10,11 +10,11 @@
 //   hairline dividers (DESIGN.md "Pages").
 // - The empty state has the add action and no warning banner: Overview's notice already
 //   says when no key exists and links here.
-import { useState, type ReactNode } from "react";
-import { Button } from "@astryxdesign/core/Button";
+import { useState } from "react";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Icon } from "@astryxdesign/core/Icon";
 import { icons } from "../../components/icons.ts";
+import { AddButton } from "../../app/AddButton.tsx";
 import { PageFrame } from "../../app/PageFrame.tsx";
 import { useClientKeys, useClientKeyWrite } from "../../app/serverQueries.ts";
 import { useAction } from "../../app/useAction.ts";
@@ -27,32 +27,6 @@ import { roles } from "../../themes/site/roles.ts";
 import { AddKeyDialog } from "./AddKeyDialog.tsx";
 import { KeyTable } from "./KeyTable.tsx";
 import { RevokeKeyDialog } from "./RevokeKeyDialog.tsx";
-
-/**
- * Add key unless the list is known to be empty (the empty state has it); Use with a tool always: it
- * can create one. While loading it shows, as the table does, so a phone header does not wrap later.
- */
-function HeaderActions({
-  showAdd,
-  onUse,
-  add,
-}: {
-  showAdd: boolean;
-  onUse: () => void;
-  add: ReactNode;
-}) {
-  return (
-    <>
-      <Button
-        label={t("app.nav.use")}
-        variant="secondary"
-        icon={<Icon icon={icons.use} />}
-        onClick={onUse}
-      />
-      {showAdd && add}
-    </>
-  );
-}
 
 /** Opens the tool dialog with the selected resource's stable ID. */
 function useOpenUse() {
@@ -78,14 +52,7 @@ export default function ClientKeys() {
   const keys = query.data?.resources;
   const hasKeys = !!keys?.length;
   const openUse = useOpenUse();
-  const addButton = (
-    <Button
-      label={t("keys.page.add")}
-      variant={roles.primaryAction.variant}
-      icon={<Icon icon={icons.add} />}
-      onClick={() => setAdding(true)}
-    />
-  );
+  const addButton = <AddButton label={t("keys.page.add")} onClick={() => setAdding(true)} />;
 
   const add = (key: string) => write(() => createClientKey(key), t("keys.add.added"));
 
@@ -98,13 +65,11 @@ export default function ClientKeys() {
     <PageFrame
       title={t("keys.page.title")}
       width="full"
-      actions={
-        <HeaderActions
-          showAdd={query.isPending || hasKeys}
-          onUse={() => openUse()}
-          add={addButton}
-        />
-      }
+      // Always there: it can create a key.
+      secondary={[{ label: t("app.nav.use"), icon: icons.use, onClick: () => openUse() }]}
+      // The empty state has it. While loading it shows, as the table does, so the header does not
+      // change later.
+      actions={(query.isPending || hasKeys) && addButton}
     >
       {query.isError && (
         <ReadError

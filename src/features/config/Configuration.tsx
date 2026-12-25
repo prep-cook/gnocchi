@@ -12,6 +12,7 @@
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { FileCode, KeyRound, Globe, Route, ScrollText, Send } from "lucide-react";
+import { useAppShellMobile } from "@astryxdesign/core/AppShell";
 import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Icon, type IconProps } from "@astryxdesign/core/Icon";
@@ -31,7 +32,7 @@ import { notify } from "../../lib/notify.ts";
 import { Advanced } from "./Advanced.tsx";
 import { Access } from "./Access.tsx";
 import { ReviewDialog } from "./ReviewDialog.tsx";
-import { Control, isWide, Row } from "./SettingRow.tsx";
+import { Control, isUnderName, Row } from "./SettingRow.tsx";
 import {
   changes,
   draftAfterFailure,
@@ -101,17 +102,20 @@ function GroupRows({
   draft: Draft;
   onChange: (path: string, value: unknown) => void;
 }) {
+  const isPhone = useAppShellMobile().isMobile;
   const rows = settingsOf(group).map((setting) => (
     <VStack key={setting.path} gap={0}>
       <Row
         label={t(`config.label.${settingId(setting)}`)}
         hint={hintOf(settingId(setting))}
         note={setting.restart ? t("config.row.restart") : undefined}
-        isStacked={isWide(setting)}
+        isStacked={isUnderName(setting, isPhone)}
+        isOneLine={setting.kind === "switch"}
       >
         <Control
           setting={setting}
           value={config && shown(config, setting, draft)}
+          isFull={isUnderName(setting, isPhone)}
           onChange={(value) => onChange(setting.path, value)}
         />
       </Row>
