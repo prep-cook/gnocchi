@@ -1,10 +1,10 @@
 // The words for the codes accountRow (src/lib/credentials.ts) gives, in the current language.
-import { windowLabel } from "../../components/QuotaWindow.tsx";
-import type { Cooldown, Credential } from "../../lib/api/credentials.ts";
-import type { AccountRow } from "../../lib/credentials.ts";
-import { t } from "../../lib/i18n.ts";
-import { ago, roughSpan, span } from "../../lib/time.ts";
-import type { Show } from "./rows.ts";
+import { windowLabel } from "./QuotaWindow.tsx";
+import type { Cooldown, Credential } from "../lib/api/credentials.ts";
+import type { AccountRow } from "../lib/credentials.ts";
+import { t } from "../lib/i18n.ts";
+import { ago, roughSpan, span } from "../lib/time.ts";
+import type { Show } from "../lib/accountRows.ts";
 
 const stateWords: Record<AccountRow["state"]["state"], () => string> = {
   ready: () => t("accounts.state.ready"),

@@ -51,8 +51,8 @@ function useSections() {
   const config = useConfig();
   const usage = useApiKeyUsage({ poll: true });
   const { locale } = usePreferences();
-  // A usage report kept from an earlier poll while the read is failing is stale: no traffic.
-  const report = usage.isError ? undefined : usage.data;
+  // The last report stands while a poll fails, as on Overview, whose failing keys link here.
+  const report = usage.data;
   const sections = useMemo(
     () => config.data && entriesOf(config.data, report, (n) => t("providers.group.unnamed", { n })),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- locale changes what t() returns
@@ -111,7 +111,7 @@ function AddMenu({
   );
 }
 
-/** The usage report failing leaves the groups listed without traffic; a server lacking it is a fact. */
+/** A failed usage read leaves the groups their last traffic, if any; a server lacking it is a fact. */
 function UsageNotice({ usage }: { usage: ReturnType<typeof useSections>["usage"] }) {
   if (!usage.isError) return null;
   if (usage.error instanceof ApiError && usage.error.notImplemented)

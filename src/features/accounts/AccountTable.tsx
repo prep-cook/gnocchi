@@ -1,310 +1,157 @@
-// The account list of the table-inbox template: Astryx Table in `balanced` density with no column
-// dividers, every row a doorway to the detail (click, Enter or Space, Escape closes it; the row keys are
-// `components/rowKeys.ts`, shared with Provider keys; `isRowItself` keeps the checkbox from opening it), the open row one step past hover. The columns follow the room the
-// list has, as the template's do (`STACK_ROWS_BELOW`, `TIGHTEN_COLUMNS_BELOW`): wide, the quota
-// windows, recovery and requests; tight (beside the open panel), the quota windows only; stacked
-// (a phone), one summary cell per row with the name first. Deviation: the stacked rows keep their
-// checkbox, which the template drops, so batch actions still reach every account on a phone. Astryx Table has no virtualizer, so the body is windowed with @tanstack/react-virtual
-// as LogRows.tsx does it: the table gets the rows in view between two spacer rows as tall as the
-// rows left out.
-import { scrollParent, useScrollMargin } from "../../components/useScrollMargin.ts";
-import { rowStyles } from "../../components/rowStyles.ts";
-import {
-  useCallback,
-  useMemo,
-  useState,
-  type Dispatch,
-  type ReactNode,
-  type SetStateAction,
-} from "react";
+// The account list: table-inbox's table (`balanced` density, no column dividers, every row a
+// doorway to the detail: click, Enter or Space, Escape closes it; the row keys are
+// `components/rowKeys.ts`, shared with Provider keys) under incident-console's group headers, which
+// fold. Deviations: the stacked rows keep their checkbox, which the template drops, so batch
+// actions still reach every account on a phone; the grouping is not `useTableGroupedRows`, which
+// renders every row. Astryx Table's own windowing takes rows of one height only, so the body is
+// windowed with @tanstack/react-virtual as LogRows.tsx does it: the table gets the headers and
+// rows in view, and the open and focused ones wherever they are, with spacer rows as tall as
+// those left out.
+import { useCallback, useMemo, useState, type Dispatch, type SetStateAction } from "react";
 import * as stylex from "@stylexjs/stylex";
-import { useVirtualizer } from "@tanstack/react-virtual";
-import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
-import { HStack, StackItem, VStack } from "@astryxdesign/core/Layout";
+import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
+import { ChevronDown, ChevronRight } from "lucide-react";
+import { Badge } from "@astryxdesign/core/Badge";
+import { Button } from "@astryxdesign/core/Button";
+import { Icon } from "@astryxdesign/core/Icon";
+import { HStack, VStack } from "@astryxdesign/core/Layout";
 import {
   Table,
   TableCell,
   useTableSelectionState,
-  type TableColumn,
   type TablePlugin,
 } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { QuotaWindow } from "../../components/QuotaWindow.tsx";
-import { RequestSparkline } from "../../components/RequestSparkline.tsx";
-import { listColumns, type ListShape } from "../../components/listShape.ts";
-import { ListSkeleton } from "../../components/loadingRows.tsx";
+import { colorVars } from "@astryxdesign/core/theme/tokens.stylex";
+import type { ListShape } from "../../components/listShape.ts";
 import { isRowItself, onRowKey, rowAt, useReturnFocus } from "../../components/rowKeys.ts";
-import { ProviderLabel } from "../../components/ProviderIcon.tsx";
-import { lampStatus, StatusLamp } from "../../components/StatusLamp.tsx";
-import { TwoLines } from "../../components/TwoLines.tsx";
-import { Words } from "../../components/Words.tsx";
-import { label } from "../../lib/credentials.ts";
+import { rowStyles } from "../../components/rowStyles.ts";
+import { stepIcon, stepName } from "../../components/steps.ts";
+import { useFocused, type FocusStore } from "../../components/useHeldPlaces.ts";
+import { scrollParent, useScrollMargin } from "../../components/useScrollMargin.ts";
+import type { Row } from "../../lib/accountRows.ts";
 import { t } from "../../lib/i18n.ts";
+import type { Step } from "../../lib/triage.ts";
 import { roles } from "../../themes/site/roles.ts";
-import type { Row } from "./rows.ts";
-import { reasonOf, recoveryOf, statusOf } from "./words.ts";
+import { columnsOf, type RowActions } from "./accountColumns.tsx";
+import { entriesOf, itemsOf, whereIs, withHeld, type Entry, type Item } from "./entries.ts";
 
 const styles = stylex.create({
   spacer: (height: number) => ({ height, paddingBlock: 0 }),
+  // A group's band, as Payload rules draws it.
+  group: { backgroundColor: colorVars["--color-background-muted"] },
 });
 
-// A first guess for a row's height; every rendered row is measured, so it only steers the
-// scrollbar until then.
+// First guesses for the heights; every rendered row is measured, so they only steer the scrollbar
+// until then.
 const ROW_ESTIMATE = 64;
+const STACKED_ESTIMATE = 116;
+const GROUP_ESTIMATE = 48;
 const OVERSCAN = 8;
 
-/** A spacer stands for the rows above or below the window; it has no account. */
-type Spacer = { spacer: number; key: string };
-const spacerOf = (item: Row) => {
-  const height = (item as unknown as Partial<Spacer>).spacer;
-  return typeof height === "number" ? height : undefined;
-};
-
 export type TableProps = {
-  shown: Row[];
+  /** Every account the filters leave: what select-all takes, folded groups included. */
+  scope: Row[];
+  groups: ReadonlyMap<Step, Row[]>;
+  folded: ReadonlySet<Step>;
+  onFold: (step: Step) => void;
   selected: Set<string>;
   setSelected: Dispatch<SetStateAction<Set<string>>>;
   openId: string;
+  /** Whose row stays drawn wherever it is listed, as the open one's does. */
+  focus: FocusStore;
   onToggle: (row: Row) => void;
+  actions: RowActions;
   now: number;
   shape: ListShape;
 };
 
-type Selection = ReturnType<typeof useTableSelectionState<Row>>["selectionConfig"];
-
-function Name({ row }: { row: Row }) {
-  return (
-    <Text type={roles.textType.body} maxLines={1}>
-      {row.name}
-    </Text>
-  );
-}
-
-function Status({ row }: { row: Row }) {
-  return (
-    <TwoLines
-      first={
-        <StatusLamp status={lampStatus[row.view.lamp]} label={statusOf(row.view)} isBodyLine />
-      }
-      second={reasonOf(row.view, row.account)}
-    />
-  );
-}
-
-function Recovery({ row, now }: { row: Row; now: number }) {
-  const r = recoveryOf(row.view, now);
-  return (
-    <TwoLines
-      first={
-        <Text type={roles.textType.body} maxLines={1} hasTabularNumbers>
-          {r.first}
-        </Text>
-      }
-      second={r.second}
-    />
-  );
-}
-
-/** The phone's summary row: name and provider, then status and reason, then when it comes back. */
-function Summary({ row, now }: { row: Row; now: number }) {
-  const r = recoveryOf(row.view, now);
-  const reason = reasonOf(row.view, row.account);
-  return (
-    <VStack gap={0.5}>
-      <Name row={row} />
-      <AccountLine row={row} />
-      <HStack gap={2} vAlign="center" wrap="wrap">
-        <StatusLamp status={lampStatus[row.view.lamp]} label={statusOf(row.view)} />
-        {reason && (
-          <Text type={roles.textType.supporting} color="secondary" maxLines={1}>
-            {reason}
-          </Text>
-        )}
-      </HStack>
-      {!row.view.ready && (
-        <Text type={roles.textType.supporting} color="secondary" hasTabularNumbers>
-          <Words>
-            {r.second
-              ? t("accounts.row.recoveryAt", { when: r.first, at: r.second })
-              : t("accounts.row.recovery", { when: r.first })}
-          </Words>
-        </Text>
-      )}
-    </VStack>
-  );
-}
-
-/** Each column's width, the same for the list and its skeleton (shared with Provider keys). */
-const widths = {
-  account: listColumns.name,
-  status: listColumns.status,
-  session: listColumns.window,
-  weekly: listColumns.window,
-  recovery: listColumns.window,
-  requests: listColumns.requests,
-};
-
-type Cell = (render: (r: Row) => ReactNode) => (r: Row) => ReactNode;
-
-/** The account's second line: provider and plan, then its note, else its file. */
-function AccountLine({ row: r }: { row: Row }) {
-  const line = [
-    [label(r.provider), r.account.id_token?.plan_type].filter(Boolean).join(" "),
-    r.account.note,
-  ]
-    .filter(Boolean)
-    .join(", ");
-  return (
-    <ProviderLabel provider={r.provider} size="xsm" color="secondary">
-      <Text type={roles.textType.supporting} color="secondary" maxLines={1}>
-        {line}
-      </Text>
-    </ProviderLabel>
-  );
-}
-
-/** The name column, with the selection checkbox in its header and in each row. */
-function accountColumn(
-  selection: Selection,
-  allSelected: boolean,
-  cell: Cell,
-  content: (r: Row) => ReactNode,
-): TableColumn<Row> {
-  return {
-    key: "account",
-    width: widths.account,
-    header: (
-      <HStack gap={2} vAlign="center">
-        <CheckboxInput
-          label={t("accounts.table.selectShown")}
-          isLabelHidden
-          value={allSelected ? true : selection.getIsIndeterminate?.() ? "indeterminate" : false}
-          onChange={(checked) => selection.onSelectAll({ isAllSelected: checked })}
-        />
-        {t("accounts.columns.account")}
-      </HStack>
-    ),
-    renderCell: cell((r) => (
-      <HStack gap={2} vAlign="start">
-        <CheckboxInput
-          label={t("accounts.table.select", { name: r.name })}
-          isLabelHidden
-          value={selection.getIsItemSelected(r)}
-          onChange={(checked) => selection.onSelectItem({ item: r, isSelected: checked })}
-        />
-        <StackItem size="fill">{content(r)}</StackItem>
-      </HStack>
-    )),
-  };
-}
-
-function columnsOf(
-  selection: Selection,
-  allSelected: boolean,
-  now: number,
-  shape: ListShape,
-): TableColumn<Row>[] {
-  const cell: Cell = (render) => (r) => (spacerOf(r) === undefined ? render(r) : null);
-  if (shape === "stacked")
-    return [
-      {
-        ...accountColumn(selection, allSelected, cell, (r) => <Summary row={r} now={now} />),
-        width: listColumns.stacked,
-      },
-    ];
-  const columns: TableColumn<Row>[] = [
-    accountColumn(selection, allSelected, cell, (r) => (
-      <TwoLines first={<Name row={r} />} second={<AccountLine row={r} />} />
-    )),
-    {
-      key: "status",
-      width: widths.status,
-      header: t("accounts.columns.status"),
-      renderCell: cell((r) => <Status row={r} />),
-    },
-    ...(["session", "weekly"] as const).map((k) => ({
-      key: k,
-      width: widths[k],
-      header: k === "session" ? t("accounts.columns.session") : t("accounts.columns.weekly"),
-      renderCell: cell((r) => <QuotaWindow bar={r.view[k]} now={now} isCompact />),
-    })),
-  ];
-  if (shape === "tight") return columns;
-  return [
-    ...columns,
-    {
-      key: "recovery",
-      width: widths.recovery,
-      header: t("accounts.columns.recovery"),
-      renderCell: cell((r) => <Recovery row={r} now={now} />),
-    },
-    {
-      key: "requests",
-      width: widths.requests,
-      header: t("accounts.columns.requests"),
-      renderCell: cell((r) =>
-        r.buckets ? (
-          <RequestSparkline buckets={r.buckets} times={r.times} />
-        ) : (
-          <Text type={roles.textType.supporting} color="secondary">
-            {t("app.quota.notReported")}
-          </Text>
-        ),
-      ),
-    },
-  ];
-}
-
-function useColumns({ shown, selected, setSelected, now, shape }: TableProps) {
-  const { selectionConfig } = useTableSelectionState<Row>({
-    data: shown,
+function useColumns({ scope, selected, setSelected, now, shape, actions }: TableProps) {
+  const { selectionConfig: selection } = useTableSelectionState<Row>({
+    data: scope,
     idKey: "key",
     selectedKeys: selected,
     setSelectedKeys: setSelected,
   });
-  const all = selectionConfig.getIsAllSelected();
+  const isAll = selection.getIsAllSelected();
   return useMemo(
-    () => columnsOf(selectionConfig, all, now, shape),
-    [selectionConfig, all, now, shape],
+    () => columnsOf({ selection, isAll, now, shape, actions }),
+    [selection, isAll, now, shape, actions],
   );
 }
 
-/** The template's row activation, and what the virtualizer needs to measure each row. */
+function GroupHeader({
+  entry,
+  onFold,
+}: {
+  entry: Extract<Entry, { kind: "group" }>;
+  onFold: (step: Step) => void;
+}) {
+  const { step, count, isFolded } = entry;
+  return (
+    <Button
+      label={t("accounts.table.group", { group: stepName(step), count })}
+      variant="ghost"
+      size="sm"
+      aria-expanded={!isFolded}
+      onClick={() => onFold(step)}
+    >
+      <HStack gap={2} vAlign="center" wrap="nowrap">
+        <Icon icon={isFolded ? ChevronRight : ChevronDown} size="sm" color="secondary" />
+        <Icon {...stepIcon(step)} size="sm" />
+        <Text type={roles.textType.body} weight={roles.textWeight.emphasis}>
+          {stepName(step)}
+        </Text>
+        <Badge variant="neutral" label={String(count)} />
+      </HStack>
+    </Button>
+  );
+}
+
+/** The template's row activation, the group headers, and what the virtualizer measures. */
 function useRowPlugin(
-  { openId, onToggle }: TableProps,
+  { openId, onToggle, onFold }: TableProps,
   measure: (el: HTMLTableRowElement | null) => void,
-  indexOf: Map<Row, number>,
-  moveTo: (index: number) => void,
+  moveTo: (order: number) => void,
 ) {
-  return useMemo<TablePlugin<Row>>(
+  return useMemo<TablePlugin<Item>>(
     () => ({
       transformBodyRow: (props, item) => {
-        const height = spacerOf(item);
-        if (height !== undefined)
+        if (item.kind === "spacer")
           return {
             ...props,
             htmlProps: { ...props.htmlProps, "aria-hidden": true },
-            children: <TableCell colSpan={999} xstyle={styles.spacer(height)} />,
+            children: <TableCell colSpan={999} xstyle={styles.spacer(item.height)} />,
           };
-        const isOpen = item.id === openId;
+        // The table counts its rows on from the first, which is wrong past a spacer.
+        const place = { "data-index": item.index, "aria-rowindex": item.index + 1 };
+        if (item.kind === "group")
+          return {
+            ...props,
+            ref: measure,
+            htmlProps: { ...props.htmlProps, ...place, "data-group": item.step },
+            children: (
+              <TableCell colSpan={999} xstyle={styles.group}>
+                <GroupHeader entry={item} onFold={onFold} />
+              </TableCell>
+            ),
+          };
+        const { row, order } = item;
+        const isOpen = row.id === openId;
         return {
           ...props,
           ref: measure,
           htmlProps: {
             ...props.htmlProps,
-            "data-index": indexOf.get(item) ?? 0,
-            "data-account": item.id,
+            ...place,
+            "data-account": row.id,
             tabIndex: 0,
             "aria-current": isOpen ? true : undefined,
             onClick: (event) => {
-              if (isRowItself(event.target)) onToggle(item);
+              if (isRowItself(event.target)) onToggle(row);
             },
             onKeyDown: (event) =>
-              onRowKey(
-                event,
-                { index: indexOf.get(item) ?? 0, isOpen, toggle: () => onToggle(item) },
-                moveTo,
-              ),
+              onRowKey(event, { index: order, isOpen, toggle: () => onToggle(row) }, moveTo),
           },
           xstyle: props.xstyle.concat(
             isOpen ? [rowStyles.clickableRow, rowStyles.activeRow] : rowStyles.clickableRow,
@@ -312,38 +159,45 @@ function useRowPlugin(
         };
       },
     }),
-    [openId, onToggle, measure, indexOf, moveTo],
+    [openId, onToggle, onFold, measure, moveTo],
   );
 }
 
+type Listed = ReturnType<typeof entriesOf>;
+
 /**
- * The windowed list's focus: closing the panel scrolls the row that opened it into the window
- * and focuses it; a move to a row outside the window scrolls it in first and focuses it once it
- * is rendered.
+ * The windowed list's focus: closing the panel scrolls the row that opened it into the window and
+ * focuses it, or the header of the group it is folded into; a move to a row outside the window
+ * scrolls it in first and focuses it once it is rendered.
  */
 function useRowFocus(
-  shown: Row[],
-  openId: string,
+  { groups, openId }: TableProps,
+  { entries, accountsAt }: Listed,
   holder: HTMLElement | null,
   scrollToIndex: (index: number) => void,
 ) {
   const reveal = useCallback(
     (id: string) => {
-      const index = shown.findIndex((r) => r.id === id);
-      if (index >= 0) scrollToIndex(index);
-      return index >= 0;
+      const place = whereIs(id, entries, groups);
+      if (place) scrollToIndex(place.index);
+      return !!place;
     },
-    [shown, scrollToIndex],
+    [entries, groups, scrollToIndex],
   );
   const rowOf = useCallback(
-    (id: string) =>
-      holder?.querySelector<HTMLElement>(`tbody tr[data-account="${CSS.escape(id)}"]`) ?? null,
-    [holder],
+    (id: string) => {
+      const step = whereIs(id, entries, groups)?.step;
+      const inBody = step
+        ? `tr[data-group="${step}"] button`
+        : `tr[data-account="${CSS.escape(id)}"]`;
+      return holder?.querySelector<HTMLElement>(`tbody ${inBody}`) ?? null;
+    },
+    [entries, groups, holder],
   );
   useReturnFocus(openId, reveal, rowOf);
   return useCallback(
-    (index: number) => {
-      const to = Math.max(0, Math.min(shown.length - 1, index));
+    (order: number) => {
+      const to = accountsAt[Math.max(0, Math.min(accountsAt.length - 1, order))];
       const rendered = rowAt(holder, to);
       if (rendered) return rendered.focus();
       scrollToIndex(to);
@@ -355,15 +209,12 @@ function useRowFocus(
       };
       requestAnimationFrame(focus);
     },
-    [shown.length, holder, scrollToIndex],
+    [accountsAt, holder, scrollToIndex],
   );
 }
 
-export function AccountTable(props: TableProps) {
-  const { shown } = props;
-  const columns = useColumns(props);
-  const indexOf = useMemo(() => new Map(shown.map((r, i) => [r, i])), [shown]);
-
+/** The entries in view and the held ones, with spacers as tall as those left out. */
+function useWindow(entries: Entry[], shape: ListShape, held: readonly string[]) {
   const [scroller, setScroller] = useState<HTMLElement | null>(null);
   const [body, setBody] = useState<HTMLElement | null>(null);
   const [holder, setHolder] = useState<HTMLElement | null>(null);
@@ -373,74 +224,57 @@ export function AccountTable(props: TableProps) {
     setBody(el?.querySelector("tbody") ?? null);
   }, []);
   const margin = useScrollMargin(scroller, body);
+  const rowEstimate = shape === "stacked" ? STACKED_ESTIMATE : ROW_ESTIMATE;
   // eslint-disable-next-line react-hooks/incompatible-library -- the virtualizer's functions are read on every render, which is what this table wants
   const virtualizer = useVirtualizer({
-    count: shown.length,
+    count: entries.length,
     getScrollElement: () => scroller,
-    estimateSize: () => ROW_ESTIMATE,
+    estimateSize: (i) => (entries[i].kind === "group" ? GROUP_ESTIMATE : rowEstimate),
     overscan: OVERSCAN,
     scrollMargin: margin,
-    getItemKey: (i) => shown[i].key,
+    getItemKey: (i) => entries[i].key,
+    rangeExtractor: (range) => withHeld(defaultRangeExtractor(range), entries, held),
   });
-
-  const windowed = virtualizer.getVirtualItems();
-  const first = windowed[0];
-  const last = windowed[windowed.length - 1];
-  const above = first ? first.start - margin : 0;
-  const below = last ? virtualizer.getTotalSize() - (last.end - margin) : 0;
-  const spacer = (key: string, height: number) => ({ key, spacer: height }) as unknown as Row;
-  const data = [
-    ...(above > 0 ? [spacer("above", above)] : []),
-    ...windowed.map((v) => shown[v.index]),
-    ...(below > 0 ? [spacer("below", below)] : []),
-  ];
+  const drawn = virtualizer.getVirtualItems();
+  // Nothing is drawn before the scroller is known; a spacer then would only flash.
+  const items = itemsOf(entries, drawn, margin, drawn.length ? virtualizer.getTotalSize() : 0);
   const scrollToIndex = useCallback(
     (index: number) => virtualizer.scrollToIndex(index, { align: "auto" }),
     [virtualizer],
   );
-  const moveTo = useRowFocus(shown, props.openId, holder, scrollToIndex);
-  const rowPlugin = useRowPlugin(props, virtualizer.measureElement, indexOf, moveTo);
-  const plugins = useMemo(() => ({ rows: rowPlugin }), [rowPlugin]);
+  return {
+    anchor,
+    holder,
+    items,
+    scrollToIndex,
+    measure: virtualizer.measureElement,
+  };
+}
 
+export function AccountTable(props: TableProps) {
+  const { groups, folded, shape, openId } = props;
+  const columns = useColumns(props);
+  const listed = useMemo(() => entriesOf(groups, folded), [groups, folded]);
+  const { entries } = listed;
+  // Read here and not on the page: the window moves without drawing the page.
+  const held = [openId, useFocused(props.focus)];
+  const { anchor, holder, items, scrollToIndex, measure } = useWindow(entries, shape, held);
+  const moveTo = useRowFocus(props, listed, holder, scrollToIndex);
+  const rowPlugin = useRowPlugin(props, measure, moveTo);
+  const plugins = useMemo(() => ({ rows: rowPlugin }), [rowPlugin]);
   return (
     <VStack gap={0} ref={anchor}>
-      <Table<Row>
-        data={data}
+      <Table<Item>
+        data={items}
         columns={columns}
-        idKey={(r) => (spacerOf(r) !== undefined ? `__spacer_${r.key}` : r.key)}
+        idKey="key"
         density={roles.table.density}
         dividers="rows"
         hasHover
         verticalAlign="top"
         plugins={plugins}
-        rowIndexStart={first ? first.index + 1 : 1}
-        rowCount={shown.length}
+        rowCount={entries.length}
       />
     </VStack>
   );
-}
-
-const headers: Record<string, () => string> = {
-  account: () => t("accounts.columns.account"),
-  status: () => t("accounts.columns.status"),
-  session: () => t("accounts.columns.session"),
-  weekly: () => t("accounts.columns.weekly"),
-  recovery: () => t("accounts.columns.recovery"),
-  requests: () => t("accounts.columns.requests"),
-};
-
-/** The list's shape while the first read is pending: its columns over eight skeleton rows. */
-export function LoadingTable({ shape }: { shape: ListShape }) {
-  const keys: (keyof typeof widths)[] =
-    shape === "stacked"
-      ? ["account"]
-      : shape === "tight"
-        ? ["account", "status", "session", "weekly"]
-        : ["account", "status", "session", "weekly", "recovery", "requests"];
-  const columns = keys.map((key) => ({
-    key,
-    header: headers[key](),
-    width: shape === "stacked" ? listColumns.stacked : widths[key],
-  }));
-  return <ListSkeleton label={t("accounts.page.loading")} columns={columns} />;
 }

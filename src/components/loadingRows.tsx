@@ -28,6 +28,8 @@ export const loadingCell =
 
 const LIST_LOADING_ROWS = 8;
 const listPlaceholders = Array.from({ length: LIST_LOADING_ROWS }, (_, i) => ({ key: String(i) }));
+const GROUP = "group";
+const groupedPlaceholders = [{ key: GROUP }, ...listPlaceholders];
 
 const twoLineCell = (r: { key: string }) => (
   <TwoLines
@@ -36,6 +38,14 @@ const twoLineCell = (r: { key: string }) => (
   />
 );
 
+/** The first row of a grouped list is a group's header: one short line, in the first column. */
+const groupedCell = (isFirst: boolean) => (r: { key: string }) =>
+  r.key !== GROUP
+    ? twoLineCell(r)
+    : isFirst && (
+        <Skeleton width={layout.valueSkeleton.width} height={layout.valueSkeleton.height} />
+      );
+
 /**
  * A credential list's shape while its first read is pending (Accounts, Provider keys): its
  * columns over eight skeleton rows of two lines, so the rows land where the skeleton was.
@@ -43,15 +53,17 @@ const twoLineCell = (r: { key: string }) => (
 export function ListSkeleton({
   label,
   columns,
+  isGrouped = false,
 }: {
   label: string;
   columns: { key: string; header: string; width: TableColumn<{ key: string }>["width"] }[];
+  isGrouped?: boolean;
 }) {
   return (
     <VStack gap={0} aria-busy aria-label={label}>
       <Table
-        data={listPlaceholders}
-        columns={columns.map((c) => ({ ...c, renderCell: twoLineCell }))}
+        data={isGrouped ? groupedPlaceholders : listPlaceholders}
+        columns={columns.map((c, i) => ({ ...c, renderCell: groupedCell(i === 0) }))}
         idKey="key"
         density={roles.table.density}
         dividers="rows"

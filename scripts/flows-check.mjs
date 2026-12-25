@@ -64,6 +64,31 @@ const accounts = (page, change) =>
     credentials: change(body.credentials),
   }));
 
+/** `count` accounts that serve, copied from one of the mock's; `change` alters the i-th. */
+const many = (list, count, change = () => ({})) =>
+  Array.from({ length: count }, (_, i) => {
+    const id = `copy-${i}`;
+    const file = { name: `${id}.json`, path: `/accounts/${id}.json` };
+    const same = { id, ...file, email: `${id}@example.invalid`, auth_index: id };
+    const serves = { status: "active", status_message: "", disabled: false, unavailable: false };
+    const known = { cooldowns: [], next_retry_after: undefined, quota: { signals: {} } };
+    return { ...list[0], ...same, ...serves, ...known, ...change(i) };
+  });
+
+/** Rewrites the usage of the provider keys; `null` makes the read fail. */
+const keyUsage = (page, change) =>
+  page.route("**/admin/v0/usage/upstream-keys", async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    const upstream_keys = change(body.upstream_keys);
+    if (upstream_keys) await route.fulfill({ response, json: { ...body, upstream_keys } });
+    else await route.fulfill(refusal(502, "usage_unavailable", "The usage store does not answer."));
+  });
+
+/** The account whose row, or a control in it, has focus. */
+const focusedAccount = (page) =>
+  page.evaluate(() => document.activeElement?.closest("[data-account]")?.getAttribute("data-account"));
+
 const shows = (page, text) => page.getByText(text).first().waitFor();
 
 async function open(browser, base, hash, prepare) {
@@ -246,7 +271,7 @@ const flows = {
 
   async "a disabled account lists no upstream error, and a refusal is worded"(browser, base) {
     let id;
-    const page = await open(browser, base, "accounts?list=all", async (p) => {
+    const page = await open(browser, base, "accounts?show=disabled&provider=claude", async (p) => {
       await accounts(p, (list) =>
         list.map((a) =>
           a.provider === "claude" && !id
@@ -264,6 +289,128 @@ const flows = {
     await page.evaluate(() => (location.hash = "settings?open=about"));
     await page.getByRole("button", { name: "Check for updates" }).click();
     await shows(page, "The server's request to the remote server failed.");
+  },
+
+  async "a thousand accounts draw fewer than 100 rows, and the last group can be reached"(browser, base) {
+    const page = await open(browser, base, "accounts", (p) =>
+      accounts(p, (list) => many(list, 1000, (i) => (i < 995 ? {} : { disabled: true, status: "disabled" }))),
+    );
+    const rows = page.locator("tbody tr[data-index]");
+    await rows.nth(5).waitFor();
+    assert.ok((await rows.count()) < 100);
+    const last = page.getByRole("button", { name: "Disabled, 5 accounts" });
+    assert.equal(await last.count(), 0);
+    // A focused row stays drawn, and keeps focus, when the window moves away from it.
+    await page.locator('tr[data-account="copy-0"]').focus();
+    await rows.nth(1).hover();
+    // Heights are guesses until a row is drawn, so one turn of the wheel may stop short.
+    for (let i = 0; i < 20 && !(await last.count()); i++) {
+      await page.mouse.wheel(0, 100_000);
+      await page.waitForTimeout(200);
+    }
+    await page.locator('tr[data-account="copy-999"]').waitFor();
+    await last.waitFor();
+    assert.ok((await rows.count()) < 100);
+    assert.equal(await focusedAccount(page), "copy-0");
+  },
+
+  async "a focused account keeps focus when a poll moves the ones around it away"(browser, base) {
+    let isBroken = false;
+    const page = await open(browser, base, "accounts", (p) =>
+      accounts(p, (list) =>
+        many(list, 41, () => (isBroken ? { status: "error", status_message: "boom" } : {})),
+      ),
+    );
+    const held = page.locator('tr[data-account="copy-1"]');
+    await held.focus();
+    assert.equal(await focusedAccount(page), "copy-1");
+    // Its own state changes too: it says so, and stays in its group.
+    isBroken = true;
+    await page.getByRole("button", { name: "Needs you, 40 accounts" }).waitFor({ timeout: 20_000 });
+    assert.equal(await focusedAccount(page), "copy-1");
+    await held.getByText("boom").first().waitFor();
+    // Still so once the window has settled around the rows that moved.
+    await page.waitForTimeout(500);
+    assert.equal(await focusedAccount(page), "copy-1");
+    // It is drawn past the window: its place is after the 40, with a spacer between.
+    assert.equal(await held.getAttribute("data-index"), "42");
+    // Scrolling past every row measures it; back at the top, only the spacer's height puts the
+    // held row where its index says: 40 rows and a header of its group below the first row.
+    await page.locator('tbody tr[data-index="1"]').hover();
+    for (let i = 0; i < 12; i++) {
+      await page.mouse.wheel(0, 300);
+      await page.waitForTimeout(100);
+    }
+    await page.mouse.wheel(0, -100_000);
+    await page.waitForTimeout(500);
+    const { gap, top, header, row } = await page.evaluate(() => {
+      const box = (i) => document.querySelector(`tbody tr[data-index="${i}"]`)?.getBoundingClientRect();
+      return {
+        gap: !box(30),
+        top: box(42).top - box(1).top,
+        header: box(0).height,
+        row: box(1).height,
+      };
+    });
+    assert.ok(gap, "row 30 is left out");
+    // Each measured height is rounded, so the sum may be off by less than half a row.
+    assert.ok(Math.abs(top - (40 * row + header)) < row / 2, `${top} for 40 × ${row} + ${header}`);
+    assert.equal(await focusedAccount(page), "copy-1");
+  },
+
+  async "an account with only a weekly window has one quota bar"(browser, base) {
+    const signals = {
+      "anthropic-ratelimit-unified-7d-utilization": "0.40",
+      "anthropic-ratelimit-unified-7d-reset": String(Math.floor(Date.now() / 1000) + 86_400),
+    };
+    const claude = { provider: "claude", type: "claude", quota: { observed_at: new Date().toISOString(), signals } };
+    const page = await open(browser, base, "accounts", (p) => accounts(p, (list) => many(list, 1, () => claude)));
+    const row = page.locator('tr[data-account="copy-0"]');
+    await row.getByText("Not reported").waitFor();
+    assert.equal(await row.getByRole("progressbar").count(), 1);
+  },
+
+  async "a focused account found by its message stays listed when a poll clears the message"(browser, base) {
+    let isBack = false;
+    const page = await open(browser, base, "accounts?q=boom", (p) =>
+      accounts(p, (list) =>
+        many(list, 3, (i) => (i || isBack ? {} : { status: "error", status_message: "boom" })),
+      ),
+    );
+    const row = page.locator('tr[data-account="copy-0"]');
+    await row.focus();
+    await row.getByText("boom").first().waitFor();
+    isBack = true;
+    await row.getByText("boom").first().waitFor({ state: "hidden", timeout: 20_000 });
+    assert.equal(await row.count(), 1);
+    assert.equal(await focusedAccount(page), "copy-0");
+  },
+
+  async "a running quota check is still shown after a selection"(browser, base) {
+    const page = await open(browser, base, "accounts", (p) => p.route("**/admin/v0/probes", () => {}));
+    await page.getByRole("button", { name: "Check quotas" }).click();
+    const running = page.getByRole("button", { name: /^Checking/ });
+    await running.waitFor();
+    const box = page.locator("tbody").getByRole("checkbox").first();
+    await box.click();
+    await running.waitFor({ state: "hidden" });
+    await box.click();
+    await running.waitFor();
+  },
+
+  async "enabling one account shows busy on its own row only"(browser, base) {
+    const page = await open(browser, base, "accounts/copy-0", async (p) => {
+      await accounts(p, (list) => many(list, 2, () => ({ disabled: true, status: "disabled" })));
+      await p.route("**/admin/v0/credentials/batch", () => {});
+    });
+    const row = (id) => page.locator(`tr[data-account="${id}"]`);
+    await row("copy-0").getByRole("checkbox").click();
+    await row("copy-1").getByRole("button", { name: "Enable" }).click();
+    await row("copy-1").locator('button[aria-busy="true"]').waitFor();
+    // Neither the batch bar nor the open panel, which are both for the other account.
+    assert.equal(await page.locator('button[aria-busy="true"]').count(), 1);
+    await page.getByRole("toolbar").getByRole("button", { name: /^Enable/ }).waitFor();
+    await shows(page, "Priority");
   },
 };
 

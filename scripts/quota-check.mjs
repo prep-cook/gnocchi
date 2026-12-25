@@ -49,7 +49,7 @@ const quotaRead = async (name, age) => (await open(name)).getByText(age, { exact
 const signIn = async () => {
   await connect(page, "quota-test-only");
   await main.waitFor();
-  await page.evaluate(() => (location.hash = "#accounts?list=all"));
+  await page.evaluate(() => (location.hash = "#accounts"));
   await row("claude-setup.json").waitFor();
 };
 // A batch that reaches unselected accounts, and every delete, asks first.

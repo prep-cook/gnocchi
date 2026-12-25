@@ -14,7 +14,7 @@
 const pageReady =
   "(() => { const m = document.querySelector('[role=main]'); const h = m && m.querySelector('h1'); return !!h && h.textContent.trim().startsWith(ctx.title) && !m.querySelector('[aria-busy=\"true\"]') && !m.querySelector('.astryx-skeleton'); })()";
 
-/** Account rows of the Accounts table: each has its selection checkbox (group rows do not). */
+/** Account rows of the Accounts table: each has its selection checkbox (group headers do not). */
 const rows = "[role=main] tbody tr:has(input[type=checkbox])";
 const allRows = `[...document.querySelectorAll('${rows} input[type=checkbox]')]`;
 const toolbar = '[role=main] [aria-label="Selected accounts"]';
@@ -34,11 +34,8 @@ export default {
     error: "form [role=alert]",
   },
 
-  /**
-   * Hash route of a page, as the app reads it (src/app/routes.ts). Accounts opens on "Needs
-   * attention"; the measurements are of the whole list.
-   */
-  hash: (id) => (id === "accounts" ? "#accounts?list=all" : `#${id}`),
+  /** Hash route of a page, as the app reads it (src/app/routes.ts). */
+  hash: (id) => `#${id}`,
 
   /** The built pages. `title` is the English heading each page renders. */
   pages: [
@@ -53,8 +50,8 @@ export default {
 
   /**
    * M1 "listed". Accounts virtualizes its table, so only the rows in view are in the DOM: the page
-   * is listed when the table counts every account (aria-rowcount, accounts plus provider group
-   * rows) and its first rows are painted. Overview shows no row per account; it is listed when
+   * is listed when the table counts every account (aria-rowcount, accounts plus group
+   * headers) and its first rows are painted. Overview shows no row per account; it is listed when
    * it is ready, which its skeletons hold back until the account list has arrived.
    */
   listed: {
@@ -62,7 +59,7 @@ export default {
     overview: pageReady,
   },
 
-  /** Accounts in the Accounts table model, group rows included. */
+  /** Accounts in the Accounts table model, group headers included. */
   rowCount:
     "Number(document.querySelector('[role=main] table')?.getAttribute('aria-rowcount') ?? 0)",
 

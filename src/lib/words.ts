@@ -26,3 +26,7 @@ export function wordUnits(line: string): WordUnit[] {
   }
   return units;
 }
+
+/** Drops the space a message puts beside a name (`{family} 金鑰`) where the name is Chinese too. */
+export const joinHan = (text: string) =>
+  text.replace(/(?<=\p{Script=Han}) (?=\p{Script=Han})/gu, "");

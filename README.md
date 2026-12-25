@@ -16,7 +16,7 @@ node tools/mock/server.mjs --port 8317 --accounts 1000 --key mock
 npm run dev        # in a second terminal
 ```
 
-Open `http://localhost:5173` and sign in with the key `mock`.
+Open `http://localhost:5173` and sign in with the key `mock`. `--scenario cases` in place of `--accounts` serves 40 accounts that cover every state and do not change, and fails the provider key usage read.
 
 Against a cooker server, `npm run dev` proxies `/admin`, `/v1` and `/healthz` to `http://127.0.0.1:8317`; set `CK_BACKEND` for another address and sign in with that server's management key:
 

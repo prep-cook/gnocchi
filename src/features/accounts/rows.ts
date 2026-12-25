@@ -1,88 +1,10 @@
 import { matchesWords } from "../../lib/search.ts";
+import { rowKey, showOf, type Row, type Show } from "../../lib/accountRows.ts";
 import type { Credential, CredentialFields } from "../../lib/api/credentials.ts";
-import {
-  accountRow,
-  buckets,
-  credName,
-  label,
-  provider,
-  type AccountRow,
-  type Buckets,
-  type Limits,
-} from "../../lib/credentials.ts";
+import { label } from "../../lib/credentials.ts";
 
-export interface Row extends Record<string, unknown> {
-  /** Id and auth index: two files can share a name. Selection is kept by this key. */
-  key: string;
-  /** Go's credential id, which every per-credential route accepts; the open row in the hash. */
-  id: string;
-  account: Credential;
-  provider: string;
-  name: string;
-  view: AccountRow;
-  buckets: Buckets | null;
-  /** Each bucket's span as the server writes it, oldest first. */
-  times: string[];
-}
-
-const rowKey = (a: Credential) => `${a.id}\u0000${a.auth_index}`;
-const rowId = (a: Credential) => String(a.id || a.name);
-
-/** What the tab's quota checker knows about an account, as accountRow reads it. */
-type QuotaView = {
-  limits: (a: Credential) => Limits;
-  isLive: (a: Credential) => boolean;
-  hasSource: (a: Credential) => boolean;
-};
-
-/** Every account, soonest weekly reset first, then by name. */
-export function toRows(list: Credential[], quota: QuotaView, now: number): Row[] {
-  const collator = new Intl.Collator();
-  return list
-    .map((a) => ({
-      key: rowKey(a),
-      id: rowId(a),
-      account: a,
-      provider: provider(a),
-      name: credName(a),
-      view: accountRow(a, quota.limits(a), quota.isLive(a), quota.hasSource(a), now),
-      buckets: buckets(a),
-      times: (a.recent_requests ?? []).map((b) => b.time),
-    }))
-    .sort((x, y) => x.view.next - y.view.next || collator.compare(x.name, y.name));
-}
-
-/** The inbox views: accounts that cannot serve now (the default), or every account. */
-export type View = "needs" | "all";
-
-/** Why an account cannot serve, as `credState` names it; the Overview cards link with these. */
-const reasons = [
-  "signIn",
-  "unavailable",
-  "error",
-  "limited",
-  "cooling",
-  "disabled",
-  "other",
-] as const;
-
-/**
- * The status filter (`show=`): it can serve, it serves with a window near its limit, or a reason.
- * The options partition the accounts: Ready leaves out the Low ones, which also serve.
- */
-export const shows = ["ready", "low", ...reasons] as const;
-export type Show = (typeof shows)[number];
-export const isShow = (value: string | undefined): value is Show => shows.includes(value as Show);
-
-export const hasShow = (row: Row, show: Show) =>
-  show === "ready"
-    ? row.view.ready && !row.view.low
-    : show === "low"
-      ? row.view.low
-      : row.view.state.state === show;
-
-/** The filters in the hash: family ("" is every family), view, status ("" is any) and search. */
-export type Filters = { provider: string; view: View; show: Show | ""; search: string };
+/** The filters in the hash: family ("" is every family), status ("" is any) and search. */
+export type Filters = { provider: string; show: Show | ""; search: string };
 
 /**
  * What the row shows contains every word of `search`, ignoring case: name, email, note, file,
@@ -108,14 +30,30 @@ export function matches(row: Row, search: string) {
 /** The families with accounts, in the order their first account sorts. */
 export const familiesOf = (rows: Row[]) => [...new Set(rows.map((r) => r.provider))];
 
-/** Rows of the family that match the search and the status, before the view. */
-export const inScope = (rows: Row[], f: Omit<Filters, "view">) =>
+/**
+ * Rows of the family that match the search and the status. `showIn` is the status a row is listed
+ * under and `was` the row as it was then, which for a held account are the ones it had
+ * (`placesOf`): either one matches, as does what the account is and says now.
+ */
+export const inScope = (
+  rows: Row[],
+  f: Filters,
+  showIn: (r: Row) => Show = showOf,
+  was: (r: Row) => Row = (r) => r,
+) =>
   rows.filter(
     (r) =>
       (!f.provider || r.provider === f.provider) &&
-      (!f.show || hasShow(r, f.show)) &&
-      matches(r, f.search),
+      (!f.show || showIn(r) === f.show || showOf(r) === f.show) &&
+      (matches(r, f.search) || matches(was(r), f.search)),
   );
+
+/** The write under way: the button that started it, and the keys of the accounts it is for. */
+export type UnderWay = { id: string; keys: ReadonlySet<string> };
+
+/** Whether the write is of the button `id`, and for one of `keys` when they are given. */
+export const isFor = (write: UnderWay, id: string, keys?: ReadonlySet<string>) =>
+  write.id === id && (!keys || [...keys].some((key) => write.keys.has(key)));
 
 /** How many of `rows` each status filter keeps, and each family holds. */
 export const countBy = <K extends string>(
@@ -123,9 +61,6 @@ export const countBy = <K extends string>(
   keys: readonly K[],
   has: (r: Row, k: K) => boolean,
 ) => new Map(keys.map((k) => [k, rows.filter((r) => has(r, k)).length]));
-
-export const inView = (rows: Row[], view: View) =>
-  view === "all" ? rows : rows.filter((r) => !r.view.ready);
 
 // Accounts that share one file change together: a delete removes the file. A runtime-only
 // account has no file and stands alone.
@@ -194,7 +129,7 @@ export const asPicked = (rows: Row[], picked: Picked): Row[] =>
   );
 
 /**
- * Selected rows the view does not show, and where they are: all in one family other than the one
+ * Selected rows the filters leave out, and where they are: all in one family other than the one
  * filtered to (`provider`), or hidden by the filters (`provider` null).
  */
 export function hiddenSelection(picked: Row[], shown: Row[], tab: string) {

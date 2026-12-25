@@ -33,21 +33,24 @@ export function useListShape() {
 /** A column's share of the list's width, never narrower than the table's column floor. */
 const share = (n: number) => proportional(n, { minWidth: layout.tableColumnFloor });
 
-// One of Accounts' quota and recovery columns.
-const WINDOW = 1.25;
+// Provider keys' keys column takes two or three parts of this size, by the list's room.
+const KEYS_PART = 1.25;
 
 /**
- * The column widths of the credential lists (Accounts, Provider keys), so a name, a status and
- * the requests slot start at the same x on both pages. The name gets the largest share, so a
+ * The column widths of the credential lists (Accounts, Provider keys), so a name starts at
+ * the same x and the requests slot is one size on both pages. The name gets the largest share, so a
  * 28-character email fits at 1440 without the panel; the requests column is as wide as its
  * fixed-width content; a stacked row is one cell.
  */
 export const listColumns = {
   name: share(2.5),
   status: share(1.5),
-  window: share(WINDOW),
-  /** Provider keys' keys column: the room of the windows it lacks, wide (three) or tight (two). */
-  keys: { wide: share(3 * WINDOW), tight: share(2 * WINDOW) },
+  /** Accounts' state and reason, and its two quota windows. */
+  state: share(2.5),
+  quota: share(2),
+  keys: { wide: share(3 * KEYS_PART), tight: share(2 * KEYS_PART) },
   requests: pixel(layout.requests.column),
+  /** The one action at a row's end. */
+  next: pixel(layout.nextColumn),
   stacked: share(1),
 };

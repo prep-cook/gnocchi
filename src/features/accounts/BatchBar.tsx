@@ -9,10 +9,11 @@ import { HStack, StackItem, VStack } from "@astryxdesign/core/Layout";
 import { Text } from "@astryxdesign/core/Text";
 import { icons } from "../../components/icons.ts";
 import { useAvailable } from "../../components/MissingActions.tsx";
+import type { Row } from "../../lib/accountRows.ts";
 import { routes } from "../../lib/api/routes.ts";
 import { label } from "../../lib/credentials.ts";
 import { list, t } from "../../lib/i18n.ts";
-import { hiddenSelection, reach, toSwitch, type Row } from "./rows.ts";
+import { hiddenSelection, reach, toSwitch } from "./rows.ts";
 import type { Writes } from "./writes.tsx";
 
 type BatchProps = {
@@ -41,7 +42,7 @@ function BatchActions({ rows, selected, setSelected, writes }: BatchProps) {
         <Button
           label={t("accounts.batch.enable", { count: enable.length })}
           variant="ghost"
-          isLoading={writes.isBusy("enable")}
+          isLoading={writes.isBusy("enable", selected)}
           isDisabled={!canSwitch}
           onClick={() => writes.setStatus(rows, selected, false)}
         />
@@ -50,7 +51,7 @@ function BatchActions({ rows, selected, setSelected, writes }: BatchProps) {
         <Button
           label={t("accounts.batch.disable", { count: disable.length })}
           variant="ghost"
-          isLoading={writes.isBusy("disable")}
+          isLoading={writes.isBusy("disable", selected)}
           isDisabled={!canSwitch}
           onClick={() => writes.setStatus(rows, selected, true)}
         />
@@ -59,7 +60,7 @@ function BatchActions({ rows, selected, setSelected, writes }: BatchProps) {
         label={t("accounts.batch.refresh", { count: files.length })}
         variant="ghost"
         icon={<Icon icon={icons.refresh} />}
-        isLoading={writes.isBusy("refresh")}
+        isLoading={writes.isBusy("refresh", selected)}
         isDisabled={!isAvailable(routes.refreshCredential)}
         onClick={() => void writes.refresh(files, selected)}
       />
@@ -68,7 +69,7 @@ function BatchActions({ rows, selected, setSelected, writes }: BatchProps) {
           label={t("accounts.batch.delete", { count: deletable.length })}
           variant="ghost"
           icon={<Icon icon={icons.delete} />}
-          isLoading={writes.isBusy("delete")}
+          isLoading={writes.isBusy("delete", selected)}
           isDisabled={!isAvailable(routes.batchCredentials)}
           onClick={() => writes.remove(files, selected, drop)}
         />

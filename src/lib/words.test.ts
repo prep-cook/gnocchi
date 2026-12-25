@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
-import { wordUnits } from "./words.ts";
+import { joinHan, wordUnits } from "./words.ts";
 
 const cut = (line: string) =>
   wordUnits(line)
@@ -18,4 +18,10 @@ test("a reset line wraps only between whole words, a number kept with its unit",
   assert.equal(cut("Resets in 2h 5m"), "Resets|␣in|␣2h|␣5m");
   assert.equal(cut("HTTP 429, 1.5 days"), "HTTP|␣429,|␣1.5 days");
   assert.deepEqual(wordUnits(""), []);
+});
+
+test("a Chinese family name joins the Chinese after it; a Latin one keeps its space", () => {
+  assert.equal(joinHan("編輯 OpenAI 相容 金鑰分組"), "編輯 OpenAI 相容金鑰分組");
+  assert.equal(joinHan("Claude 密钥"), "Claude 密钥");
+  assert.equal(joinHan("OpenAI-compatible keys"), "OpenAI-compatible keys");
 });

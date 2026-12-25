@@ -8,7 +8,7 @@
     "build": "vite build",
     "generate:api": "openapi-typescript contract/openapi.json --enum-values -o src/lib/api/openapi.gen.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "node --experimental-strip-types --test \"src/**/*.test.ts\" scripts/private-credential-store.test.mjs tools/mock/server.test.mjs",
+    "test": "node --experimental-strip-types --test \"src/**/*.test.ts\" scripts/private-credential-store.test.mjs tools/mock/server.test.mjs tools/mock/scenario.test.mjs",
     "lint": "node tools/lint.mjs",
     "format": "prettier --write .",
     "check:api": "node tools/check-api.mjs",

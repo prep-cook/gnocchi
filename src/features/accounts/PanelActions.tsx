@@ -11,13 +11,14 @@ import { Spinner } from "@astryxdesign/core/Spinner";
 import { icons } from "../../components/icons.ts";
 import type { useQuota } from "../../app/QuotaProvider.tsx";
 import { useAvailable } from "../../components/MissingActions.tsx";
+import type { Row } from "../../lib/accountRows.ts";
 import { downloadCredential, refreshCredential } from "../../lib/api/credentials.ts";
 import { routes } from "../../lib/api/routes.ts";
 import { resetCooldown } from "../../lib/api/routing.ts";
 import { saveBlob } from "../../lib/download.ts";
 import { t } from "../../lib/i18n.ts";
 import { span } from "../../lib/time.ts";
-import { reach, type Row } from "./rows.ts";
+import { reach } from "./rows.ts";
 import type { Writes } from "./writes.tsx";
 
 export type PanelProps = {
@@ -54,9 +55,16 @@ function CheckQuota({ row, quota, now }: Pick<PanelProps, "row" | "quota"> & { n
 
 /** A write followed by a reread of the list, under the button `id`. */
 const sendThenReload =
-  (writes: Writes, id: string, work: () => Promise<unknown>, success?: string) => () =>
+  (
+    { row, writes }: Pick<PanelProps, "row" | "writes">,
+    id: string,
+    work: () => Promise<unknown>,
+    success?: string,
+  ) =>
+  () =>
     void writes.run(
       id,
+      new Set([row.key]),
       async () => {
         await work();
         await writes.reload();
@@ -70,7 +78,8 @@ type MenuAction = DropdownMenuItemData & { label: string; busy: string };
 type Available = ReturnType<typeof useAvailable>;
 
 /** The resets: the local cooldown; it asks first. */
-function resets({ row, writes }: Pick<PanelProps, "row" | "writes">, isAvailable: Available) {
+function resets(props: Pick<PanelProps, "row" | "writes">, isAvailable: Available) {
+  const { row, writes } = props;
   const a = row.account;
   const items: MenuAction[] = [
     {
@@ -84,7 +93,7 @@ function resets({ row, writes }: Pick<PanelProps, "row" | "writes">, isAvailable
           description: t("accounts.confirm.cooldownDetail"),
           actionLabel: t("accounts.actions.resetCooldown"),
           run: sendThenReload(
-            writes,
+            props,
             "cooldown",
             () => resetCooldown(a.id),
             t("accounts.done.cooldownReset"),
@@ -107,7 +116,7 @@ function menuActions(props: PanelProps, isAvailable: Available) {
       busy: "refresh",
       isDisabled: !isAvailable(routes.refreshCredential),
       onClick: sendThenReload(
-        writes,
+        props,
         "refresh",
         () => refreshCredential(a.id),
         t("accounts.done.refreshed"),
@@ -120,7 +129,9 @@ function menuActions(props: PanelProps, isAvailable: Available) {
       busy: "download",
       isDisabled: a.runtime_only,
       onClick: () =>
-        void writes.run("download", async () => saveBlob(await downloadCredential(a.id), a.name)),
+        void writes.run("download", only, async () =>
+          saveBlob(await downloadCredential(a.id), a.name),
+        ),
     },
   ];
   const remove: MenuAction = {
@@ -138,7 +149,8 @@ function menuActions(props: PanelProps, isAvailable: Available) {
 function MoreActions(props: PanelProps) {
   const isAvailable = useAvailable();
   const { rest, remove } = menuActions(props, isAvailable);
-  const running = [...rest, remove].find((m) => props.writes.isBusy(m.busy));
+  const only = new Set([props.row.key]);
+  const running = [...rest, remove].find((m) => props.writes.isBusy(m.busy, only));
   const item = (m: MenuAction): DropdownMenuItemData => ({
     label: m.label,
     icon: m.icon,
@@ -170,7 +182,7 @@ export function PanelActions(props: PanelProps & { now: number }) {
       <Button
         label={a.disabled ? t("accounts.actions.enable") : t("accounts.actions.disable")}
         size="sm"
-        isLoading={writes.isBusy(a.disabled ? "enable" : "disable")}
+        isLoading={writes.isBusy(a.disabled ? "enable" : "disable", only)}
         isDisabled={!isAvailable(routes.batchCredentials)}
         onClick={() => writes.setStatus(rows, only, !a.disabled)}
       />

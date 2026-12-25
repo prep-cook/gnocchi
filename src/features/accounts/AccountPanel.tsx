@@ -18,25 +18,33 @@ import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Heading, Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useUnsavedChanges } from "../../app/useHashRoute.ts";
+import {
+  ageOf,
+  cooldownOf,
+  lastOf,
+  reasonOf,
+  recoveryOf,
+  statusOf,
+} from "../../components/accountWords.ts";
 import { Identifier } from "../../components/Identifier.tsx";
 import { useAvailable } from "../../components/MissingActions.tsx";
 import { ProviderLabel } from "../../components/ProviderIcon.tsx";
 import { QuotaWindow } from "../../components/QuotaWindow.tsx";
 import { ReadError } from "../../components/ReadError.tsx";
-import { lampStatus, StatusLamp } from "../../components/StatusLamp.tsx";
+import { StatusLamp } from "../../components/StatusLamp.tsx";
 import { Words } from "../../components/Words.tsx";
 import { updateCredential } from "../../lib/api/credentials.ts";
 import { routes } from "../../lib/api/routes.ts";
 import { label, upstreamMessage } from "../../lib/credentials.ts";
 import { t } from "../../lib/i18n.ts";
 import { quotaErrorText } from "../../lib/quota.ts";
+import { stepLook, stepOf } from "../../lib/triage.ts";
 import { layout } from "../../themes/site/layout.ts";
 import { roles } from "../../themes/site/roles.ts";
 import { PanelActions, type PanelProps } from "./PanelActions.tsx";
 import { useCredentialModels } from "./queries.ts";
 import { isStale } from "./batch.ts";
 import { draftOf, draftPatch, redraft, type FieldValues } from "./rows.ts";
-import { ageOf, cooldownOf, lastOf, reasonOf, recoveryOf, statusOf } from "./words.ts";
 
 function State({ row, now }: Pick<PanelProps, "row"> & { now: number }) {
   const r = recoveryOf(row.view, now);
@@ -44,7 +52,7 @@ function State({ row, now }: Pick<PanelProps, "row"> & { now: number }) {
   return (
     <MetadataList>
       <MetadataListItem label={t("accounts.columns.status")}>
-        <StatusLamp status={lampStatus[row.view.lamp]} label={statusOf(row.view)} />
+        <StatusLamp status={stepLook[stepOf(row.view)].status} label={statusOf(row.view)} />
       </MetadataListItem>
       {reason && <MetadataListItem label={t("accounts.panel.reason")}>{reason}</MetadataListItem>}
       {!row.view.ready && (
@@ -167,6 +175,7 @@ function useDraft({ row, writes }: Pick<PanelProps, "row" | "writes">) {
     if (!dirty) return;
     await writes.run(
       "fields",
+      new Set([row.key]),
       async () => {
         try {
           const account = await updateCredential(draft.account, edits);
@@ -218,7 +227,7 @@ function FieldsForm({ row, writes }: Pick<PanelProps, "row" | "writes">) {
             label={t("accounts.fields.save")}
             size="sm"
             icon={<Icon icon={icons.save} />}
-            isLoading={writes.isBusy("fields")}
+            isLoading={writes.isBusy("fields", new Set([row.key]))}
             isDisabled={!isAvailable(routes.updateCredential)}
             onClick={() => void save()}
           />

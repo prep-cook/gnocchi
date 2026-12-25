@@ -12,7 +12,10 @@ type CredentialData = Data & {
   next_retry_after?: string;
 };
 
-export type Lamp = "ok" | "warn" | "bad" | "off";
+/** A window this many percent used makes a ready account Low, and its bar amber. */
+export const LOW_FROM = 85;
+
+type Lamp = "ok" | "warn" | "bad" | "off";
 
 const names: Record<string, string> = {
   claude: "Claude",
@@ -187,7 +190,7 @@ export type AccountRow = {
   next: number;
   /** Can serve now: Ready, In use or Low. */
   ready: boolean;
-  /** Ready with a reported window at 85% or more; the status filter lists it apart from Ready. */
+  /** Ready with a reported window at LOW_FROM or more; the status filter lists it apart from Ready. */
   low: boolean;
   attention: boolean;
 };
@@ -250,7 +253,7 @@ export function accountRow(a: CredentialData, q: Limits, live: boolean, source: 
   const high = windows.reduce<Window | null>((m, w) => (w.used! > (m?.used ?? -1) ? w : m), null);
   const ready = s.lamp === "ok";
   const serving = ready && !!b && b.total[b.total.length - 1] > 0;
-  const low = ready && !!high && high.used! >= 85;
+  const low = ready && !!high && high.used! >= LOW_FROM;
   const lowSub: AccountRow["sub"] =
     low && high
       ? { kind: "low", window: high === session ? "session" : high === weekly ? "weekly" : high.label, used: high.used! }
