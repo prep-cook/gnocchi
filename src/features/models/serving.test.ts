@@ -1,0 +1,147 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { toRows } from "../../lib/accountRows.ts";
+import type { Config } from "../../lib/api/config.ts";
+import type { Credential } from "../../lib/api/credentials.ts";
+import { entriesOf } from "../../lib/providerGroups.ts";
+import { downModels, downOf, otherProviders, wholeCatalogs } from "./serving.ts";
+
+const now = Date.parse("2026-11-08T12:00:00Z");
+const quota = { limits: () => null, isLive: () => false, hasSource: () => false };
+const off = { disabled: true };
+const broken = { status: "error", status_message: "boom" };
+const cooling = {
+  cooldowns: [
+    {
+      ...{ scope: "credential", reason: "quota", remaining_seconds: 60 },
+      retry_at: new Date(now + 60_000).toISOString(),
+    },
+  ],
+};
+/** One account of each given state, all of one provider. */
+const accounts = (provider: string, ...states: object[]) =>
+  toRows(
+    states.map((state, i) => {
+      const own = { id: `${provider}${i}`, name: `${provider}${i}`, provider };
+      return { ...own, status: "active", cooldowns: [], ...state } as unknown as Credential;
+    }),
+    quota,
+    now,
+  );
+
+const config = (keys: object): Config => ({ "api-keys": keys });
+const usageOf = (provider: string, success: number, failed: number) => ({
+  [provider]: { k: { success, failed, recent_requests: [{ time: "t", success, failed }] } },
+});
+const entries = (keys: object, usage?: Parameters<typeof entriesOf>[1]) =>
+  entriesOf(config(keys), usage, String).flatMap(([, groups]) => groups);
+const oneKey = { "@id": "g", keys: [{ "@id": "k", auth_index: "k" }] };
+
+test("a provider is down when none of its accounts and keys can serve, with the first reason", () => {
+  const why = (...states: object[]) => downOf("claude", accounts("claude", ...states), [])?.why;
+  assert.equal(why({}, off, broken), undefined);
+  assert.equal(why(off, cooling, broken), "act");
+  assert.equal(why(off, cooling), "wait");
+  assert.equal(why(off), "off");
+  assert.equal(why(), "none");
+  // Another provider's account does not count.
+  assert.equal(downOf("claude", accounts("codex", {}), [])?.why, "none");
+});
+
+test("the link goes to the accounts or keys that say why, else to where one is added", () => {
+  const failing = entries({ claude: [oneKey] }, usageOf("claude", 1, 9));
+  assert.deepEqual(downOf("claude", accounts("claude", off), failing), {
+    ...{ why: "act", to: "why" },
+    href: "#accounts?view=providers&provider=claude",
+  });
+  assert.equal(downOf("claude", accounts("claude", off), [])?.href, "#accounts?provider=claude");
+  assert.equal(downOf("meta", [], [])?.href, "#accounts?open=connect");
+  assert.equal(downOf("aistudio", [], [])?.href, "#accounts?view=providers&add=gemini");
+});
+
+test("keys that serve or that no usage report tells of keep a provider from being down", () => {
+  const serves = entries({ claude: [oneKey] }, usageOf("claude", 9, 0));
+  assert.equal(downOf("claude", [], serves), undefined);
+  assert.equal(downOf("claude", [], entries({ claude: [oneKey] })), undefined);
+  // AI Studio's models are served by the Gemini keys.
+  assert.equal(downOf("aistudio", [], entries({ gemini: [oneKey] })), undefined);
+  const switchedOff = entries({ claude: [{ ...oneKey, disabled: true }] });
+  assert.equal(downOf("claude", [], switchedOff)?.why, "off");
+});
+
+test("a model is down only when no other source that may serve lists its ID", () => {
+  const catalogs: Record<string, string[]> = {
+    ...{ claude: ["opus", "shared"], codex: ["gpt"], devin: ["Swe"] },
+    ...{ antigravity: [], kimi: ["swe", "k2", "fast"], xai: [], meta: ["muse"] },
+    ...{ vertex: ["pro"], aistudio: ["pro"] },
+  };
+  const compat = [{ ...oneKey, name: "lab", models: [{ name: "big", alias: "Muse" }] }];
+  const sources = {
+    accounts: [...accounts("codex", {}), ...accounts("devin", {}), ...accounts("claude", off)],
+    entries: entries({ "openai-compatibility": compat }),
+    idsOf: (provider: string) => catalogs[provider],
+    aliasesOf: (channel: string) => (channel === "codex" ? [{ name: "gpt", alias: "fast" }] : []),
+  };
+  assert.deepEqual(otherProviders(sources.accounts), ["devin"]);
+  const why = downModels(sources);
+  assert.equal(why("codex", "gpt"), undefined);
+  assert.equal(why("claude", "opus")?.why, "off");
+  assert.equal(why("kimi", "k2")?.why, "none");
+  // Served by a devin account, a codex alias and an OpenAI-compatible group, whatever the case.
+  assert.equal(why("kimi", "swe"), undefined);
+  assert.equal(why("kimi", "fast"), undefined);
+  assert.equal(why("meta", "muse"), undefined);
+  // What a provider serves is not known without its list, so nothing is called down.
+  const unread = { ...sources, idsOf: (p: string) => (p === "devin" ? undefined : catalogs[p]) };
+  assert.equal(downModels(unread)("claude", "opus"), undefined);
+  // One that is down cannot serve, whatever its list says.
+  const noClaude = { ...sources, idsOf: (p: string) => (p === "claude" ? undefined : catalogs[p]) };
+  assert.equal(downModels(noClaude)("kimi", "k2")?.why, "none");
+});
+
+const claudeModels = ["claude-sonnet-4-5", "claude-haiku-4-5"];
+const sonnetOnly = { ...oneKey, models: [{ name: "claude-sonnet-4-5" }] };
+/** Why nothing serves a Claude model, with these key groups and accounts of Claude alone. */
+const claudeWhy = (id: string, groups: object[], ...states: object[]) =>
+  downModels({
+    accounts: accounts("claude", ...states),
+    entries: entries({ claude: groups }, usageOf("claude", 9, 0)),
+    idsOf: (provider) => (provider === "claude" ? claudeModels : undefined),
+    aliasesOf: () => [{ name: "claude-haiku-4-5", alias: "quick" }],
+  })("claude", id);
+
+test("a key with a model list serves that list only, one without it the whole catalog", () => {
+  const unlisted = { why: "unlisted", to: "why", href: "#accounts?view=providers&provider=claude" };
+  assert.deepEqual(claudeWhy("claude-haiku-4-5", [sonnetOnly]), unlisted);
+  assert.equal(claudeWhy("claude-sonnet-4-5", [sonnetOnly]), undefined);
+  assert.equal(claudeWhy("claude-haiku-4-5", [{ ...oneKey, models: [] }]), undefined);
+  assert.equal(claudeWhy("claude-haiku-4-5", [oneKey]), undefined);
+  assert.equal(claudeWhy("claude-haiku-4-5", [sonnetOnly], {}), undefined);
+  const aliased = { ...oneKey, models: [{ name: "upstream-name", alias: "Claude-Haiku-4-5" }] };
+  assert.equal(claudeWhy("claude-haiku-4-5", [aliased]), undefined);
+  // An account's alias is not served by a key.
+  assert.equal(claudeWhy("quick", [sonnetOnly])?.why, "unlisted");
+  assert.equal(claudeWhy("quick", [sonnetOnly], {}), undefined);
+});
+
+test("a source that would serve a model the working key leaves out says why it does not", () => {
+  assert.equal(claudeWhy("claude-haiku-4-5", [sonnetOnly], broken)?.why, "act");
+  assert.equal(claudeWhy("claude-haiku-4-5", [sonnetOnly], cooling)?.why, "wait");
+  // Switched off on purpose, while a key works: the key's list is what leaves it out.
+  assert.equal(claudeWhy("claude-haiku-4-5", [sonnetOnly], off)?.why, "unlisted");
+  const isOff = { ...sonnetOnly, disabled: true };
+  const haikuOff = {
+    ...sonnetOnly,
+    disabled: true,
+    models: [{ name: "claude-haiku-4-5", alias: "" }],
+  };
+  assert.equal(claudeWhy("claude-haiku-4-5", [sonnetOnly, haikuOff])?.why, "off");
+  assert.equal(claudeWhy("claude-sonnet-4-5", [isOff], off)?.why, "off");
+});
+
+test("only the catalogs of providers that serve all of theirs are needed", () => {
+  const keys = { claude: [sonnetOnly], codex: [oneKey], xai: [{ ...oneKey, disabled: true }] };
+  const rows = [...accounts("kimi", {}), ...accounts("devin", {}), ...accounts("vertex", off)];
+  assert.deepEqual(wholeCatalogs(rows, entries(keys)), ["codex", "kimi", "devin"]);
+  assert.deepEqual(wholeCatalogs([], []), []);
+});

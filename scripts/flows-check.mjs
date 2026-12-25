@@ -17,6 +17,7 @@ import {
   shows,
   stop,
 } from "./flows-kit.mjs";
+import { modelFlows } from "./flows-models.mjs";
 import { phoneFlows } from "./flows-phone.mjs";
 
 const flows = {
@@ -546,6 +547,7 @@ const flows = {
     await shows(page, "Priority");
   },
 
+  ...modelFlows,
   ...phoneFlows,
 };
 

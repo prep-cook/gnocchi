@@ -13,7 +13,7 @@ import {
 import { configPath, readList, wildcard, type Channel } from "./modelConfig.ts";
 
 /** The key families that serve each channel's models. AI Studio issues the Gemini API keys. */
-const keyFamiliesOf: Record<Channel, readonly Family[]> = {
+export const keyFamiliesOf: Record<Channel, readonly Family[]> = {
   claude: ["claude"],
   codex: ["codex"],
   antigravity: [],

@@ -1,11 +1,13 @@
 import { useQueries } from "@tanstack/react-query";
 import { listModelDefinitions } from "../../lib/api/routing.ts";
-import type { Channel } from "./modelConfig.ts";
 
-const catalogKey = (channel: Channel) => ["models", "catalog", channel] as const;
+const catalogKey = (channel: string) => ["models", "catalog", channel] as const;
 
-/** Each family's static model catalog, one request per family, read on first use. */
-export const useCatalogs = (families: readonly Channel[]) =>
+/**
+ * Each provider's models, one request per provider, read on first use: a family's static catalog,
+ * or what the credentials of another provider serve.
+ */
+export const useCatalogs = (families: readonly string[]) =>
   useQueries({
     queries: families.map((channel) => ({
       queryKey: catalogKey(channel),

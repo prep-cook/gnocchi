@@ -3,6 +3,7 @@ import type { Config } from "../../lib/api/config.ts";
 import type { ModelDefinition } from "../../lib/api/routing.ts";
 import type { Credential } from "../../lib/api/credentials.ts";
 import { provider } from "../../lib/credentials.ts";
+import { modelSteps, type ModelStep } from "../../lib/triage.ts";
 
 export const channels = [
   "claude",
@@ -128,6 +129,18 @@ function excludedBy(patterns: string[], id: string) {
   return patterns.find((p) => wildcard(p.trim().toLowerCase(), lower));
 }
 
+/**
+ * Why nothing can serve a model: an account or key needs a person, the accounts come back by
+ * themselves, all are switched off, the provider has none, or it has keys but the model is not in
+ * the list the operator gave them. `href` leads to where that is put right: to
+ * see why, to connect an account or to add a key.
+ */
+export type Down = {
+  why: "act" | "wait" | "off" | "none" | "unlisted";
+  to: "why" | "connect" | "addKey";
+  href: string;
+};
+
 export interface ModelRow extends Record<string, unknown> {
   /** `<channel>/<id>`: one model ID can appear in two families. */
   key: string;
@@ -143,11 +156,28 @@ export interface ModelRow extends Record<string, unknown> {
   isPartial?: boolean;
   /** The OpenAI-compatible groups that serve it all the same. */
   servedBy?: string[];
+  /** Given when nothing can serve it now. */
+  down?: Down;
 }
 
 /** Hidden somewhere, but not everywhere: then the page never calls the model excluded. */
 export const isPartlyExcluded = (row: ModelRow) =>
   !!row.excludedBy && (!!row.isPartial || !!row.servedBy?.length);
+
+const stepOfWhy: Record<Down["why"], ModelStep> = {
+  act: "down",
+  wait: "down",
+  off: "down",
+  none: "unconnected",
+  unlisted: "unlisted",
+};
+
+/** A model the operator excluded everywhere needs nobody, so that comes before `down`. */
+export function modelStepOf(row: ModelRow): ModelStep {
+  if (row.excludedBy && !isPartlyExcluded(row)) return "excluded";
+  if (row.down) return stepOfWhy[row.down.why];
+  return row.excludedBy ? "partlyExcluded" : "available";
+}
 
 /** One family's catalog with its aliases and exclusions. Gemini-format limits are read too. */
 export function modelRows(
@@ -233,4 +263,37 @@ export function pageOf<T>(rows: T[], page: number) {
   const last = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
   const at = Math.min(Math.max(1, Math.trunc(page) || 1), last);
   return { page: at, rows: rows.slice((at - 1) * PAGE_SIZE, at * PAGE_SIZE) };
+}
+
+/** A row of the model table: a group's header, or a model. */
+export type Item =
+  | { kind: "step"; key: string; step: ModelStep; count: number; isFolded: boolean }
+  | { kind: "model"; key: string; row: ModelRow };
+
+/**
+ * One page of the models under their groups' headers; `total` counts the rows of the open groups.
+ * A header is on every page that has rows of its group, a folded one where its rows would start.
+ */
+export function pageItems(rows: ModelRow[], page: number, folded: ReadonlySet<ModelStep>) {
+  const groups = modelSteps
+    .map((step) => ({ step, rows: rows.filter((row) => modelStepOf(row) === step) }))
+    .filter((group) => group.rows.length);
+  const open = groups.flatMap(({ step, rows: own }) => (folded.has(step) ? [] : own));
+  const shown = pageOf(open, page);
+  const from = (shown.page - 1) * PAGE_SIZE;
+  const to = from + shown.rows.length;
+  let next = 0;
+  const items = groups.flatMap(({ step, rows: own }): Item[] => {
+    const isFolded = folded.has(step);
+    const start = next;
+    if (!isFolded) next += own.length;
+    const here = isFolded ? [] : own.slice(Math.max(0, from - start), Math.max(0, to - start));
+    const startsHere = start >= from && (start < to || to === open.length);
+    if (isFolded ? !startsHere : !here.length) return [];
+    return [
+      { kind: "step", key: `step:${step}`, step, count: own.length, isFolded },
+      ...here.map((row): Item => ({ kind: "model", key: row.key, row })),
+    ];
+  });
+  return { page: shown.page, items, total: open.length };
 }

@@ -57,6 +57,10 @@ export const layout = {
   // The last column of Accounts and Provider keys: one 32 px button with the longest action ("Sign in again") on one
   // line, plus the cell's inline padding, which at the page's edge is the page's own 24.
   nextColumn: 160,
+  // The last column of Models: the row menu after such a button with a label of at most "See why"
+  // or four Chinese characters; in a stacked row, whose button is beside the name, the menu alone.
+  actionMenuColumn: 176,
+  menuColumn: 80,
   // The end of an Overview row whose quota runs low: a bar and its percent.
   windowBar: 128,
   // A page hosted in a dialog (PageDialog) and the Use with a tool wizard: one height for every
