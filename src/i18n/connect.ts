@@ -41,6 +41,8 @@ export default {
       "Could not cancel the {provider} sign-in. It may still complete and add an account.",
     "connect.cancel.again": "Cancel again",
     "connect.cancel.done": "{provider} sign-in cancelled",
+    "connect.cancel.storing":
+      "The {provider} sign-in was already completing. The account may appear in Accounts.",
     "connect.cancel.ended":
       "The {provider} sign-in had already ended. Check Accounts to see whether the account was added.",
     "connect.paste.trigger": "Page won’t open after signing in?",

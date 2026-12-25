@@ -14,6 +14,7 @@ export default {
     "use.choose.title": "Which tool do you want to set up?",
 
     "use.gone.title": "This key no longer exists",
+    "use.gone.none": "No client key is left. Create one on the Client keys page.",
     "use.gone.choose": "Choose another key",
     "use.settings.model": "Model",
     "use.settings.noModels": "No models yet. Connect an account first.",

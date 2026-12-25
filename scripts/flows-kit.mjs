@@ -1,41 +1,52 @@
-// What the flows in flows-check.mjs share: the servers under test, answers rewritten at the network,
-// and a signed-in page.
+// What the flows share: the servers under test, answers rewritten at the network, the writes a page
+// sends, and a signed-in page.
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { pageTitle } from "./page-title.mjs";
+import { signIn } from "./sign-in.mjs";
 
 const ui = fileURLToPath(new URL("..", import.meta.url));
-const KEY = "mock";
-const children = [];
+export const KEY = "mock";
+const children = new Set();
 export const stop = () => children.forEach((child) => child.kill());
 // A killed run must not leave its servers behind.
 for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => (stop(), process.exit(1)));
 
-/** Starts a child and resolves with the first match of `ready` in its output. */
+/** Starts a child and resolves with it and the first match of `ready` in its output. */
 function start(args, env, ready) {
   const child = spawn(process.execPath, args, { cwd: ui, env: { ...process.env, ...env } });
-  children.push(child);
+  children.add(child);
   return new Promise((resolve, reject) => {
     let output = "";
     const read = (chunk) => {
       output += chunk;
       const match = ready.exec(output.replace(/\x1b\[[0-9;]*m/g, ""));
-      if (match) resolve(match[1]);
+      if (match) resolve({ child, url: match[1] });
     };
     child.stdout.on("data", read);
     child.stderr.on("data", read);
-    child.on("exit", () => reject(new Error(`${args[0]} exited: ${output.slice(-500)}`)));
+    child.on("exit", () => {
+      children.delete(child);
+      reject(new Error(`${args[0]} exited: ${output.slice(-500)}`));
+    });
   });
 }
 
-/** The dashboard on a mock server of its own, which has 24 accounts unless `mockArgs` say else. */
-export async function serve(mockArgs = ["--accounts", "24"], port = 4923) {
-  const mock = await start(
-    ["tools/mock/server.mjs", "--port", "0", ...mockArgs, "--key", KEY],
+/** A mock server on `port`, which has 24 accounts unless `args` say else. */
+export async function mockServer(port, args = ["--accounts", "24"]) {
+  const { child } = await start(
+    ["tools/mock/server.mjs", "--port", String(port), ...args, "--key", KEY],
     {},
     /listening (http:\/\/\S+)/,
   );
-  return start(
-    // Without it a second preview of this folder answers with the first one's address.
+  const gone = new Promise((resolve) => child.on("exit", resolve));
+  return () => (child.kill(), gone);
+}
+
+/** The built dashboard on `port`, in front of the server on `backend`. */
+export async function preview(port, backend) {
+  const { url } = await start(
+    // Without --bypass-lock a second preview of this folder answers with the first one's address.
     [
       "node_modules/vite/bin/vite.js",
       "preview",
@@ -46,9 +57,15 @@ export async function serve(mockArgs = ["--accounts", "24"], port = 4923) {
       "--strictPort",
       "--bypass-lock",
     ],
-    { CK_BACKEND: mock },
+    { CK_BACKEND: `http://127.0.0.1:${backend}` },
     /(http:\/\/127\.0\.0\.1:\d+)/,
   );
+  return url;
+}
+
+export async function serve(port, backend, args) {
+  const close = await mockServer(backend, args);
+  return { base: await preview(port, backend), close };
 }
 
 export const refusal = (status, code, detail) => ({
@@ -60,6 +77,7 @@ export const refusal = (status, code, detail) => ({
 /** Rewrites the answers of one route until the next page is opened. */
 export const answer = (page, path, change) =>
   page.route(`**${path}`, async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
     const response = await route.fetch();
     await route.fulfill({ response, json: change(await response.json()) });
   });
@@ -81,30 +99,109 @@ export const many = (list, count, change = () => ({})) =>
     return { ...list[0], ...same, ...serves, ...known, ...change(i) };
   });
 
-/** Rewrites the usage of the provider keys; `null` makes the read fail. */
-export const keyUsage = (page, change) =>
-  page.route("**/admin/v0/usage/upstream-keys", async (route) => {
-    const response = await route.fetch();
-    const body = await response.json();
-    const upstream_keys = change(body.upstream_keys);
-    if (upstream_keys) await route.fulfill({ response, json: { ...body, upstream_keys } });
-    else await route.fulfill(refusal(502, "usage_unavailable", "The usage store does not answer."));
+/** The writes the page sends from now on, as `METHOD /path`, with their bodies. */
+export function writes(page) {
+  const sent = [];
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname;
+    if (request.method() === "GET" || !path.startsWith("/admin/")) return;
+    sent.push({ line: `${request.method()} ${path}`, body: request.postData() });
   });
+  return sent;
+}
 
-/** The account whose row, or a control in it, has focus. */
-export const focusedAccount = (page) =>
-  page.evaluate(() => document.activeElement?.closest("[data-account]")?.getAttribute("data-account"));
+/** Holds each write to `path` until the returned function is called. */
+export async function hold(page, path) {
+  let release;
+  const released = new Promise((resolve) => (release = resolve));
+  await page.route(`**${path}`, async (route) => {
+    if (route.request().method() !== "GET") await released;
+    await route.fallback();
+  });
+  return release;
+}
 
 export const shows = (page, text) => page.getByText(text).first().waitFor();
 
-export async function open(browser, base, hash, prepare) {
-  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-  context.setDefaultTimeout(10_000);
+/** A context of its own on `hash`, at the sign-in form. */
+export async function visit(browser, base, hash = "", { phone, prepare } = {}) {
+  const viewport = phone ? { width: 390, height: 844 } : { width: 1440, height: 900 };
+  const context = await browser.newContext({ viewport, hasTouch: phone, isMobile: phone });
+  context.setDefaultTimeout(6_000);
   const page = await context.newPage();
   await prepare?.(page);
   await page.goto(`${base}/#${hash}`);
-  await page.fill("input[type=password]", KEY);
-  await page.click('form button:has-text("Connect")');
-  await page.getByRole("heading", { level: 1 }).first().waitFor();
   return page;
 }
+
+/** A signed-in page on `hash`, with its title drawn. */
+export async function open(browser, base, hash, options) {
+  const page = await visit(browser, base, hash, options);
+  await signIn(page, KEY);
+  await pageTitle(page).waitFor();
+  return page;
+}
+
+/** Writes settings as another client of the server would, past what the page holds. */
+export async function configure(page, ops) {
+  const status = await page.evaluate(async (ops) => {
+    // What the dashboard sends to have its session cookie accepted.
+    const dashboard = { "X-Ck-Dashboard": "1" };
+    const { headers } = await fetch("/admin/v0/config/effective", { headers: dashboard });
+    const written = await fetch("/admin/v0/config/apply", {
+      method: "POST",
+      headers: {
+        ...dashboard,
+        "Content-Type": "application/json",
+        "If-Match": headers.get("etag"),
+      },
+      body: JSON.stringify({ ops }),
+    });
+    return written.status;
+  }, ops);
+  if (status !== 200) throw new Error(`config write answered ${status}`);
+}
+
+/** Resolves once `read` returns true, for what no locator can wait on. */
+export async function until(read, what, timeout = 6_000) {
+  const end = Date.now() + timeout;
+  while (!(await read())) {
+    if (Date.now() > end) throw new Error(`timed out waiting for ${what}`);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+}
+
+/** The dialog on top, and the rows of the page's table. */
+export const dialog = (page) => page.locator("dialog[open]").last();
+export const rows = (page) => page.locator("[role=main] tbody tr");
+
+/** The contrast of an element's text against what is painted behind it. */
+export const contrast = (locator) =>
+  locator.evaluate((element) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 1;
+    const paint = canvas.getContext("2d", { willReadFrequently: true });
+    const layer = (color) => {
+      paint.fillStyle = color;
+      paint.fillRect(0, 0, 1, 1);
+    };
+    const luminance = () => {
+      const [r, g, b] = [...paint.getImageData(0, 0, 1, 1).data].map((v) => {
+        const c = v / 255;
+        return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const chain = [];
+    for (let at = element; at; at = at.parentElement) chain.unshift(at);
+    layer("white");
+    for (const at of chain) layer(getComputedStyle(at).backgroundColor);
+    const behind = luminance();
+    // The label may carry a color of its own inside the button.
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    let text = walker.nextNode();
+    while (text && !text.textContent.trim()) text = walker.nextNode();
+    layer(getComputedStyle(text?.parentElement ?? element).color);
+    const front = luminance();
+    return (Math.max(front, behind) + 0.05) / (Math.min(front, behind) + 0.05);
+  });

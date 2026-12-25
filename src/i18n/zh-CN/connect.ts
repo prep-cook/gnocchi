@@ -40,6 +40,7 @@ export default {
     "connect.cancel.failed": "无法取消 {provider} 登录。登录仍可能完成并添加账号。",
     "connect.cancel.again": "再次取消",
     "connect.cancel.done": "已取消 {provider} 登录",
+    "connect.cancel.storing": "取消前，{provider} 登录已接近完成，账号仍可能出现在账号页面。",
     "connect.cancel.ended": "{provider} 登录此前已结束。请到账号页面查看是否已添加。",
     "connect.paste.trigger": "登录后页面打不开？",
     "connect.paste.label": "粘贴该页面的完整地址",

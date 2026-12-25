@@ -1,0 +1,193 @@
+// The flows of flows-check.mjs through the "Add an account" wizard. The mock leaves every sign-in
+// waiting, so how one ends is written into its status at the network.
+import assert from "node:assert/strict";
+import { accounts, contrast, dialog, many, refusal, shows, writes } from "./flows-kit.mjs";
+
+/** Answers the status reads of the sign-in with `end` once it is set. */
+async function ending(page) {
+  const state = { end: null };
+  await page.route("**/admin/v0/sign-ins/*", async (route) => {
+    if (route.request().method() !== "GET" || !state.end) return route.fallback();
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), ...state.end } });
+  });
+  return state;
+}
+
+/** A Claude account that appears in the list once the sign-in has succeeded. */
+const arrives = (page, state) =>
+  accounts(page, (list) => {
+    if (state.end?.status !== "completed") return list;
+    const claude = list.find((a) => a.provider === "claude");
+    return [...list, ...many([claude], 1, () => ({ email: "new@example.invalid" }))];
+  });
+
+const started = (sent) => sent.filter((w) => w.line === "POST /admin/v0/sign-ins");
+const cancelled = (sent) => sent.filter((w) => w.line.startsWith("DELETE /admin/v0/sign-ins/"));
+
+async function signInFrom(page) {
+  await page.getByRole("button", { name: "Add account" }).click();
+  await dialog(page).getByRole("button", { name: "Continue" }).click();
+}
+
+export const connectFlows = {
+  async "a browser sign-in adds the account"({ open }) {
+    let state;
+    const page = await open("accounts", {
+      prepare: async (p) => {
+        state = await ending(p);
+        await arrives(p, state);
+      },
+    });
+    const sent = writes(page);
+    await signInFrom(page);
+    const link = dialog(page).getByRole("link", { name: "Open sign-in page" });
+    await link.and(page.locator('[href^="https://auth.example.invalid/authorize"]')).waitFor();
+    assert.equal(JSON.parse(started(sent)[0].body).provider, "claude");
+    await shows(page, "Page won’t open after signing in?");
+    state.end = { status: "completed" };
+    await dialog(page).getByText("Claude account added").waitFor();
+    await dialog(page).getByText("new@example.invalid").waitFor();
+    await dialog(page).getByRole("button", { name: "Done" }).click();
+    await page.locator("dialog[open]").waitFor({ state: "detached" });
+    assert.equal(started(sent).length, 1);
+    assert.deepEqual(cancelled(sent), []);
+  },
+
+  async "a device code is shown until the sign-in is approved"({ open }) {
+    let state;
+    const page = await open("accounts", {
+      prepare: async (p) => {
+        state = await ending(p);
+        await arrives(p, state);
+        await p.route("**/admin/v0/sign-ins", async (route) => {
+          const response = await route.fetch();
+          const device = { flow: "device", user_code: "ABCD-EFGH", expires_in: 900 };
+          await route.fulfill({ response, json: { ...(await response.json()), ...device } });
+        });
+      },
+    });
+    await signInFrom(page);
+    await dialog(page).getByRole("heading", { name: "ABCD-EFGH" }).waitFor();
+    await dialog(page).getByRole("button", { name: "Copy code" }).waitFor();
+    await dialog(page)
+      .getByText(/expires in/)
+      .waitFor();
+    assert.equal(await page.getByText("Page won’t open after signing in?").count(), 0);
+    state.end = { status: "completed" };
+    await dialog(page).getByText("Claude account added").waitFor();
+  },
+
+  async "an API key is added through the wizard"({ open }) {
+    const page = await open("accounts");
+    await page.getByRole("button", { name: "Add account" }).click();
+    await dialog(page).getByText("API key", { exact: true }).click();
+    await dialog(page).getByRole("button", { name: "Continue" }).click();
+    const sent = writes(page);
+    const add = dialog(page).getByRole("button", { name: "Add", exact: true });
+    await add.click();
+    await dialog(page).getByText("Enter a name.", { exact: true }).waitFor();
+    assert.deepEqual(sent, []);
+    const field = (name) => dialog(page).getByRole("textbox", { name, exact: true });
+    await field("Name").fill("flowprovider");
+    await field("URL").fill("https://flow.example.invalid/v1");
+    await field("API key").fill("sk-flow-0123456789");
+    await field("Models").fill("flow-model");
+    await add.click();
+    await dialog(page).getByText("API key added").waitFor();
+    assert.equal(sent.length, 1, sent.map((w) => w.line).join(", "));
+    await dialog(page).getByRole("button", { name: "Done" }).click();
+    await page.goto(new URL("#accounts?provider=openai-compatibility&tab=keys", page.url()).href);
+    await page.getByRole("cell", { name: "flowprovider", exact: true }).waitFor();
+  },
+
+  async "a refused sign-in says why and can be started again"({ open }) {
+    let state;
+    const page = await open("accounts", { prepare: async (p) => (state = await ending(p)) });
+    const sent = writes(page);
+    state.end = { status: "failed", error: "access_denied by the owner of the account" };
+    await signInFrom(page);
+    await dialog(page).getByText("Claude sign-in failed").waitFor();
+    await dialog(page)
+      .getByText(/access_denied/)
+      .waitFor();
+    state.end = null;
+    await dialog(page).getByRole("button", { name: "Retry" }).click();
+    await dialog(page).getByRole("link", { name: "Open sign-in page" }).waitFor();
+    await dialog(page)
+      .getByText(/Waiting for approval|This updates by itself/)
+      .waitFor();
+    assert.equal(started(sent).length, 2);
+  },
+
+  async "closing the wizard cancels the sign-in on the server"({ open }) {
+    const page = await open("accounts");
+    const sent = writes(page);
+    const made = page.waitForResponse(
+      (r) => r.url().endsWith("/admin/v0/sign-ins") && r.request().method() === "POST",
+    );
+    await signInFrom(page);
+    const { id } = await (await made).json();
+    await dialog(page).getByRole("link", { name: "Open sign-in page" }).waitFor();
+    assert.deepEqual(cancelled(sent), []);
+    const answered = page.waitForResponse((r) => r.request().method() === "DELETE");
+    await dialog(page).getByRole("button", { name: "Close", exact: true }).click();
+    assert.equal((await answered).status(), 200);
+    assert.deepEqual(
+      cancelled(sent).map((w) => w.line),
+      [`DELETE /admin/v0/sign-ins/${id}`],
+    );
+    await page.locator("dialog[open]").waitFor({ state: "detached" });
+  },
+
+  async "a sign-in that could not be cancelled is said, and can be cancelled again"({ open }) {
+    const page = await open("accounts?provider=claude");
+    const sent = writes(page);
+    const failing = (route) =>
+      route.request().method() === "DELETE"
+        ? route.fulfill(refusal(500, "internal", "The server could not cancel it."))
+        : route.fallback();
+    await page.route("**/admin/v0/sign-ins/*", failing);
+    await page.getByRole("button", { name: "Add account" }).click();
+    await dialog(page).getByRole("link", { name: "Open sign-in page" }).waitFor();
+    await dialog(page).getByRole("button", { name: "Close", exact: true }).click();
+    await page.locator("dialog[open]").waitFor({ state: "detached" });
+    const toast = page.getByText(/It may still complete and add an account\./).first();
+    await toast.waitFor();
+    const again = page.getByRole("button", { name: "Cancel again" });
+    // Past the time a passing notice would have left.
+    await page.waitForTimeout(6_000);
+    assert.ok(await toast.isVisible(), "the notice has left");
+    for (const scheme of ["light", "dark"]) {
+      if (scheme === "dark")
+        await page.getByRole("button", { name: "Switch to dark mode" }).click();
+      // The colors fade from one mode to the other.
+      await page.waitForTimeout(500);
+      const ratio = await contrast(again);
+      assert.ok(ratio >= 4.5, `"Cancel again" is ${ratio.toFixed(2)}:1 in ${scheme} mode`);
+    }
+    await page.unroute("**/admin/v0/sign-ins/*", failing);
+    await again.click();
+    await shows(page, "Claude sign-in cancelled");
+    const lines = cancelled(sent).map((w) => w.line);
+    assert.equal(lines.length, 2, lines.join(", "));
+    assert.equal(lines[0], lines[1]);
+  },
+
+  async "a button starts one sign-in, and a reload of its address starts none"({ open }) {
+    const page = await open("accounts?provider=claude");
+    const sent = writes(page);
+    await page.getByRole("button", { name: "Add account" }).click();
+    await dialog(page).getByRole("link", { name: "Open sign-in page" }).waitFor();
+    assert.equal(started(sent).length, 1);
+    await page.reload();
+    const get = dialog(page).getByRole("button", { name: "Get sign-in page" });
+    await get.waitFor();
+    // A start reads the account list first, then posts.
+    await page.waitForTimeout(1_000);
+    assert.equal(started(sent).length, 1, "the reload started a sign-in");
+    await get.click();
+    await dialog(page).getByRole("link", { name: "Open sign-in page" }).waitFor();
+    assert.equal(started(sent).length, 2);
+  },
+};

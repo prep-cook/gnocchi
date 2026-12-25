@@ -40,6 +40,7 @@ export default {
     "connect.cancel.failed": "無法取消 {provider} 登入。登入仍可能完成並新增帳號。",
     "connect.cancel.again": "再次取消",
     "connect.cancel.done": "已取消 {provider} 登入",
+    "connect.cancel.storing": "取消前，{provider} 登入已接近完成，帳號仍可能出現在帳號頁面。",
     "connect.cancel.ended": "{provider} 登入先前已結束。請到帳號頁面查看是否已新增。",
     "connect.paste.trigger": "登入後頁面打不開？",
     "connect.paste.label": "貼上該頁面的完整網址",

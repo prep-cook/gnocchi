@@ -78,13 +78,37 @@ function useSetUp() {
 
 type SetUp = ReturnType<typeof useSetUp>;
 
-/** Why no step can go on: the keys could not be read, there is none, or the one named is gone. */
+/** Why no step can go on: the keys could not be read, the one named is gone, or there is none. */
 function blockerOf({ query, isKeyGone, onKey }: SetUp) {
   if (query.isError)
     return (
       <ReadError error={query.error} what={t("use.page.what")} retry={() => void query.refetch()} />
     );
-  if (query.data?.resources.length === 0)
+  const hasKeys = !!query.data?.resources.length;
+  if (query.data && isKeyGone)
+    return (
+      <VStack gap={5}>
+        <EmptyState
+          icon={<Icon icon={icons.keys} size="lg" />}
+          title={t("use.gone.title")}
+          description={hasKeys ? undefined : t("use.gone.none")}
+          headingLevel={roles.heading.card}
+        />
+        {hasKeys && (
+          <Choices
+            title={t("use.gone.choose")}
+            items={query.data.resources.map((key, i) => ({
+              id: key.id,
+              name: keyName(key, i),
+              icon: icons.keys,
+            }))}
+            chosen=""
+            onChoose={onKey}
+          />
+        )}
+      </VStack>
+    );
+  if (query.data && !hasKeys)
     return (
       <EmptyState
         icon={<Icon icon={icons.keys} size="lg" />}
@@ -92,26 +116,6 @@ function blockerOf({ query, isKeyGone, onKey }: SetUp) {
         description={t("keys.empty.description")}
         headingLevel={roles.heading.card}
       />
-    );
-  if (query.data && isKeyGone)
-    return (
-      <VStack gap={5}>
-        <EmptyState
-          icon={<Icon icon={icons.keys} size="lg" />}
-          title={t("use.gone.title")}
-          headingLevel={roles.heading.card}
-        />
-        <Choices
-          title={t("use.gone.choose")}
-          items={query.data.resources.map((key, i) => ({
-            id: key.id,
-            name: keyName(key, i),
-            icon: icons.keys,
-          }))}
-          chosen=""
-          onChoose={onKey}
-        />
-      </VStack>
     );
   return null;
 }

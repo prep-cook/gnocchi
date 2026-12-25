@@ -26,21 +26,22 @@ try {
     `(()=>{window.__calls=[];const original=window.fetch;window.fetch=async(...args)=>{const response=await original(...args);window.__calls.push({path:new URL(args[0],location.href).pathname,method:args[1]?.method||'GET',status:response.status});return response};return true})()`,
   );
   browser("find", "label", "Management key", "fill", "orb-dashboard-test-only");
-  browser("find", "role", "button", "click", "--name", "Connect");
+  browser("find", "role", "button", "click", "--name", "Sign in", "--exact");
   browser("wait", "--text", "Overview");
+  browser("eval", "location.hash='accounts?provider=claude'");
   browser("wait", "--text", "operator@example.invalid");
   settled();
   // Refuse mutations against a backend other than the disposable fixture.
   assert.equal(evaluate(`document.querySelector('main').textContent.includes('operator@example.invalid')`), true);
   for (const theme of ["dark", "light"]) {
-    evaluate(`(()=>{if(document.documentElement.dataset.theme!=='${theme}')document.querySelector('[aria-label^="Use "]').click();return true})()`);
-    for (const page of ["overview", "use", "accounts", "providers", "keys", "models", "payload", "config", "logs", "system"]) {
+    evaluate(`(()=>{if(document.documentElement.dataset.theme!=='${theme}')document.querySelector('[aria-label^="Switch to "]').click();return true})()`);
+    for (const page of ["overview", "attention", "accounts", "clients", "models", "models?view=payload", "activity", "activity?view=logs"]) {
       const before = evaluate("window.__calls.length");
       browser("click", `nav a[href="#${page}"]`);
       browser("wait", "800");
       settled();
       const state = evaluate(
-        `({theme:document.documentElement.dataset.theme,route:location.hash,error:document.querySelector('main [role=alert]')?.textContent||'',overflow:document.documentElement.scrollWidth>innerWidth,missing:[...document.querySelectorAll('main .state')].map(e=>e.textContent).filter(t=>t.includes('Not available')).length,calls:window.__calls.slice(${before})})`,
+        `({theme:document.documentElement.dataset.theme,route:location.hash,error:document.querySelector('main [role=alert]')?.textContent||'',overflow:document.documentElement.scrollWidth>innerWidth,missing:document.querySelector('main').textContent.split('Not available on this server').length-1,calls:window.__calls.slice(${before})})`,
       );
       assert.equal(state.theme, theme);
       assert.equal(state.route, `#${page}`);
@@ -70,27 +71,37 @@ try {
     const text = await r.text();
     return !([404, 405, 501].includes(r.status) && (r.status !== 404 || !text || text.includes("unknown_route")));
   };
-  const actions = [
-    ["POST", "/credentials", "upload", `document.querySelector('main label.key[aria-disabled]')?.getAttribute('aria-disabled')==='true'`],
-    ["POST", "/credentials/-/refresh", "token refresh", `[...document.querySelectorAll('.detail button')].find(b=>b.textContent==='Refresh token').disabled`],
-    ["PATCH", "/credentials/-", "editing fields", `document.querySelector('.detail form').inert`],
-    ["POST", "/credentials/-/cooldown/reset", "cooldown reset", `[...document.querySelectorAll('.detail button')].find(b=>b.textContent==='Reset cooldown').disabled`],
-    ["POST", "/credentials/batch", "delete", `[...document.querySelectorAll('.detail button')].find(b=>b.textContent==='Delete').disabled`],
-  ];
-  browser("click", 'nav a[href="#accounts"]');
-  settled();
-  browser("eval", "location.hash='accounts/claude-research.json'");
-  browser("wait", ".detail");
-  browser("wait", "2500");
-  const missingLine = evaluate("[...document.querySelectorAll('main .note')].map(n=>n.textContent).find(t=>t.includes('Not available'))||''");
+  // A menu's item is offered when it is there and not disabled.
+  const offered = (menu, item) => {
+    browser("find", "role", "button", "click", "--name", menu, "--exact");
+    browser("wait", "[role=menu]");
+    const off = evaluate(`![...document.querySelectorAll('[role=menuitem]')].some(e=>e.textContent.trim()===${JSON.stringify(item)}&&e.getAttribute('aria-disabled')!=='true')`);
+    browser("press", "Escape");
+    return !off;
+  };
   const summary = [];
-  for (const [method, path, name, disabledJs] of actions) {
+  const match = async (method, path, name, isOffered) => {
     const has = await implemented(method, path);
-    assert.equal(evaluate(disabledJs), !has, `${method} ${path}: UI ${has ? "disables an implemented" : "offers a missing"} action`);
-    assert.equal(missingLine.includes(name), !has, `${method} ${path}: "not available" line ${has ? "names an implemented" : "omits a missing"} action`);
+    assert.equal(isOffered(), has, `${method} ${path}: UI ${has ? "disables an implemented" : "offers a missing"} action`);
     summary.push(`${name} ${has ? "on" : "off"}`);
-  }
+  };
+  browser("eval", "location.hash='accounts'");
+  settled();
+  await match("POST", "/credentials", "upload", () => offered("More actions", "Upload credential files"));
+  browser("eval", "location.hash='accounts/claude-research.json?provider=claude'");
+  browser("wait", '[aria-label^="Details of"]');
+  browser("wait", "2500");
+  const menu = evaluate(`document.querySelector('[aria-label^="Details of"] [aria-label^="Actions for"]').getAttribute('aria-label')`);
+  await match("POST", "/credentials/-/refresh", "token refresh", () => offered(menu, "Refresh token"));
+  await match("POST", "/credentials/-/cooldown/reset", "cooldown reset", () => offered(menu, "Reset cooldown"));
+  await match("POST", "/credentials/batch", "delete", () => offered(menu, "Delete"));
+  await match("PATCH", "/credentials/-", "editing fields", () => {
+    browser("find", "label", "Note", "fill", "unsaved");
+    return evaluate(`![...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Save').disabled`);
+  });
   console.log(`PASS credential actions match server capabilities (${summary.join(", ")})`);
+  // The note is dropped, so leaving the panel asks nothing.
+  browser("find", "label", "Note", "fill", "");
 
   browser("click", 'nav a[href="#models?view=payload"]');
   settled();
@@ -114,7 +125,8 @@ try {
   browser("screenshot", `${output}/rust-dashboard-narrow.png`, "--full");
   const storage = evaluate("({local:Object.keys(localStorage),session:Object.keys(sessionStorage)})");
   assert.deepEqual(storage.session, []);
-  assert.ok(storage.local.every((k) => k === "cooker-theme"));
+  assert.ok(storage.local.every((k) => k.includes("cooker-")), storage.local.join(", "));
+  assert.equal(evaluate("Object.values(localStorage).some(v=>v.includes('orb-dashboard-test-only'))"), false);
   console.log("PASS 390px Chromium: no overflow; management key absent from storage");
   writeFileSync(`${output}/rust-dashboard-checks.json`, JSON.stringify(results, null, 2));
 } finally {

@@ -76,6 +76,26 @@ test("the cases scenario serves every state and does not change", async () => {
   }
 });
 
+test("the live view is switched on and has requests to show", async () => {
+  const { child, base } = await startMock(["--scenario", "cases"]);
+  try {
+    const { observability } = await (await reader(base)("config/effective")).json();
+    assert.equal(observability.usage["usage-statistics-enabled"], true);
+    const records = [];
+    for (let i = 0; i < 20; i++) {
+      const answer = await fetch(`${base}/admin/v0/usage/queue/drain?count=500`, {
+        method: "POST",
+        headers: { Authorization: "Bearer mock" },
+      });
+      records.push(...(await answer.json()).records);
+    }
+    assert.ok(new Set(records.map((r) => r.model)).size > 1);
+  } finally {
+    child.kill();
+    await once(child, "exit");
+  }
+});
+
 test("--no-key-usage leaves the key groups that could serve unknown", async () => {
   const { child, base } = await startMock(["--scenario", "cases", "--no-key-usage"]);
   try {

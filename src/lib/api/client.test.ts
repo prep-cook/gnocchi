@@ -200,6 +200,19 @@ test("an aborted read rejects as aborted, and an answer from an old session is d
   );
 });
 
+test("only a refresh and the read that empties the usage queue may take 300 s", async (t) => {
+  signIn();
+  server.answer = () => Response.json({});
+  const limits = t.mock.method(AbortSignal, "timeout");
+  await request(routes.readConfig);
+  await request(routes.refreshCredential, { params: { id: "a" } });
+  await request(routes.drainUsageQueue, { query: { count: 1 } });
+  assert.deepEqual(
+    limits.mock.calls.map((call) => call.arguments[0]),
+    [30_000, 300_000, 300_000],
+  );
+});
+
 test("a bare answer reports empty build fields; Session keeps the earlier values", async () => {
   signIn();
   server.answer = () => new Response(null, { status: 404 });

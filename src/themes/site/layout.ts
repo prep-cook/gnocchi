@@ -28,7 +28,11 @@ export const layout = {
     // The row menu's button plus the inset the last column takes from the page's padding.
     menu: 72,
     count: 104,
-    countNarrow: 72,
+    // "Requests" without the sort mark.
+    countNarrow: 88,
+    // A provider's mark and name, and a bar still long enough to compare.
+    source: 112,
+    bar: 64,
     percent: 40,
     // The attention mark, a gap and 100.0%.
     rate: 120,

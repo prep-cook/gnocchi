@@ -18,8 +18,8 @@ let params: Params = parsed.params;
 let query = new URLSearchParams(params).toString();
 /** What a held-back change would do and the forms it closes, while the discard question is open. */
 let blocked: { resume: () => void; closes: symbol[] } | null = null;
-/** The dirty forms, each with the query key that holds it open, if any. */
-const dirty = new Map<symbol, string | undefined>();
+/** The dirty forms, each with the query key that holds it open, if any. Exported for the test. */
+export const dirty = new Map<symbol, string | undefined>();
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((listener) => listener());
 
@@ -35,19 +35,23 @@ mark(index);
 
 /**
  * The dirty forms that a change of the hash closes: one held open by a query key (an editor at
- * `?key=`) when that key changes, any other when the page or its open row does (`moves`).
+ * `?key=`) when that key or its dialog (`?open=`) changes, since the next page may have a `key` of
+ * its own; any other when the page or its open row does (`moves`).
  */
 export const closedBy = (
   forms: ReadonlyMap<symbol, string | undefined>,
   moves: boolean,
   from: Params,
   to: Params,
-) =>
-  [...forms]
-    .filter(([, key]) => (key ? (to[key] ?? "") !== (from[key] ?? "") : moves))
+) => {
+  const changes = (key: string) => (to[key] ?? "") !== (from[key] ?? "");
+  return [...forms]
+    .filter(([, key]) => (key ? changes(key) || changes("open") : moves))
     .map(([id]) => id);
+};
 
-function sync() {
+/** Follows the address, or holds the change back and asks. Exported for the test. */
+export function sync() {
   if (location.hash === hash) return;
   const next = parseHash(location.hash);
   const moves = next.route !== place.route || next.arg !== place.arg;
@@ -169,6 +173,16 @@ export function leaveOrAsk(leave: () => void) {
   emit();
 }
 
+/** Gives up the forms the held-back change closes, and makes it. */
+export function discard() {
+  const held = blocked;
+  blocked = null;
+  // A form that stays open under the closed one keeps asking.
+  held?.closes.forEach((id) => dirty.delete(id));
+  emit();
+  held?.resume();
+}
+
 /** The navigation the unsaved guard held back, for the shell's discard question. */
 export function useBlockedNavigation() {
   const held = useSyncExternalStore(subscribe, () => blocked);
@@ -178,12 +192,6 @@ export function useBlockedNavigation() {
       blocked = null;
       emit();
     },
-    discard: () => {
-      blocked = null;
-      // A form that stays open under the closed one keeps asking.
-      held?.closes.forEach((id) => dirty.delete(id));
-      emit();
-      held?.resume();
-    },
+    discard,
   };
 }

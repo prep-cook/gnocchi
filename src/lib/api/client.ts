@@ -178,7 +178,9 @@ async function send(route: Route, call: Call) {
   const { path, href } = url(route, call);
   const form = call.body instanceof FormData;
   const headers = headersFor(path, call);
-  const timeout = AbortSignal.timeout(path.includes("/refresh") ? 300_000 : 30_000);
+  // A refresh waits for the provider; what a drain takes off the queue is lost if it is cut short.
+  const isLong = path.includes("/refresh") || path.endsWith("/queue/drain");
+  const timeout = AbortSignal.timeout(isLong ? 300_000 : 30_000);
   let response: Response;
   try {
     response = await fetch(href, {
@@ -230,7 +232,7 @@ export async function request<T>(route: Route, call: Call = {}): Promise<T> {
     if (call.signal?.aborted) throw e;
     if (at !== revision) throw new ConnectionError("session-changed");
     hooks.server(null);
-    // The request's own 30 s timeout also covers reading the body.
+    // The request's own timeout also covers reading the body.
     const timedOut = e instanceof DOMException && e.name === "TimeoutError";
     throw new ConnectionError(timedOut ? "timeout" : "unreachable");
   }

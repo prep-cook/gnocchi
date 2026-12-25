@@ -53,7 +53,7 @@ function AddressFields({ keys }: { keys: KeyFormState }) {
 }
 
 export function KeyFields({ keys }: { keys: KeyFormState }) {
-  const { form, errors, config, change, submit } = keys;
+  const { form, errors, config, busy, change, submit } = keys;
   const secret = errors.keys?.[0].secret;
   if (config.isError && !config.data)
     return (
@@ -69,6 +69,8 @@ export function KeyFields({ keys }: { keys: KeyFormState }) {
         label={t("connect.key.provider")}
         options={families.map((f) => ({ value: f, label: familyName(f), icon: providerIcon(f) }))}
         value={form.family}
+        // Another provider would clear the form while its key is on the way.
+        isDisabled={busy}
         onChange={(family) => isFamily(family) && change({ family })}
       />
       {isCompatible(form) && <AddressFields keys={keys} />}

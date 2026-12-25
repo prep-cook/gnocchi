@@ -51,11 +51,19 @@ const pageTitle = '[role=main] :is(h1, [aria-level="1"])';
  */
 function FocusHeading() {
   useEffect(() => {
-    const heading = document.querySelector<HTMLElement>(pageTitle);
-    if (!heading) return;
-    heading.tabIndex = -1;
-    // A heading is a reading position, not a control: no focus ring around the title.
-    heading.focus({ focusVisible: false });
+    const focus = () => {
+      const heading = document.querySelector<HTMLElement>(pageTitle);
+      if (!heading) return;
+      heading.tabIndex = -1;
+      // A heading is a reading position, not a control: no focus ring around the title.
+      heading.focus({ focusVisible: false });
+    };
+    focus();
+    // A phone's drawer is still closing, and gives the focus back to its button when it has.
+    const drawer = document.querySelector("dialog[open]");
+    const afterClose = () => requestAnimationFrame(focus);
+    drawer?.addEventListener("close", afterClose, { once: true });
+    return () => drawer?.removeEventListener("close", afterClose);
   }, []);
   return null;
 }

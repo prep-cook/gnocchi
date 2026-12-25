@@ -318,7 +318,7 @@ let config = {
   },
   client: {},
   multimedia: {},
-  observability: { logs: { "logging-to-file": true }, usage: { enabled: true } },
+  observability: { logs: { "logging-to-file": true }, usage: { "usage-statistics-enabled": true } },
 };
 const walk = (root, parts) => parts.reduce((v, k) => (v && typeof v === "object" && Object.hasOwn(v, k) ? v[k] : undefined), root);
 const emptyLike = (v) => v == null || (typeof v === "object" && Object.keys(v).length === 0);

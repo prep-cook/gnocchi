@@ -1,0 +1,91 @@
+// The flows of flows-check.mjs over what the server records: what needs handling, usage and logs.
+import assert from "node:assert/strict";
+import { accounts, configure, dialog, rows, shows, until } from "./flows-kit.mjs";
+import { pageTitle } from "./page-title.mjs";
+
+export const recordFlows = {
+  async "what needs handling is listed and counted, with a way to fix it"({ open }) {
+    let broken;
+    const page = await open("overview", {
+      prepare: (p) =>
+        accounts(p, (list) =>
+          list.map((a) => {
+            if (a.provider !== "claude" || a.disabled || (broken && broken !== a.email)) return a;
+            broken = a.email;
+            const status_message = "unauthorized (refresh token invalid)";
+            return { ...a, status: "error", status_message, unavailable: true };
+          }),
+        ),
+    });
+    // The mock's own item is a key group with no models.
+    await page.getByRole("link", { name: "Needs handling: 2" }).waitFor();
+    await page.getByRole("link", { name: "Needs handling 2" }).click();
+    await pageTitle(page, "Needs handling").waitFor();
+    const items = page.locator("[role=main] li");
+    await items.filter({ hasText: broken }).waitFor();
+    await items.filter({ hasText: "openrouter" }).waitFor();
+    assert.equal(await items.count(), 2);
+    await items.filter({ hasText: broken }).getByRole("button", { name: "Sign in again" }).click();
+    await dialog(page).getByRole("heading", { name: "Add a Claude account" }).waitFor();
+  },
+
+  async "usage is filtered by provider and back"({ open }) {
+    const page = await open("activity");
+    const chart = page.getByRole("table", { name: "Requests and failures per 10 minutes" });
+    await page.getByRole("link", { name: "Codex", exact: true }).waitFor();
+    const all = await chart.innerText();
+    const filter = page.getByRole("combobox", { name: "Provider" });
+    await filter.click();
+    await page.getByRole("option", { name: "Claude", exact: true }).click();
+    await page.waitForURL(/provider=.*claude/);
+    await until(async () => (await chart.innerText()) !== all, "the chart of one provider");
+    await filter.click();
+    await page.getByRole("option", { name: "All providers" }).click();
+    await page.waitForURL((url) => url.hash === "#activity");
+    await filter.filter({ hasText: "All providers" }).waitFor();
+  },
+
+  async "the logs: live requests, pause, one request's details and the other tabs"({ open }) {
+    const page = await open("overview");
+    await configure(page, [
+      { op: "set", path: "observability/usage/usage-statistics-enabled", value: true },
+      { op: "set", path: "observability/logs/request-log", value: true },
+    ]);
+    await page.goto(new URL("#activity?view=logs", page.url()).href);
+    await page.reload();
+    let takes = 0;
+    page.on("request", (r) => (takes += r.url().includes("/usage/queue/drain") ? 1 : 0));
+    await shows(page, "Live requests are off");
+    assert.equal(takes, 0);
+    await page.getByRole("button", { name: "Start" }).click();
+    await rows(page).first().waitFor();
+
+    await page.getByRole("button", { name: "Pause updates" }).click();
+    const resume = page.getByRole("button", { name: /^Resume/ });
+    await resume.waitFor();
+    const paused = takes;
+    assert.ok(paused > 0, "Live requests read the queue");
+    const count = await rows(page).count();
+    // A take is due every 3 s.
+    await page.waitForTimeout(3_500);
+    assert.equal(takes, paused);
+    assert.equal(await rows(page).count(), count);
+
+    const model = (await rows(page).first().getByRole("link").innerText()).trim();
+    await rows(page).first().getByRole("link").click();
+    await page.getByRole("heading", { level: 3, name: model }).waitFor();
+    await shows(page, "Request ID");
+    await page.getByRole("button", { name: "Download log" }).waitFor();
+    await page.getByRole("button", { name: "Close details" }).click();
+    await resume.click();
+
+    await page.getByRole("button", { name: "Application log" }).click();
+    await page.getByRole("columnheader", { name: "Level" }).waitFor();
+    await rows(page).first().waitFor();
+    await page.getByRole("button", { name: "Error logs" }).click();
+    await page
+      .getByRole("button", { name: /^Download error-/ })
+      .first()
+      .waitFor();
+  },
+};

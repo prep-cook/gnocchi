@@ -14,37 +14,39 @@ Object.assign(globalThis, {
     }),
 });
 const { connect } = await import("../../lib/api/client.ts");
-const { drainQuery } = await import("./queries.ts");
+const { queueDrain } = await import("./queries.ts");
 connect({ unauthorized: () => undefined, server: () => undefined });
 
 const settled = () => new Promise((done) => setTimeout(done, 10));
 const on = { isLive: true, isOpenTab: true, isVisible: true };
 
 /**
- * The query as the Logs page holds it, and the batches it handed over. `canRead` stands in for the
- * check before a read goes out.
+ * The query as the Logs page holds it, and the batches it handed over. `canRead` is what the check
+ * before a read goes out is told.
  */
-function openLogs(at = on, canRead?: () => boolean) {
+function openLogs(at = on, canRead = drains(at)) {
   sent.length = 0;
-  let isOpen = drains(at);
+  const drain = queueDrain();
+  let stop = drain.follow(canRead);
   const batches: unknown[][] = [];
-  const options = () =>
-    drainQuery(isOpen, canRead ?? (() => isOpen), {
+  const options = (isOpen: boolean) =>
+    drain.query(isOpen, {
       onBatch: (batch) => void batches.push(batch),
       onError: () => undefined,
     });
   const client = new QueryClient();
-  const observer = new QueryObserver(client, options());
+  const observer = new QueryObserver(client, options(drains(at)));
   client.mount();
   const unsubscribe = observer.subscribe(() => undefined);
   return {
     batches,
     move: (next: typeof on) => {
-      isOpen = drains(next);
-      observer.setOptions(options());
+      stop();
+      stop = drain.follow(drains(next));
+      observer.setOptions(options(drains(next)));
     },
     leave: () => {
-      isOpen = false;
+      stop();
       unsubscribe();
       client.unmount();
     },
@@ -59,7 +61,7 @@ test("the queue is read only while the live view is started, open and shown", as
     [{ ...on, isVisible: false }, 0],
   ] as const) {
     // The check before sending lets all through, so only the query's own gate is left.
-    const logs = openLogs(at, () => true);
+    const logs = openLogs(at, true);
     await settled();
     assert.equal(sent.length, reads, JSON.stringify(at));
     logs.leave();

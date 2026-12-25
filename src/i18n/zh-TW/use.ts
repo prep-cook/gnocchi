@@ -14,6 +14,7 @@ export default {
     "use.choose.title": "要設定哪個工具？",
 
     "use.gone.title": "這把金鑰已不存在",
+    "use.gone.none": "目前沒有用戶端金鑰，請到用戶端金鑰頁面新增。",
     "use.gone.choose": "選擇其他金鑰",
     "use.settings.model": "模型",
     "use.settings.noModels": "目前沒有可用模型，請先連接帳號。",

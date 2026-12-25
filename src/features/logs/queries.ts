@@ -73,43 +73,43 @@ type Handlers = {
 };
 
 /**
- * One read of the usage queue every 3 s while `isOpen`. The server removes what it hands out, so a
- * read that was sent is never cancelled: its records go to `onBatch` whatever happened meanwhile.
- * They are not cached, and a failure is not retried. A read that waits for the network outlives
- * `enabled`, so `canRead` is asked again just before it goes out.
+ * The reads of the usage queue: up to 500 records every 3 s while `isOpen`. The server removes what
+ * it hands out, so a read that was sent is never cancelled: its records go to `onBatch` whatever
+ * happened meanwhile. They are not cached, and a failure is not retried. A read that waits for the
+ * network outlives `enabled`, so it asks what `follow` was last told just before it goes out.
  */
-export const drainQuery = (
-  isOpen: boolean,
-  canRead: () => boolean,
-  { onBatch, onError }: Handlers,
-) => ({
-  queryKey: logKeys.queue,
-  queryFn: async () => {
-    if (!canRead()) return 0;
-    try {
-      const batch = await drainUsageQueue(500);
-      onBatch(batch);
-      return batch.length;
-    } catch (error) {
-      onError(error);
-      throw error;
-    }
-  },
-  enabled: isOpen,
-  refetchInterval: DRAIN_MS,
-  refetchIntervalInBackground: false,
-  refetchOnWindowFocus: false,
-  retry: false,
-  gcTime: 0,
-});
-
-/** Whether the queue may be read, outside the render. */
-function drainGate() {
-  let isOpen = false;
-  return { isOpen: () => isOpen, set: (next: boolean) => void (isOpen = next) };
+export function queueDrain() {
+  let canRead = false;
+  return {
+    /** Tells the reads whether they may go out; the returned function stops them. */
+    follow: (isOpen: boolean) => {
+      canRead = isOpen;
+      return () => void (canRead = false);
+    },
+    query: (isOpen: boolean, { onBatch, onError }: Handlers) => ({
+      queryKey: logKeys.queue,
+      queryFn: async () => {
+        if (!canRead) return 0;
+        try {
+          const batch = await drainUsageQueue(500);
+          onBatch(batch);
+          return batch.length;
+        } catch (error) {
+          onError(error);
+          throw error;
+        }
+      },
+      enabled: isOpen,
+      refetchInterval: DRAIN_MS,
+      refetchIntervalInBackground: false,
+      refetchOnWindowFocus: false,
+      retry: false,
+      gcTime: 0,
+    }),
+  };
 }
 
-/** Takes up to 500 records off the server's usage queue every 3 s while `drains` allows. */
+/** Takes the records off the server's usage queue while `drains` allows. */
 export function useUsageDrain({
   isLive,
   isOpenTab,
@@ -117,11 +117,8 @@ export function useUsageDrain({
 }: { isLive: boolean; isOpenTab: boolean } & Handlers) {
   const isVisible = useShown();
   const isOpen = drains({ isLive, isOpenTab, isVisible });
-  const [gate] = useState(drainGate);
-  // Declared before the query, whose first read then finds the gate open.
-  useEffect(() => {
-    gate.set(isOpen);
-    return () => gate.set(false);
-  }, [gate, isOpen]);
-  useQuery(drainQuery(isOpen, gate.isOpen, handlers));
+  const [drain] = useState(queueDrain);
+  // Declared before the query, whose first read then finds that it may go out.
+  useEffect(() => drain.follow(isOpen), [drain, isOpen]);
+  useQuery(drain.query(isOpen, handlers));
 }

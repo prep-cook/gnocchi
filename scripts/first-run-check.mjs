@@ -7,11 +7,11 @@
 //   <management-key> the server's management key (`mock` for the mock).
 //
 // The walk: a server whose management API is off is explained on the sign-in page; on the empty
-// server the overview's Get started card starts at 0 of 3 in both themes, on desktop and phone,
-// without horizontal overflow; its first step is done by keyboard alone (Add key, type a key, Enter)
-// and the card then reads 1 of 3; Use with tools explicitly reveals the selected resource's key,
-// shows each setup with this server's address and the key shortened, and tests the key (2 of 3);
-// an account on the server and its traffic close the card, after which overview shows traffic.
+// server the overview shows the Get started card with no step done, in both themes, on desktop and
+// phone, without horizontal overflow; a client key is added by keyboard and its step reads done;
+// the tool wizard shows each setup with this server's address and the key shortened, fetches the
+// full key once and no sooner than it is opened, and tests it; an account on the server closes the
+// card, after which the overview shows its figures and traffic.
 //
 // What the mock cannot do, so it is not walked: a provider sign-in (the account is uploaded through
 // the Management API instead) and a proxied request (the mock's accounts come with traffic), and the
@@ -22,6 +22,7 @@
 // Usage: CHROME_PATH=... node scripts/first-run-check.mjs <page-url> <management-key> [capture-dir]
 import { assertPrivateCredentialStore } from "./private-credential-store.mjs";
 import { signIn as connect } from "./sign-in.mjs";
+import { pageTitle } from "./page-title.mjs";
 import { chromium } from "playwright-core";
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
@@ -59,7 +60,7 @@ const errors = [];
 const secretExports = [];
 
 async function open(device, theme) {
-  const context = await browser.newContext({ ...device, colorScheme: theme });
+  const context = await browser.newContext({ ...device, colorScheme: theme, permissions: ["clipboard-read", "clipboard-write"] });
   await context.addInitScript((t) => localStorage.setItem("cooker-theme", t), theme);
   const page = await context.newPage();
   page.on("pageerror", (e) => errors.push(String(e)));
@@ -72,7 +73,7 @@ async function open(device, theme) {
 }
 async function signIn(page) {
   await connect(page, secret);
-  await page.getByRole("heading", { name: "Overview", level: 1 }).waitFor();
+  await pageTitle(page, "Overview").waitFor();
 }
 /** Wait for something the walk depends on, and say what it was when it never came. */
 async function appears(locator, what, timeout = 15_000) {
@@ -86,6 +87,7 @@ const shot = (page, name) => page.screenshot({ path: `${out}/${name}.png`, fullP
 const overflow = (page) => page.evaluate(() => document.documentElement.scrollWidth > innerWidth);
 const startHeading = (page) => page.getByRole("main").getByRole("heading", { name: "Get started" });
 const startSteps = (page) => page.getByRole("main").getByRole("list", { name: "Get started" });
+const done = (page) => startSteps(page).getByText("completed");
 const mask = (key) => `${key.slice(0, 3)}…${key.slice(-4)}`;
 
 try {
@@ -113,18 +115,21 @@ try {
     await page.context().close();
   }
 
-  // 2. An empty server: nothing connected yet. Start from no client keys.
-  const originalKeys = probe.json.access?.["api-keys"] ?? [];
+  // 2. An empty server: no account, no provider key, no client key.
+  const config = probe.json.config ?? probe.json;
   const revision = (await api("GET", "admin/v0/config/effective")).headers.get("etag");
-  await api("POST", "admin/v0/config/apply", JSON.stringify({ ops: [{ op: "set", path: "access/api-keys", value: [], expect: originalKeys }] }), { "If-Match": revision });
+  const ops = [
+    { op: "set", path: "access/api-keys", value: [] },
+    ...Object.keys(config["api-keys"] ?? {}).map((kind) => ({ op: "set", path: `api-keys/${kind}`, value: [] })),
+  ];
+  await api("POST", "admin/v0/config/apply", JSON.stringify({ ops }), { "If-Match": revision });
   const page = await open(desktop, "light");
   const main = page.getByRole("main");
   await signIn(page);
   await appears(startHeading(page), "the Get started card on an empty server");
-  await main.getByText("0 of 3 done").waitFor();
   assert.equal(await startSteps(page).getByRole("listitem").count(), 3, "three steps");
-  assert.equal(await startSteps(page).getByText("completed").count(), 0, "no step is done yet");
-  assert.equal(await main.getByRole("button", { name: "Connect account" }).first().isVisible(), true);
+  assert.equal(await done(page).count(), 0, "no step is done yet");
+  assert.equal(await main.getByRole("button", { name: "Connect account" }).isVisible(), true);
   await shot(page, "02-overview-fresh-desktop-light");
   for (const [theme, device, name] of [
     ["dark", desktop, "03-overview-fresh-desktop-dark"],
@@ -138,83 +143,68 @@ try {
     await shot(p, name);
     await p.context().close();
   }
-  pass("empty server: Get started shows 0 of 3 in both themes, desktop and phone, without overflow");
+  pass("empty server: Get started has no step done in both themes, desktop and phone, without overflow");
 
-  // 3. Step 1 by keyboard: Add key opens the dialog with focus in the key field, Enter adds the key.
-  const key = `sk-first-run-check-${Date.now().toString(16)}`;
-  await startSteps(page).getByRole("link", { name: "Add key" }).focus();
+  // 3. A client key by keyboard: the dialog comes with a key made up, Enter on its button adds it.
+  await startSteps(page).getByRole("link", { name: "Create key" }).focus();
   await page.keyboard.press("Enter");
-  const dialog = page.getByRole("dialog", { name: "Add client key" });
-  await appears(dialog, "the Add client key dialog");
-  // The title can take focus between the field's initial focus and the dialog's next frame.
-  await page.waitForFunction(
-    async (input) => {
-      if (document.activeElement !== input) return false;
-      await new Promise(requestAnimationFrame);
-      if (document.activeElement !== input) return false;
-      await new Promise(requestAnimationFrame);
-      return document.activeElement === input;
-    },
-    await dialog.locator("input").elementHandle(),
-    { polling: "raf", timeout: 15_000 },
-  );
-  await page.keyboard.type(key);
+  await appears(pageTitle(page, "Client keys"), "the client keys page");
+  await main.getByRole("button", { name: "Add key" }).first().focus();
+  await page.keyboard.press("Enter");
+  const dialog = page.getByRole("dialog", { name: "Add key" });
+  await appears(dialog, "the Add key dialog");
+  const key = await dialog.getByRole("textbox", { name: "Key" }).inputValue();
+  assert.match(key, /^sk-/);
+  await dialog.getByRole("button", { name: "Add and copy" }).focus();
   await page.keyboard.press("Enter");
   await dialog.waitFor({ state: "detached" });
-  const clients = (await api("GET", "admin/v0/config/resources/client-key")).json.resources;
-  assert.equal(clients.length, 1, "one resource was created");
-  const clientId = clients[0].id;
-  assert.equal(clients[0].spec.key, "$secret", "ordinary client reads stay masked");
-  await appears(page.getByRole("row").filter({ hasText: clientId }), "the new resource ID in the client keys table");
-  assert.equal(await main.getByText(key, { exact: true }).count(), 0, "the table does not reveal the new key automatically");
+  await appears(page.getByRole("row").filter({ hasText: /Key 1/ }), "the new key's row");
+  assert.equal(await main.getByText(key, { exact: true }).count(), 0, "the table does not show the new key");
   await page.evaluate(() => (location.hash = "#overview"));
-  await appears(main.getByText("1 of 3 done"), "Get started at 1 of 3 after adding the key");
-  assert.equal(await startSteps(page).getByText("completed").count(), 1, "one step is done");
-  assert.equal(await startSteps(page).getByRole("listitem").first().getByText("completed").count(), 1, "the key step is the done one");
-  pass("Get started: Add key by keyboard adds the key (1 of 3)");
+  await appears(done(page), "the key step done");
+  assert.equal(await done(page).count(), 1, "one step is done");
+  assert.equal(await startSteps(page).getByRole("listitem").nth(1).getByText("completed").count(), 1, "the key step is the done one");
+  pass("Get started: a key added by keyboard does its step");
 
-  // 4. Use with tools selects the stable resource ID; only explicit Reveal fetches plaintext.
+  // 4. The tool wizard: the full key is fetched once, and the setup is shown with it shortened.
   assert.equal(secretExports.length, 0, "ordinary pages never request plaintext export");
-  await page.evaluate((id) => (location.hash = `#clients?open=use&key=${encodeURIComponent(id)}`), clientId);
-  const use = page.getByRole("dialog", { name: "Use with tools" });
-  await appears(use, "the Use with tools dialog");
+  await startSteps(page).getByRole("link", { name: "Set up a tool" }).click();
+  const use = page.getByRole("dialog", { name: "Set up a tool" });
+  await appears(use, "the Set up a tool dialog");
   const origin = new URL(root).origin;
-  assert.equal(secretExports.length, 0, "opening Use with tools does not reveal a key");
   for (const tool of ["Claude Code", "Codex CLI", "Cursor", "OpenAI SDK", "Anthropic SDK", "curl"]) {
-    await use.getByRole("radio", { name: new RegExp(`^${tool}`) }).check();
+    await use.getByRole("radiogroup").getByText(tool, { exact: true }).click();
     await use.getByRole("button", { name: "Continue" }).click();
-    if (tool === "Claude Code") {
-      assert.equal(secretExports.length, 0, "opening settings does not reveal a key");
-      await use.getByRole("button", { name: /^(?:Reveal|Show key)$/ }).click();
-      await use.getByRole("button", { name: /^(?:Reveal|Show key)$/ }).waitFor({ state: "detached" });
-      assert.equal(secretExports.length, 1, "explicit Reveal fetches one plaintext export");
-    }
     const code = await use.locator("pre").textContent();
     if (tool === "Cursor") assert.ok(code.includes("https://your-public-address/v1"), "Cursor gets a public-address placeholder on localhost");
     else assert.ok(code.includes(origin), `${tool}: uses ${origin}`);
     assert.ok(!code.includes(key) && code.includes(mask(key)), `${tool}: the key is shown shortened`);
+    if (tool === "Claude Code") {
+      await use.getByRole("button", { name: "Copy settings" }).click();
+      await page.getByText("Copied.", { exact: true }).first().waitFor();
+      assert.equal(secretExports.length, 1, "the full key is fetched once, for the wizard");
+    }
     await use.getByRole("button", { name: "Back" }).click();
   }
   await use.getByRole("button", { name: "Continue" }).click();
   await use.getByRole("button", { name: "Continue" }).click();
-  await appears(use.getByText(/Connection works|no models are available yet/), "the key test result");
+  await appears(use.getByText(/Connection works|no models/i), "the key test result");
   await shot(page, "06-use-test-desktop-light");
+  assert.equal(secretExports.length, 1, "six setups and a test fetch no second export");
   await use.getByRole("button", { name: "Done" }).click();
-  pass(`Use with tools: all six setups point at ${origin} with the key shortened, and the key test answers`);
+  pass(`Set up a tool: all six setups point at ${origin} with the key shortened, and the key test answers`);
 
-  // 5. A passing key test ticks the last step. An account then arrives and the step turns done by
-  //    itself (the poll, every 10 s); with the key and the account's traffic the card closes.
+  // 5. An account arrives and the card closes by itself (the poll, every 10 s).
   await page.evaluate(() => (location.hash = "#overview"));
-  await appears(main.getByText("2 of 3 done"), "Get started at 2 of 3 after the key test passed");
-  assert.equal(await startSteps(page).getByRole("listitem").nth(2).getByText("completed").count(), 1, "the test step is done");
+  await appears(startHeading(page), "the card before an account");
   const form = new FormData();
   form.append("file", new Blob([JSON.stringify({ type: "claude", email: "first-run@example.invalid" })], { type: "application/json" }), "first-run-check.json");
   const upload = await fetch(new URL("admin/v0/credentials", root), { method: "POST", headers: { Authorization: `Bearer ${secret}`, "If-None-Match": "*" }, body: form });
   assert.ok(upload.ok, `account upload: HTTP ${upload.status}`);
   await startHeading(page).waitFor({ state: "detached", timeout: 30_000 }).catch(() => {
-    throw new Error("expected Get started to close once the server has a key, an account and traffic, but it is still shown");
+    throw new Error("expected Get started to close once the server has an account, but it is still shown");
   });
-  await appears(main.getByRole("heading", { name: "Traffic" }), "the overview to show traffic after setup");
+  await appears(main.getByRole("heading", { name: "Accounts available" }), "the overview's figures after setup");
   await shot(page, "07-overview-ready-desktop-light");
   for (const [theme, device, name] of [
     ["dark", desktop, "08-overview-ready-desktop-dark"],
@@ -225,7 +215,7 @@ try {
     await signIn(p);
     if (name.includes("accounts")) {
       await p.evaluate(() => (location.hash = "#accounts"));
-      await appears(p.getByRole("heading", { name: "Accounts", level: 1 }), `${name}: the Accounts page`);
+      await appears(pageTitle(p, "Accounts"), `${name}: the Accounts page`);
     }
     await p.waitForTimeout(500);
     assert.equal(await startHeading(p).count(), 0, `${name}: Get started is gone`);
@@ -233,7 +223,7 @@ try {
     await shot(p, name);
     await p.context().close();
   }
-  pass("after setup: Get started is gone and the overview shows traffic, in both themes and on a phone");
+  pass("after setup: Get started is gone, in both themes and on a phone");
   assert.deepEqual(errors, []);
   pass("no page errors");
 } finally {

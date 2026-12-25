@@ -60,14 +60,15 @@ function columnsOf(chosen: string, all: number, isNarrow: boolean): TableColumn<
   const name: TableColumn<Line> = {
     key: "name",
     header: t("usage.sources.source"),
-    width: proportional(1),
+    width: proportional(1, { minWidth: layout.columns.source }),
     renderCell: (r) => (
-      <HStack gap={2} vAlign="center">
+      <HStack gap={2} vAlign="center" wrap="nowrap">
         <Icon icon={providerIcon(r.provider)} size="sm" />
         <Link
           href={r.id === chosen ? "#activity" : `#activity?provider=${encodeURIComponent(r.id)}`}
           aria-current={r.id === chosen ? "true" : undefined}
           color="primary"
+          maxLines={1}
         >
           {r.name}
         </Link>
@@ -94,7 +95,7 @@ function columnsOf(chosen: string, all: number, isNarrow: boolean): TableColumn<
   const share: TableColumn<Line> = {
     key: "share",
     header: t("usage.sources.share"),
-    width: proportional(1),
+    width: proportional(1, { minWidth: layout.columns.bar }),
     renderCell: (r) => (
       <ProgressBar
         label={t("usage.sources.shareOf", { source: r.name })}
