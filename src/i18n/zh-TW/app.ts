@@ -35,7 +35,7 @@ export default {
     "app.signOut.failed": "登出失敗，目前仍在登入狀態，請再試一次。",
     "app.nav.footer": "伺服器",
     "app.palette.label": "前往頁面",
-    "app.palette.empty": "沒有符合的頁面",
+    "app.palette.empty": "沒有符合的頁面或帳號",
     "app.nav.overview": "概覽",
     "app.nav.use": "設定工具",
     "app.nav.accounts": "帳號",
@@ -188,5 +188,6 @@ export default {
     "app.nav.records": "紀錄",
     "app.palette.pages": "頁面",
     "app.palette.actions": "操作",
+    "app.palette.accounts": "符合的帳號",
   },
 };

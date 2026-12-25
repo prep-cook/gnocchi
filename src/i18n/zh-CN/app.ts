@@ -35,7 +35,7 @@ export default {
     "app.signOut.failed": "退出登录失败，当前仍处于登录状态，请重试。",
     "app.nav.footer": "服务器",
     "app.palette.label": "前往页面",
-    "app.palette.empty": "没有匹配的页面",
+    "app.palette.empty": "没有匹配的页面或账号",
     "app.nav.overview": "概览",
     "app.nav.use": "设置工具",
     "app.nav.accounts": "账号",
@@ -188,5 +188,6 @@ export default {
     "app.nav.records": "记录",
     "app.palette.pages": "页面",
     "app.palette.actions": "操作",
+    "app.palette.accounts": "匹配的账号",
   },
 };

@@ -21,7 +21,7 @@ import { credName } from "../../lib/credentials.ts";
 import { list, t } from "../../lib/i18n.ts";
 import { serverErrorText } from "../../lib/serverErrors.ts";
 import { partialText, sendAtOnce, sendEach } from "./batch.ts";
-import { isFor, onePerFile, reach, toSwitch, type UnderWay } from "./rows.ts";
+import { isFor, namedFiles, notShown, onePerFile, reach, toSwitch, type UnderWay } from "./rows.ts";
 import { checkUploads } from "./uploads.ts";
 
 const NONE: ReadonlySet<string> = new Set();
@@ -115,32 +115,43 @@ function refresh(c: Context, files: Row[][], selected: ReadonlySet<string>) {
   );
 }
 
-/** Delete whole files after naming each file and its accounts; `deleted` gets their keys. */
+/**
+ * Delete whole files, after a question that names some of them with their accounts and counts the
+ * rest and those that are not among the rows `shown`; `deleted` gets the keys of all.
+ */
 function remove(
   c: Context,
   files: Row[][],
   selected: ReadonlySet<string>,
+  shown: Row[],
   deleted: (keys: string[]) => void,
 ) {
   const deletable = files.filter((g) => !g[0].account.runtime_only);
   const accounts = onePerFile(deletable.flat(), selected);
-  const each = deletable.map((g) =>
+  const keys = keysOf(deletable.flat());
+  const { named, more } = namedFiles(deletable, selected);
+  const each = named.map((g) =>
     t("accounts.confirm.fileWith", { file: g[0].account.name, names: names(g) }),
   );
+  if (more) each.push(t("accounts.confirm.more", { count: more }));
   const send = async () => {
     await deleteCredentials(accounts);
-    deleted(deletable.flat().map((r) => r.key));
+    deleted([...keys]);
   };
   const go = () =>
     void c.run(
       "delete",
-      keysOf(deletable.flat()),
+      keys,
       () => sendAtOnce(repicking(c, deletable.flat()), send),
       t("accounts.batch.deleted", { count: deletable.length }),
     );
   c.ask({
-    title: t("accounts.confirm.deleteTitle", { count: deletable.flat().length }),
-    description: t("accounts.confirm.deleteFiles", { count: deletable.length, files: list(each) }),
+    title: t("accounts.confirm.deleteTitle", { count: keys.size }),
+    description: t("accounts.confirm.deleteFiles", {
+      count: deletable.length,
+      files: list(each),
+      hidden: notShown(keys, shown),
+    }),
     actionLabel: t("accounts.actions.delete"),
     run: go,
   });
@@ -258,8 +269,12 @@ export function useWrites(repick: (accounts: Credential[]) => void) {
     setStatus: (rows: Row[], selected: ReadonlySet<string>, disabled: boolean) =>
       setStatus(c, rows, selected, disabled),
     refresh: (files: Row[][], selected: ReadonlySet<string>) => refresh(c, files, selected),
-    remove: (files: Row[][], selected: ReadonlySet<string>, deleted: (keys: string[]) => void) =>
-      remove(c, files, selected, deleted),
+    remove: (
+      files: Row[][],
+      selected: ReadonlySet<string>,
+      shown: Row[],
+      deleted: (keys: string[]) => void,
+    ) => remove(c, files, selected, shown, deleted),
     upload: (files: File[]) => upload(c, files),
     dialog,
   };

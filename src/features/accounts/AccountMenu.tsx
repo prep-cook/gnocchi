@@ -23,6 +23,8 @@ export type AccountProps = {
   row: Row;
   /** Every account, whatever the page lists: a file can hold several. */
   rows: Row[];
+  /** The accounts listed: the provider's, less those the search and the filter leave out. */
+  shown: Row[];
   quota: ReturnType<typeof useQuota>;
   writes: Writes;
   now: number;
@@ -130,7 +132,7 @@ function switchActions(
 export function AccountMenu({ isInDetails, ...props }: AccountProps & { isInDetails?: boolean }) {
   const isAvailable = useAvailable();
   const connect = useConnectAccount();
-  const { row, rows, writes, onDeleted } = props;
+  const { row, rows, shown, writes, onDeleted } = props;
   const only = new Set([row.key]);
   const signIn: MenuAction = {
     label: t("accounts.actions.signIn"),
@@ -142,7 +144,7 @@ export function AccountMenu({ isInDetails, ...props }: AccountProps & { isInDeta
     icon: icons.delete,
     busy: "delete",
     isDisabled: row.account.runtime_only || !isAvailable(routes.batchCredentials),
-    onClick: () => writes.remove(reach(rows, only), only, onDeleted),
+    onClick: () => writes.remove(reach(rows, only), only, shown, onDeleted),
   };
   const actions = [
     ...(isInDetails ? [] : switchActions(props, isAvailable)),

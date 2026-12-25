@@ -1,4 +1,4 @@
-// In the search row's place while accounts are selected. Every action acts on whole files.
+// In the search row while accounts are selected. Every action acts on whole files.
 import type { Dispatch, SetStateAction } from "react";
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
@@ -10,21 +10,21 @@ import { useAvailable } from "../../app/useAvailable.ts";
 import type { Row } from "../../lib/accountRows.ts";
 import { routes } from "../../lib/api/routes.ts";
 import { t } from "../../lib/i18n.ts";
-import { reach, toSwitch } from "./rows.ts";
+import { notShown, reach, toSwitch } from "./rows.ts";
 import type { Writes } from "./writes.tsx";
 
-export function SelectionBar({
-  rows,
-  selected,
-  setSelected,
-  writes,
-}: {
+type Props = {
   /** Every account, the selected ones naming the documents they were selected with. */
   rows: Row[];
+  /** The accounts listed; the bar says how many selected ones are not. */
+  shown: Row[];
   selected: Set<string>;
   setSelected: Dispatch<SetStateAction<Set<string>>>;
   writes: Writes;
-}) {
+};
+
+/** What can be done with the selection: switching off has a button of its own, the rest a menu. */
+function useActions({ rows, shown, selected, setSelected, writes }: Props) {
   const isAvailable = useAvailable();
   const files = reach(rows, selected);
   const canSwitch = (disabled: boolean) =>
@@ -53,9 +53,15 @@ export function SelectionBar({
       busy: "delete",
       isDisabled:
         !isAvailable(routes.batchCredentials) || files.every((g) => g[0].account.runtime_only),
-      onClick: () => writes.remove(files, selected, drop),
+      onClick: () => writes.remove(files, selected, shown, drop),
     },
   ];
+  return { items, canDisable: canSwitch(true) };
+}
+
+export function SelectionBar(props: Props) {
+  const { rows, shown, selected, setSelected, writes } = props;
+  const { items, canDisable } = useActions(props);
   const running = items.find((i) => writes.isBusy(i.busy, selected));
   return (
     <TableSelectionToolbar
@@ -66,7 +72,9 @@ export function SelectionBar({
         hasSelection: selected.size > 0,
         clearSelection: () => setSelected(new Set()),
       }}
-      renderSelectionLabel={(count) => t("accounts.batch.selected", { count })}
+      renderSelectionLabel={(count) =>
+        t("accounts.batch.selected", { count, hidden: notShown(selected, shown) })
+      }
       clearLabel={t("accounts.batch.clear")}
       startContent={
         <>
@@ -75,7 +83,7 @@ export function SelectionBar({
             variant="ghost"
             icon={<Icon icon={icons.enable} size="sm" />}
             isLoading={writes.isBusy("disable", selected)}
-            isDisabled={!canSwitch(true)}
+            isDisabled={!canDisable}
             onClick={() => writes.setStatus(rows, selected, true)}
           />
           <MoreMenu

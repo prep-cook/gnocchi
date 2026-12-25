@@ -24,13 +24,12 @@ import { useAvailable } from "../../app/useAvailable.ts";
 import { providerIcon } from "../../components/ProviderIcon.tsx";
 import { ReadError } from "../../components/ReadError.tsx";
 import { StateText, Titled, type State } from "../../components/Titled.tsx";
-import type { Row } from "../../lib/accountRows.ts";
+import { accountsHref, type Row } from "../../lib/accountRows.ts";
 import { routes } from "../../lib/api/routes.ts";
 import { t } from "../../lib/i18n.ts";
 import { layout } from "../../themes/site/layout.ts";
 import { roles } from "../../themes/site/roles.ts";
 import { cardsOf, type ProviderCard } from "./providers.ts";
-import { accountsHref } from "./rows.ts";
 import { useNow } from "./useNow.ts";
 import { useWrites } from "./writes.tsx";
 

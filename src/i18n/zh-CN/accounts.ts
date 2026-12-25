@@ -2,6 +2,8 @@ export default {
   "zh-CN": {
     "accounts.page.what": "账号",
     "accounts.filters.search": "搜索账号",
+    "accounts.filters.allStates": "全部状态",
+    "accounts.filters.waiting": "等待恢复",
     "accounts.actions.upload": "上传凭证文件",
     "accounts.actions.replace": "替换",
     "accounts.actions.checkQuotas": "检查全部额度",
@@ -27,7 +29,8 @@ export default {
     "accounts.cooldown.unknown": "原因不明",
     "accounts.cooldown.withStatus": "{reason}，HTTP {status}",
     "accounts.batch.label": "批量操作",
-    "accounts.batch.selected": "已选择 {count, number} 项",
+    "accounts.batch.selected":
+      "已选择 {count, number} 项{hidden, plural, =0 {} other {，{hidden, number} 项未显示}}",
     "accounts.batch.clear": "全部取消选择",
     "accounts.batch.enabled": "已启用 {count} 个账号",
     "accounts.batch.disabled": "已停用 {count} 个账号",
@@ -39,8 +42,10 @@ export default {
     "accounts.confirm.disableTitle": "停用 {count} 个账号？",
     "accounts.confirm.sameFiles": "以下账号在同一文件中，也会一起变更：{names}。",
     "accounts.confirm.deleteTitle": "删除 {count} 个账号？",
-    "accounts.confirm.deleteFiles": "{count} 个凭据文件将从服务器删除：{files}。",
+    "accounts.confirm.deleteFiles":
+      "{count} 个凭据文件将从服务器删除：{files}。{hidden, plural, =0 {} other {{hidden, number} 个账号未显示在列表中。}}",
     "accounts.confirm.fileWith": "{file}（{names}）",
+    "accounts.confirm.more": "另外 {count, number} 个账号",
     "accounts.confirm.replaceTitle": "替换 {count} 个账号？",
     "accounts.confirm.replaceFiles": "服务器上已有：{files}。上传的文件会替换原有凭证。",
     "accounts.confirm.cooldownTitle": "清除 {name} 的本地冷却？",
@@ -52,6 +57,7 @@ export default {
     "accounts.empty.title": "还没有账号",
     "accounts.empty.description": "登录供应商、添加 API 密钥，或上传凭证文件。",
     "accounts.empty.noMatch": "没有符合条件的账号",
+    "accounts.empty.clear": "清除筛选",
     "accounts.fields.note": "备注",
     "accounts.fields.priority": "优先级",
     "accounts.fields.priorityHint": "0",

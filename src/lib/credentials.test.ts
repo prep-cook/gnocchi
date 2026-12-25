@@ -81,6 +81,13 @@ test("account rows: honest unknowns, low, what is left and weekly order", () => 
   const cooling = row({ cooldowns: [{ scope: "credential", retry_at: at(20 * 60_000) }] }, checked([w(session, 100)]));
   assert.deepEqual([cooling.low, cooling.ready], [false, false]);
 
+  // The reset of the most used window; of equal ones the last, and 0 when it is not reported.
+  const day = 86_400_000;
+  assert.equal(row({}, checked([w(session, 93), w({ name: "weekAll" }, 41, day)])).resets, now + 3_600_000);
+  assert.equal(row({}, checked([w(session, 100), w({ name: "weekAll" }, 100, day)])).resets, now + day);
+  assert.equal(row({}, checked([{ label: session, used: 93, reset: "" }])).resets, 0);
+  assert.equal(row({}).resets, 0);
+
   // Sign in again: the last numbers stay, marked as old.
   const refused = row({ status: "error", status_message: "401 unauthorized" }, checked([w(session, 41)]));
   assert.deepEqual([refused.state.state, refused.left, refused.stale], ["signIn", 59, true]);

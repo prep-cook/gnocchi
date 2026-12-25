@@ -2,6 +2,8 @@ export default {
   "zh-TW": {
     "accounts.page.what": "帳號",
     "accounts.filters.search": "搜尋帳號",
+    "accounts.filters.allStates": "全部狀態",
+    "accounts.filters.waiting": "等待恢復",
     "accounts.actions.upload": "上傳憑證檔",
     "accounts.actions.replace": "取代",
     "accounts.actions.checkQuotas": "檢查全部額度",
@@ -27,7 +29,8 @@ export default {
     "accounts.cooldown.unknown": "原因不明",
     "accounts.cooldown.withStatus": "{reason}，HTTP {status}",
     "accounts.batch.label": "批次操作",
-    "accounts.batch.selected": "已選取 {count, number} 項",
+    "accounts.batch.selected":
+      "已選取 {count, number} 項{hidden, plural, =0 {} other {，{hidden, number} 項未顯示}}",
     "accounts.batch.clear": "全部取消選取",
     "accounts.batch.enabled": "已啟用 {count} 個帳號",
     "accounts.batch.disabled": "已停用 {count} 個帳號",
@@ -39,8 +42,10 @@ export default {
     "accounts.confirm.disableTitle": "停用 {count} 個帳號？",
     "accounts.confirm.sameFiles": "以下帳號在同一檔案中，也會一起變更：{names}。",
     "accounts.confirm.deleteTitle": "刪除 {count} 個帳號？",
-    "accounts.confirm.deleteFiles": "{count} 個憑證檔將從伺服器刪除：{files}。",
+    "accounts.confirm.deleteFiles":
+      "{count} 個憑證檔將從伺服器刪除：{files}。{hidden, plural, =0 {} other {{hidden, number} 個帳號未顯示在清單中。}}",
     "accounts.confirm.fileWith": "{file}（{names}）",
+    "accounts.confirm.more": "另外 {count, number} 個帳號",
     "accounts.confirm.replaceTitle": "取代 {count} 個帳號？",
     "accounts.confirm.replaceFiles": "伺服器上已有：{files}。上傳的檔案會取代原有憑證。",
     "accounts.confirm.cooldownTitle": "清除 {name} 的本機冷卻？",
@@ -52,6 +57,7 @@ export default {
     "accounts.empty.title": "還沒有帳號",
     "accounts.empty.description": "登入供應商、新增 API 金鑰，或上傳憑證檔。",
     "accounts.empty.noMatch": "沒有符合條件的帳號",
+    "accounts.empty.clear": "清除篩選",
     "accounts.fields.note": "備註",
     "accounts.fields.priority": "優先順序",
     "accounts.fields.priorityHint": "0",

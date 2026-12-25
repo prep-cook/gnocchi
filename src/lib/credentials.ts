@@ -165,6 +165,8 @@ export type AccountRow = {
   why: QuotaWhy;
   /** Percent left of the reported window with the least left; null when no window has a number. */
   left: number | null;
+  /** When the window that `left` is of resets, the last one of several; 0 when not known. */
+  resets: number;
   /** The sign-in was refused after the windows were read, so they no longer change. */
   stale: boolean;
   /** Weekly reset time for sorting; Infinity when unknown. */
@@ -190,6 +192,13 @@ const isAnyWeek = (w: Window) =>
   ("name" in w.label && w.label.name === "lengthLimit" && isSevenDays(w.label.seconds)) ||
   titled(w, /week|\b7 ?d\b|secondary/i);
 
+/** The reset of the most used window. An account is held back until the last of equal ones. */
+function resetOf(windows: Window[]) {
+  const most = Math.max(...windows.map((w) => w.used!));
+  const full = windows.filter((w) => w.used === most);
+  return Math.max(0, ...full.map((w) => Date.parse(w.reset) || 0));
+}
+
 function why(a: CredentialData, q: Limits, source: boolean): QuotaWhy {
   if (a.disabled) return "notChecked";
   if (q && "error" in q && q.error) return "readFailed";
@@ -211,6 +220,7 @@ export function accountRow(a: CredentialData, q: Limits, source: boolean, now = 
     state: s,
     why: why(a, q, source),
     left,
+    resets: resetOf(windows),
     stale: s.state === "signIn" && windows.length > 0,
     next: (weekly && Date.parse(weekly.reset)) || Infinity,
     ready,

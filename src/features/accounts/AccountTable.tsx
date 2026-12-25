@@ -1,5 +1,12 @@
 // One provider's accounts.
-import { useEffect, useRef, type Dispatch, type ReactNode, type SetStateAction } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  type Dispatch,
+  type ReactNode,
+  type SetStateAction,
+} from "react";
 import { HStack, StackItem, VStack } from "@astryxdesign/core/Layout";
 import { Link } from "@astryxdesign/core/Link";
 import { ProgressBar } from "@astryxdesign/core/ProgressBar";
@@ -7,7 +14,6 @@ import {
   pixel,
   proportional,
   useTableSelection,
-  useTableSelectionState,
   useTableSortable,
   useTableSortableState,
   type TableColumn,
@@ -16,21 +22,34 @@ import {
 import { Text } from "@astryxdesign/core/Text";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { AccountState } from "../../components/AccountState.tsx";
+import { resetLine } from "../../components/accountWords.ts";
 import { quotaWhy } from "../../components/QuotaWindow.tsx";
 import type { Item } from "../../components/windowed.ts";
 import { WindowedTable } from "../../components/WindowedTable.tsx";
-import type { Row } from "../../lib/accountRows.ts";
+import type { ListView, Row } from "../../lib/accountRows.ts";
 import { sum } from "../../lib/credentials.ts";
 import { t } from "../../lib/i18n.ts";
 import { barVariant } from "../../lib/triage.ts";
 import { layout } from "../../themes/site/layout.ts";
 import { roles } from "../../themes/site/roles.ts";
 import { AccountMenu, type AccountProps } from "./AccountMenu.tsx";
-import { accountHref, comparators } from "./rows.ts";
+import {
+  accountHref,
+  comparators,
+  notShown,
+  sortOf,
+  sortParam,
+  tick,
+  type SortKey,
+} from "./rows.ts";
 
-/** What is left of the tightest quota, as a bar and a number; only a low one takes a colour. */
-function QuotaLeft({ row }: { row: Row }) {
+/**
+ * What is left of the tightest quota, as a bar and a number; only a low one takes a colour, and
+ * says when it comes back. The bar gives way to those words, so the row stays one line tall.
+ */
+function QuotaLeft({ row, now }: { row: Row; now: number }) {
   const { left, why } = row.view;
+  const reset = resetLine(row.view, now);
   if (left === null)
     return (
       <Text type={roles.textType.supporting} color="secondary" maxLines={1}>
@@ -47,6 +66,11 @@ function QuotaLeft({ row }: { row: Row }) {
           variant={barVariant(100 - left)}
         />
       </StackItem>
+      {reset && (
+        <Text type={roles.textType.supporting} color="secondary" maxLines={1}>
+          {reset}
+        </Text>
+      )}
       <VStack width={layout.columns.percent} hAlign="end">
         <Percent row={row} />
       </VStack>
@@ -63,10 +87,9 @@ const Percent = ({ row }: { row: Row }) => (
 );
 
 type TableProps = Omit<AccountProps, "row"> & {
-  /** The accounts listed: the provider's, less those the search leaves out. */
-  shown: Row[];
-  /** The search, which a link to an account keeps. */
-  query: string;
+  /** The search, the filter and the sort, which a link to an account keeps. */
+  view: ListView;
+  setView: (changes: ListView) => void;
   openId: string;
   selected: Set<string>;
   setSelected: Dispatch<SetStateAction<Set<string>>>;
@@ -91,7 +114,7 @@ const narrowColumns = (nameAndState: Cell): TableColumn<Row>[] => [
   },
 ];
 
-const wideColumns = (name: Cell, state: Cell): TableColumn<Row>[] => [
+const wideColumns = (name: Cell, state: Cell, left: Cell): TableColumn<Row>[] => [
   {
     key: "name",
     header: t("accounts.columns.account"),
@@ -111,7 +134,7 @@ const wideColumns = (name: Cell, state: Cell): TableColumn<Row>[] => [
     header: t("accounts.columns.left"),
     width: proportional(1),
     sortable: true,
-    renderCell: (row) => <QuotaLeft row={row} />,
+    renderCell: left,
   },
   {
     key: "requests",
@@ -130,12 +153,12 @@ const wideColumns = (name: Cell, state: Cell): TableColumn<Row>[] => [
 ];
 
 export function columnsOf(
-  props: Omit<TableProps, "shown" | "selected" | "setSelected">,
+  props: Omit<TableProps, "setView" | "selected" | "setSelected">,
 ): TableColumn<Row>[] {
-  const { isNarrow, openId, query, now } = props;
+  const { isNarrow, openId, view, now } = props;
   const name = (row: Row) => (
     <Link
-      href={accountHref(row, query)}
+      href={accountHref(row, view)}
       color="primary"
       maxLines={1}
       data-account={row.id}
@@ -145,6 +168,7 @@ export function columnsOf(
     </Link>
   );
   const state = (row: Row) => <AccountState row={row} now={now} />;
+  const left = (row: Row) => <QuotaLeft row={row} now={now} />;
   const menu: TableColumn<Row> = {
     key: "actions",
     header: <VisuallyHidden>{t("accounts.columns.actions")}</VisuallyHidden>,
@@ -154,10 +178,12 @@ export function columnsOf(
   const nameAndState = (row: Row) => (
     <VStack gap={1}>
       {name(row)}
-      {state(row)}
+      <AccountState row={row} now={now} hasReset />
     </VStack>
   );
-  return isNarrow ? [...narrowColumns(nameAndState), menu] : [...wideColumns(name, state), menu];
+  return isNarrow
+    ? [...narrowColumns(nameAndState), menu]
+    : [...wideColumns(name, state, left), menu];
 }
 
 // The checkbox column's own width ignores the page's padding.
@@ -166,23 +192,21 @@ const flushSelection: TablePlugin<Item<Row>> = {
     first ? [{ ...first, width: pixel(layout.columns.selection) }, ...rest] : rest,
 };
 
-/** The selection over every listed account, drawn or not. */
-function useSelection(sorted: Row[], { selected, setSelected }: TableProps) {
-  const { selectionConfig: config } = useTableSelectionState<Row>({
-    data: sorted,
-    idKey: "key",
-    selectedKeys: selected,
-    setSelectedKeys: setSelected,
-  });
+/**
+ * The checkboxes. The one in the header speaks for every listed account, drawn or not, and leaves
+ * the selected ones that the search or the filter hides as they are.
+ */
+function useSelection({ shown, selected, setSelected }: TableProps) {
+  const ticked = selected.size - notShown(selected, shown);
+  const set = (rows: Row[], isOn: boolean) => setSelected((now) => tick(now, rows, isOn));
   return useTableSelection<Item<Row>>({
-    getIsItemSelected: ({ row }) => !!row && config.getIsItemSelected(row),
+    getIsItemSelected: ({ row }) => !!row && selected.has(row.key),
     getIsItemSelectable: ({ row }) => !!row,
     getRowLabel: ({ row }) => row?.name ?? "",
-    onSelectItem: ({ item, isSelected }) =>
-      item.row && config.onSelectItem({ item: item.row, isSelected }),
-    onSelectAll: config.onSelectAll,
-    getIsAllSelected: config.getIsAllSelected,
-    getIsIndeterminate: config.getIsIndeterminate,
+    onSelectItem: ({ item, isSelected }) => item.row && set([item.row], isSelected),
+    onSelectAll: ({ isAllSelected }) => set(shown, isAllSelected),
+    getIsAllSelected: () => ticked > 0 && ticked === shown.length,
+    getIsIndeterminate: () => ticked > 0 && ticked < shown.length,
   });
 }
 
@@ -202,15 +226,17 @@ function useFocusBack(openId: string) {
 }
 
 export function AccountTable(props: TableProps) {
-  const { shown, openId, isNarrow } = props;
-  const { sortedData, sortConfig } = useTableSortableState<Row>({
+  const { shown, openId, isNarrow, view, setView } = props;
+  const sort = useMemo(() => [sortOf(view.sort)], [view.sort]);
+  const { sortedData, sortConfig } = useTableSortableState<Row, SortKey>({
     data: shown,
-    defaultSort: [{ sortKey: "state", direction: "ascending" }],
+    sort,
+    onSortChange: ([next]) => setView({ sort: sortParam(next) }),
     comparators,
   });
   useFocusBack(openId);
-  const selection = useSelection(sortedData, props);
-  const sortable = useTableSortable<Item<Row>>(sortConfig);
+  const selection = useSelection(props);
+  const sortable = useTableSortable<Item<Row>, SortKey>(sortConfig);
   return (
     <WindowedTable
       rows={sortedData}

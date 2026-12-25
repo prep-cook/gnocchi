@@ -1,8 +1,8 @@
 import { matchesWords } from "../../lib/search.ts";
-import { rowKey, type Row } from "../../lib/accountRows.ts";
+import { accountsHref, rowKey, type ListView, type Row } from "../../lib/accountRows.ts";
 import type { Credential, CredentialFields } from "../../lib/api/credentials.ts";
 import { label, sum } from "../../lib/credentials.ts";
-import { stepOf, type Step } from "../../lib/triage.ts";
+import { stepOf } from "../../lib/triage.ts";
 
 /**
  * What the row shows contains every word of `search`, ignoring case: name, email, note, file,
@@ -24,18 +24,26 @@ export function matches(row: Row, search: string) {
   );
 }
 
-/** A provider's own page, or with `account` the account open on it. */
-export function accountsHref(provider: string, search = "", account = "") {
-  const query = new URLSearchParams({ provider, ...(search && { q: search }) });
-  return `#accounts${account && `/${encodeURIComponent(account)}`}?${query}`;
+export const accountHref = (row: Row, view?: ListView) => accountsHref(row.provider, view, row.id);
+
+/** The states the list can be narrowed to, in the order it sorts them. */
+export const stateFilters = ["act", "wait", "serving", "off"] as const;
+type StateFilter = (typeof stateFilters)[number];
+
+/** The filter that the address names; "" shows every state. */
+export const stateFilterOf = (value?: string) => stateFilters.find((s) => s === value) ?? "";
+
+/** Ready with a low quota is still ready, so it counts and sorts among the ready ones. */
+function filterOf(r: Row): StateFilter {
+  const step = stepOf(r.view);
+  return step === "low" ? "serving" : step;
 }
-export const accountHref = (row: Row, search = "") => accountsHref(row.provider, search, row.id);
+
+export const isIn = (r: Row, filter: StateFilter | "") => !filter || filterOf(r) === filter;
 
 // Subtraction would make NaN of two unknown (infinite) values.
 const compare = (a: number, b: number) => (a < b ? -1 : a > b ? 1 : 0);
-const order: Step[] = ["act", "wait", "low", "serving", "off"];
-/** Ready with a low quota is still ready, so it sorts among the ready ones. */
-const placeOf = (r: Row) => order.indexOf(stepOf(r.view) === "low" ? "serving" : stepOf(r.view));
+const placeOf = (r: Row) => stateFilters.indexOf(filterOf(r));
 const requestsOf = (r: Row) => (r.buckets ? sum(r.buckets.total) : -1);
 
 /** What needs handling first, then what comes back, the soonest first, then the rest. */
@@ -43,12 +51,32 @@ export const comparators = {
   name: (a: Row, b: Row) => a.name.localeCompare(b.name),
   state: (a: Row, b: Row) =>
     placeOf(a) - placeOf(b) ||
-    (stepOf(a.view) === "wait"
+    (filterOf(a) === "wait"
       ? compare(a.view.state.until ?? Infinity, b.view.state.until ?? Infinity)
       : 0),
   left: (a: Row, b: Row) => compare(a.view.left ?? Infinity, b.view.left ?? Infinity),
   requests: (a: Row, b: Row) => requestsOf(a) - requestsOf(b),
 };
+
+export type SortKey = keyof typeof comparators;
+type Sort = { sortKey: SortKey; direction: "ascending" | "descending" };
+const isSortKey = (key: string): key is SortKey => Object.hasOwn(comparators, key);
+/** The sort that the address leaves out. */
+const FIRST_SORT = "state";
+
+/** The sort in the address: the column's key, after a "-" when it descends. */
+export function sortOf(param = FIRST_SORT): Sort {
+  const sortKey = param.replace(/^-/, "");
+  if (!isSortKey(sortKey)) return sortOf();
+  return { sortKey, direction: param.startsWith("-") ? "descending" : "ascending" };
+}
+
+/** `sort` for the address; "" for the first sort, and for none, which a third press asks for. */
+export function sortParam(sort: Sort | undefined) {
+  if (!sort) return "";
+  const param = sort.direction === "descending" ? `-${sort.sortKey}` : sort.sortKey;
+  return param === FIRST_SORT ? "" : param;
+}
 
 /** The write under way: the button that started it, and the keys of the accounts it is for. */
 export type UnderWay = { id: string; keys: ReadonlySet<string> };
@@ -61,6 +89,19 @@ export const isFor = (write: UnderWay, id: string, keys?: ReadonlySet<string>) =
 // account has no file and stands alone.
 const fileOf = (r: Row) =>
   r.account.runtime_only ? `\u0000${r.key}` : r.account.path || r.account.name;
+
+/** The selection with `rows` added or taken out; what the list does not show stays as it is. */
+export function tick(selected: ReadonlySet<string>, rows: Row[], isOn: boolean): Set<string> {
+  const next = new Set(selected);
+  for (const { key } of rows)
+    if (isOn) next.add(key);
+    else next.delete(key);
+  return next;
+}
+
+/** How many of `keys` are not among the rows shown. */
+export const notShown = (keys: ReadonlySet<string>, shown: Row[]) =>
+  keys.size - shown.filter((r) => keys.has(r.key)).length;
 
 /** Every file that holds a selected account, as all of that file's accounts. */
 export function reach(rows: Row[], selected: ReadonlySet<string>): Row[][] {
@@ -94,6 +135,24 @@ export function onePerFile(rows: Row[], selected: ReadonlySet<string>): Credenti
     if (!held || (!selected.has(held.key) && selected.has(r.key))) named.set(fileOf(r), r);
   }
   return [...named.values()].map((r) => r.account);
+}
+
+const NAMED = 5;
+
+/**
+ * The files of a delete as its question names them: up to 5 accounts, and how many `more` go. The
+ * files that also hold an account nobody selected come first, so the question names those.
+ */
+export function namedFiles(files: Row[][], selected: ReadonlySet<string>) {
+  const hasOther = (g: Row[]) => Number(g.some((r) => !selected.has(r.key)));
+  const named: Row[][] = [];
+  let room = NAMED;
+  for (const g of [...files].sort((a, b) => hasOther(b) - hasOther(a))) {
+    if (!room) break;
+    named.push(g.slice(0, room));
+    room -= Math.min(room, g.length);
+  }
+  return { named, more: files.flat().length - named.flat().length };
 }
 
 /** The document hash of each selected account as it was when it was selected, by row key. */

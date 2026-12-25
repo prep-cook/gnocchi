@@ -54,7 +54,7 @@ export default {
     "app.signOut.failed": "Could not sign out. You are still signed in; try again.",
     "app.nav.footer": "Server",
     "app.palette.label": "Go to page",
-    "app.palette.empty": "No page matches",
+    "app.palette.empty": "No page or account matches",
     "app.nav.overview": "Overview",
     "app.nav.use": "Set up a tool",
     "app.nav.accounts": "Accounts",
@@ -214,5 +214,6 @@ export default {
     "app.nav.records": "Records",
     "app.palette.pages": "Pages",
     "app.palette.actions": "Actions",
+    "app.palette.accounts": "Matching accounts",
   },
 };

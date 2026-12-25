@@ -28,6 +28,10 @@ export function stateLine(v: AccountRow, now: number) {
     : statusOf(v);
 }
 
+/** When the quota of an account that runs low comes back; "" for every other account. */
+export const resetLine = (v: AccountRow, now: number) =>
+  v.low && v.resets > now ? t("app.quota.resetsIn", { time: roughSpan(v.resets - now) }) : "";
+
 /** What the short line leaves out: the exact time and the upstream's own words. */
 export function stateHint(v: AccountRow, a: Credential, now: number) {
   const { until } = v.state;

@@ -2,6 +2,8 @@ export default {
   en: {
     "accounts.page.what": "accounts",
     "accounts.filters.search": "Search accounts",
+    "accounts.filters.allStates": "All states",
+    "accounts.filters.waiting": "Waiting",
     "accounts.actions.upload": "Upload credential files",
     "accounts.actions.replace": "Replace",
     "accounts.actions.checkQuotas": "Check all quotas",
@@ -27,7 +29,8 @@ export default {
     "accounts.cooldown.unknown": "Reason not known",
     "accounts.cooldown.withStatus": "{reason}, HTTP {status}",
     "accounts.batch.label": "Actions on the selected accounts",
-    "accounts.batch.selected": "{count, number} selected",
+    "accounts.batch.selected":
+      "{count, number} selected{hidden, plural, =0 {} other {, {hidden, number} not shown}}",
     "accounts.batch.clear": "Clear selection",
     "accounts.batch.enabled": "{count, plural, one {# account enabled} other {# accounts enabled}}",
     "accounts.batch.disabled":
@@ -42,8 +45,9 @@ export default {
     "accounts.confirm.sameFiles": "Same files, so these change too: {names}.",
     "accounts.confirm.deleteTitle": "Delete {count, plural, one {# account} other {# accounts}}?",
     "accounts.confirm.deleteFiles":
-      "{count, plural, one {Its file is} other {Their files are}} removed from the server: {files}.",
+      "{count, plural, one {Its file is} other {Their files are}} removed from the server: {files}.{hidden, plural, =0 {} one { # account is not shown in the list.} other { # accounts are not shown in the list.}}",
     "accounts.confirm.fileWith": "{file} ({names})",
+    "accounts.confirm.more": "{count, number} more",
     "accounts.confirm.replaceTitle": "Replace {count, plural, one {# account} other {# accounts}}?",
     "accounts.confirm.replaceFiles":
       "Already on the server: {files}. The uploaded files replace their credentials.",
@@ -57,6 +61,7 @@ export default {
     "accounts.empty.description":
       "Sign in to a provider, add an API key, or upload credential files.",
     "accounts.empty.noMatch": "No accounts match",
+    "accounts.empty.clear": "Clear filters",
     "accounts.fields.note": "Note",
     "accounts.fields.priority": "Priority",
     "accounts.fields.priorityHint": "0",

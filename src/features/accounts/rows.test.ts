@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { toRows, type Row } from "../../lib/accountRows.ts";
+import { accountsHref, toRows, type Row } from "../../lib/accountRows.ts";
 import type { Credential } from "../../lib/api/credentials.ts";
 import {
-  accountsHref,
   asPicked,
   comparators,
   draftOf,
@@ -12,11 +11,18 @@ import {
   fieldsOf,
   pruneSelection,
   isFor,
+  isIn,
   matches,
+  namedFiles,
+  notShown,
   onePerFile,
   pickHashes,
   reach,
   redraft,
+  sortOf,
+  sortParam,
+  stateFilterOf,
+  tick,
   toSwitch,
   unpick,
 } from "./rows.ts";
@@ -164,10 +170,69 @@ test("needs handling sorts first, then the soonest back, then the rest, off last
   ]);
 });
 
-test("a link to an account keeps its provider and the search", () => {
+test("a link to an account keeps its provider, the search, the filter and the sort", () => {
   assert.equal(accountsHref("claude"), "#accounts?provider=claude");
+  assert.equal(accountsHref("claude", { q: "", state: "", sort: "" }), "#accounts?provider=claude");
   assert.equal(
-    accountsHref("claude", "a b", "x/y.json"),
-    "#accounts/x%2Fy.json?provider=claude&q=a+b",
+    accountsHref("claude", { q: "a b", state: "act", sort: "-left" }, "x/y.json"),
+    "#accounts/x%2Fy.json?provider=claude&q=a+b&state=act&sort=-left",
   );
+});
+
+test("ticking all adds the rows shown and unticking removes only those", () => {
+  const list = rows(["ada-1", "ada-2", "bob-1"].map((name) => ({ name, auth_index: name })));
+  const search = (text: string) => list.filter((r) => matches(r, text));
+  const both = tick(tick(new Set(), search("ada"), true), search("bob"), true);
+  assert.deepEqual(both, pick(list, "ada-1", "ada-2", "bob-1"));
+  assert.equal(notShown(both, search("bob")), 2);
+  assert.equal(notShown(both, list), 0);
+  assert.deepEqual(tick(both, search("bob"), false), pick(list, "ada-1", "ada-2"));
+});
+
+test("a delete names five accounts, first those that go only because their file does", () => {
+  const own = rows(["a", "b", "c", "d", "e"].map((name) => ({ name, auth_index: name })));
+  const shared = rows([
+    { name: "shared", auth_index: "1" },
+    { name: "shared", auth_index: "2" },
+  ]);
+  const files = [...own.map((r) => [r]), shared];
+  const selected = new Set([...pick(own, "a", "b", "c", "d", "e"), ...pick(shared, "1")]);
+  const { named, more } = namedFiles(files, selected);
+  assert.deepEqual(named.map(keys), [["1", "2"], ["a"], ["b"], ["c"]]);
+  assert.equal(more, 2);
+  assert.deepEqual(namedFiles([shared], selected), { named: [shared], more: 0 });
+  const seven = rows(Array.from({ length: 7 }, (_, i) => ({ name: "one", auth_index: `${i}` })));
+  const cut = namedFiles([seven], new Set());
+  assert.deepEqual([cut.named[0].length, cut.more], [5, 2]);
+});
+
+test("the state filter puts a low account among the ready ones and ignores an unknown value", () => {
+  const list = rows([
+    { name: "off", auth_index: "off", disabled: true },
+    { name: "ready", auth_index: "ready" },
+    { name: "low", auth_index: "low" },
+    { name: "broken", auth_index: "broken", status: "error", status_message: "HTTP 400" },
+  ]).map((r) =>
+    r.account.auth_index === "low" ? { ...r, view: { ...r.view, low: true, left: 5 } } : r,
+  );
+  const shown = (value?: string) => keys(list.filter((r) => isIn(r, stateFilterOf(value)))).sort();
+  assert.deepEqual(shown("serving"), ["low", "ready"]);
+  assert.deepEqual(shown("act"), ["broken"]);
+  assert.deepEqual(shown("off"), ["off"]);
+  assert.deepEqual(shown("wait"), []);
+  assert.equal(shown("nonsense").length, 4);
+  assert.equal(shown().length, 4);
+});
+
+test("the address holds the sort, and nothing for the first one", () => {
+  const down = { sortKey: "requests", direction: "descending" } as const;
+  assert.equal(sortParam(down), "-requests");
+  assert.deepEqual(sortOf("-requests"), down);
+  assert.deepEqual(sortOf("name"), { sortKey: "name", direction: "ascending" });
+  const first = { sortKey: "state", direction: "ascending" } as const;
+  for (const param of [undefined, "", "nonsense", "toString"])
+    assert.deepEqual(sortOf(param), first);
+  assert.equal(sortParam(first), "");
+  assert.equal(sortParam(undefined), "");
+  assert.equal(sortParam({ ...first, direction: "descending" }), "-state");
 });

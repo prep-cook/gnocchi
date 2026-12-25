@@ -1,7 +1,7 @@
 // The flows of flows-check.mjs on the accounts page: providers, one provider's accounts, the
 // details of one, and the writes on rows.
 import assert from "node:assert/strict";
-import { dialog, hold, rows, until, writes } from "./flows-kit.mjs";
+import { dialog, hold, rows, shows, until, writes } from "./flows-kit.mjs";
 import { pageTitle } from "./page-title.mjs";
 
 const email = async (row) => (await row.getByRole("link").first().innerText()).trim();
@@ -86,6 +86,67 @@ export const accountFlows = {
       await rows(page).filter({ hasText: who }).filter({ hasNotText: "Ready" }).waitFor();
     assert.equal(sent.length, 1, sent.map((w) => w.line).join(", "));
     for (const who of picked) assert.ok(sent[0].body.includes(who), `${who} not in the request`);
+  },
+
+  async "two searches ticked one after the other are deleted together, by one question"({ open }) {
+    const page = await open("accounts?provider=codex");
+    await rows(page).nth(1).waitFor();
+    const total = await rows(page).count();
+    const names = [await email(rows(page).nth(0)), await email(rows(page).nth(1))];
+    const search = page.getByRole("textbox", { name: "Search accounts" });
+    const all = page.getByRole("checkbox", { name: "Select all rows" });
+    const find = async (text, count) => {
+      await search.fill(text);
+      await until(async () => (await rows(page).count()) === count, `${count} rows for "${text}"`);
+    };
+    await find(names[0], 1);
+    await all.check();
+    await shows(page, "1 selected");
+    await find(names[1], 1);
+    assert.equal(await all.isChecked(), false, "ticked for an account that is not shown");
+    await shows(page, "1 selected, 1 not shown");
+    await all.check();
+    await shows(page, "2 selected, 1 not shown");
+    await all.uncheck();
+    await shows(page, "1 selected, 1 not shown");
+    await all.check();
+    await page
+      .getByRole("toolbar", { name: "Actions on the selected accounts" })
+      .getByRole("button", { name: "More batch actions" })
+      .click();
+    await page.getByRole("menuitem", { name: "Delete" }).click();
+    const question = dialog(page);
+    await question.getByRole("heading", { name: "Delete 2 accounts?" }).waitFor();
+    const text = await question.innerText();
+    for (const name of names) assert.ok(text.includes(name), `${name} not in "${text}"`);
+    assert.ok(text.includes("1 account is not shown in the list."), text);
+    await question.getByRole("button", { name: "Cancel" }).click();
+    await find("", total);
+    await page.getByText("2 selected", { exact: true }).first().waitFor();
+  },
+
+  async "the state filter is in the address, and an empty result clears it with the search"({
+    open,
+  }) {
+    const page = await open("accounts?provider=claude");
+    await rows(page).first().waitFor();
+    const total = await rows(page).count();
+    const off = await rows(page).filter({ hasText: "Disabled" }).count();
+    const filter = page.getByRole("combobox", { name: "Status" });
+    await filter.click();
+    await page.getByRole("option", { name: "Disabled" }).click();
+    await until(async () => (await rows(page).count()) === off, "the disabled accounts alone");
+    const hash = () => new URL(page.url()).hash;
+    assert.equal(hash(), "#accounts?provider=claude&state=off");
+    // The details and the way back keep it.
+    await rows(page).first().getByRole("link").first().click();
+    await page.getByRole("button", { name: "Close details" }).click();
+    await until(async () => hash() === "#accounts?provider=claude&state=off", "the filter kept");
+    await page.getByRole("textbox", { name: "Search accounts" }).fill("no such account");
+    await shows(page, "No accounts match");
+    await page.getByRole("button", { name: "Clear filters" }).click();
+    await until(async () => (await rows(page).count()) === total, "every account back");
+    assert.equal(hash(), "#accounts?provider=claude");
   },
 
   async "enabling an account shows busy on its row only and sends one request"({ open }) {

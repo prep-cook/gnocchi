@@ -74,7 +74,7 @@ There are six hash routes. A second page of a route is a view (`?view=`), and a 
 | Activity (`activity`) | Does something fail, and where does traffic come from? | Usage: the traffic of all sources or a chosen one, then the figures by provider. View: Logs (`?view=logs`), with tabs for live requests, the application log and error logs |
 
 - Two dialogs open over any page: Add an account (`?open=connect`) and Settings (`?open=settings&section=<id>`). Closing one drops its own query keys.
-- One hash form: `#<route>[/<arg>][?<query>]`. A hash that names no route opens the first page. The page's tab, search and open item live in the hash, so Back restores them; the search on Logs does not, because a pasted key fragment would land in the browser's history.
+- One hash form: `#<route>[/<arg>][?<query>]`. A hash that names no route opens the first page. The page's tab, search, filter, sort and open item live in the hash, so Back restores them; the search on Logs does not, because a pasted key fragment would land in the browser's history.
 - The sign-in page renders none of the signed-in app: the shell and its pages are their own chunks (`src/app/chunks.ts`). Every load starts the shell and the current page's chunk while the session cookie is checked. recharts and the settings dialog load on demand.
 - After sign-in, the browser fetches every route's chunk when it is idle, so the first visit to a page does not wait for it. Queries are fresh for 30 s (`src/app/queryClient.ts`); a page entered again shows its cached data while it refetches.
 
@@ -85,7 +85,7 @@ There are six hash routes. A second page of a route is a view (`?view=`), and a 
 - Body: one `SideNavSection` per entry of `navSections`; no group collapses. The current page uses Astryx's own selected item.
 - Collapsed rail: headings hide and every page becomes one icon with its name as a tooltip. The width and the collapsed state persist through `resizable.autoSaveId`.
 - Footer: Settings and Sign out, then the icon row (`footerIcons`) with the language menu and the colour-mode toggle.
-- "Go to page" (`CommandPalette`) opens with Ctrl/Cmd+K on every page and lists the pages and the dialogs.
+- "Go to page" (`CommandPalette`) opens with Ctrl/Cmd+K on every page and lists the pages and the dialogs. From two characters on it also finds accounts by name, at most 8, and opens their details.
 - A server that cannot be reached is a banner at the top of the page (`src/app/ServerUnreachable.tsx`). Once a request gets no answer, `/healthz` is asked every 10 s; the banner stands while that fails too, and the page reads again when it answers.
 - Phones (below Astryx `md`): AppShell's own phone bar and drawer.
 - After sign-in and after every page change, focus moves to the page's title without a ring.
@@ -111,6 +111,7 @@ Adding an account and setting up a tool are wizards of three steps in one frame 
 
 - Every page renders in `src/app/PageFrame.tsx`: `Layout height="fill"` with the padding set once, `LayoutHeader`, `LayoutContent` and, for details, a `LayoutPanel` at the end that stands beside the whole page. The title sits at the same place on every page.
 - The header is a title row, then the page's tabs, then a list's search and filters, with no divider. It stays while the content scrolls. A warning or an error is the page's own banner.
+- On a provider's accounts the actions on the selection stand in the row of the search and the filter; where the row is narrower than 48rem they take its place. A selection outlasts a search or a filter, and the bar and the delete question say how many of it are not shown.
 - The title row is as tall as a button (32 px) and always one line. Its end holds the secondary controls, then at most one primary action. Where they do not fit, the secondary ones go into a menu; if that is not enough, the primary action shows its short label and keeps the full one as its accessible name (`src/app/useTitleFit.ts`).
 - A title or a card's name has its icon before it (`Titled`).
 - Cards hold a few related facts: a figure, a provider, a group of settings. Lists, tables and logs are flat with hairline dividers. Where a page shows two or more lists (Needs handling), each stands in a card with padding 0 and `spacious` rows; on a phone they stay flat.
@@ -163,7 +164,7 @@ A row's name is a link or a button that opens its details, so each row's details
 | Detail | `Details` in PageFrame's panel, a `BottomSheet` on phones |
 | Edits | `FormDialog` (Astryx `Dialog purpose="form"`, 480 px, Cancel at the start and the primary action at the end); config edits show what changes and reread before write |
 | Several steps | `Wizard` and its `Choices` |
-| Quota windows | Astryx `ProgressBar` with label and reset time; amber from where an account counts as low (`LOW_FROM`), red once used up |
+| Quota windows | Astryx `ProgressBar` with label and reset time; amber from where an account counts as low (`LOW_FROM`), red once used up. In the accounts table a low quota also says when it resets, on the row's one line |
 | Charts | See Charts |
 | Writes | Busy button, one write at a time, success toast, failure toast that stays with the server's text; deletes confirm in `AlertDialog` |
 | Notices | See Notifications |

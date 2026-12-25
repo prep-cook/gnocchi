@@ -1,6 +1,6 @@
 // The server reads several pages share, under one key factory, so a page that writes one
 // refreshes it for every other page, and a page switch shows the cached answer while it rereads.
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ConfigChangedError,
   readConfig,
@@ -67,22 +67,23 @@ export function useClientKeyWrite(action: Action) {
 const credentialKey = (a: Credential) => `${a.name}\u0000${a.auth_index}`;
 
 /** Unchanged accounts keep their objects across polls, so memoized rows skip rendering. */
+export const credentialsQuery = queryOptions({
+  queryKey: serverKeys.credentials,
+  queryFn: ({ signal }) => listCredentials(signal),
+  structuralSharing: (old: unknown, next: unknown) => {
+    const before = old as CredentialList | undefined;
+    const after = next as CredentialList;
+    return before
+      ? {
+          ...after,
+          credentials: reconcile(before.credentials, after.credentials, credentialKey),
+        }
+      : after;
+  },
+});
+
 export const useCredentials = ({ poll }: { poll?: boolean } = {}) =>
-  useQuery({
-    queryKey: serverKeys.credentials,
-    queryFn: ({ signal }) => listCredentials(signal),
-    structuralSharing: (old: unknown, next: unknown) => {
-      const before = old as CredentialList | undefined;
-      const after = next as CredentialList;
-      return before
-        ? {
-            ...after,
-            credentials: reconcile(before.credentials, after.credentials, credentialKey),
-          }
-        : after;
-    },
-    ...polling(poll),
-  });
+  useQuery({ ...credentialsQuery, ...polling(poll) });
 
 export const useApiKeyUsage = ({ poll }: { poll?: boolean } = {}) =>
   useQuery({
