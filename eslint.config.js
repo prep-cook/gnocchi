@@ -26,7 +26,7 @@ const noFeatures = {
   message: "Shared code moves up: lib/ and components/ never import a feature.",
 };
 
-const sourceFiles = ["src/**/*.{ts,tsx}", "vite.config.ts"];
+const sourceFiles = ["src/**/*.{ts,tsx}", "vite.config.ts", "vite.demo.config.ts"];
 
 export default defineConfig(
   {
