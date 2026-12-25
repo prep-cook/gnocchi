@@ -1,5 +1,6 @@
-// In the search row while accounts are selected. Every action acts on whole files.
+// Over the end of the list while accounts are selected. Every action acts on whole files.
 import type { Dispatch, SetStateAction } from "react";
+import type { StyleXStyles } from "@stylexjs/stylex";
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
@@ -21,6 +22,7 @@ type Props = {
   selected: Set<string>;
   setSelected: Dispatch<SetStateAction<Set<string>>>;
   writes: Writes;
+  xstyle?: StyleXStyles;
 };
 
 /** What can be done with the selection: switching off has a button of its own, the rest a menu. */
@@ -60,11 +62,12 @@ function useActions({ rows, shown, selected, setSelected, writes }: Props) {
 }
 
 export function SelectionBar(props: Props) {
-  const { rows, shown, selected, setSelected, writes } = props;
+  const { rows, shown, selected, setSelected, writes, xstyle } = props;
   const { items, canDisable } = useActions(props);
   const running = items.find((i) => writes.isBusy(i.busy, selected));
   return (
     <TableSelectionToolbar
+      xstyle={xstyle}
       label={t("accounts.batch.label")}
       selection={{
         selectedKeys: selected,

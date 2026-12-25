@@ -4,6 +4,8 @@
 // button. On phones AppShell turns the nav into its drawer behind its own bar. There is no
 // top bar.
 
+import * as stylex from "@stylexjs/stylex";
+import type { StyleXStyles } from "@stylexjs/stylex";
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { AlertDialog } from "@astryxdesign/core/AlertDialog";
@@ -90,8 +92,14 @@ function PaletteInput() {
     if (palette && palette.highlightedIndex < 0 && palette.selectableItems.length)
       palette.setHighlightedIndex(0);
   }, [palette]);
-  return <CommandPaletteInput />;
+  return <CommandPaletteInput xstyle={styles.paletteInput as StyleXStyles} />;
 }
+
+const styles = stylex.create({
+  // The palette's one field always holds the focus, and the library draws its ring with square
+  // corners there, only after a key press. StyleX's own type does not know custom properties.
+  paletteInput: { "--focus-outline-style": "none" },
+});
 
 /** `id` is the address it opens, or the name of a dialog; `provider` is set for an account. */
 type PaletteItem = SearchableItem<{ group: string; provider?: string }>;

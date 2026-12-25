@@ -66,8 +66,6 @@ export const layout = {
   cardSkeleton: { name: "40%", count: "60%", state: "50%" },
   // A request's log on its way.
   logSkeleton: "var(--spacing-12)",
-  // The row over the accounts: the search, the filter and the selection's bar, the tallest of them.
-  toolbarRow: "var(--spacing-11)",
   // The settings template's two columns, a Region's heading and its controls, are each at least
   // this wide; where both do not fit they stack.
   settingsColumnMin: 320,

@@ -130,8 +130,11 @@ function remove(
   const accounts = onePerFile(deletable.flat(), selected);
   const keys = keysOf(deletable.flat());
   const { named, more } = namedFiles(deletable, selected);
+  // A file of one account goes by the account's name; one that holds more is named with them all.
   const each = named.map((g) =>
-    t("accounts.confirm.fileWith", { file: g[0].account.name, names: names(g) }),
+    g.length > 1
+      ? t("accounts.confirm.fileWith", { file: g[0].account.name, names: names(g) })
+      : g[0].name,
   );
   if (more) each.push(t("accounts.confirm.more", { count: more }));
   const send = async () => {

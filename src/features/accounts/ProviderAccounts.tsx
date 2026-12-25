@@ -42,12 +42,17 @@ import { useWrites } from "./writes.tsx";
 
 // Measured on the row, which the details beside the page make narrower. Below this width the search
 // and the selection's actions do not fit side by side.
-const NARROW = "@container accounts-toolbar (max-width: 48rem)";
 
 const styles = stylex.create({
-  toolbar: { containerType: "inline-size", containerName: "accounts-toolbar" },
-  yields: { display: { default: null, [NARROW]: "none" } },
-  selection: { flexGrow: { default: 0, [NARROW]: 1 }, flexShrink: 1, minWidth: 0 },
+  selection: {
+    position: "sticky",
+    insetBlockEnd: "var(--spacing-4)",
+    zIndex: 1,
+    // Rows scroll under it, and the bar's own surface is a see-through wash.
+    backgroundColor: "var(--color-background-popover)",
+    borderRadius: "var(--radius-element)",
+    boxShadow: "var(--shadow-med)",
+  },
 });
 
 const go = (href: string) => {
@@ -134,29 +139,18 @@ function Filters({ page: { view, setView } }: { page: Page }) {
 }
 
 /**
- * The search and the filter, and beside them the actions on the selected accounts, so a selection
- * can be gathered over several searches. A narrow row has room for the actions alone.
+ * The actions on the selected accounts float over the end of the list, so the search and the filter
+ * stay in reach and a selection can be gathered over several searches.
  */
-function Toolbar({ page }: { page: Page }) {
-  const { rows, own, shown, picked, selected, setSelected, writes } = page;
-  if (!own.length && !page.credentials.isPending) return null;
-  const isSelecting = selected.size > 0;
+function Selection({ page }: { page: Page }) {
+  const { rows, shown, picked, selected, setSelected, writes } = page;
+  if (!selected.size) return null;
   return (
-    <VStack justify="center" minHeight={layout.toolbarRow} xstyle={styles.toolbar}>
-      <HStack gap={2} vAlign="center">
-        <StackItem size="fill" xstyle={isSelecting ? styles.yields : undefined}>
-          <Filters page={page} />
-        </StackItem>
-        {isSelecting && (
-          <StackItem size="static" xstyle={styles.selection}>
-            <SelectionBar
-              rows={asPicked(rows, picked)}
-              {...{ shown, selected, setSelected, writes }}
-            />
-          </StackItem>
-        )}
-      </HStack>
-    </VStack>
+    <SelectionBar
+      rows={asPicked(rows, picked)}
+      {...{ shown, selected, setSelected, writes }}
+      xstyle={styles.selection}
+    />
   );
 }
 
@@ -223,7 +217,7 @@ export function ProviderAccounts({
       toolbar={
         <VStack gap={roles.gap.card}>
           {tabs}
-          <Toolbar page={page} />
+          {(page.own.length > 0 || credentials.isPending) && <Filters page={page} />}
         </VStack>
       }
       panel={
@@ -245,6 +239,7 @@ export function ProviderAccounts({
         />
       )}
       <Body page={page} />
+      <Selection page={page} />
       {page.writes.dialog}
     </PageFrame>
   );
