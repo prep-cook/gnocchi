@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { accountsHref, toRows, type Row } from "../../lib/accountRows.ts";
+import { toRows, type Row } from "../../lib/accountRows.ts";
 import type { Credential } from "../../lib/api/credentials.ts";
 import {
   asPicked,
-  comparators,
+  compareRows,
   draftOf,
   draftPatch,
   fieldPatch,
@@ -19,8 +19,6 @@ import {
   pickHashes,
   reach,
   redraft,
-  sortOf,
-  sortParam,
   stateFilterOf,
   tick,
   toSwitch,
@@ -150,33 +148,26 @@ test("a refused form keeps what was typed and takes the rest from the server", (
   assert.deepEqual(draftPatch(redraft(meanwhile, saved, typed.values)), { weight: 2 });
 });
 
-test("needs handling sorts first, then the soonest back, then the rest, off last", () => {
+test("needs handling sorts first, then the soonest back, then the rest by name, off last", () => {
   const cools = (minutes: number) => ({
     cooldowns: [{ scope: "credential", retry_at: new Date(minutes * 60_000).toISOString() }],
   });
   const list = rows([
     { name: "off", auth_index: "off", disabled: true },
     { name: "late", auth_index: "late", ...cools(90) } as Partial<Credential>,
-    { name: "ready", auth_index: "ready" },
+    { name: "ready-b", auth_index: "ready-b" },
     { name: "soon", auth_index: "soon", ...cools(5) } as Partial<Credential>,
+    { name: "ready-a", auth_index: "ready-a" },
     { name: "broken", auth_index: "broken", status: "error", status_message: "HTTP 400" },
   ]);
-  assert.deepEqual(keys([...list].sort(comparators.state)), [
+  assert.deepEqual(keys([...list].sort(compareRows)), [
     "broken",
     "soon",
     "late",
-    "ready",
+    "ready-a",
+    "ready-b",
     "off",
   ]);
-});
-
-test("a link to an account keeps its provider, the search, the filter and the sort", () => {
-  assert.equal(accountsHref("claude"), "#accounts?provider=claude");
-  assert.equal(accountsHref("claude", { q: "", state: "", sort: "" }), "#accounts?provider=claude");
-  assert.equal(
-    accountsHref("claude", { q: "a b", state: "act", sort: "-left" }, "x/y.json"),
-    "#accounts/x%2Fy.json?provider=claude&q=a+b&state=act&sort=-left",
-  );
 });
 
 test("ticking all adds the rows shown and unticking removes only those", () => {
@@ -222,17 +213,4 @@ test("the state filter puts a low account among the ready ones and ignores an un
   assert.deepEqual(shown("wait"), []);
   assert.equal(shown("nonsense").length, 4);
   assert.equal(shown().length, 4);
-});
-
-test("the address holds the sort, and nothing for the first one", () => {
-  const down = { sortKey: "requests", direction: "descending" } as const;
-  assert.equal(sortParam(down), "-requests");
-  assert.deepEqual(sortOf("-requests"), down);
-  assert.deepEqual(sortOf("name"), { sortKey: "name", direction: "ascending" });
-  const first = { sortKey: "state", direction: "ascending" } as const;
-  for (const param of [undefined, "", "nonsense", "toString"])
-    assert.deepEqual(sortOf(param), first);
-  assert.equal(sortParam(first), "");
-  assert.equal(sortParam(undefined), "");
-  assert.equal(sortParam({ ...first, direction: "descending" }), "-state");
 });

@@ -14,10 +14,14 @@
 const pageReady =
   "(() => { const m = document.querySelector('[role=main]'); const h = m && m.querySelector('h1, [aria-level=\"1\"]'); return !!h && h.textContent.trim().startsWith(ctx.title) && !m.querySelector('[aria-busy=\"true\"]') && !m.querySelector('.astryx-skeleton'); })()";
 
-/** Account rows of the Accounts table: each has its selection checkbox (group headers do not). */
-const rows = "[role=main] tbody tr:has(input[type=checkbox])";
-const allRows = `[...document.querySelectorAll('${rows} input[type=checkbox]')]`;
-const toolbar = '[role=main] [aria-label="Selected accounts"]';
+/** Account rows of the Accounts cards: each has a selection checkbox beside its switch. */
+const box = "input[type=checkbox]:not([role=switch])";
+const rows = `[role=main] tbody tr:has(${box})`;
+// Each provider's card has a table of its own; "select all" is the first card's.
+const allRows = `[...(document.querySelector('[role=main] table')?.querySelectorAll('tbody ${box}') ?? [])]`;
+const counted =
+  "[...document.querySelectorAll('[role=main] table')].reduce((n, t) => n + Number(t.getAttribute('aria-rowcount') ?? 0), 0)";
+const toolbar = '[role=main] [aria-label="Actions on the selected accounts"]';
 const panel = '[role=group][aria-label^="Details of "]';
 
 export default {
@@ -49,53 +53,51 @@ export default {
   pageReady,
 
   /**
-   * M1 "listed". Accounts virtualizes its table, so only the rows in view are in the DOM: the page
-   * is listed when the table counts every account (aria-rowcount, accounts plus group
-   * headers) and its first rows are painted. Overview shows no row per account; it is listed when
-   * it is ready, which its skeletons hold back until the account list has arrived.
+   * M1 "listed". A card draws its first rows only: the page is listed when its tables count every
+   * account (aria-rowcount) and rows are painted. Overview shows no row per account; it is listed
+   * when it is ready, which its skeletons hold back until the account list has arrived.
    */
   listed: {
-    accounts: `(${pageReady}) && Number(document.querySelector('[role=main] table')?.getAttribute('aria-rowcount')) >= ctx.n && !!document.querySelector('${rows}')`,
+    accounts: `(${pageReady}) && ${counted} >= ctx.n && !!document.querySelector('${rows}')`,
     overview: pageReady,
   },
 
-  /** Accounts in the Accounts table model, group headers included. */
-  rowCount:
-    "Number(document.querySelector('[role=main] table')?.getAttribute('aria-rowcount') ?? 0)",
+  /** Accounts in the cards' table models. */
+  rowCount: counted,
 
   /**
-   * M5 interactions on Accounts. With the rows virtualized, "every row" is every rendered row;
-   * the selection toolbar and the panel are the page-wide signs that the state changed.
+   * M5 interactions on Accounts. "Every row" is every drawn row of the first card; the selection
+   * toolbar and the panel are the page-wide signs that the state changed.
    */
   interactions: [
     {
       name: "select all",
-      target: "[role=main] thead input[type=checkbox]",
+      target: `[role=main] thead ${box}`,
       done: `(${allRows}).length > 0 && (${allRows}).every((c) => c.checked) && !!document.querySelector('${toolbar}')`,
     },
     {
       name: "deselect all",
-      target: "[role=main] thead input[type=checkbox]",
+      target: `[role=main] thead ${box}`,
       done: `(${allRows}).every((c) => !c.checked) && !document.querySelector('${toolbar}')`,
     },
     {
       name: "select one row",
-      target: `${rows} input[type=checkbox]`,
+      target: `${rows} ${box}`,
       done: `(${allRows}).filter((c) => c.checked).length === 1`,
     },
     {
       name: "unselect one row",
-      target: `${rows} input[type=checkbox]`,
+      target: `${rows} ${box}`,
       done: `(${allRows}).every((c) => !c.checked)`,
     },
     {
       name: "expand row",
-      target: `${rows} td:nth-child(2)`,
+      target: `${rows} td:nth-child(2) a`,
       done: `!!document.querySelector('${panel}')`,
     },
     {
       name: "collapse row",
-      target: `${rows} td:nth-child(2)`,
+      target: `${panel} button[aria-label="Close details"]`,
       done: `!document.querySelector('${panel}')`,
     },
   ],

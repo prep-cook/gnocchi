@@ -69,6 +69,26 @@ const send =
       success,
     );
 
+/** The one button a row shows: what its state asks of the operator. */
+export const rowButtonOf = (row: Row) =>
+  row.view.state.state === "signIn" ? "signIn" : stepOf(row.view) === "wait" ? "cooldown" : null;
+
+/** The reset of the local cooldown, which asks first. */
+export function askCooldownReset(props: AccountProps) {
+  const { row, writes } = props;
+  writes.ask({
+    title: t("accounts.confirm.cooldownTitle", { name: row.name }),
+    description: t("accounts.confirm.cooldownDetail"),
+    actionLabel: t("accounts.actions.resetCooldown"),
+    run: send(
+      props,
+      "cooldown",
+      () => resetCooldown(row.account.id),
+      t("accounts.done.cooldownReset"),
+    ),
+  });
+}
+
 /** Token, cooldown and file. */
 function fileActions(
   props: AccountProps,
@@ -89,13 +109,7 @@ function fileActions(
       icon: icons.resetCooldown,
       busy: "cooldown",
       isDisabled: !isAvailable(routes.resetCooldown),
-      onClick: () =>
-        writes.ask({
-          title: t("accounts.confirm.cooldownTitle", { name: row.name }),
-          description: t("accounts.confirm.cooldownDetail"),
-          actionLabel: t("accounts.actions.resetCooldown"),
-          run: send(props, "cooldown", () => resetCooldown(a.id), t("accounts.done.cooldownReset")),
-        }),
+      onClick: () => askCooldownReset(props),
     },
     {
       label: t("accounts.actions.download"),
@@ -110,34 +124,42 @@ function fileActions(
   ];
 }
 
-/** The switch and the quota check are controls of their own in the details, so not in its menu. */
-function switchActions(
+/** Where the menu stands: with the details, or at a row, which has a switch of its own. */
+type MenuPlace =
+  | "details"
+  | {
+      /** Where the state's button stands: in the row, the sign-in under the name, or nowhere. */
+      button: "row" | "name" | "menu";
+      showDetails: () => void;
+    };
+
+/** What a row's menu holds beside the switch and the button the row already shows. */
+function rowActions(
   props: AccountProps,
+  place: Exclude<MenuPlace, "details">,
   isAvailable: ReturnType<typeof useAvailable>,
+  signIn: MenuAction,
 ): MenuAction[] {
-  const { row, rows, writes } = props;
-  const isOff = row.account.disabled;
+  const button = rowButtonOf(props.row);
+  const hasReset = button === "cooldown" && place.button !== "row";
   return [
-    {
-      label: isOff ? t("accounts.actions.enable") : t("accounts.actions.disable"),
-      icon: icons.enable,
-      busy: isOff ? "enable" : "disable",
-      isDisabled: !isAvailable(routes.batchCredentials),
-      onClick: () => writes.setStatus(rows, new Set([row.key]), !isOff),
-    },
-    quotaCheck(props),
+    { label: t("accounts.actions.details"), icon: icons.info, onClick: place.showDetails },
+    ...(button === "signIn" && place.button === "menu" ? [signIn] : []),
+    ...(props.quota.hasSource(props.row.account) ? [quotaCheck(props)] : []),
+    ...fileActions(props, isAvailable).filter((m) => m.busy !== "cooldown" || hasReset),
   ];
 }
 
-export function AccountMenu({ isInDetails, ...props }: AccountProps & { isInDetails?: boolean }) {
+export function AccountMenu({ place, ...props }: AccountProps & { place: MenuPlace }) {
   const isAvailable = useAvailable();
   const connect = useConnectAccount();
   const { row, rows, shown, writes, onDeleted } = props;
   const only = new Set([row.key]);
+  const isInDetails = place === "details";
   const signIn: MenuAction = {
     label: t("accounts.actions.signIn"),
     icon: icons.signIn,
-    onClick: () => connect(row.provider),
+    onClick: () => connect(canConnect(row.provider) ? row.provider : undefined),
   };
   const remove: MenuAction = {
     label: t("accounts.actions.delete"),
@@ -146,11 +168,13 @@ export function AccountMenu({ isInDetails, ...props }: AccountProps & { isInDeta
     isDisabled: row.account.runtime_only || !isAvailable(routes.batchCredentials),
     onClick: () => writes.remove(reach(rows, only), only, shown, onDeleted),
   };
-  const actions = [
-    ...(isInDetails ? [] : switchActions(props, isAvailable)),
-    ...fileActions(props, isAvailable),
-    ...(stepOf(row.view) === "act" && canConnect(row.provider) ? [signIn] : []),
-  ];
+  const actions =
+    place === "details"
+      ? [
+          ...fileActions(props, isAvailable),
+          ...(stepOf(row.view) === "act" && canConnect(row.provider) ? [signIn] : []),
+        ]
+      : rowActions(props, place, isAvailable, signIn);
   const running = [...actions, remove].find((m) => m.busy && writes.isBusy(m.busy, only));
   const item = ({ label, icon, isDisabled, onClick }: MenuAction): DropdownMenuItemData => ({
     label,

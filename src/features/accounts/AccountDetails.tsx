@@ -68,7 +68,7 @@ function Actions(props: AccountProps) {
           isLoading={quota.pending(row.account) === "checking"}
         />
       )}
-      <AccountMenu {...props} isInDetails />
+      <AccountMenu {...props} place="details" />
       <Switch
         label={t("accounts.actions.enable")}
         value={isOn}

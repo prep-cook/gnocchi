@@ -1,6 +1,7 @@
 // The flows of flows-check.mjs on a phone: the drawer, details as a sheet and one wizard.
 import assert from "node:assert/strict";
-import { dialog, rows, shows } from "./flows-kit.mjs";
+import { card, email, rowsOf } from "./flows-accounts.mjs";
+import { dialog, shows, until, writes } from "./flows-kit.mjs";
 import { pageTitle } from "./page-title.mjs";
 
 const phone = { phone: true };
@@ -31,10 +32,10 @@ export const phoneFlows = {
   },
 
   async "phone: an account's details open as a sheet"({ open }) {
-    const page = await open("accounts?provider=claude", phone);
-    const link = rows(page).first().getByRole("link").first();
-    const name = (await link.innerText()).trim();
-    await link.click();
+    const page = await open("accounts", phone);
+    const row = rowsOf(card(page, "Claude")).first();
+    const name = await email(row);
+    await row.getByRole("link", { name }).click();
     const sheet = page.getByRole("dialog", { name: `Details of ${name}` });
     await sheet.getByRole("switch", { name: "Enable" }).waitFor();
     // The sheet slides in.
@@ -43,7 +44,36 @@ export const phoneFlows = {
     isSheet(await sheet.getByRole("group", { name: `Details of ${name}` }).boundingBox());
     await page.keyboard.press("Escape");
     await sheet.waitFor({ state: "hidden" });
-    assert.equal(new URL(page.url()).hash, "#accounts?provider=claude");
+    assert.equal(new URL(page.url()).hash, "#accounts");
+  },
+
+  async "phone: several accounts are selected from the page menu and switched off"({ open }) {
+    const page = await open("accounts", phone);
+    const claude = card(page, "Claude");
+    await rowsOf(claude).first().waitFor();
+    const boxes = page.locator("[role=main]").getByRole("checkbox");
+    assert.equal(await boxes.count(), 0);
+    await page.getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("menuitem", { name: "Select several" }).click();
+    const picked = [];
+    for (const name of ["Claude", "Codex"]) {
+      const row = rowsOf(card(page, name)).filter({ hasText: "Ready" });
+      const who = await email(row.first());
+      await rowsOf(card(page, name)).getByRole("checkbox", { name: who }).check();
+      picked.push({ name: who, row: rowsOf(card(page, name)).filter({ hasText: who }) });
+    }
+    await shows(page, "2 selected");
+    assert.equal(await page.locator("[role=main]").getByRole("switch").count(), 0);
+    const bar = page.getByRole("toolbar", { name: "Actions on the selected accounts" });
+    const box = await bar.boundingBox();
+    assert.ok(box.x >= 16 && box.x + box.width <= 374, `the bar spans ${box.x} to ${box.width}`);
+    const sent = writes(page);
+    await bar.getByRole("button", { name: "Disable" }).click();
+    for (const { row } of picked) await row.filter({ hasText: "Disabled" }).waitFor();
+    assert.equal(sent.length, 1, sent.map((w) => w.line).join(", "));
+    await page.getByRole("button", { name: "Done", exact: true }).click();
+    await until(async () => (await boxes.count()) === 0, "no checkbox after Done");
+    await page.getByRole("button", { name: "Add account" }).waitFor();
   },
 
   async "phone: the tool wizard runs to its end inside the screen"({ open }) {

@@ -111,7 +111,7 @@ async function accountResults(client: QueryClient, search: string): Promise<Pale
   return findAccounts(list?.credentials ?? [], search).map((account) => {
     const provider = providerOf(account);
     return {
-      id: accountsHref(provider, {}, rowId(account)),
+      id: accountsHref({ provider, open: rowId(account) }),
       label: credName(account),
       auxiliaryData: { group: t("app.palette.accounts"), provider },
     };

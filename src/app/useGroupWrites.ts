@@ -44,12 +44,12 @@ function useReplace(action: Action) {
   };
 }
 
-/** Adds a group at the end of its family's list; without `success` the caller says it was added. */
+/** Adds a group at the end of its family's list; the caller says it was added. */
 export function useAddGroup(action: Action) {
   const write = useConfigWrite(action);
   const config = useConfig().data;
-  return (family: Family, group: Group, success?: string) =>
-    write(`api-keys/${family}`, [...(config ? groupsIn({ config, family }) : []), group], success);
+  return (family: Family, group: Group) =>
+    write(`api-keys/${family}`, [...(config ? groupsIn({ config, family }) : []), group]);
 }
 
 /**
@@ -65,7 +65,6 @@ export function useGroupWrites(
 ) {
   const write = useConfigWrite(action);
   const replace = useReplace(action);
-  const add = useAddGroup(action);
   const config = useConfig().data;
   const queryClient = useQueryClient();
   const [deleting, setDeleting] = useState<(Snapshot & { name: string }) | null>(null);
@@ -106,7 +105,6 @@ export function useGroupWrites(
     toggling: action.busy ? toggling : null,
     /** The name the open confirmation captured, null while it is closed. */
     deleting: deleting?.name ?? null,
-    add: (family: Family, group: Group) => add(family, group, t("providers.add.added")),
     press: ({ kind, family, id }: GroupAction) => {
       if (action.busy || !config || !id) return;
       const groups = groupsIn({ config, family });

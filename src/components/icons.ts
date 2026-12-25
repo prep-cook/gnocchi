@@ -3,10 +3,11 @@
 import type { IconProps } from "@astryxdesign/core/Icon";
 import {
   Activity,
-  ArrowLeft,
   Boxes,
   Braces,
   ChartColumn,
+  ChevronsDownUp,
+  ChevronsUpDown,
   CircleAlert,
   CircleCheck,
   CircleOff,
@@ -39,14 +40,16 @@ import {
   Trash2,
   TriangleAlert,
   Upload,
+  User,
   Users,
 } from "lucide-react";
 
 export const icons = {
   // actions
   add: Plus,
+  expandAll: ChevronsUpDown,
+  collapseAll: ChevronsDownUp,
   search: Search,
-  back: ArrowLeft,
   signIn: LogIn,
   signOut: LogOut,
   upload: Upload,
@@ -73,6 +76,7 @@ export const icons = {
   // things
   overview: LayoutGrid,
   accounts: Users,
+  account: User,
   keys: KeyRound,
   models: Boxes,
   alias: Tag,

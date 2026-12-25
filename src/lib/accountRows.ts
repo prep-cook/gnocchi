@@ -26,14 +26,21 @@ export interface Row extends Record<string, unknown> {
 export const rowKey = (a: Credential) => `${a.id}\u0000${a.auth_index}`;
 export const rowId = (a: Credential) => String(a.id || a.name);
 
-/** How a provider's list is narrowed and sorted, as the address keeps it. */
-export type ListView = { q?: string; state?: string; sort?: string };
+/** What the address of the accounts page keeps. */
+export type ListView = {
+  q?: string;
+  state?: string;
+  /** The account (its id) or key group (`entryId`) whose details are open. */
+  open?: string;
+  /** The provider whose card a link brings into view. */
+  provider?: string;
+};
 
-/** A provider's own page, or with `account` the account open on it. */
-export function accountsHref(provider: string, view: ListView = {}, account = "") {
-  const query = new URLSearchParams({ provider });
+/** The accounts page, narrowed, with a row open or a provider's card shown. */
+export function accountsHref(view: ListView = {}) {
+  const query = new URLSearchParams();
   for (const [key, value] of Object.entries(view)) if (value) query.set(key, value);
-  return `#accounts${account && `/${encodeURIComponent(account)}`}?${query}`;
+  return `#accounts${query.size ? `?${query}` : ""}`;
 }
 
 /** The first 8 accounts whose name holds every word of `search`; none before two characters. */

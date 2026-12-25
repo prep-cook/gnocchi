@@ -7,6 +7,7 @@ import { VStack } from "@astryxdesign/core/Layout";
 import { Table, TableCell, type TableColumn, type TablePlugin } from "@astryxdesign/core/Table";
 import { roles } from "../themes/site/roles.ts";
 import { scrollParent, useScrollMargin } from "./useScrollMargin.ts";
+import { useTouched } from "./useTouched.ts";
 import { itemsOf, withHeld, type Item } from "./windowed.ts";
 
 const styles = stylex.create({
@@ -66,17 +67,6 @@ function useWindow<R>(rows: R[], keys: string[], estimate: number, held: readonl
   const size = drawn.length ? virtualizer.getTotalSize() : 0;
   const items = itemsOf(rows, keys, drawn, { top: margin, size });
   return { anchor, items, measure: virtualizer.measureElement };
-}
-
-/** The row focus or the details last touched, which stays drawn so focus can return to it. */
-function useTouched(openKey: string) {
-  const [touched, setTouched] = useState(openKey);
-  const [seen, setSeen] = useState(openKey);
-  if (openKey !== seen) {
-    setSeen(openKey);
-    if (openKey) setTouched(openKey);
-  }
-  return [touched, setTouched] as const;
 }
 
 export function WindowedTable<R extends Record<string, unknown>>({

@@ -232,7 +232,8 @@ try {
     {id:'bad.json', name:'bad.json', auth_index:'bad-test', type:'kimi', status:'active'},
     {id:'kimi.json', name:'kimi.json', auth_index:'kimi-test', type:'kimi', status:'active'})`);
   await go("accounts?provider=kimi");
-  const all = main.getByRole("checkbox", { name: "Select all rows" });
+  const kimi = main.getByRole("group", { name: "Kimi", exact: true });
+  const all = kimi.getByRole("checkbox", { name: "Select all rows" });
   const one = main.getByRole("checkbox", { name: "Select one@example.com", exact: true });
   await one.waitFor({ timeout: 15_000 });
   await one.check();

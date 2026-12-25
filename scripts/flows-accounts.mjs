@@ -1,119 +1,125 @@
-// The flows of flows-check.mjs on the accounts page: providers, one provider's accounts, the
-// details of one, and the writes on rows.
+// The flows of flows-check.mjs on the accounts page: the providers' cards, the details of a row, the
+// selection and the writes on rows.
 import assert from "node:assert/strict";
-import { dialog, hold, rows, shows, until, writes } from "./flows-kit.mjs";
-import { pageTitle } from "./page-title.mjs";
+import { accounts, dialog, hold, many, refusal, shows, until, writes } from "./flows-kit.mjs";
 
-const email = async (row) => (await row.getByRole("link").first().innerText()).trim();
+/** A provider's card, its rows and the rows that are accounts, which have a checkbox. */
+export const card = (page, name) =>
+  page.locator("[role=main]").getByRole("group", { name, exact: true });
+export const rowsOf = (scope) => scope.locator("tbody tr");
+export const accountRows = (scope) =>
+  rowsOf(scope).filter({ has: scope.page().getByRole("checkbox") });
+export const email = async (row) => (await row.getByRole("link").first().innerText()).trim();
 const actionsOf = (row) => row.getByRole("button", { name: /^Actions for / });
+const bar = (page) => page.getByRole("toolbar", { name: "Actions on the selected accounts" });
+const hashOf = (page) => new URL(page.url()).hash;
+/** The name of the first account of a card, and its row, however a poll or a write moves it. */
+async function firstOf(scope, text) {
+  const found = accountRows(scope);
+  const name = await email(text ? found.filter({ hasText: text }).first() : found.first());
+  return { name, row: rowsOf(scope).filter({ hasText: name }) };
+}
 
 const thousand = async ({ open }) => {
-  const page = await open("accounts?provider=codex");
-  await rows(page).first().waitFor();
-  const drawn = () => rows(page).count();
-  assert.ok((await drawn()) < 100, `${await drawn()} rows drawn at the top`);
-  const first = await email(rows(page).first());
-  await page.mouse.move(700, 500);
-  await until(
-    async () => {
-      await page.mouse.wheel(0, 4000);
-      return !(await page.getByRole("link", { name: first, exact: true }).isVisible());
-    },
-    "the first account to scroll away",
-    10_000,
-  );
-  assert.ok((await drawn()) < 100, `${await drawn()} rows drawn further down`);
+  const page = await open("accounts");
+  const claude = card(page, "Claude");
+  await rowsOf(claude).first().waitFor();
+  assert.equal(await rowsOf(claude).count(), 10);
+  const drawn = await page.locator("[role=main] tbody tr").count();
+  assert.ok(drawn < 100, `${drawn} rows drawn`);
+  await claude.getByRole("button", { name: /^Show 50 more of / }).click();
+  await until(async () => (await rowsOf(claude).count()) === 60, "50 more rows");
+  // The header's checkbox takes the accounts the card has not drawn too.
+  await claude.getByRole("checkbox", { name: "Select all rows" }).check();
+  const counted = await claude.getByText(/^\d+ \/ \d+ usable$/).innerText();
+  // Less the one key group of the card.
+  const total = Number(counted.match(/\/ (\d+)/)[1]) - 1;
+  await shows(page, `${total} selected`);
 };
-thousand.mock = ["--accounts", "1000"];
+
+async function focusKept({ open }) {
+  let isOff = false;
+  const change = (list) => {
+    const claude = list.find((a) => a.provider === "claude" && !a.disabled);
+    const seats = many([claude], 14, (i) => ({
+      email: `seat-${String(i).padStart(2, "0")}@example.invalid`,
+      disabled: isOff && i === 0,
+    }));
+    return [...seats, ...list.filter((a) => a.provider !== "claude")];
+  };
+  const page = await open("accounts", { prepare: (p) => accounts(p, change) });
+  const claude = card(page, "Claude");
+  const link = claude.getByRole("link", { name: "seat-00@example.invalid" });
+  await link.focus();
+  isOff = true;
+  // Switched off, it sorts after the ten rows the card draws.
+  const row = rowsOf(claude).filter({ hasText: "seat-00" });
+  await until(async () => (await row.innerText()).includes("Disabled"), "the poll", 15_000);
+  assert.ok(await link.evaluate((el) => el === document.activeElement), "the row lost focus");
+}
 
 export const accountFlows = {
-  async "from a provider's card to its accounts, one account's details and back"({ open }) {
+  async "an account's details open beside the cards and close back to its row"({ open }) {
     const page = await open("accounts");
-    // The card's link is drawn over by the card, which takes the click.
-    await page.getByRole("link", { name: /^Claude: / }).waitFor();
-    await page.getByRole("heading", { level: 4, name: "Claude", exact: true }).click();
-    await pageTitle(page, "Claude").waitFor();
-    assert.equal(new URL(page.url()).hash, "#accounts?provider=claude");
-    const name = await email(rows(page).first());
-    await rows(page).first().getByRole("link", { name }).click();
+    const { name, row } = await firstOf(card(page, "Claude"));
+    await row.getByRole("link", { name }).click();
     await page.getByRole("heading", { level: 3, name }).waitFor();
-    await page.getByRole("switch", { name: "Enable" }).waitFor();
+    await page.getByRole("switch", { name: "Enable", exact: true }).waitFor();
+    assert.match(hashOf(page), /^#accounts\?open=/);
     await page.getByRole("button", { name: "Close details" }).click();
     await page.getByRole("heading", { level: 3, name }).waitFor({ state: "detached" });
-    assert.equal(new URL(page.url()).hash, "#accounts?provider=claude");
-    await page.getByRole("link", { name: "Back to accounts" }).click();
-    await pageTitle(page, "Accounts").waitFor();
-    await page.getByRole("link", { name: /^Codex: / }).waitFor();
+    assert.equal(hashOf(page), "#accounts");
+    await until(
+      () =>
+        row.getByRole("link", { name }).evaluate((el) => el === document.activeElement),
+      "focus back on the row",
+    );
   },
 
-  async "search and sort, then several accounts switched off by one request"({ open }) {
-    const page = await open("accounts?provider=codex");
-    await rows(page).first().waitFor();
-    const all = await rows(page).count();
-    const name = await email(rows(page).nth(2));
-    const search = page.getByRole("textbox", { name: "Search accounts" });
-    await search.fill(name);
-    await until(async () => (await rows(page).count()) === 1, "one row found");
-    await search.fill("");
-    await until(async () => (await rows(page).count()) === all, "every row back");
-
-    const requests = async () =>
-      (await rows(page).locator("td:nth-child(5)").allInnerTexts()).map((text) =>
-        Number(text.replaceAll(",", "")),
-      );
-    const sorted = (list, way) => list.every((n, i) => !i || way * (n - list[i - 1]) >= 0);
-    const sortButton = page.getByRole("columnheader", { name: /^Requests/ }).getByRole("button");
-    await sortButton.click();
-    await until(async () => {
-      const list = await requests();
-      return sorted(list, 1) || sorted(list, -1);
-    }, "rows in the order of their requests");
-
-    const picked = [];
-    for (const i of [0, 1, 2]) {
-      const row = rows(page).filter({ hasText: "Ready" }).nth(i);
-      picked.push(await email(row));
-    }
-    for (const who of picked)
-      await page.getByRole("checkbox", { name: `Select ${who}`, exact: true }).check();
-    await page.getByText("3 selected").first().waitFor();
+  async "a selection over two cards is switched off by one request"({ open }) {
+    const page = await open("accounts");
+    const picked = [
+      await firstOf(card(page, "Claude"), "Ready"),
+      await firstOf(card(page, "Codex"), "Ready"),
+    ];
+    for (const { row } of picked) await row.getByRole("checkbox").check();
+    await shows(page, "2 selected");
+    // A folded card keeps its selection.
+    await card(page, "Claude").getByRole("button", { name: /^Claude / }).click();
+    await shows(page, "2 selected");
     const sent = writes(page);
-    await page
-      .getByRole("toolbar", { name: "Actions on the selected accounts" })
-      .getByRole("button", { name: "Disable" })
-      .click();
-    for (const who of picked)
-      await rows(page).filter({ hasText: who }).filter({ hasNotText: "Ready" }).waitFor();
+    await bar(page).getByRole("button", { name: "Disable" }).click();
+    await card(page, "Claude").getByRole("button", { name: /^Claude / }).click();
+    for (const { row } of picked) await row.filter({ hasText: "Disabled" }).waitFor();
     assert.equal(sent.length, 1, sent.map((w) => w.line).join(", "));
-    for (const who of picked) assert.ok(sent[0].body.includes(who), `${who} not in the request`);
+    for (const { name } of picked) assert.ok(sent[0].body.includes(name), `${name} not sent`);
   },
 
   async "two searches ticked one after the other are deleted together, by one question"({ open }) {
-    const page = await open("accounts?provider=codex");
-    await rows(page).nth(1).waitFor();
-    const total = await rows(page).count();
-    const names = [await email(rows(page).nth(0)), await email(rows(page).nth(1))];
+    const page = await open("accounts");
+    const codex = card(page, "Codex");
+    await accountRows(codex).nth(1).waitFor();
+    const all = page.locator("[role=main] tbody tr");
+    const total = await all.count();
+    const names = [await email(accountRows(codex).nth(0)), await email(accountRows(codex).nth(1))];
     const search = page.getByRole("textbox", { name: "Search accounts" });
-    const all = page.getByRole("checkbox", { name: "Select all rows" });
+    const header = codex.getByRole("checkbox", { name: "Select all rows" });
     const find = async (text, count) => {
       await search.fill(text);
-      await until(async () => (await rows(page).count()) === count, `${count} rows for "${text}"`);
+      await until(async () => (await all.count()) === count, `${count} rows for "${text}"`);
     };
     await find(names[0], 1);
-    await all.check();
+    await header.check();
     await shows(page, "1 selected");
     await find(names[1], 1);
-    assert.equal(await all.isChecked(), false, "ticked for an account that is not shown");
+    assert.equal(await header.isChecked(), false, "ticked for an account that is not shown");
     await shows(page, "1 selected, 1 not shown");
-    await all.check();
+    await header.check();
     await shows(page, "2 selected, 1 not shown");
-    await all.uncheck();
+    await header.uncheck();
     await shows(page, "1 selected, 1 not shown");
-    await all.check();
-    await page
-      .getByRole("toolbar", { name: "Actions on the selected accounts" })
-      .getByRole("button", { name: "More batch actions" })
-      .click();
+    await header.check();
+    await bar(page).getByRole("button", { name: "More batch actions" }).click();
     await page.getByRole("menuitem", { name: "Delete" }).click();
     const question = dialog(page);
     await question.getByRole("heading", { name: "Delete 2 accounts?" }).waitFor();
@@ -128,53 +134,62 @@ export const accountFlows = {
   async "the state filter is in the address, and an empty result clears it with the search"({
     open,
   }) {
-    const page = await open("accounts?provider=claude");
-    await rows(page).first().waitFor();
-    const total = await rows(page).count();
-    const off = await rows(page).filter({ hasText: "Disabled" }).count();
-    const filter = page.getByRole("combobox", { name: "Status" });
-    await filter.click();
+    const page = await open("accounts");
+    const all = page.locator("[role=main] tbody tr");
+    await all.first().waitFor();
+    const total = await all.count();
+    await page.getByRole("combobox", { name: "Status" }).click();
     await page.getByRole("option", { name: "Disabled" }).click();
-    await until(async () => (await rows(page).count()) === off, "the disabled accounts alone");
-    const hash = () => new URL(page.url()).hash;
-    assert.equal(hash(), "#accounts?provider=claude&state=off");
+    const other = all.filter({ hasNotText: "Disabled" });
+    await until(async () => (await other.count()) === 0, "the disabled accounts alone");
+    assert.ok((await all.count()) > 0, "no disabled account");
+    assert.equal(hashOf(page), "#accounts?state=off");
     // The details and the way back keep it.
-    await rows(page).first().getByRole("link").first().click();
+    await all.first().getByRole("link").first().click();
     await page.getByRole("button", { name: "Close details" }).click();
-    await until(async () => hash() === "#accounts?provider=claude&state=off", "the filter kept");
+    await until(async () => hashOf(page) === "#accounts?state=off", "the filter kept");
     await page.getByRole("textbox", { name: "Search accounts" }).fill("no such account");
     await shows(page, "No accounts match");
     await page.getByRole("button", { name: "Clear filters" }).click();
-    await until(async () => (await rows(page).count()) === total, "every account back");
-    assert.equal(hash(), "#accounts?provider=claude");
+    await until(async () => (await all.count()) === total, "every row back");
+    assert.equal(hashOf(page), "#accounts");
   },
 
-  async "enabling an account shows busy on its row only and sends one request"({ open }) {
-    const page = await open("accounts?provider=claude");
-    const off = rows(page).filter({ hasText: "Disabled" }).first();
-    const name = await email(off);
-    const row = rows(page).filter({ hasText: name });
+  async "a row's switch shows busy on its row only and sends one request"({ open }) {
+    const page = await open("accounts");
+    const { name, row } = await firstOf(card(page, "Claude"), "Disabled");
+    const toggle = row.getByRole("switch", { name: `Use ${name}` });
     const sent = writes(page);
     const release = await hold(page, "/admin/v0/credentials**");
-    await actionsOf(row).click();
-    await page.getByRole("menuitem", { name: "Enable" }).click();
-    const busy = rows(page).locator('[aria-label="Enable"]');
-    await row.locator('[aria-label="Enable"]').waitFor();
-    assert.equal(await busy.count(), 1);
-    // Its menu says nothing else can be started meanwhile: asking again sends nothing.
-    await actionsOf(row).click();
-    await page.getByRole("menuitem", { name: "Enable" }).click({ force: true });
-    await page.keyboard.press("Escape");
+    await toggle.click();
+    const busy = page.locator("[role=main] tbody [aria-busy=true]");
+    await row.locator("[aria-busy=true]").first().waitFor();
+    assert.equal(await row.locator("[aria-busy=true]").count(), await busy.count());
+    await toggle.click({ force: true });
     release();
     await row.filter({ hasText: "Ready" }).waitFor();
-    await busy.waitFor({ state: "detached" });
+    await busy.first().waitFor({ state: "detached" });
     assert.equal(sent.length, 1, sent.map((w) => w.line).join(", "));
   },
 
+  async "a refused switch goes back and says why"({ open }) {
+    const page = await open("accounts");
+    const { name, row } = await firstOf(card(page, "Claude"), "Ready");
+    await page.route("**/admin/v0/credentials**", (route) =>
+      route.request().method() === "GET"
+        ? route.fallback()
+        : route.fulfill(refusal(500, "internal", "The disk is full.")),
+    );
+    const toggle = row.getByRole("switch", { name: `Use ${name}` });
+    await toggle.click();
+    await shows(page, "The disk is full");
+    await until(() => toggle.isChecked(), "the switch back on");
+  },
+
   async "a note being typed survives the phone width and back, and saves once"({ open }) {
-    const page = await open("accounts?provider=claude");
-    const name = await email(rows(page).first());
-    await rows(page).first().getByRole("link", { name }).click();
+    const page = await open("accounts");
+    const { name, row } = await firstOf(card(page, "Claude"));
+    await row.getByRole("link", { name }).click();
     const note = page.getByRole("textbox", { name: "Note" });
     await note.fill("kept across widths");
     for (const size of [
@@ -199,11 +214,11 @@ export const accountFlows = {
   },
 
   async "deleting an account asks first"({ open }) {
-    const page = await open("accounts?provider=claude");
-    await rows(page).first().waitFor();
-    const all = await rows(page).count();
-    const name = await email(rows(page).first());
-    const row = rows(page).filter({ hasText: name });
+    const page = await open("accounts");
+    const claude = card(page, "Claude");
+    await accountRows(claude).first().waitFor();
+    const all = await rowsOf(claude).count();
+    const { row } = await firstOf(claude);
     const sent = writes(page);
     const ask = async () => {
       await actionsOf(row).click();
@@ -214,13 +229,65 @@ export const accountFlows = {
     await dialog(page).getByRole("button", { name: "Cancel" }).click();
     await page.locator("dialog[open]").waitFor({ state: "detached" });
     assert.deepEqual(sent, []);
-    assert.equal(await rows(page).count(), all);
+    assert.equal(await rowsOf(claude).count(), all);
     await ask();
     await dialog(page).getByRole("button", { name: "Delete" }).click();
     await row.waitFor({ state: "detached" });
-    assert.equal(await rows(page).count(), all - 1);
+    assert.equal(await rowsOf(claude).count(), all - 1);
     assert.equal(sent.length, 1, sent.map((w) => w.line).join(", "));
   },
 
-  "1000 accounts draw fewer than 100 rows": thousand,
+  async "a key group opens its details, its form and its delete question"({ open }) {
+    const page = await open("accounts");
+    const compat = card(page, "OpenAI-compatible");
+    await compat.getByRole("link", { name: "openrouter" }).click();
+    await page.getByRole("heading", { level: 3, name: "openrouter" }).waitFor();
+    await shows(page, "https://openrouter.example.invalid/api/v1");
+    assert.match(hashOf(page), /open=openai-compatibility%3A/);
+    await page.getByRole("button", { name: "Edit", exact: true }).click();
+    await dialog(page).getByRole("heading", { name: /^Edit .* key group$/ }).waitFor();
+    await dialog(page).getByRole("button", { name: "Cancel" }).click();
+    await page.locator("dialog[open]").waitFor({ state: "detached" });
+    await actionsOf(rowsOf(compat).filter({ hasText: "openrouter" })).click();
+    await page.getByRole("menuitem", { name: "Delete" }).click();
+    await dialog(page).getByRole("heading", { name: /openrouter/ }).waitFor();
+    await dialog(page).getByRole("button", { name: "Cancel" }).click();
+    await page.locator("dialog[open]").waitFor({ state: "detached" });
+    await compat.getByRole("switch", { name: "Use openrouter" }).click();
+    await shows(page, "Group disabled.");
+  },
+
+  async "a link that names a provider unfolds its card and brings it into view"({ open }) {
+    const folded = () => localStorage.setItem("cooker-folded-providers", '["vertex"]');
+    const page = await open("accounts", { prepare: (p) => p.addInitScript(folded) });
+    const trigger = card(page, "Vertex").getByRole("button", { name: /^Vertex / });
+    assert.equal(await trigger.getAttribute("aria-expanded"), "false");
+    // Short enough that the card starts below the fold.
+    await page.setViewportSize({ width: 1440, height: 400 });
+    assert.ok((await trigger.boundingBox()).y > 400, "the card was in view already");
+    await page.evaluate(() => (location.hash = "#accounts?provider=vertex"));
+    await until(async () => (await trigger.getAttribute("aria-expanded")) === "true", "unfolded");
+    await until(async () => (await trigger.boundingBox()).y < 400, "the card in view");
+  },
+
+  async "the page menu folds every card, and the folding is remembered"({ open }) {
+    const page = await open("accounts");
+    const opened = page.locator('[role=main] [role=group] > * button[aria-expanded="true"]');
+    await card(page, "Claude").waitFor();
+    const menu = async (item) => {
+      await page.getByRole("button", { name: "More actions" }).click();
+      await page.getByRole("menuitem", { name: item }).click();
+    };
+    await menu("Collapse all");
+    await until(async () => (await opened.count()) === 0, "every card folded");
+    await page.reload();
+    await card(page, "Claude").waitFor();
+    assert.equal(await opened.count(), 0);
+    await menu("Expand all");
+    await until(async () => (await opened.count()) > 0, "cards unfolded");
+  },
+
+  "a focused row keeps focus when a poll moves it past the first ten": focusKept,
+  "1000 accounts draw 10 rows a card, and 50 more at a press": thousand,
 };
+thousand.mock = ["--accounts", "1000"];
