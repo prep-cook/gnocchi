@@ -110,9 +110,13 @@ export const accountFlows = {
     );
     await bar(page).getByRole("button", { name: "More batch actions" }).click();
     await page.getByRole("menuitem", { name: "Delete" }).click();
+    const release = await hold(page, "/admin/v0/credentials**");
     await dialog(page).getByRole("button", { name: "Delete" }).click();
+    // A filter that the address gets while the server works stays.
+    await page.evaluate(() => (location.hash += "&type=account"));
+    release();
     await title.waitFor({ state: "detached" });
-    assert.equal(hashOf(page), "#accounts");
+    assert.equal(hashOf(page), "#accounts?type=account");
   },
 
   async "an account's details open beside the cards and close back to its row"({ open }) {
@@ -360,6 +364,11 @@ export const accountFlows = {
     await pick("Provider", "All providers");
     await other.waitFor();
     assert.equal(hashOf(page), "#accounts?type=key");
+    await pick("Provider", "Codex");
+    await card(page, "Claude").waitFor({ state: "detached" });
+    assert.equal(hashOf(page), "#accounts?type=key&provider=codex");
+    const left = await rowsOf(other).count();
+    await page.getByText(new RegExp(`^${left} results?$`)).first().waitFor();
     await page.getByRole("button", { name: "Clear", exact: true }).click();
     await boxes.first().waitFor();
     assert.equal(hashOf(page), "#accounts");

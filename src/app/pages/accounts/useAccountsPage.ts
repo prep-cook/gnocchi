@@ -153,10 +153,12 @@ export function useAccountsPage(afterDelete: () => void) {
   const listed = cards.filter(
     (c) => c.items.length && (!view.provider || c.card.id === view.provider),
   );
-  /** The rows that the search and the filters leave; undefined while none is used. */
-  const count = Object.values(view).some(Boolean)
-    ? listed.reduce((sum, c) => sum + c.items.length, 0)
-    : undefined;
+  const isLoading = credentials.isPending || groups.keys.isPending;
+  /** The rows that the search and the filters leave; undefined while none is used or read. */
+  const count =
+    !isLoading && Object.values(view).some(Boolean)
+      ? listed.reduce((sum, c) => sum + c.items.length, 0)
+      : undefined;
   // The accounts on screen: not those of a folded card or past a card's cut.
   const shown = listed
     .filter((c) => !folded.has(c.card.id))
@@ -166,7 +168,10 @@ export function useAccountsPage(afterDelete: () => void) {
   const go = (id: string) => {
     location.hash = hrefOf(id);
   };
-  const close = () => go("");
+  // It may run once an answer is in, so it keeps the filters that the address holds by then.
+  const close = () => {
+    location.hash = accountsHref({ ...parseHash(location.hash).params, open: "" });
+  };
   const onDeleted = (keys: string[]) => {
     selection.setSelected((s) => new Set([...s].filter((k) => !keys.includes(k))));
     // The answer may come once another page or row is open: that one stays.
@@ -178,7 +183,7 @@ export function useAccountsPage(afterDelete: () => void) {
     ...{ credentials, quota, rows, groups, selection, writes, now, view },
     ...{ openId, open, openEntry, held, cards, listed, count, shown, folded, setFolded },
     ...{ apart, showMore, touch, hrefOf, go, close, onDeleted },
-    isLoading: credentials.isPending || groups.keys.isPending,
+    isLoading,
     setView: (changes: Omit<ListView, "open">) => setParams(changes, "replace"),
     clearView: () => setParams({ q: "", provider: "", type: "", state: "" }, "replace"),
     propsOf: (row: Row): AccountProps => ({ row, rows, shown, quota, writes, now, onDeleted }),

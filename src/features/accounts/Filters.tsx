@@ -32,8 +32,9 @@ const stateNames: Record<StateFilter, () => string> = {
 
 const styles = stylex.create({ search: { flexGrow: 1 } });
 
-// Selector holds no empty value, so a filter that is not used has a name of its own.
-const ALL = "all";
+// Selector holds no empty value, so a filter that is not used has a value of its own, which no
+// provider has as its name.
+const ALL = " ";
 
 function Choice({
   label,

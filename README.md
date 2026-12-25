@@ -23,7 +23,7 @@ English / [繁體中文](README.zh-TW.md) / [简体中文](README.zh-CN.md)
 
 ### Accounts
 
-- See every provider with its usable accounts, and what each account has left.
+- See every provider with its usable accounts, and what each account has left. Filter by provider, type and state.
 - Sign in to an account in three steps, or add an API key.
 - Test an API key, and use the models the provider lists for it.
 - Find what needs a person on one page, with the provider's reply and the action that fixes it.
