@@ -65,7 +65,7 @@ Every screen starts from an Astryx template and is built from the library's comp
 | Screen | Template | File |
 | --- | --- | --- |
 | Shell | `shell-side-nav` | `src/app/Shell.tsx` |
-| Overview | `dashboard` | `src/features/overview/Overview.tsx` |
+| Overview | `dashboard-alert-rail` | `src/app/pages/OverviewPage.tsx` |
 | Needs handling | `incident-console` | `src/features/attention/Attention.tsx` |
 | Accounts | `table-collapsible` | `src/app/pages/AccountsPage.tsx` |
 | Client keys | `table` | `src/features/keys/ClientKeys.tsx` |
@@ -87,7 +87,7 @@ There are six hash routes. A second page of a route is a view (`?view=`), and a 
 
 | Route (`#id`) | Answers first | What it shows |
 | --- | --- | --- |
-| Overview (`overview`) | Is all well? | Four figures, each a link to its page: accounts ready, what needs handling, requests, failure rate. Then the traffic. With nothing to serve with, the steps to a first request instead |
+| Overview (`overview`) | Can it serve, what comes back next, and what needs a person? | A tile per provider, each a link to its accounts: usable of all (accounts and API key groups), the mean quota left, the next recovery or reset, and its requests as bars without axes. A rail beside them lists what needs handling and what comes back soon, five rows each; on a phone it stands under the tiles. With nothing to serve with, the steps to a first request instead |
 | Needs handling (`attention`) | What can only a person bring back? | Accounts, then API keys, one row each with the reason and one button; the details stand beside the list. What recovers by itself, runs low or was switched off is not here. The side nav shows the count |
 | Accounts (`accounts`) | Which account needs attention, and what has each left? | Every account and API key group, one collapsible card per provider that has something (`table-collapsible`), problems first. `?q=` searches all the cards; `?provider=<id>`, `?type=account` or `key`, and `?state=` filter them; `?open=<account or key group>` shows its details beside them |
 | Clients (`clients`) | Which key do I use, and how do I revoke one? | One table of client keys, each by its name over the masked key, with a search by name. Dialogs: Add key (`?open=add`), Set up a tool (`?open=use`), which the toast after adding a key also offers, with that key chosen |
@@ -159,7 +159,7 @@ Adding an account and setting up a tool are wizards of three steps in one frame 
 `src/lib/triage.ts` is the only mapping from a state to what it asks of the operator, and `src/components/stepState.ts` gives each its icon and colour. An account state the dashboard does not know counts as one that needs a person.
 
 - Accounts: needs handling, comes back by itself, runs low, serves, switched off.
-- Unknown is not zero: a figure or a count without a history reads "—", a counted zero reads 0, and a rate of no requests is "—". A period that a heading names comes from the buckets it counts. With API keys only, "Accounts available" counts the key groups and says so.
+- Unknown is not zero: a figure or a count without a history reads "—", a counted zero reads 0, and a rate of no requests is "—". A period that a heading names comes from the buckets it counts. An Overview count whose key report is unread reads "—", and its rail never says that nothing needs handling.
 - A time that the server writes without a zone is its clock, shown as written and named so, with the date unless it is today's.
 - API key groups: needs handling (no key, no model, every key failing), partly working, serves, unknown (no usage report has been read), switched off.
 - Models: nothing can serve it now, available, partly excluded, excluded, not listed by any key, provider not connected. The last three are no task. A model is in the first group only when no ready account or key serves its ID; a state or a list that is unknown puts none there.
@@ -229,7 +229,7 @@ One component is restyled, for reduced motion: `Bone` (`src/components/LineSkele
 ## Charts
 
 - Charts use recharts; Astryx has no chart component. They live in one module (`src/components/charts/`), loaded on demand.
-- The traffic is two charts: requests, and under them failures on their own scale. Overview shows every source, Usage every source or the chosen one.
+- The traffic is two charts: requests, and under them failures on their own scale. Usage shows every source or the chosen one.
 - Colours are theme tokens passed as CSS variables: requests take `--color-data-categorical-blue`, which the theme sets to the chart role, and failures `--color-error`.
 - `isAnimationActive` is off: the 10 s poll must not replay an animation.
 - Hover or focus shows a bucket's tooltip, and the arrow keys step through buckets; a mouse click draws no browser outline, and keyboard focus draws Astryx's focus ring.

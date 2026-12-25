@@ -18,7 +18,6 @@ export const recordFlows = {
         ),
     });
     // The mock's own item is a key group with no models.
-    await page.getByRole("link", { name: "Needs handling: 2" }).waitFor();
     await page.getByRole("link", { name: "Needs handling 2" }).click();
     await pageTitle(page, "Needs handling").waitFor();
     const items = page.locator("[role=main] li");
@@ -166,10 +165,23 @@ export const recordFlows = {
     await rows(page).first().waitFor();
   },
 
-  async "the failure rate on Overview leads to the error logs"({ open }) {
+  async "an Overview tile leads to its accounts, and its rail to the item"({ open }) {
     const page = await open("overview");
-    await page.getByText("Failure rate", { exact: true }).click();
-    await page.waitForURL((url) => url.hash === "#activity?view=logs&tab=errors");
-    await rows(page).first().getByRole("link", { name: /^error-/ }).waitFor();
+    const claude = page.getByRole("link", { name: /^Claude, \d+ \/ \d+ usable, / });
+    await claude.focus();
+    await page.keyboard.press("Enter");
+    await page.waitForURL((url) => url.hash === "#accounts?provider=claude");
+    await pageTitle(page, "Accounts").waitFor();
+    // That provider's card alone is listed.
+    await page.getByRole("group", { name: "Claude", exact: true }).waitFor();
+    assert.equal(await page.getByRole("group", { name: "Codex", exact: true }).count(), 0);
+
+    await page.goBack();
+    await pageTitle(page, "Overview").waitFor();
+    // The mock's own item is a key group with no models.
+    await page.getByRole("link", { name: /openrouter/ }).click();
+    await page.waitForURL((url) => url.hash.startsWith("#attention?item="));
+    await pageTitle(page, "Needs handling").waitFor();
+    await page.getByRole("heading", { name: "openrouter" }).waitFor();
   },
 };

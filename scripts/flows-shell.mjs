@@ -73,7 +73,7 @@ export const shellFlows = {
   async "a banner says that the server is gone, and leaves when it answers"({ open }) {
     const page = await open("overview");
     const banner = page.getByRole("alert").filter({ hasText: "Connection lost" });
-    await page.getByRole("heading", { name: "Accounts available" }).waitFor();
+    await page.getByRole("heading", { name: "Providers" }).waitFor();
     assert.equal(await banner.count(), 0);
     const down = (route) => route.abort();
     await page.route("**/healthz", down);

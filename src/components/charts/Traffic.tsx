@@ -1,4 +1,4 @@
-// The traffic charts Overview and Usage share: requests above, failures below on their own scale,
+// The traffic charts of Usage: requests above, failures below on their own scale,
 // then the same numbers as a table for a screen reader.
 import type { MouseEvent } from "react";
 import { EmptyState } from "@astryxdesign/core/EmptyState";

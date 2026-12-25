@@ -42,7 +42,7 @@ const OPTIONAL = [
 // A route with no instance of a role leaves that measurement out.
 const ROUTES = {
   overview: {
-    answer: "#overview-attention a[href], #overview-attention-clear",
+    answer: "[role=main] a[href^='#accounts?provider=']",
     measures: ["primaryButton", "cardPadding", "skeletonShift"],
   },
   accounts: {

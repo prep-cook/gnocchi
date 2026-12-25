@@ -24,8 +24,12 @@ export const layout = {
   choiceRow: "var(--spacing-6)",
   // The narrowest card a tool's name fits on one line.
   toolCardMin: 200,
-  // Metric cards: two in a row on a phone, four on a desktop.
-  metricCardMin: 160,
+  // Provider tiles: two in a row on a phone, three beside the rail.
+  tileMin: 160,
+  // A provider's requests as bars without axes.
+  spark: { height: 32 },
+  // The mark before a list row, while the row is on its way.
+  rowMark: "var(--spacing-5)",
   // Table columns, as px numbers: the Table takes no other unit for a fixed width.
   columns: {
     // The row menu's button plus the inset the last column takes from the page's padding.

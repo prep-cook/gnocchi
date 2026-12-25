@@ -31,7 +31,7 @@ type PageModule = { default: ComponentType };
 
 /** Each route's page chunk, by route id (routes.ts); the first is the landing page. */
 export const pageChunks = {
-  overview: chunk<PageModule>(() => import("../features/overview/index.ts")),
+  overview: chunk<PageModule>(() => import("./pages/OverviewPage.tsx")),
   attention: chunk<PageModule>(() => import("../features/attention/index.ts")),
   accounts: chunk<PageModule>(() => import("./pages/AccountsPage.tsx")),
   clients: chunk<PageModule>(() => import("./pages/ClientsPage.tsx")),
