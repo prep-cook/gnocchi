@@ -1,13 +1,17 @@
 // Step 2 of the ways that are filled in here: an API key, and a Vertex service-account file.
 import { FileInput } from "@astryxdesign/core/FileInput";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
+import { InputGroup } from "@astryxdesign/core/InputGroup";
+import { VStack } from "@astryxdesign/core/Layout";
 import { Selector } from "@astryxdesign/core/Selector";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { familyName, isFamily } from "../../components/keyFamilies.ts";
 import { providerIcon } from "../../components/ProviderIcon.tsx";
 import { ReadError } from "../../components/ReadError.tsx";
+import { TestButton, TestResult, useUpstreamKeyTest } from "../../components/UpstreamKeyTest.tsx";
 import { t } from "../../lib/i18n.ts";
 import { families } from "../../lib/providerGroups.ts";
+import { addModels } from "../../lib/upstreamKey.ts";
 import { isCompatible } from "./keyForm.ts";
 import type { KeyFormState } from "./useKeyForm.ts";
 import type { VertexState } from "./useVertexImport.ts";
@@ -52,9 +56,40 @@ function AddressFields({ keys }: { keys: KeyFormState }) {
   );
 }
 
+/** The key with its test; the listed models go into the model field, where the provider has one. */
+function SecretField({ keys }: { keys: KeyFormState }) {
+  const { form, errors, change, submit } = keys;
+  const compat = isCompatible(form);
+  const secret = errors.keys?.[0].secret;
+  const message =
+    secret && (secret === "spaces" ? t("connect.key.spaces") : t("connect.key.required"));
+  const test = useUpstreamKeyTest({
+    family: form.family,
+    baseUrl: compat ? form.baseUrl : "",
+    secret: form.secret,
+  });
+  const use = (models: string[]) => change({ models: addModels(form.models, models, ", ") });
+  return (
+    <VStack gap={2}>
+      <InputGroup label={t("connect.key.secret")} status={status(message)}>
+        <TextInput
+          label={t("connect.key.secret")}
+          isLabelHidden
+          type="password"
+          value={form.secret}
+          onChange={(value) => change({ secret: value })}
+          onEnter={submit}
+          autoComplete="off"
+        />
+        <TestButton test={test} />
+      </InputGroup>
+      <TestResult test={test} onUse={compat ? use : undefined} />
+    </VStack>
+  );
+}
+
 export function KeyFields({ keys }: { keys: KeyFormState }) {
   const { form, errors, config, busy, change, submit } = keys;
-  const secret = errors.keys?.[0].secret;
   if (config.isError && !config.data)
     return (
       <ReadError
@@ -74,17 +109,7 @@ export function KeyFields({ keys }: { keys: KeyFormState }) {
         onChange={(family) => isFamily(family) && change({ family })}
       />
       {isCompatible(form) && <AddressFields keys={keys} />}
-      <TextInput
-        label={t("connect.key.secret")}
-        type="password"
-        value={form.secret}
-        onChange={(value) => change({ secret: value })}
-        onEnter={submit}
-        autoComplete="off"
-        status={status(
-          secret && (secret === "spaces" ? t("connect.key.spaces") : t("connect.key.required")),
-        )}
-      />
+      <SecretField keys={keys} />
       {isCompatible(form) && (
         <TextInput
           label={t("connect.key.models")}

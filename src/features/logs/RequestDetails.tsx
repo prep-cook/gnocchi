@@ -5,6 +5,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { useClipboard } from "@astryxdesign/core/hooks";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Link } from "@astryxdesign/core/Link";
+import { VStack } from "@astryxdesign/core/Layout";
 import { useCredentials } from "../../app/serverQueries.ts";
 import { Details } from "../../components/Details.tsx";
 import { icons } from "../../components/icons.ts";
@@ -14,9 +15,11 @@ import { credName, provider } from "../../lib/credentials.ts";
 import { saveBlob } from "../../lib/download.ts";
 import { t } from "../../lib/i18n.ts";
 import { notify } from "../../lib/notify.ts";
+import { SHOWN_BYTES } from "../../lib/usage.ts";
+import { roles } from "../../themes/site/roles.ts";
 import type { LogLine } from "./lines.ts";
 import type { LiveRequest } from "./live.ts";
-import { LogText } from "./LogText.tsx";
+import { LogBlock, LogText } from "./LogText.tsx";
 import { useRequestLog } from "./queries.ts";
 import { clock, count, Level, resultOf, seconds } from "./words.tsx";
 
@@ -58,8 +61,10 @@ function Actions({ id }: { id: string }) {
   );
 }
 
-const about = (id: string) =>
-  id ? { actions: <Actions key={id} id={id} />, record: <Record key={id} id={id} /> } : {};
+const about = (id: string) => ({
+  actions: id ? <Actions key={id} id={id} /> : undefined,
+  record: id ? <Record key={id} id={id} /> : undefined,
+});
 
 export function LiveDetails({ request, onClose }: { request: LiveRequest; onClose: () => void }) {
   const accounts = useCredentials().data?.credentials;
@@ -88,6 +93,7 @@ export function LiveDetails({ request, onClose }: { request: LiveRequest; onClos
     t("logs.request.tokens"),
     t("logs.request.inOut", { input: count(request.input), output: count(request.output) }),
   ]);
+  const { actions, record } = about(request.id);
   return (
     <Details
       title={request.model}
@@ -96,8 +102,19 @@ export function LiveDetails({ request, onClose }: { request: LiveRequest; onClos
           {t("logs.request.state", { result, time: clock(request.at) })}
         </StateText>
       }
+      note={request.error?.isCut ? t("logs.request.cut", { size: SHOWN_BYTES / 1000 }) : undefined}
       facts={facts}
-      {...about(request.id)}
+      actions={actions}
+      record={
+        (request.error || record) && (
+          <VStack gap={roles.gap.card}>
+            {request.error && (
+              <LogBlock title={t("logs.request.failure")} code={request.error.text} />
+            )}
+            {record}
+          </VStack>
+        )
+      }
       onClose={onClose}
     />
   );

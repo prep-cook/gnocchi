@@ -1,0 +1,89 @@
+// The "Test" button beside an upstream key field and what it found, on the group form and the
+// wizard's key step.
+import { useEffect, useState } from "react";
+import { Button } from "@astryxdesign/core/Button";
+import { HStack, VStack } from "@astryxdesign/core/Layout";
+import { t } from "../lib/i18n.ts";
+import {
+  createKeyTest,
+  testKey,
+  type KeyInput,
+  type KeyProblem,
+  type KeyTestState,
+} from "../lib/upstreamKey.ts";
+import { StateText, type State } from "./Titled.tsx";
+
+export function useUpstreamKeyTest(input: KeyInput) {
+  const [result, setResult] = useState<KeyTestState>({ status: "idle" });
+  const [test] = useState(() => createKeyTest(setResult));
+  // Kept in memory only, to tell a changed key or address from the tested one.
+  const about = JSON.stringify(input);
+  useEffect(() => test.follow(about), [test, about]);
+  return { result, run: () => void test.run(about, () => testKey(input)) };
+}
+
+export type UpstreamKeyTest = ReturnType<typeof useUpstreamKeyTest>;
+
+export function TestButton({ test }: { test: UpstreamKeyTest }) {
+  return (
+    <Button
+      label={t("providers.keyTest.test")}
+      variant="secondary"
+      isLoading={test.result.status === "testing"}
+      onClick={test.run}
+    />
+  );
+}
+
+const problems: Record<KeyProblem, () => string> = {
+  noKey: () => t("providers.keyTest.noKey"),
+  noUrl: () => t("providers.keyTest.noUrl"),
+  badUrl: () => t("providers.keyTest.badUrl"),
+  noList: () => t("providers.keyTest.noList"),
+  moved: () => t("providers.keyTest.moved"),
+  notInUse: () => t("providers.keyTest.notInUse"),
+};
+
+function words(result: KeyTestState): [State, string] | undefined {
+  if (result.status === "works")
+    return ["ready", t("providers.keyTest.works", { count: result.models.length })];
+  if (result.status === "refused")
+    return [
+      "attention",
+      t("providers.keyTest.refused", { status: result.code, message: result.message }),
+    ];
+  if (result.status === "unreachable") return ["waiting", t("providers.keyTest.unreachable")];
+  if (result.status === "untestable") return ["info", problems[result.problem]()];
+  if (result.status === "error") return ["attention", result.message];
+  return undefined;
+}
+
+/** The result under the field, and the listed models' way into the model field where there is one. */
+export function TestResult({
+  test,
+  onUse,
+}: {
+  test: UpstreamKeyTest;
+  onUse?: (models: string[]) => void;
+}) {
+  const { result } = test;
+  const shown = words(result);
+  // Always there, so a screen reader hears a result arrive in it.
+  return (
+    <VStack role="status">
+      {shown && (
+        <HStack gap={2} vAlign="center" hAlign="between" wrap="wrap">
+          <StateText state={shown[0]}>{shown[1]}</StateText>
+          {onUse && result.status === "works" && result.models.length > 0 && (
+            <Button
+              label={t("providers.keyTest.use")}
+              variant="ghost"
+              size="sm"
+              onClick={() => onUse(result.models)}
+            />
+          )}
+        </HStack>
+      )}
+    </VStack>
+  );
+}

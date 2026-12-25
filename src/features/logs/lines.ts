@@ -1,3 +1,4 @@
+import { SHOWN_BYTES } from "../../lib/usage.ts";
 import type { ErrorLogFile, LogPage } from "../../lib/api/logs.ts";
 
 /** One application log line; `key` stays with the line while the tail grows and is trimmed. */
@@ -89,8 +90,7 @@ export function filesMatching(files: ErrorLogFile[], filter: string) {
   return needle ? files.filter((f) => f.name.toLowerCase().includes(needle)) : files;
 }
 
-/** How much of an error log is shown: 200 kB, which the code block still draws at once. */
-export const SHOWN_BYTES = 200_000;
+export { SHOWN_BYTES };
 
 /** The start of an error log, and whether the file goes on after it. */
 export async function shownPart(file: Blob) {

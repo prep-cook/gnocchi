@@ -106,6 +106,7 @@ There are six hash routes. A second page of a route is a view (`?view=`), and a 
 - One dialog holds every setting. The side lists the sections under what they change: this server (routing, access, network, requests, logs, advanced), this browser (appearance), help (about). A search above them shows matching settings from every section. On a phone the sections are tabs.
 - A setting is one row: icon, name, one line of explanation, control. Rows that belong together share a card with a small title (`src/app/settings/SettingsRows.tsx`). Values too large for a row open in the JSON dialog.
 - Changes to the server collect until "Save changes", which shows them for review before it writes; closing with unsaved changes asks first. A refused save leaves the review open with the reason. Appearance applies at once.
+- Advanced ends with a Backup card: Export downloads the configuration without secrets, named with the date; Import opens a dialog that says what happens to stored keys, shows how many resources the file adds, changes and removes, and writes on one confirmation.
 - Sign-in keeps its own language and mode controls at the page's top end, because the side nav is not there yet.
 
 ### Sign-in (`login-card`)
@@ -131,6 +132,7 @@ Adding an account and setting up a tool are wizards of three steps in one frame 
 - Cards hold a few related facts: a figure, a group of settings. A provider's card holds its table. Other lists, tables and logs are flat with hairline dividers. Where a page shows two or more lists (Needs handling), each stands in a card with padding 0 and `spacious` rows; on a phone they stay flat.
 - What a row opens is one component, `Details`, always in one order: name, state, one sentence, what can be done, the facts, the record. On a phone it is a bottom sheet.
 - The application log and the live requests can be long: `WindowedTable` draws only the rows in view, and the open and focused ones wherever they are.
+- The record of a failed live request is the provider's failure text, then the request log, each in the log's code block with copy. The failure text is cut at 200 kB and is held only while Logs is open.
 
 ### States
 
@@ -179,9 +181,10 @@ A row's name is a link or a button that opens its details, so each row's details
 | Detail | `Details` in PageFrame's panel, a `BottomSheet` on phones |
 | Edits | `FormDialog` (Astryx `Dialog purpose="form"`, 480 px, Cancel at the start and the primary action at the end, as in every dialog; while the action runs Cancel is disabled and only the primary button is busy); config edits show what changes and reread before write |
 | Several steps | `Wizard` and its `Choices` |
+| Key test | `TestButton` joined to an upstream key's field, the result under it; where the form has a model field, "Use these models" adds the listed ones (`src/components/UpstreamKeyTest.tsx`) |
 | Quota windows | Astryx `ProgressBar` with label and reset time; amber from where an account counts as low (`LOW_FROM`), red once used up. In the accounts table a low quota also says when it resets, on the row's one line |
 | Charts | See Charts |
-| Writes | Busy button, one write at a time, success toast, failure toast that stays with the server's text; deletes confirm in `AlertDialog` |
+| Writes | Busy button, one write at a time, success toast, failure toast that stays with the server's text; deletes confirm in `AlertDialog`, and an edit that removes has a destructive primary button. The toast of a saved alias, exclusion, payload rule or setting offers "Undo" (`src/app/undo.ts`): it restores the revision before, refuses after another change, and is not offered when the save changed a secret |
 | Notices | See Notifications |
 
 ## Notifications

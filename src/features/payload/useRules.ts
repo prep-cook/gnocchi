@@ -11,7 +11,8 @@ export function useRules() {
   const write = useConfigWrite(action);
   const change = async (kind: Kind, next: (rules: Rule[]) => Rule[], success: string) => {
     const { data } = config;
-    return !!data && write(rulesPath(kind), () => next(rulesOf(data, kind)), success);
+    if (!data) return false;
+    return write(rulesPath(kind), () => next(rulesOf(data, kind)), success, undefined, true);
   };
   return { config, action, rows: config.data && rowsOf(config.data), change };
 }

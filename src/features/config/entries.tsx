@@ -1,9 +1,11 @@
 // The server's settings as the rows of the settings dialog.
 import { Button } from "@astryxdesign/core/Button";
+import { icons } from "../../components/icons.ts";
 import type { SettingsEntry, SettingsGroup } from "../../app/settings/SettingsRows.tsx";
 import { hinted, jsonSections } from "../../i18n/config.ts";
 import { t } from "../../lib/i18n.ts";
 import { strategies, strategyHelp } from "../../lib/routing.ts";
+import { ExportButton, ImportButton } from "./Backup.tsx";
 import { SettingControl } from "./SettingControl.tsx";
 import { sectionIcons, settingIcons } from "./settingIcons.ts";
 import { cards, settingId, settingsOf, shown, type Group, type Setting } from "./settings.ts";
@@ -45,6 +47,27 @@ export const settingsGroups = (group: Group, draft: SettingsDraft): SettingsGrou
     title: t(`config.card.${card}`),
     entries: settingsOf(card).map((setting) => entryOf(setting, draft)),
   }));
+
+/** The configuration as a file. */
+export const backupGroup = (): SettingsGroup => ({
+  title: t("config.card.backup"),
+  entries: [
+    {
+      id: "export",
+      title: t("config.backup.exportTitle"),
+      hint: t("config.backup.exportHint"),
+      icon: icons.download,
+      control: <ExportButton />,
+    },
+    {
+      id: "import",
+      title: t("config.backup.importTitle"),
+      hint: t("config.backup.importHint"),
+      icon: icons.upload,
+      control: <ImportButton />,
+    },
+  ],
+});
 
 /** The config key of each section without controls. */
 export const jsonPaths = {

@@ -64,6 +64,8 @@ export default {
     "logs.request.title": "请求日志",
     "logs.request.what": "请求日志",
     "logs.request.download": "下载日志",
+    "logs.request.cut": "失败响应仅显示前 {size} kB。",
+    "logs.request.failure": "失败响应",
     "logs.request.copyId": "复制 ID",
     "logs.request.copyFailed": "无法复制 ID。",
     "logs.request.account": "账号",

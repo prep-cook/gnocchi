@@ -62,6 +62,7 @@ export function FormDialog({
   submitLabel,
   busy,
   isSubmitWaiting = false,
+  isDestructive = false,
   onSubmit,
   onClose,
   children,
@@ -70,6 +71,8 @@ export function FormDialog({
   submitLabel: string;
   busy: boolean;
   isSubmitWaiting?: boolean;
+  /** The primary action destroys something, and looks it. */
+  isDestructive?: boolean;
   onSubmit: () => void;
   onClose: () => void;
   children: ReactNode;
@@ -101,7 +104,7 @@ export function FormDialog({
               </StackItem>
               <Button
                 label={submitLabel}
-                variant="primary"
+                variant={isDestructive ? "destructive" : "primary"}
                 isLoading={busy || isSubmitWaiting}
                 onClick={onSubmit}
               />

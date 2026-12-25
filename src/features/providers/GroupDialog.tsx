@@ -9,6 +9,7 @@ import { FormDialog } from "../../components/FormDialog.tsx";
 import { icons } from "../../components/icons.ts";
 import { KeyField } from "../../components/KeyField.tsx";
 import { familyName } from "../../components/keyFamilies.ts";
+import { TestButton, TestResult, useUpstreamKeyTest } from "../../components/UpstreamKeyTest.tsx";
 import { t } from "../../lib/i18n.ts";
 import type { Family, Group } from "../../lib/providerGroups.ts";
 import { joinHan } from "../../lib/words.ts";
@@ -25,6 +26,7 @@ import {
   type GroupDraft,
   type KeyDraft,
 } from "../../lib/groupDraft.ts";
+import { addModels, type KeyInput } from "../../lib/upstreamKey.ts";
 
 const urlMessage = {
   required: () => t("providers.add.urlRequired"),
@@ -43,6 +45,7 @@ const secretMessage = {
 const status = (message?: string) => (message ? { type: "error" as const, message } : undefined);
 
 type Form = {
+  family: Family;
   compat: boolean;
   stored?: Group;
   draft: GroupDraft;
@@ -94,6 +97,57 @@ function EndpointFields({ form, isNew }: { form: Form; isNew: boolean }) {
   );
 }
 
+/** A proxy's address as far as the browser has it: the server masks one that holds a password. */
+const shownProxy = (value: unknown) =>
+  typeof value === "string" && value !== "$secret" ? value : undefined;
+
+/** What a test of one key of the form sends: the typed key, or else the stored one it keeps. */
+function testInput({ family, draft, stored }: Form, key: KeyDraft): KeyInput {
+  const kept = key.id ? stored?.keys?.find((k) => k["@id"] === key.id) : undefined;
+  return {
+    family,
+    baseUrl: draft.baseUrl,
+    secret: key.secret,
+    stored: kept && { authIndex: kept.auth_index, baseUrl: stored?.["base-url"] ?? "" },
+    proxyUrl: shownProxy(kept?.["proxy-url"] ?? stored?.["proxy-url"]),
+  };
+}
+
+/** A key field with its test; the listed models go into the model field, where the form has one. */
+function TestedKeyField({
+  form,
+  index,
+  label,
+  onChange,
+}: {
+  form: Form;
+  index: number;
+  label: string;
+  onChange: (secret: string) => void;
+}) {
+  const key = form.draft.keys[index];
+  const failure = form.errors.keys?.[index].secret;
+  const test = useUpstreamKeyTest(testInput(form, key));
+  const hasModelField = form.compat || !!form.stored;
+  const use = (models: string[]) =>
+    form.change({ models: addModels(form.draft.models, models, "\n") });
+  return (
+    <VStack gap={2}>
+      <KeyField
+        label={label}
+        kind="new"
+        hasAutoFocus={false}
+        secret={key.secret}
+        failure={failure ? secretMessage[failure]() : ""}
+        onChange={onChange}
+        submit={form.submit}
+        action={<TestButton test={test} />}
+      />
+      <TestResult test={test} onUse={hasModelField ? use : undefined} />
+    </VStack>
+  );
+}
+
 /** One key of the edited group: a new value (empty keeps the stored one), its weight, Remove. */
 function KeyRow({
   form,
@@ -111,14 +165,11 @@ function KeyRow({
   const n = index + 1;
   return (
     <VStack gap={2}>
-      <KeyField
+      <TestedKeyField
+        form={form}
+        index={index}
         label={key.id ? t("providers.edit.keyKept", { n }) : t("providers.edit.keyNew", { n })}
-        kind="new"
-        hasAutoFocus={false}
-        secret={key.secret}
-        failure={errors?.secret ? secretMessage[errors.secret]() : ""}
         onChange={(secret) => onChange({ secret })}
-        submit={form.submit}
       />
       <HStack gap={2} vAlign="end" hAlign="between">
         <TextInput
@@ -243,6 +294,7 @@ export function GroupDialog({
       onClose();
   };
   const form: Form = {
+    family,
     compat,
     stored,
     draft,
@@ -270,14 +322,11 @@ export function GroupDialog({
         {stored ? (
           <EditFields form={form} />
         ) : (
-          <KeyField
+          <TestedKeyField
+            form={form}
+            index={0}
             label={t("providers.add.key")}
-            kind="new"
-            hasAutoFocus={false}
-            secret={draft.keys[0].secret}
-            failure={errors.keys?.[0].secret ? secretMessage[errors.keys[0].secret]() : ""}
             onChange={(secret) => form.change({ keys: [{ ...draft.keys[0], secret }] })}
-            submit={form.submit}
           />
         )}
       </FormLayout>
