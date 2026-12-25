@@ -2,120 +2,19 @@
 // its usage once. Every step checks that its sign-in is still the current one, so an answer for a
 // replaced sign-in or one that was left never moves a newer one.
 import { useCallback, useEffect, useState } from "react";
-import { useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { useQuota } from "../../app/QuotaProvider.tsx";
 import { useSession } from "../../app/Session.tsx";
 import { ApiError } from "../../lib/api/client.ts";
-import type { Credential } from "../../lib/api/credentials.ts";
 import { cancelSignIn, startSignIn, submitCallback } from "../../lib/api/oauth.ts";
 import { label } from "../../lib/credentials.ts";
 import { t } from "../../lib/i18n.ts";
-import type { QuotaReading } from "../../lib/quota.ts";
-import { isForwarded, signedInAccount, signInUrl, type Phase, type Seen } from "./flow.ts";
-import {
-  credentialNames,
-  reason,
-  reloadCredentials,
-  useGone,
-  useSignInStatus,
-  type StatusAnswer,
-} from "./queries.ts";
-
-export type Flow = {
-  id: number;
-  provider: string;
-  url: string;
-  /** The id the server gave the sign-in. */
-  signIn: string;
-  device: boolean;
-  userCode?: string;
-  expiresAt?: number;
-  seen: Seen | null;
-  phase: Phase;
-  /** The server's reason for a failed sign-in. */
-  problem: string;
-  account: Credential | null;
-  /** The usage read this sign-in made; null when none was made. */
-  read: QuotaReading | null;
-  /** When it started. */
-  at: number;
-  /** The server took the pasted address and is finishing the sign-in. */
-  callbackSent: boolean;
-  /** Why the account list could not be reread after the server confirmed; null when it was. */
-  reread: unknown;
-};
-
-type Ctx = {
-  latest: Latest;
-  setFlow: (flow: Flow | null) => void;
-  quota: ReturnType<typeof useQuota>;
-  queryClient: QueryClient;
-};
+import { notify } from "../../lib/notify.ts";
+import { isForwarded, signInUrl } from "./flow.ts";
+import { credentialNames, reason, useGone, useSignInStatus, type StatusAnswer } from "./queries.ts";
+import { commit, confirm, latestFlow, update, type Ctx, type Flow } from "./settle.ts";
 
 let sequence = 0;
-
-/** The current sign-in outside the render, and how often one was left. */
-function latestFlow() {
-  let flow: Flow | null = null;
-  let left = 0;
-  return {
-    get: () => flow,
-    set: (next: Flow | null) => void (flow = next),
-    /** A start reads this first: when it has changed since, the start was left. */
-    timesLeft: () => left,
-    countLeave: () => void (left += 1),
-  };
-}
-type Latest = ReturnType<typeof latestFlow>;
-
-function commit(ctx: Pick<Ctx, "latest" | "setFlow">, next: Flow | null) {
-  ctx.latest.set(next);
-  ctx.setFlow(next);
-}
-
-/** Change the sign-in `id` if it is still the current one; the changed sign-in, else null. */
-function update(ctx: Ctx, id: number, patch: Partial<Flow>) {
-  const flow = ctx.latest.get();
-  if (flow?.id !== id) return null;
-  const next = { ...flow, ...patch };
-  commit(ctx, next);
-  return next;
-}
-
-/** Read the account's usage once and settle the sign-in on the answer. */
-async function verify(ctx: Ctx, id: number, account: Credential | null) {
-  const { quota } = ctx;
-  let read: QuotaReading | null = null;
-  // Within the 2-minute wait a check would hand back a read made for the old token.
-  if (account && quota.canCheck(account) && !quota.wait(account)) {
-    const before = quota.reading(account);
-    await quota.check(account);
-    // Every read stores a new object; an unchanged one means this check made no read.
-    const after = quota.reading(account);
-    if (after !== before) read = after ?? null;
-  }
-  // Only a token the provider rejects is "refused"; the account is connected after any other read.
-  const isRefused = !!read && (read.code === 401 || read.code === 403);
-  update(ctx, id, { phase: isRefused ? "refused" : "ok", account, read });
-}
-
-/**
- * The server confirmed the sign-in: reread the account list, then read the account's usage. When
- * the list cannot be read the account is connected all the same, with the failure and a reread,
- * since the usage checker reads accounts from that list.
- */
-async function confirm(ctx: Ctx, id: number, known: Credential | null) {
-  const flow = update(ctx, id, { phase: "verifying", reread: null });
-  if (!flow) return;
-  let list: Credential[];
-  try {
-    list = (await reloadCredentials(ctx.queryClient)).credentials;
-  } catch (e) {
-    update(ctx, id, { phase: "ok", account: known, reread: e });
-    return;
-  }
-  await verify(ctx, id, known ?? signedInAccount(flow.provider, flow.seen, list));
-}
 
 function onAnswer(ctx: Ctx, id: number, answer: StatusAnswer) {
   const flow = ctx.latest.get();
@@ -125,12 +24,34 @@ function onAnswer(ctx: Ctx, id: number, answer: StatusAnswer) {
   else update(ctx, id, { phase: "error", problem: answer.error });
 }
 
-/** End a sign-in nobody follows any more; only a sign-out waits for the answer. */
-const abandon = (signIn: string) =>
+/** Whether the server cancelled the sign-in; false for one that had already ended. */
+const cancel = (signIn: string) =>
   cancelSignIn(signIn).then(
-    () => undefined,
-    () => undefined,
+    (r) => r.cancelled,
+    (e: unknown) => {
+      if (e instanceof ApiError && e.code === "not_found") return false;
+      throw e;
+    },
   );
+
+/**
+ * End a sign-in nobody follows any more. One that could not be cancelled can still add an account,
+ * so a notice says so and offers to cancel it again (`isAgain`), which then tells how it went.
+ */
+async function abandon(signIn: string, provider: string, isAgain = false): Promise<void> {
+  const values = { provider: label(provider) };
+  try {
+    const isCancelled = await cancel(signIn);
+    if (!isAgain) return;
+    if (isCancelled) notify("success", t("connect.cancel.done", values));
+    else notify("info", t("connect.cancel.ended", values));
+  } catch {
+    notify("error", t("connect.cancel.failed", values), {
+      label: t("connect.cancel.again"),
+      run: () => void abandon(signIn, provider, true),
+    });
+  }
+}
 
 /** Starts a sign-in, and cancels it at once when it was left before the server answered. */
 async function begin(
@@ -146,10 +67,10 @@ async function begin(
     notOnServer();
     throw new Error(t("connect.providers.notOnServer", { provider: label(provider) }));
   });
-  if (!isCurrent()) return abandon(r.id);
+  if (!isCurrent()) return abandon(r.id, provider);
   const url = signInUrl(r.url, location.href);
   if (!url) {
-    void abandon(r.id);
+    void abandon(r.id, provider);
     throw new Error(t("connect.start.unsafe"));
   }
   const now = Date.now();
@@ -196,7 +117,7 @@ function useLeave({ latest, setFlow }: Pick<Ctx, "latest" | "setFlow">) {
     latest.countLeave();
     const left = latest.get();
     commit({ latest, setFlow }, null);
-    if (left?.phase === "wait") return abandon(left.signIn);
+    if (left?.phase === "wait") return abandon(left.signIn, left.provider);
   }, [latest, setFlow]);
   useEffect(() => {
     const stop = beforeSignOut(leave);
@@ -214,6 +135,7 @@ export function useSignIn() {
   const quota = useQuota();
   const [flow, setFlow] = useState<Flow | null>(null);
   const [latest] = useState(latestFlow);
+  const [isStarted, setStarted] = useState(false);
   const [failure, setFailure] = useState("");
   const [gone, addGone] = useGone();
   const ctx: Ctx = { latest, setFlow, quota, queryClient };
@@ -223,6 +145,8 @@ export function useSignIn() {
   );
   return {
     flow,
+    /** False until a sign-in is asked for: a wizard opened by its address alone starts none. */
+    isStarted,
     gone,
     /** Why the last start failed; "" when it did not. */
     failure,
@@ -233,6 +157,7 @@ export function useSignIn() {
     retryStatus: () => void status.refetch(),
     leave: () => void leave(),
     start: async (provider: string) => {
+      setStarted(true);
       setFailure("");
       const left = leave();
       const own = latest.timesLeft();

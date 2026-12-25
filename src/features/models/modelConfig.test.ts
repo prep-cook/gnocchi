@@ -8,11 +8,13 @@ import {
   modelRows,
   modelStepOf,
   readList,
+  retarget,
   ruleRows,
   signedIn,
   stateOf,
   takesAlias,
   wildcard,
+  type AliasTarget,
   type ModelRow,
 } from "./modelConfig.ts";
 
@@ -123,6 +125,28 @@ test("an API key stored as an account file is not a signed-in account", () => {
     { provider: "vertex" },
   ] as never[]);
   assert.deepEqual([...(usable ?? [])], ["codex", "vertex"]);
+});
+
+test("the alias form keeps the provider a model was typed under", () => {
+  const empty: AliasTarget = { model: "" };
+  // Until something is typed the provider may still follow the accounts.
+  assert.equal(retarget(empty, "claude", { model: " " }).channel, undefined);
+  const typed = retarget(empty, "claude", { model: "m" });
+  assert.deepEqual(typed, { channel: "claude", model: "m" });
+  // Taking the model away does not hand the choice back, nor does a later default change it.
+  assert.equal(retarget(typed, "codex", { model: "" }).channel, "claude");
+  assert.equal(retarget(typed, "codex", { model: "n" }).channel, "claude");
+});
+
+test("a new provider in the alias form drops the model", () => {
+  const typed: AliasTarget = { channel: "claude", model: "m" };
+  assert.deepEqual(retarget(typed, "claude", { channel: "codex" }), {
+    channel: "codex",
+    model: "",
+  });
+  // One that a row opened the form with was never typed, and goes too.
+  assert.equal(retarget({ model: "m" }, "claude", { channel: "codex" }).model, "");
+  assert.deepEqual(retarget(typed, "claude", { channel: "claude" }), typed);
 });
 
 test("the alias form saves nothing while the accounts load, and any family when they cannot be read", () => {

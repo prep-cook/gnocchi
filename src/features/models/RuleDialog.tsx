@@ -11,9 +11,11 @@ import {
   aliasStart,
   channels,
   isChannel,
+  retarget,
   takesAlias,
   type Alias,
   type AliasProblems,
+  type AliasTarget,
   type Channel,
 } from "./modelConfig.ts";
 
@@ -77,9 +79,9 @@ export function AliasDialog({
   add: (channel: Channel, alias: Alias) => Promise<boolean>;
   onClose: () => void;
 }) {
-  const [chosen, setChosen] = useState<Channel>();
-  const channel = chosen ?? aliasStart(start, usable);
-  const [model, setModel] = useState(start.model ?? "");
+  const [target, setTarget] = useState<AliasTarget>({ model: start.model ?? "" });
+  const { model } = target;
+  const channel = target.channel ?? aliasStart(start, usable);
   const [alias, setAlias] = useState("");
   const [problems, setProblems] = useState<AliasProblems>({});
   const submit = async () => {
@@ -100,14 +102,19 @@ export function AliasDialog({
       onClose={onClose}
     >
       <FormLayout>
-        <ProviderField value={channel} onChange={setChosen} usable={usable} />
+        <ProviderField
+          value={channel}
+          onChange={(next) => {
+            setTarget((was) => retarget(was, channel, { channel: next }));
+            setProblems({});
+          }}
+          usable={usable}
+        />
         <TextInput
           label={t("models.col.model")}
           value={model}
           onChange={(value) => {
-            setModel(value);
-            // A model keeps the provider it was typed under, though the accounts arrive later.
-            setChosen(channel);
+            setTarget((was) => retarget(was, channel, { model: value }));
             setProblems((p) => ({ ...p, name: undefined }));
           }}
           onEnter={() => void submit()}

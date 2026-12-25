@@ -58,6 +58,22 @@ export const takesAlias = (
   isLoading: boolean,
 ) => !isLoading && (!usable || usable.has(channel));
 
+/** What the alias form names: a model, and the provider once one is chosen or a model typed. */
+export type AliasTarget = { channel?: Channel; model: string };
+
+/** Another provider drops the model; a model keeps the provider it was typed under, `shown`. */
+export function retarget(
+  target: AliasTarget,
+  shown: Channel,
+  change: { channel: Channel } | { model: string },
+): AliasTarget {
+  if ("channel" in change)
+    return { channel: change.channel, model: change.channel === shown ? target.model : "" };
+  return change.model.trim()
+    ? { channel: target.channel ?? shown, ...change }
+    : { ...target, ...change };
+}
+
 export type AliasProblems = { name?: "required"; alias?: "required" | "duplicate" | "same" };
 
 /**

@@ -1,13 +1,16 @@
 // "Add an account", a wizard of three steps: choose the provider, approve on its page or fill in
 // what it gave, the result. Opened for one provider (`connect=<provider>`) it leaves the first step
-// out. A sign-in moves on by itself when the provider answers, so that step has no button for it.
+// out; a press has then asked for the sign-in, a reload of the address has not. A sign-in moves on
+// by itself when the provider answers, so that step has no button for it.
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Icon } from "@astryxdesign/core/Icon";
 import { VStack } from "@astryxdesign/core/Layout";
+import { forgetPress, isPressed } from "../../app/connectEntry.ts";
 import { useHashParams } from "../../app/useHashRoute.ts";
 import { icons } from "../../components/icons.ts";
+import { familyName } from "../../components/keyFamilies.ts";
 import { useAvailable } from "../../app/useAvailable.ts";
 import { providerIcon } from "../../components/ProviderIcon.tsx";
 import { ReadError } from "../../components/ReadError.tsx";
@@ -16,8 +19,10 @@ import { routes } from "../../lib/api/routes.ts";
 import { label } from "../../lib/credentials.ts";
 import { t } from "../../lib/i18n.ts";
 import { canConnect, signInProviders } from "../../lib/signInProviders.ts";
+import { joinHan } from "../../lib/words.ts";
 import { roles } from "../../themes/site/roles.ts";
 import { FileFields, KeyFields } from "./Fields.tsx";
+import { keyFamily } from "./keyForm.ts";
 import { signInOutcome, type Outcome } from "./outcome.ts";
 import { useKeyForm, type KeyFormState } from "./useKeyForm.ts";
 import { useSignIn, type SignIn } from "./useSignIn.ts";
@@ -67,12 +72,15 @@ function outcomeOf(
 /** The wizard's state: the way chosen, the step it is at, and the moves between steps. */
 function useConnect() {
   const [params] = useHashParams();
-  const [from] = useState(() =>
-    params.connect && canConnect(params.connect) ? params.connect : null,
-  );
+  const [family] = useState(() => keyFamily(params.connect));
+  const [from] = useState(() => {
+    if (family) return KEY;
+    return params.connect && canConnect(params.connect) ? params.connect : null;
+  });
+  const [isAsked] = useState(() => isPressed(from));
   const signIn = useSignIn();
   const vertex = useVertexImport();
-  const keys = useKeyForm();
+  const keys = useKeyForm(family);
   const ways = useWays(signIn.gone);
   const all = [...ways.signIns, ...ways.others];
   const [picked, setPicked] = useState(from ?? all[0]);
@@ -86,7 +94,8 @@ function useConnect() {
     if (isSignIn(way)) void signIn.start(way);
   };
   useEffect(() => {
-    if (from && isSignIn(from)) void signIn.start(from);
+    forgetPress();
+    if (isAsked && from && isSignIn(from)) void signIn.start(from);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, for the provider it opened with
   }, []);
 
@@ -207,6 +216,12 @@ function stepsOf({ from, way }: Connecting) {
   return [...(from ? [] : [t("connect.step.provider")]), second, t("connect.step.result")];
 }
 
+function titleOf({ from, keys }: Connecting) {
+  if (from === KEY)
+    return joinHan(t("connect.page.titleKey", { provider: familyName(keys.form.family) }));
+  return from ? t("connect.page.titleFor", { provider: nameOf(from) }) : t("connect.page.title");
+}
+
 /** Focus stays in the wizard when the button that had it is gone: it goes to the step's own. */
 function useLead(moment: string) {
   const lead = useRef<HTMLButtonElement>(null);
@@ -224,9 +239,7 @@ export function Connect({ onClose }: { onClose: () => void }) {
   const next = nextOf(connecting, close);
   return (
     <Wizard
-      title={
-        from ? t("connect.page.titleFor", { provider: nameOf(from) }) : t("connect.page.title")
-      }
+      title={titleOf(connecting)}
       label={t("connect.step.label")}
       steps={stepsOf(connecting)}
       at={from ? step - 1 : step}

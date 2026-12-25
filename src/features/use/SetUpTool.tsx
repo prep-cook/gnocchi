@@ -13,6 +13,7 @@ import { icons } from "../../components/icons.ts";
 import { providerIcon } from "../../components/ProviderIcon.tsx";
 import { ReadError } from "../../components/ReadError.tsx";
 import { Choices, Wizard } from "../../components/Wizard.tsx";
+import { keyName } from "../../lib/clientKeys.ts";
 import { flag } from "../../lib/firstRun.ts";
 import { t } from "../../lib/i18n.ts";
 import { tools } from "../../lib/toolSetup.ts";
@@ -62,6 +63,13 @@ function useSetUp() {
     next: () => void next(),
     tool: toolFromParam(params.tool),
     onTool: (tool: string) => setParams({ tool: toolParam(tool as Tool) }, "replace"),
+    /** The address names a key that was revoked. */
+    isKeyGone: !!params.key && !choice.id,
+    onKey: (key: string) => {
+      setParams({ key }, "replace");
+      // What the later steps show belongs to the key that is gone.
+      setStep(0);
+    },
     choice,
     result,
     isFailed,
@@ -70,8 +78,8 @@ function useSetUp() {
 
 type SetUp = ReturnType<typeof useSetUp>;
 
-/** Why no step can go on: the keys could not be read, or there is none. */
-function blockerOf({ query }: SetUp) {
+/** Why no step can go on: the keys could not be read, there is none, or the one named is gone. */
+function blockerOf({ query, isKeyGone, onKey }: SetUp) {
   if (query.isError)
     return (
       <ReadError error={query.error} what={t("use.page.what")} retry={() => void query.refetch()} />
@@ -84,6 +92,26 @@ function blockerOf({ query }: SetUp) {
         description={t("keys.empty.description")}
         headingLevel={roles.heading.card}
       />
+    );
+  if (query.data && isKeyGone)
+    return (
+      <VStack gap={5}>
+        <EmptyState
+          icon={<Icon icon={icons.keys} size="lg" />}
+          title={t("use.gone.title")}
+          headingLevel={roles.heading.card}
+        />
+        <Choices
+          title={t("use.gone.choose")}
+          items={query.data.resources.map((key, i) => ({
+            id: key.id,
+            name: keyName(key, i),
+            icon: icons.keys,
+          }))}
+          chosen=""
+          onChoose={onKey}
+        />
+      </VStack>
     );
   return null;
 }

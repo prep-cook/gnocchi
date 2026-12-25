@@ -1,0 +1,52 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { Credential } from "../../lib/api/credentials.ts";
+import type { Ctx, Flow } from "./settle.ts";
+
+// Load the API boundary only after supplying the page address it reads at module initialization.
+Object.assign(globalThis, { location: { href: "http://cpa.test/management.html" } });
+const { commit, confirm, latestFlow } = await import("./settle.ts");
+
+const added = { name: "new.json", type: "claude", provider: "claude" } as Credential;
+const flow = { id: 1, provider: "claude", phase: "wait", seen: new Map() } as unknown as Flow;
+
+/** A confirmed sign-in whose account list is still on its way, and the accounts it had checked. */
+function confirming() {
+  const checked: string[] = [];
+  let answer = () => {};
+  const list = new Promise<{ credentials: Credential[] }>((resolve) => {
+    answer = () => resolve({ credentials: [added] });
+  });
+  const ctx = {
+    latest: latestFlow(),
+    setFlow: () => undefined,
+    queryClient: { fetchQuery: () => list },
+    quota: {
+      canCheck: () => true,
+      wait: () => 0,
+      reading: () => undefined,
+      check: (a: Credential) => Promise.resolve(checked.push(a.name)),
+    },
+  } as unknown as Ctx;
+  commit(ctx, flow);
+  const done = confirm(ctx, flow.id, null);
+  return { ctx, checked, done, answer };
+}
+
+test("a confirmed sign-in names the new account and reads its usage once", async () => {
+  const { ctx, checked, done, answer } = confirming();
+  answer();
+  await done;
+  assert.deepEqual(checked, ["new.json"]);
+  assert.equal(ctx.latest.get()?.phase, "ok");
+  assert.equal(ctx.latest.get()?.account, added);
+});
+
+test("a wizard closed while the accounts are reread has nothing checked", async () => {
+  const { ctx, checked, done, answer } = confirming();
+  commit(ctx, null);
+  answer();
+  await done;
+  assert.deepEqual(checked, []);
+  assert.equal(ctx.latest.get(), null);
+});

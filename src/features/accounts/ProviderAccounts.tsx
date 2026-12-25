@@ -18,6 +18,7 @@ import { t } from "../../lib/i18n.ts";
 import { layout } from "../../themes/site/layout.ts";
 import { roles } from "../../themes/site/roles.ts";
 import { AccountDetails } from "./AccountDetails.tsx";
+import { useHeldDraft } from "./AccountFields.tsx";
 import { AccountTable, columnsOf } from "./AccountTable.tsx";
 import {
   accountsHref,
@@ -48,6 +49,8 @@ function useProviderAccounts(provider: string) {
   if (hashes !== picked) setPicked(hashes);
   const query = params.q ?? "";
   const own = rows.filter((r) => r.provider === provider);
+  const open = own.find((r) => r.id === openId);
+  const held = useHeldDraft(open);
   const close = () => {
     location.hash = accountsHref(provider, query);
   };
@@ -60,7 +63,7 @@ function useProviderAccounts(provider: string) {
     ...{ query, close, onDeleted },
     setQuery: (q: string) => setParams({ q: q || undefined }, "replace"),
     shown: own.filter((r) => matches(r, query)),
-    open: own.find((r) => r.id === openId),
+    ...{ open, held },
   };
 }
 
@@ -137,7 +140,7 @@ export function ProviderAccounts({
 }) {
   const page = useProviderAccounts(provider);
   const connect = useConnectAccount();
-  const { credentials, open, close } = page;
+  const { credentials, open, held, close } = page;
   return (
     <PageFrame
       title={title}
@@ -150,9 +153,12 @@ export function ProviderAccounts({
         </VStack>
       }
       panel={
-        open && {
+        open &&
+        held && {
           label: t("accounts.panel.label", { name: open.name }),
-          content: <AccountDetails key={open.id} {...page} row={open} onClose={close} />,
+          content: (
+            <AccountDetails key={open.id} {...page} row={open} held={held} onClose={close} />
+          ),
           onClose: close,
         }
       }

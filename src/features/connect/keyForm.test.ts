@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { newGroup } from "../../lib/groupDraft.ts";
-import { draftOf, emptyForm, errorsOf, type KeyForm } from "./keyForm.ts";
+import { changeForm, draftOf, emptyForm, errorsOf, keyFamily, type KeyForm } from "./keyForm.ts";
 
 const filled: KeyForm = {
   family: "openai-compatibility",
@@ -37,4 +37,16 @@ test("an OpenAI-compatible provider needs every field", () => {
     models: "required",
     keys: [{ secret: "required" }],
   });
+});
+
+test("another provider starts with an empty form, so no secret or endpoint goes to it", () => {
+  assert.deepEqual(changeForm(filled, { family: "claude" }), { ...emptyForm, family: "claude" });
+  assert.deepEqual(changeForm(filled, { family: filled.family }), filled);
+  assert.deepEqual(changeForm(filled, { secret: "sk-2" }), { ...filled, secret: "sk-2" });
+});
+
+test("the key form opens for a provider that has keys and no sign-in", () => {
+  assert.equal(keyFamily("gemini"), "gemini");
+  for (const other of ["claude", "vertex", "kimi", "nobody", undefined])
+    assert.equal(keyFamily(other), undefined, other ?? "none");
 });

@@ -148,7 +148,7 @@ export function fieldPatch(saved: FieldValues, values: FieldValues): CredentialF
 }
 
 /** The fields form: what is typed, and the account whose document it was filled from. */
-type Draft = { account: Credential; values: FieldValues };
+export type Draft = { account: Credential; values: FieldValues };
 
 export const draftOf = (account: Credential): Draft => ({ account, values: fieldsOf(account) });
 

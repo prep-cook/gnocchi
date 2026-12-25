@@ -13,6 +13,8 @@ export default {
 
     "use.choose.title": "Which tool do you want to set up?",
 
+    "use.gone.title": "This key no longer exists",
+    "use.gone.choose": "Choose another key",
     "use.settings.model": "Model",
     "use.settings.noModels": "No models yet. Connect an account first.",
     "use.settings.modelsFailed": "Could not list the models. The next step tests the key.",

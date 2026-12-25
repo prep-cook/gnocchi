@@ -19,7 +19,7 @@ import { t } from "../../lib/i18n.ts";
 import { quotaErrorText } from "../../lib/quota.ts";
 import { canConnect } from "../../lib/signInProviders.ts";
 import { roles } from "../../themes/site/roles.ts";
-import { AccountFields } from "./AccountFields.tsx";
+import { AccountFields, type HeldDraft } from "./AccountFields.tsx";
 import { AccountMenu, quotaCheck, type AccountProps } from "./AccountMenu.tsx";
 
 /** Every window the provider reported, or why there is none. */
@@ -80,7 +80,11 @@ function Actions(props: AccountProps) {
   );
 }
 
-export function AccountDetails({ onClose, ...props }: AccountProps & { onClose: () => void }) {
+export function AccountDetails({
+  held,
+  onClose,
+  ...props
+}: AccountProps & { held: HeldDraft; onClose: () => void }) {
   const { row, writes, now } = props;
   const message = row.view.ready ? "" : upstreamMessage(row.account);
   return (
@@ -105,7 +109,7 @@ export function AccountDetails({ onClose, ...props }: AccountProps & { onClose: 
           {message && <UpstreamReply message={message} />}
           <Quota {...props} />
           <Divider />
-          <AccountFields row={row} writes={writes} />
+          <AccountFields row={row} writes={writes} held={held} />
         </VStack>
       }
       onClose={onClose}

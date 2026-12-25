@@ -181,6 +181,15 @@ test("a key with spaces and a weight out of range are errors at their field", ()
   assert.deepEqual(draftErrors(draft("k", "0"), false), {});
 });
 
+test("a new key keeps its own row when one before it is removed or the group is read again", () => {
+  const group = stored();
+  const [first, second] = [newKeyDraft(), newKeyDraft()];
+  assert.notEqual(first.row, second.row);
+  const left = { ...draftOf(group), keys: [...draftOf(group).keys, { ...second, secret: "k" }] };
+  assert.equal(rebaseDraft(group, stored(), left).keys.at(-1)?.row, second.row);
+  assert.deepEqual(applyDraft(group, draftOf(group), left).keys?.at(-1), { "api-key": "k" });
+});
+
 test("models are one per line, with an optional name of their own", () => {
   assert.deepEqual(parseModels("a\n\n b = c \nd=d"), [
     { name: "a" },

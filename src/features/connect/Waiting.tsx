@@ -15,7 +15,8 @@ import { notify } from "../../lib/notify.ts";
 import { span } from "../../lib/time.ts";
 import { roles } from "../../themes/site/roles.ts";
 import { isWebAddress, owner } from "./flow.ts";
-import type { Flow, SignIn } from "./useSignIn.ts";
+import type { Flow } from "./settle.ts";
+import type { SignIn } from "./useSignIn.ts";
 
 /** Copies `text`; the icon turns into a check, so only a copy that failed gets a toast. */
 function useCopy(text: string, copied: string) {
@@ -93,19 +94,11 @@ function progress(flow: Flow | null, polledAt: number) {
     : t("connect.wait.codeExpired");
 }
 
-/** Step 2 of a sign-in: the provider's page to approve on, and what is waited for. */
-export function Waiting({
-  provider,
-  signIn,
-  lead,
-}: {
-  provider: string;
-  signIn: SignIn;
-  lead: Ref<HTMLButtonElement>;
-}) {
-  const { flow, statusError } = signIn;
-  const copyLink = useCopy(flow?.url ?? "", t("connect.wait.linkCopied"));
-  const isWaiting = flow?.phase === "wait";
+type WaitingProps = { provider: string; signIn: SignIn; lead: Ref<HTMLButtonElement> };
+
+/** Step 2 of a sign-in: the provider's page to approve on, once it is asked for. */
+export function Waiting(props: WaitingProps) {
+  const { provider, signIn, lead } = props;
   return (
     <VStack gap={5}>
       <VStack gap={1}>
@@ -113,9 +106,32 @@ export function Waiting({
           {t("connect.wait.title", { owner: owner(provider) })}
         </Heading>
         <Text color="secondary">
-          {flow?.userCode ? t("connect.wait.enterCode") : t("connect.wait.approve")}
+          {signIn.flow?.userCode ? t("connect.wait.enterCode") : t("connect.wait.approve")}
         </Text>
       </VStack>
+      {signIn.isStarted ? (
+        <SignInPage {...props} />
+      ) : (
+        <HStack>
+          <Button
+            ref={lead}
+            label={t("connect.wait.get")}
+            variant="primary"
+            onClick={() => void signIn.start(provider)}
+          />
+        </HStack>
+      )}
+    </VStack>
+  );
+}
+
+/** The link to the provider's page, and what is waited for. */
+function SignInPage({ signIn, lead }: WaitingProps) {
+  const { flow, statusError } = signIn;
+  const copyLink = useCopy(flow?.url ?? "", t("connect.wait.linkCopied"));
+  const isWaiting = flow?.phase === "wait";
+  return (
+    <>
       {flow?.userCode && <UserCode code={flow.userCode} />}
       <HStack gap={2} wrap="wrap">
         <Button
@@ -141,6 +157,6 @@ export function Waiting({
         </HStack>
       )}
       {isWaiting && !flow.device && <PasteAddress signIn={signIn} />}
-    </VStack>
+    </>
   );
 }

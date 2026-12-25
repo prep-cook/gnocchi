@@ -6,27 +6,55 @@ import { NumberInput } from "@astryxdesign/core/NumberInput";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useUnsavedChanges } from "../../app/useHashRoute.ts";
 import { useAvailable } from "../../app/useAvailable.ts";
+import type { Row } from "../../lib/accountRows.ts";
 import { updateCredential } from "../../lib/api/credentials.ts";
 import { routes } from "../../lib/api/routes.ts";
 import { t } from "../../lib/i18n.ts";
 import type { AccountProps } from "./AccountMenu.tsx";
 import { isStale } from "./batch.ts";
-import { draftOf, draftPatch, redraft, type FieldValues } from "./rows.ts";
+import { draftOf, draftPatch, redraft, type Draft, type FieldValues } from "./rows.ts";
 
-type Props = Pick<AccountProps, "row" | "writes">;
+const isEdited = (draft: Draft) => Object.keys(draftPatch(draft)).length > 0;
 
-function useDraft({ row, writes }: Props) {
-  const [draft, setDraft] = useState(() => draftOf(row.account));
-  const [seen, setSeen] = useState(row.account.document_hash);
+/** `opened` tells one opening of an account from the next; `seen` is the document last listed. */
+type Held = { id: string; opened: symbol; seen: string | undefined; draft: Draft };
+const hold = ({ id, account }: Row): Held => ({
+  ...{ id, opened: Symbol("opened"), seen: account.document_hash },
+  draft: draftOf(account),
+});
+
+/**
+ * The form of the open account. The page keeps it, since the side panel and the phone's sheet each
+ * mount fields of their own, and what is typed outlives the change from one to the other.
+ */
+export function useHeldDraft(row: Row | undefined) {
+  const [held, setHeld] = useState(() => row && hold(row));
+  if (held?.id !== row?.id) setHeld(row && hold(row));
+  else if (held && row && held.seen !== row.account.document_hash)
+    // An untouched form follows the list; an edited one keeps the document it was filled from.
+    setHeld({
+      ...held,
+      seen: row.account.document_hash,
+      draft: isEdited(held.draft) ? held.draft : draftOf(row.account),
+    });
+  useUnsavedChanges(!!held && isEdited(held.draft));
+  if (!held) return undefined;
+  return {
+    draft: held.draft,
+    /** An answer that comes after the account was closed changes no later opening. */
+    setDraft: (next: (draft: Draft) => Draft) =>
+      setHeld((h) => (h?.opened === held.opened ? { ...h, draft: next(h.draft) } : h)),
+  };
+}
+
+export type HeldDraft = NonNullable<ReturnType<typeof useHeldDraft>>;
+
+type Props = Pick<AccountProps, "row" | "writes"> & { held: HeldDraft };
+
+function useFields({ row, writes, held }: Props) {
+  const { draft, setDraft } = held;
   const { values } = draft;
   const edits = draftPatch(draft);
-  const isDirty = Object.keys(edits).length > 0;
-  useUnsavedChanges(isDirty);
-  // An untouched form follows the list; an edited one keeps the document it was filled from.
-  if (seen !== row.account.document_hash) {
-    setSeen(row.account.document_hash);
-    if (!isDirty) setDraft(draftOf(row.account));
-  }
   const set = (changes: Partial<FieldValues>) =>
     setDraft((d) => ({ ...d, values: { ...d.values, ...changes } }));
   const save = () =>
@@ -47,12 +75,13 @@ function useDraft({ row, writes }: Props) {
       },
       t("accounts.done.saved"),
     );
-  return { values, set, save, isDirty };
+  return { values, set, save, isDirty: isEdited(draft) };
 }
 
-export function AccountFields({ row, writes }: Props) {
+export function AccountFields(props: Props) {
+  const { row, writes } = props;
   const isAvailable = useAvailable();
-  const { values, set, save, isDirty } = useDraft({ row, writes });
+  const { values, set, save, isDirty } = useFields(props);
   const number = (k: "priority" | "weight" | "request_retry", label: string, hint: string) => (
     <NumberInput
       label={label}

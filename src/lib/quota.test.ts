@@ -72,6 +72,16 @@ test("quota checks: button-driven, one at a time, each account at most once per 
   assert.ok(checker.wait(list[0], Date.now() + 120_000) === 0);
 });
 
+test("a queued check nobody wants any more asks the provider nothing", async () => {
+  const list = [account("unwanted")];
+  const checker = createQuotaChecker({ credentials: () => list });
+  const sent = server.sent.length;
+  await checker.check(list[0], () => false);
+  assert.equal(server.sent.length, sent);
+  assert.equal(checker.pending(list[0]), undefined);
+  assert.equal(checker.wait(list[0]), 0);
+});
+
 test("a refused token keeps its status code next to the last known limits", async () => {
   const list = [
     account("d", {

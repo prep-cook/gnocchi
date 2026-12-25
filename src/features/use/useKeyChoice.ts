@@ -17,8 +17,9 @@ export type KeyChoice = {
 };
 type RevealedKey = { id: string; rev: number; key: string };
 
+/** The key `id` names, and no other in its place when it is gone; the first when none is named. */
 export const selectedClientKey = (keys: ClientKey[] | undefined, id: string | undefined) =>
-  keys?.find((resource) => resource.id === id) ?? keys?.[0];
+  id ? keys?.find((resource) => resource.id === id) : keys?.[0];
 
 export function selectedPlaintext(
   resource: ClientKey | undefined,

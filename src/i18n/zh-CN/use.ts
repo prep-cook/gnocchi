@@ -13,6 +13,8 @@ export default {
 
     "use.choose.title": "要设置哪个工具？",
 
+    "use.gone.title": "这把密钥已不存在",
+    "use.gone.choose": "选择其他密钥",
     "use.settings.model": "模型",
     "use.settings.noModels": "暂无可用模型，请先连接账号。",
     "use.settings.modelsFailed": "无法列出模型，下一步会测试此密钥。",

@@ -3,6 +3,7 @@ export default {
     "accounts.page.what": "accounts",
     "accounts.filters.search": "Search accounts",
     "accounts.actions.upload": "Upload credential files",
+    "accounts.actions.replace": "Replace",
     "accounts.actions.checkQuotas": "Check all quotas",
     "accounts.actions.checkQuota": "Check quota",
     "accounts.actions.checking": "Checking…",
@@ -43,6 +44,9 @@ export default {
     "accounts.confirm.deleteFiles":
       "{count, plural, one {Its file is} other {Their files are}} removed from the server: {files}.",
     "accounts.confirm.fileWith": "{file} ({names})",
+    "accounts.confirm.replaceTitle": "Replace {count, plural, one {# account} other {# accounts}}?",
+    "accounts.confirm.replaceFiles":
+      "Already on the server: {files}. The uploaded files replace their credentials.",
     "accounts.confirm.cooldownTitle": "Clear the local cooldown of {name}?",
     "accounts.confirm.cooldownDetail": "Provider quota is not restored.",
     "accounts.done.saved": "Saved",

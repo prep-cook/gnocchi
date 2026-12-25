@@ -4,15 +4,17 @@
 // about a lasting state (an account cooling) is not sent here: the page renders it from its data
 // and it stays while the state lasts.
 export type NoticeLevel = "success" | "info" | "warning" | "error";
-export type Notice = { id: number; level: NoticeLevel; message: string };
+/** What a toast offers to do about its message; pressing it takes the toast down. */
+type NoticeAction = { label: string; run: () => void };
+export type Notice = { id: number; level: NoticeLevel; message: string; action?: NoticeAction };
 
 const listeners = new Set<(notice: Notice) => void>();
 const dismissers = new Set<(id: number) => void>();
 let next = 0;
 
 /** Shows `message` at its level's place; the returned id can take a toast down again. */
-export function notify(level: NoticeLevel, message: string) {
-  const notice = { id: ++next, level, message };
+export function notify(level: NoticeLevel, message: string, action?: NoticeAction) {
+  const notice = { id: ++next, level, message, action };
   for (const listener of listeners) listener(notice);
   return notice.id;
 }

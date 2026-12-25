@@ -3,9 +3,16 @@ import type { Group, Key, Model } from "./providerGroups.ts";
 
 /**
  * `id` names a stored key: an empty `secret` keeps it, unless `resend` asks for the one that was
- * typed for another URL. A new key has no `id`.
+ * typed for another URL. A new key has no `id`; `row` tells it from the other new ones, whatever
+ * is removed before it.
  */
-export type KeyDraft = { id?: string; secret: string; weight: string; resend?: true };
+export type KeyDraft = {
+  id?: string;
+  row?: number;
+  secret: string;
+  weight: string;
+  resend?: true;
+};
 export type GroupDraft = {
   name: string;
   baseUrl: string;
@@ -17,7 +24,8 @@ export type GroupDraft = {
   hidden?: Record<string, string>;
 };
 
-export const newKeyDraft = (): KeyDraft => ({ secret: "", weight: "" });
+let rows = 0;
+export const newKeyDraft = (): KeyDraft => ({ row: ++rows, secret: "", weight: "" });
 
 /** `name = alias` for a renamed model, the bare name otherwise. */
 export const modelText = (m: Model) =>

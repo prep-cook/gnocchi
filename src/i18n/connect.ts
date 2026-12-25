@@ -2,6 +2,7 @@ export default {
   en: {
     "connect.page.title": "Add an account",
     "connect.page.titleFor": "Add a {provider} account",
+    "connect.page.titleKey": "Add {provider} key",
     "connect.step.label": "Progress of adding an account",
     "connect.step.provider": "Choose a provider",
     "connect.step.authorize": "Authorize",
@@ -24,6 +25,7 @@ export default {
     "connect.wait.enterCode": "Open the sign-in page and enter the code below.",
     "connect.wait.copyCode": "Copy code",
     "connect.wait.codeCopied": "Code copied.",
+    "connect.wait.get": "Get sign-in page",
     "connect.wait.open": "Open sign-in page",
     "connect.wait.copyLink": "Copy link",
     "connect.wait.linkCopied": "Link copied.",
@@ -35,6 +37,12 @@ export default {
     "connect.wait.finishing": "Address sent. Finishing the sign-in…",
     "connect.wait.checking": "Approved. Checking the account…",
     "connect.wait.status": "sign-in status",
+    "connect.cancel.failed":
+      "Could not cancel the {provider} sign-in. It may still complete and add an account.",
+    "connect.cancel.again": "Cancel again",
+    "connect.cancel.done": "{provider} sign-in cancelled",
+    "connect.cancel.ended":
+      "The {provider} sign-in had already ended. Check Accounts to see whether the account was added.",
     "connect.paste.trigger": "Page won’t open after signing in?",
     "connect.paste.label": "Paste that page’s full address",
     "connect.paste.send": "Send",

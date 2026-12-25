@@ -1,4 +1,5 @@
 // The API key step's form, and the key group it adds.
+import { isFamily } from "../../components/keyFamilies.ts";
 import {
   draftErrors,
   newKeyDraft,
@@ -6,6 +7,7 @@ import {
   type GroupDraft,
 } from "../../lib/groupDraft.ts";
 import type { Family } from "../../lib/providerGroups.ts";
+import { canConnect } from "../../lib/signInProviders.ts";
 
 export type KeyForm = {
   family: Family;
@@ -23,6 +25,16 @@ export const emptyForm: KeyForm = {
   secret: "",
   models: "",
 };
+
+/** The provider whose key form `connect=` opens: one that has keys and no step of its own. */
+export const keyFamily = (connect: string | undefined): Family | undefined =>
+  isFamily(connect) && !canConnect(connect) ? connect : undefined;
+
+/** What was typed belongs to the provider it was typed for, so another one starts empty. */
+export const changeForm = (form: KeyForm, changes: Partial<KeyForm>): KeyForm => ({
+  ...(changes.family && changes.family !== form.family ? emptyForm : form),
+  ...changes,
+});
 
 /** Such a provider has no address and no model list of its own, so the form asks for them. */
 export const isCompatible = ({ family }: Pick<KeyForm, "family">) =>

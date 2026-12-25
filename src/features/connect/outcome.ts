@@ -2,7 +2,8 @@
 import { credName, label } from "../../lib/credentials.ts";
 import { t } from "../../lib/i18n.ts";
 import { quotaErrorText } from "../../lib/quota.ts";
-import type { Flow, SignIn } from "./useSignIn.ts";
+import type { Flow } from "./settle.ts";
+import type { SignIn } from "./useSignIn.ts";
 
 export type Outcome = { isFailed: boolean; title: string; description?: string };
 

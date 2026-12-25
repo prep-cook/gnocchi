@@ -158,7 +158,8 @@ export function createQuotaChecker(sources: QuotaSources) {
     }
   }
 
-  function check(a: Credential) {
+  /** `isWanted` is asked when the check's turn comes: whoever asked for it may be gone by then. */
+  function check(a: Credential, isWanted = () => true) {
     const k = quotaKey(a);
     if (wait(a)) return queue;
     const at = epoch;
@@ -167,6 +168,7 @@ export function createQuotaChecker(sources: QuotaSources) {
     return (queue = queue.then(async () => {
       if (at !== epoch) return;
       try {
+        if (!isWanted()) return;
         // Right before the request goes out, the account as it is now must still exist, be
         // checkable and be due; only then is the time stamped.
         const now = sources.credentials().find((x) => quotaKey(x) === k);

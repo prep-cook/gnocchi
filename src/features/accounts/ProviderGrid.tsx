@@ -108,7 +108,7 @@ function ListMenu({ rows, quota }: { rows: Row[]; quota: ReturnType<typeof useQu
           value={[]}
           onChange={(files) => {
             const list = Array.isArray(files) ? files : files ? [files] : [];
-            if (list.length) void writes.upload(list);
+            if (list.length) writes.upload(list);
           }}
         />
       </VStack>
@@ -131,6 +131,7 @@ function ListMenu({ rows, quota }: { rows: Row[]; quota: ReturnType<typeof useQu
           },
         ]}
       />
+      {writes.dialog}
     </>
   );
 }
