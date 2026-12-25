@@ -11,8 +11,8 @@ export function SaveKey({ onSave }: { onSave?: () => void }) {
     latest.current = onSave;
   });
   const save = (event: KeyboardEvent) => {
-    // A key held down must not go through the review as well.
-    if (event.repeat) return;
+    // A key held down must not go through the review as well. The hotkey also matches with Shift.
+    if (event.repeat || event.shiftKey) return;
     const field = document.activeElement;
     // A number field hands over what was typed when it loses the focus, as a press of the button
     // makes it do; the save then sees it.

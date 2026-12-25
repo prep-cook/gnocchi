@@ -95,8 +95,9 @@ export const SHOWN_BYTES = 200_000;
 /** The start of an error log, and whether the file goes on after it. */
 export async function shownPart(file: Blob) {
   if (file.size <= SHOWN_BYTES) return { text: await file.text(), isCut: false };
-  // The cut can fall inside a character, which then decodes to U+FFFD.
-  const text = (await file.slice(0, SHOWN_BYTES).text()).replace(/\uFFFD+$/, "");
+  // `stream` leaves out a character that the cut falls into.
+  const start = await file.slice(0, SHOWN_BYTES).arrayBuffer();
+  const text = new TextDecoder().decode(start, { stream: true });
   return { text, isCut: true };
 }
 

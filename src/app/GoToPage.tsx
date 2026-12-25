@@ -117,14 +117,17 @@ async function accountResults(client: QueryClient, search: string): Promise<Pale
   });
 }
 
-/** The settings and the models a search finds, with the code that lists them. */
-async function listedResults(client: QueryClient, search: string): Promise<PaletteItem[]> {
-  const lists = await import("./paletteLists.ts").catch(() => undefined);
-  if (!lists) return [];
-  return [
-    ...settingItems(lists.settingNames(), search, t("app.palette.settings"), icons.settings),
-    ...modelItems(await lists.modelNames(client), search, t("app.palette.models")),
-  ];
+/** The code that lists settings and models. */
+const paletteLists = () => import("./paletteLists.ts").catch(() => undefined);
+
+async function settingResults(search: string): Promise<PaletteItem[]> {
+  const names = (await paletteLists())?.settingNames() ?? [];
+  return settingItems(names, search, t("app.palette.settings"), icons.settings);
+}
+
+async function modelResults(client: QueryClient, search: string): Promise<PaletteItem[]> {
+  const names = (await (await paletteLists())?.modelNames(client)) ?? [];
+  return modelItems(names, search, t("app.palette.models"));
 }
 
 function paletteItem({ label, auxiliaryData: { icon, provider } = { group: "" } }: PaletteItem) {
@@ -154,9 +157,22 @@ function useSource(): SearchSource<PaletteItem> {
       search: async (text, context) => {
         const found = await pages.search(text);
         if (text.trim().length < 2) return found;
-        context?.update(found);
-        const more = await Promise.all([listedResults(client, text), accountResults(client, text)]);
-        return [...found, ...more.flat()];
+        // Each kind shows as soon as it is there: a slow list does not hold back the others.
+        const kinds: PaletteItem[][] = [found];
+        const all = () => kinds.flat();
+        context?.update(all());
+        const looksUp = [
+          settingResults(text),
+          modelResults(client, text),
+          accountResults(client, text),
+        ];
+        await Promise.all(
+          looksUp.map(async (kind, i) => {
+            kinds[i + 1] = await kind;
+            context?.update(all());
+          }),
+        );
+        return all();
       },
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- locale changes what t() returns

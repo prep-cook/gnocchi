@@ -116,4 +116,6 @@ test("an error log is shown whole up to the limit, and cut after it", async () =
 test("a cut inside a character leaves no broken one behind", async () => {
   const { text } = await shownPart(new Blob([`x${"帳".repeat(SHOWN_BYTES / 2)}`]));
   assert.match(text, /^x帳+$/);
+  const own = await shownPart(new Blob(["x".repeat(SHOWN_BYTES - 3), "\uFFFD", "more"]));
+  assert.equal(own.text.at(-1), "\uFFFD");
 });
