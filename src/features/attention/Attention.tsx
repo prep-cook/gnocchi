@@ -1,11 +1,12 @@
 // "Needs handling": what only a person can bring back, from the incident-console template. The
 // accounts and the provider key groups are listed with why and one button each; what recovers by
 // itself, runs low or was switched off by the operator is not here. The details stand beside the
-// list, on the first row until another is chosen; on a phone a row opens them as a sheet.
+// list, on the first row until another is chosen; on a phone a row opens them as a sheet. Each group
+// has a card of its own, as two lists share the page.
 import { useRef } from "react";
-import * as stylex from "@stylexjs/stylex";
 import { useAppShellMobile } from "@astryxdesign/core/AppShell";
 import { Button } from "@astryxdesign/core/Button";
+import { Card } from "@astryxdesign/core/Card";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Icon, type IconProps } from "@astryxdesign/core/Icon";
 import { VStack } from "@astryxdesign/core/Layout";
@@ -27,9 +28,6 @@ import { DetailsShape, ItemDetails } from "./ItemDetails.tsx";
 import { fixOf, type Item } from "../../lib/attention.ts";
 import { useAccountFix } from "./useAccountFix.tsx";
 import { markOf, nameOf, reasonOf } from "./words.ts";
-
-// The rows reach past the page's line by their own inset, so their icons and buttons stand on it.
-const styles = stylex.create({ flush: { marginInline: "calc(-1 * var(--spacing-2))" } });
 
 const SectionTitle = ({ icon, title }: { icon: IconProps["icon"]; title: string }) => (
   <Titled icon={icon}>
@@ -69,19 +67,21 @@ function Rows({
   return (
     <VStack gap={2}>
       <SectionTitle icon={icon} title={title} />
-      <List density="balanced" hasDividers xstyle={styles.flush}>
-        {items.map((item) => (
-          <ListItem
-            key={item.id}
-            label={nameOf(item)}
-            description={reasonOf(item)}
-            startContent={<Icon icon={providerIcon(markOf(item))} size="md" />}
-            endContent={<RowButton item={item} onOpen={onOpen} />}
-            isSelected={item.id === openId}
-            onClick={() => onOpen(item.id)}
-          />
-        ))}
-      </List>
+      <Card padding={0} width="100%">
+        <List density="spacious" hasDividers>
+          {items.map((item) => (
+            <ListItem
+              key={item.id}
+              label={nameOf(item)}
+              description={reasonOf(item)}
+              startContent={<Icon icon={providerIcon(markOf(item))} size="md" />}
+              endContent={<RowButton item={item} onOpen={onOpen} />}
+              isSelected={item.id === openId}
+              onClick={() => onOpen(item.id)}
+            />
+          ))}
+        </List>
+      </Card>
     </VStack>
   );
 }
@@ -92,19 +92,21 @@ const shapes = ["a", "b", "c", "d"];
 const LoadingRows = () => (
   <VStack gap={2} role="status" aria-busy aria-label={t("attention.page.loading")}>
     <SectionTitle icon={icons.accounts} title={t("attention.list.accounts")} />
-    <List density="balanced" hasDividers xstyle={styles.flush}>
-      {shapes.map((id, i) => (
-        <ListItem
-          key={id}
-          label={<LineSkeleton role="body" index={i} />}
-          description={<LineSkeleton role="supporting" index={i} />}
-          startContent={<Bone width={layout.smallIcon} height={layout.smallIcon} radius={2} />}
-          endContent={
-            <Bone width={layout.valueSkeleton.width} height={layout.rowControl} radius={2} />
-          }
-        />
-      ))}
-    </List>
+    <Card padding={0} width="100%">
+      <List density="spacious" hasDividers>
+        {shapes.map((id, i) => (
+          <ListItem
+            key={id}
+            label={<LineSkeleton role="body" index={i} />}
+            description={<LineSkeleton role="supporting" index={i} />}
+            startContent={<Bone width={layout.smallIcon} height={layout.smallIcon} radius={2} />}
+            endContent={
+              <Bone width={layout.valueSkeleton.width} height={layout.rowControl} radius={2} />
+            }
+          />
+        ))}
+      </List>
+    </Card>
   </VStack>
 );
 

@@ -113,7 +113,7 @@ Adding an account and setting up a tool are wizards of three steps in one frame 
 - The header is a title row, then the page's tabs, then a list's search and filters, with no divider. It stays while the content scrolls. A warning or an error is the page's own banner.
 - The title row is as tall as a button (32 px) and always one line. Its end holds the secondary controls, then at most one primary action. Where they do not fit, the secondary ones go into a menu; if that is not enough, the primary action shows its short label and keeps the full one as its accessible name (`src/app/useTitleFit.ts`).
 - A title or a card's name has its icon before it (`Titled`).
-- Cards hold a few related facts: a figure, a provider, a group of settings. Lists, tables and logs are flat with hairline dividers.
+- Cards hold a few related facts: a figure, a provider, a group of settings. Lists, tables and logs are flat with hairline dividers. Where a page shows two or more lists (Needs handling), each stands in a card with padding 0 and `spacious` rows.
 - What a row opens is one component, `Details`, always in one order: name, state, one sentence, what can be done, the facts, the record. On a phone it is a bottom sheet.
 - The accounts, the application log and the live requests can be long: `WindowedTable` draws only the rows in view, and the open and focused ones wherever they are.
 
