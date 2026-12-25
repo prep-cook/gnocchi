@@ -11,6 +11,7 @@ import {
   ChartBarDecreasing,
   ChartColumn,
   CircleCheck,
+  CircleDashed,
   CircleGauge,
   Download,
   Hourglass,
@@ -62,9 +63,11 @@ export const icons = {
   server: ServerCog,
   settings: "wrench",
   allClear: "success",
-  // what an account asks for (lib/triage.ts)
+  warning: "warning",
+  // what an account or a key group asks for (lib/triage.ts)
   repair: Wrench,
   waiting: Hourglass,
   lowQuota: CircleGauge,
+  unknown: CircleDashed,
   switchedOff: PowerOff,
 } as const satisfies Record<string, IconProps["icon"]>;

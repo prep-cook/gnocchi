@@ -1,32 +1,32 @@
-// The key groups on the Accounts list's frame (table-inbox): one flat row per group, its family on
-// the second line, every row a doorway to the detail panel (click, Enter or Space; Escape closes
-// it; the arrows, Home and End move between rows), the open row one step past hover. The
-// requests column is as wide as Accounts'; the keys column takes the room that list gives its
-// reasons and quotas. Below the list's stacking width
-// (a phone) each row is one summary cell, as on Accounts. A server holds a handful of groups, so
-// the list is not windowed.
-import { rowStyles } from "../../components/rowStyles.ts";
+// The key groups on the Accounts list's frame (table-inbox): one row per group under the header of
+// what it asks of the operator, its family on the second line, every row a doorway to the detail
+// panel (click, Enter or Space; Escape closes it; the arrows, Home and End move between rows),
+// the open row one step past hover, and at its end the one action that moves the group on. The
+// columns are as wide as Accounts'; below the list's stacking width (a phone) each row is one
+// summary cell, as there. A server holds a handful of groups, so the list is not windowed.
 import { useCallback, useMemo, useState, type ReactNode } from "react";
-import { VStack } from "@astryxdesign/core/Layout";
-import { Skeleton } from "@astryxdesign/core/Skeleton";
+import { Button } from "@astryxdesign/core/Button";
+import { HStack, StackItem, VStack } from "@astryxdesign/core/Layout";
 import { Table, type TableColumn, type TablePlugin } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
+import { GroupHeader } from "../../components/GroupHeader.tsx";
 import { familyName } from "../../components/keyFamilies.ts";
 import { listColumns, type ListShape } from "../../components/listShape.ts";
 import { ListSkeleton } from "../../components/loadingRows.tsx";
 import { ProviderLabel } from "../../components/ProviderIcon.tsx";
 import { RequestSparkline } from "../../components/RequestSparkline.tsx";
 import { isRowItself, onRowKey, rowAt, useReturnFocus } from "../../components/rowKeys.ts";
+import { rowStyles } from "../../components/rowStyles.ts";
 import { StatusLamp } from "../../components/StatusLamp.tsx";
+import { stepName } from "../../components/steps.ts";
 import { TwoLines } from "../../components/TwoLines.tsx";
 import { t } from "../../lib/i18n.ts";
-import { layout } from "../../themes/site/layout.ts";
+import { showOf, type Entry } from "../../lib/providerGroups.ts";
+import type { KeyStep } from "../../lib/triage.ts";
 import { roles } from "../../themes/site/roles.ts";
-import { entryId, type Entry } from "../../lib/providerGroups.ts";
+import type { Item } from "./list.ts";
 import { endpointParts, MiddleText } from "./MiddleText.tsx";
-import { statusOf } from "./words.ts";
-
-type Item = Entry & Record<string, unknown>;
+import { keyWords, reasonOf, statusOf } from "./words.ts";
 
 /**
  * The family, then a custom endpoint, cut in the middle so its last path segment shows. Only a
@@ -57,16 +57,41 @@ function Name({ entry }: { entry: Entry }) {
   );
 }
 
-function Lamp({ entry }: { entry: Entry }) {
-  const s = statusOf(entry);
-  return <StatusLamp status={s.status} label={s.label} />;
+function State({ entry }: { entry: Entry }) {
+  const { status, label } = statusOf(entry);
+  const reason = reasonOf(entry);
+  return (
+    <VStack gap={0.5}>
+      <HStack gap={2} vAlign="center" wrap="nowrap">
+        <StatusLamp status={status} label={label} isLabelHidden />
+        <Text type={roles.textType.body} maxLines={1}>
+          {label}
+        </Text>
+      </HStack>
+      {reason && (
+        <Text type={roles.textType.supporting} color="secondary" maxLines={2} hasTabularNumbers>
+          {reason}
+        </Text>
+      )}
+    </VStack>
+  );
 }
 
-const keyCount = (entry: Entry) => t("providers.table.keys", { count: entry.keys.length });
+function Keys({ entry }: { entry: Entry }) {
+  const [count, failing] = keyWords(entry);
+  return (
+    <TwoLines
+      first={
+        <Text type={roles.textType.body} hasTabularNumbers>
+          {count}
+        </Text>
+      }
+      second={failing}
+    />
+  );
+}
 
-function Requests({ entry, pending }: { entry: Entry; pending: boolean }) {
-  if (pending)
-    return <Skeleton width={layout.valueSkeleton.width} height={layout.valueSkeleton.height} />;
+function Requests({ entry }: { entry: Entry }) {
   if (!entry.traffic)
     return (
       <Text type={roles.textType.supporting} color="secondary">
@@ -76,96 +101,150 @@ function Requests({ entry, pending }: { entry: Entry; pending: boolean }) {
   return <RequestSparkline buckets={entry.traffic} times={entry.traffic.times} />;
 }
 
-/** The phone's summary row: the name and family, then the status, then the keys. */
-function Summary({ entry }: { entry: Entry }) {
+/** What the action at a row's end does. */
+export type RowActions = {
+  open: (entry: Entry) => void;
+  edit: (entry: Entry) => void;
+  /** A write is on its way, and one at a time is sent. */
+  isBusy: boolean;
+};
+
+/** The one step that moves this group on; one that serves, is unknown or switched off has none. */
+function NextStep({ entry, actions }: { entry: Entry; actions: RowActions }) {
+  switch (showOf(entry)) {
+    case "noKeys":
+    case "noModels":
+      return (
+        <Button
+          label={entry.keys.length ? t("providers.row.addModels") : t("keys.page.add")}
+          size="sm"
+          isDisabled={actions.isBusy}
+          onClick={() => actions.edit(entry)}
+        />
+      );
+    case "failing":
+    case "someFailing":
+      return <Button label={t("triage.row.why")} size="sm" onClick={() => actions.open(entry)} />;
+    default:
+      return null;
+  }
+}
+
+/**
+ * The phone's summary row: the name and the state with the action beside them, then the family and
+ * endpoint, then the keys, each on a line of its own.
+ */
+function Summary({ entry, actions }: { entry: Entry; actions: RowActions }) {
   return (
     <VStack gap={0.5}>
-      <Name entry={entry} />
+      <HStack gap={2} vAlign="start" wrap="nowrap">
+        <StackItem size="fill">
+          <VStack gap={0.5}>
+            <Name entry={entry} />
+            <State entry={entry} />
+          </VStack>
+        </StackItem>
+        <StackItem size="static">
+          <NextStep entry={entry} actions={actions} />
+        </StackItem>
+      </HStack>
       <GroupLine entry={entry} />
-      <Lamp entry={entry} />
-      <Text type={roles.textType.supporting} color="secondary" hasTabularNumbers>
-        {keyCount(entry)}
+      <Text type={roles.textType.supporting} color="secondary" maxLines={1} hasTabularNumbers>
+        {keyWords(entry).filter(Boolean).join(t("triage.row.join"))}
       </Text>
     </VStack>
   );
 }
 
-type TableProps = {
-  shown: Entry[];
-  openId: string;
-  onOpen: (entry: Entry) => void;
-  trafficPending: boolean;
-  shape: ListShape;
+/** Each column's width and header, the same for the list and its skeleton. */
+const columns = {
+  group: { width: listColumns.name, header: () => t("providers.table.group") },
+  state: { width: listColumns.state, header: () => t("triage.columns.state") },
+  keys: { width: listColumns.quota, header: () => t("providers.table.key") },
+  requests: { width: listColumns.requests, header: () => t("providers.table.requests") },
+  next: { width: listColumns.next, header: () => t("triage.columns.next") },
+} as const;
+type Key = keyof typeof columns;
+
+const keysOf: Record<ListShape, readonly Key[]> = {
+  wide: ["group", "state", "keys", "requests", "next"],
+  tight: ["group", "state", "keys", "next"],
+  stacked: ["group"],
 };
 
-const headers = {
-  group: () => t("providers.table.group"),
-  status: () => t("providers.table.status"),
-  keys: () => t("providers.table.key"),
-  requests: () => t("providers.table.requests"),
-};
+const headsOf = (shape: ListShape) =>
+  keysOf[shape].map((key) => ({
+    key,
+    header: columns[key].header(),
+    width: shape === "stacked" ? listColumns.stacked : columns[key].width,
+  }));
 
-/** Each column's width for a shape, the same for the list and its skeleton. */
-function widthsOf(shape: ListShape) {
-  if (shape === "stacked") return { group: listColumns.stacked };
-  const widths = {
-    group: listColumns.name,
-    status: listColumns.status,
-    keys: shape === "wide" ? listColumns.keys.wide : listColumns.keys.tight,
-  };
-  return shape === "wide" ? { ...widths, requests: listColumns.requests } : widths;
-}
-
-function columnsOf({ shape, trafficPending }: TableProps): TableColumn<Item>[] {
-  const cells: Record<keyof typeof headers, (e: Entry) => ReactNode> = {
+function columnsOf(shape: ListShape, actions: RowActions): TableColumn<Item>[] {
+  const cells: Record<Key, (entry: Entry) => ReactNode> = {
     group: (e) =>
       shape === "stacked" ? (
-        <Summary entry={e} />
+        <Summary entry={e} actions={actions} />
       ) : (
         <TwoLines first={<Name entry={e} />} second={<GroupLine entry={e} />} />
       ),
-    // No group reason exists beyond its status word, so the second line stays empty.
-    status: (e) => <TwoLines first={<Lamp entry={e} />} second="" />,
-    keys: (e) => (
-      <Text type={roles.textType.body} hasTabularNumbers>
-        {keyCount(e)}
-      </Text>
-    ),
-    requests: (e) => <Requests entry={e} pending={trafficPending} />,
+    state: (e) => <State entry={e} />,
+    keys: (e) => <Keys entry={e} />,
+    requests: (e) => <Requests entry={e} />,
+    next: (e) => <NextStep entry={e} actions={actions} />,
   };
-  return Object.entries(widthsOf(shape)).map(([key, width]) => {
-    const k = key as keyof typeof headers;
-    return { key: k, width, header: headers[k](), renderCell: (e: Item) => cells[k](e) };
-  });
+  return headsOf(shape).map((head): TableColumn<Item> => ({
+    ...head,
+    align: head.key === "next" ? "end" : "start",
+    renderCell: (item) => (item.kind === "entry" ? cells[head.key](item.entry) : null),
+  }));
 }
 
-function useRowPlugin(
-  { openId, onOpen }: TableProps,
-  indexOf: Map<Entry, number>,
-  moveTo: (index: number) => void,
-) {
+type TableProps = {
+  items: Item[];
+  onFold: (step: KeyStep) => void;
+  openId: string;
+  onToggle: (entry: Entry) => void;
+  actions: RowActions;
+  shape: ListShape;
+};
+
+/** The template's row activation, and the headers. */
+function useRowPlugin({ openId, onToggle, onFold }: TableProps, moveTo: (order: number) => void) {
   return useMemo<TablePlugin<Item>>(
     () => ({
       transformBodyRow: (props, item) => {
-        const id = entryId(item);
-        const isOpen = id === openId;
+        if (item.kind === "step")
+          return {
+            ...props,
+            htmlProps: { ...props.htmlProps, "data-step": item.key },
+            children: (
+              <GroupHeader
+                step={item.step}
+                count={item.ids.length}
+                label={t("providers.table.step", {
+                  step: stepName(item.step),
+                  count: item.ids.length,
+                })}
+                isFolded={item.isFolded}
+                onFold={onFold}
+              />
+            ),
+          };
+        const { entry, key, order } = item;
+        const isOpen = key === openId;
         return {
           ...props,
           htmlProps: {
             ...props.htmlProps,
-            "data-index": indexOf.get(item) ?? 0,
-            "data-group": id,
+            "data-index": order,
+            "data-group": key,
             tabIndex: 0,
             "aria-current": isOpen ? true : undefined,
             onClick: (event) => {
-              if (isRowItself(event.target)) onOpen(item);
+              if (isRowItself(event.target)) onToggle(entry);
             },
             onKeyDown: (event) =>
-              onRowKey(
-                event,
-                { index: indexOf.get(item) ?? 0, isOpen, toggle: () => onOpen(item) },
-                moveTo,
-              ),
+              onRowKey(event, { index: order, isOpen, toggle: () => onToggle(entry) }, moveTo),
           },
           xstyle: props.xstyle.concat(
             isOpen ? [rowStyles.clickableRow, rowStyles.activeRow] : rowStyles.clickableRow,
@@ -173,33 +252,39 @@ function useRowPlugin(
         };
       },
     }),
-    [openId, onOpen, indexOf, moveTo],
+    [openId, onToggle, onFold, moveTo],
   );
 }
 
 export function ProviderTable(props: TableProps) {
-  const { shown, openId } = props;
+  const { items, openId, shape, actions } = props;
   const [holder, setHolder] = useState<HTMLElement | null>(null);
-  const indexOf = useMemo(() => new Map(shown.map((e, i) => [e, i])), [shown]);
+  const listed = items.filter((item) => item.kind === "entry").length;
   const moveTo = useCallback(
-    (index: number) => rowAt(holder, Math.max(0, Math.min(shown.length - 1, index)))?.focus(),
-    [holder, shown.length],
+    (order: number) => rowAt(holder, Math.max(0, Math.min(listed - 1, order)))?.focus(),
+    [holder, listed],
   );
-  const reveal = useCallback((id: string) => shown.some((e) => entryId(e) === id), [shown]);
+  // The group's own row, or the header it is folded under.
   const rowOf = useCallback(
-    (id: string) =>
-      holder?.querySelector<HTMLElement>(`tbody tr[data-group="${CSS.escape(id)}"]`) ?? null,
-    [holder],
+    (id: string) => {
+      const folded = items.find((i) => i.kind === "step" && i.isFolded && i.ids.includes(id));
+      const row = folded
+        ? `tr[data-step="${folded.key}"] button`
+        : `tr[data-group="${CSS.escape(id)}"]`;
+      return holder?.querySelector<HTMLElement>(`tbody ${row}`) ?? null;
+    },
+    [holder, items],
   );
+  const reveal = useCallback((id: string) => !!rowOf(id), [rowOf]);
   useReturnFocus(openId, reveal, rowOf);
-  const plugin = useRowPlugin(props, indexOf, moveTo);
+  const plugin = useRowPlugin(props, moveTo);
   const plugins = useMemo(() => ({ rows: plugin }), [plugin]);
   return (
     <VStack gap={0} ref={setHolder}>
       <Table<Item>
-        data={shown}
-        columns={columnsOf(props)}
-        idKey={(e) => entryId(e)}
+        data={items}
+        columns={columnsOf(shape, actions)}
+        idKey="key"
         density={roles.table.density}
         dividers="rows"
         hasHover
@@ -210,12 +295,7 @@ export function ProviderTable(props: TableProps) {
   );
 }
 
-/** The list's shape while the config loads: its columns over the shared skeleton rows. */
-export function ProviderTableSkeleton({ shape }: { shape: ListShape }) {
-  const columns = Object.entries(widthsOf(shape)).map(([key, width]) => ({
-    key,
-    width,
-    header: headers[key as keyof typeof headers](),
-  }));
-  return <ListSkeleton label={t("providers.page.loading")} columns={columns} />;
-}
+/** The list's shape until its first reads have ended: its columns over the shared skeleton rows. */
+export const ProviderTableSkeleton = ({ shape }: { shape: ListShape }) => (
+  <ListSkeleton label={t("providers.page.loading")} isGrouped columns={headsOf(shape)} />
+);

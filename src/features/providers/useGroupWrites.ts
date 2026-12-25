@@ -13,7 +13,7 @@ import { absent, storedValue } from "../../lib/configPath.ts";
 import { groupsOf, storedGroups, type Family, type Group } from "../../lib/providerGroups.ts";
 
 /** A press on a group's menu addresses its persisted identity, never its list position. */
-export type GroupAction = { kind: "toggle" | "edit" | "delete"; family: Family; id: string };
+export type GroupAction = { kind: "toggle" | "edit" | "delete"; family: Family; id: Group["@id"] };
 
 /**
  * What the edit form or the delete confirmation showed when it opened: the group's persisted

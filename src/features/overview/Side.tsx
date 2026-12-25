@@ -83,7 +83,7 @@ export function ProvidersCard({
                 total={total}
                 provider={family}
                 name={joinHan(t("overview.providers.keys", { provider: familyName(family) }))}
-                href={`#accounts?view=providers&provider=${family}&list=all`}
+                href={`#accounts?view=providers&provider=${family}`}
               />
             ))}
           </List>

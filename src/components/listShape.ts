@@ -33,9 +33,6 @@ export function useListShape() {
 /** A column's share of the list's width, never narrower than the table's column floor. */
 const share = (n: number) => proportional(n, { minWidth: layout.tableColumnFloor });
 
-// Provider keys' keys column takes two or three parts of this size, by the list's room.
-const KEYS_PART = 1.25;
-
 /**
  * The column widths of the credential lists (Accounts, Provider keys), so a name starts at
  * the same x and the requests slot is one size on both pages. The name gets the largest share, so a
@@ -44,11 +41,9 @@ const KEYS_PART = 1.25;
  */
 export const listColumns = {
   name: share(2.5),
-  status: share(1.5),
-  /** Accounts' state and reason, and its two quota windows. */
+  /** The state and its reason, then Accounts' two quota windows or the keys of a key group. */
   state: share(2.5),
   quota: share(2),
-  keys: { wide: share(3 * KEYS_PART), tight: share(2 * KEYS_PART) },
   requests: pixel(layout.requests.column),
   /** The one action at a row's end. */
   next: pixel(layout.nextColumn),

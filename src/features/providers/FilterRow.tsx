@@ -1,11 +1,12 @@
-// Provider keys' filter row and list body: the views, the family and
-// status Selectors and the search in one row; then the list, its skeleton, or why it is empty.
+// Provider keys' filter row and list body: the search and the family and status Selectors in one
+// row, the search above them on a phone; then the list, its skeleton, or why it is empty.
 import { icons } from "../../components/icons.ts";
-import { ListFilters } from "../../components/ListFilters.tsx";
 import type { ReactNode } from "react";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { HStack, VStack } from "@astryxdesign/core/Layout";
+import { TextInput } from "@astryxdesign/core/TextInput";
 import { CountedSelector } from "../../components/CountedSelector.tsx";
 import { familyName, isFamily } from "../../components/keyFamilies.ts";
 import { providerIcon } from "../../components/ProviderIcon.tsx";
@@ -44,12 +45,7 @@ function FilterSelectors({ page }: { page: Page }) {
         label={t("app.list.status")}
         allLabel={t("app.list.anyStatus")}
         value={filters.show}
-        onChange={(s) =>
-          // A serving group is out of the "needs attention" view, so picking it shows all.
-          setFilters(
-            isShow(s) ? { show: s, ...(s === "ready" ? { view: "all" } : {}) } : { show: "" },
-          )
-        }
+        onChange={(s) => setFilters({ show: isShow(s) ? s : "" })}
         options={shows.map((s) => ({
           value: s,
           label: showWord(s),
@@ -60,42 +56,35 @@ function FilterSelectors({ page }: { page: Page }) {
   );
 }
 
-/** The views, the Selectors and the search; on a phone the views take their own line. */
+/** The search and the Selectors; on a phone the search takes a line of its own. */
 export function FilterRow({ page }: { page: Page }) {
   const { filters, setFilters } = page;
-  return (
-    <ListFilters
-      filters={filters}
-      setFilters={setFilters}
-      needs={page.needs}
-      total={page.scope.length}
-      isStacked={page.shape === "stacked"}
-      searchLabel={t("providers.filters.search")}
-      searchHint={t("providers.filters.searchHint")}
-      selectors={<FilterSelectors page={page} />}
+  const isStacked = page.shape === "stacked";
+  const search = (
+    <TextInput
+      type="search"
+      startIcon={<Icon icon={icons.search} size="sm" />}
+      label={t("providers.filters.search")}
+      isLabelHidden
+      placeholder={t("providers.filters.searchHint")}
+      value={filters.search}
+      onChange={(value) => setFilters({ search: value })}
+      hasClear
     />
+  );
+  return (
+    <VStack gap={3}>
+      {isStacked && search}
+      <HStack gap={isStacked ? 2 : 3} vAlign="center" wrap="wrap">
+        {!isStacked && search}
+        <FilterSelectors page={page} />
+      </HStack>
+    </VStack>
   );
 }
 
-/** Why the views leave no rows, and the way back to rows. */
-function EmptyView({ page }: { page: Page }) {
-  const { filters, setFilters } = page;
-  const filtered = !!(filters.provider || filters.show || filters.search);
-  if (!filtered && filters.view === "needs")
-    return (
-      <EmptyState
-        icon={<Icon icon={icons.allClear} size="lg" />}
-        title={t("providers.empty.allServe")}
-        description={t("providers.empty.allServeDetail")}
-        headingLevel={roles.heading.section}
-        actions={
-          <Button
-            label={t("providers.empty.showAll")}
-            onClick={() => setFilters({ view: "all" })}
-          />
-        }
-      />
-    );
+/** No group matches the filters, and the way back to rows. */
+function NoMatch({ setFilters }: Pick<Page, "setFilters">) {
   return (
     <EmptyState
       icon={<Icon icon={icons.search} size="lg" />}
@@ -113,8 +102,8 @@ function EmptyView({ page }: { page: Page }) {
 
 /** The list, its skeleton, or why it is empty. */
 export function ProviderList({ page, addMenu }: { page: Page; addMenu: ReactNode }) {
-  const { config, entries, shown } = page;
-  if (config.isPending) return <ProviderTableSkeleton shape={page.shape} />;
+  const { entries, list } = page;
+  if (page.isPending) return <ProviderTableSkeleton shape={page.shape} />;
   if (!entries) return null;
   if (!entries.length)
     return (
@@ -125,14 +114,17 @@ export function ProviderList({ page, addMenu }: { page: Page; addMenu: ReactNode
         actions={addMenu}
       />
     );
-  if (!shown.length) return <EmptyView page={page} />;
+  if (!list.items.length) return <NoMatch setFilters={page.setFilters} />;
   return (
-    <ProviderTable
-      shown={shown}
-      openId={page.openId}
-      onOpen={page.onOpen}
-      trafficPending={page.usage.isPending}
-      shape={page.shape}
-    />
+    <VStack gap={0} {...list.listProps}>
+      <ProviderTable
+        items={list.items}
+        onFold={list.onFold}
+        openId={page.openId}
+        onToggle={page.onOpen}
+        actions={page.actions}
+        shape={page.shape}
+      />
+    </VStack>
   );
 }

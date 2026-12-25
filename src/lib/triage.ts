@@ -1,7 +1,9 @@
-// What an account asks of the operator: the one mapping from its state to the group it is listed
-// in, with that group's colour and icon, for Overview and Accounts.
+// What an account or a provider key group asks of the operator: the one mapping from its state to
+// the group it is listed in, with that group's colour and icon, for Overview, Accounts and
+// Provider keys.
 import { showOf, type Row, type Show } from "./accountRows.ts";
 import { LOW_FROM, type AccountRow } from "./credentials.ts";
+import type { Show as KeyShow } from "./providerGroups.ts";
 
 /**
  * act: only a person can bring it back; wait: it comes back by itself; low: it serves, with a
@@ -28,16 +30,37 @@ export function stepOf(v: Pick<AccountRow, "low" | "state">): Step {
 }
 
 /**
- * How each group is drawn: the status that colours its icon and the lamp of every account in it,
- * and its icon by its name in components/icons.ts.
+ * The groups of the provider keys list, in its order. partly: it serves, but some of its keys
+ * fail; unknown: no usage report says what it does.
+ */
+export const keySteps = ["act", "partly", "serving", "unknown", "off"] as const;
+export type KeyStep = (typeof keySteps)[number];
+
+const keyStep: Record<KeyShow, KeyStep> = {
+  noKeys: "act",
+  noModels: "act",
+  failing: "act",
+  errors: "serving",
+  someFailing: "partly",
+  ready: "serving",
+  unknown: "unknown",
+  disabled: "off",
+};
+export const keyStepOf = (show: KeyShow) => keyStep[show];
+
+/**
+ * How each group is drawn: the status that colours its icon and the lamp of every row in it, and
+ * its icon by its name in components/icons.ts.
  */
 export const stepLook = {
   act: { status: "failing", icon: "repair" },
   wait: { status: "cooling", icon: "waiting" },
   low: { status: "cooling", icon: "lowQuota" },
+  partly: { status: "cooling", icon: "warning" },
   serving: { status: "ready", icon: "allClear" },
+  unknown: { status: "disabled", icon: "unknown" },
   off: { status: "disabled", icon: "switchedOff" },
-} as const satisfies Record<Step, { status: string; icon: string }>;
+} as const satisfies Record<Step | KeyStep, { status: string; icon: string }>;
 
 /** A quota bar's colour: the low group's from LOW_FROM up, red once the window is used up. */
 export function barVariant(used: number) {

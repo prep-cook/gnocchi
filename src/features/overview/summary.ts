@@ -36,13 +36,10 @@ export function providersOf(rows: Row[]): Provider[] {
 /** A family's provider keys; `ready` is null while no usage report says what they do. */
 export type KeyFamily = { family: Family; total: number; ready: number | null; failing: number };
 
-/** The families with keys. Without a report every usable key would count as ready. */
+/** The families with keys. */
 export function keyFamiliesOf(config: Config, usage: ApiKeyUsage | null): KeyFamily[] {
   return entriesOf(config, usage ?? undefined, String)
-    .map(([family, entries]) => {
-      const { total, ready, failing } = countKeys(entries);
-      return { family, total, ready: usage || !ready ? ready : null, failing };
-    })
+    .map(([family, entries]) => ({ family, ...countKeys(entries) }))
     .filter((family) => family.total > 0);
 }
 
