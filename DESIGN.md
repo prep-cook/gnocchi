@@ -68,7 +68,7 @@ Six hash routes are defined. Not every screen needs its own page, so the remaini
 
 | Route (`#id`) | Answers first | Template | Views (side nav) and dialogs |
 | --- | --- | --- | --- |
-| Overview (`overview`) | Can the proxy serve now, and what needs me? | `dashboard-alert-rail` | Three tiles (can serve, requests, failure share); "Needs attention", one card per reason with accounts, each linking to where it is fixed, or one all-clear line; two chart cards. The first attention card is inside the first screen on a phone |
+| Overview (`overview`) | Can the proxy serve now, and what needs me? | `incident-console` | One line with how many accounts can serve, and how many need the operator, wait or are off; then the accounts by name in the groups "needs you", "coming back" and "low quota" (Grouped lists). Side column, under the groups on a phone: the providers with ready of total, and the traffic. The first account that needs the operator, or the line that says none does, is inside the first screen on a phone |
 | Accounts (`accounts`) | Which accounts cannot serve, why, and what do I do about each? | `table-inbox`, with the group headers of `incident-console` | One table in the five groups of Grouped lists; columns: account, status and reason, quota used, requests, next step. Views: Accounts, Provider keys (`?view=providers`) |
 | Clients (`clients`) | Which key do I use, and how do I revoke one? | `table-page` (minimal) | Dialog: Use with a tool (`?open=use`), from the header and from a key's row menu |
 | Models (`models`) | Which models can clients ask for, and where do they go? | `table-filter` | Views: Models, Payload rules (`?view=payload`) |
@@ -160,7 +160,7 @@ A role that repeats across pages has one value. Sizes, spacing, type, radii, con
 | Detail panel | `LayoutPanel` behind a `ResizeHandle`, 380 px (320 to 560), padding 0. Below the compact query (`(max-width: 768px), (max-width: 1024px) and (pointer: coarse) and (hover: none)`) a `BottomSheet height="tall" padding={0}` | `table-filter:2229`, `:4300`, `:4313`, `:1129` |
 | Skeleton | Each region renders `Skeleton`s in the shape and size of its content, as `table-filter`'s loading rows do; a refetch keeps the previous data on screen | `table-filter:1882-1945` |
 
-Measured limits (`npm run measure`): CLS during load ≤ 0.02; the first region moves ≤ 2 px from its skeleton to its content; each route's answer element (Overview's first attention card or its all-clear line, for example) is inside 1440×900 and 390×844. Every measured route declares its answer selector and the measurements its page draws (table rows, header buttons, row actions, skeleton); a missing declaration or a declared measurement with no sample fails, and so do buttons of one role whose heights differ within a route.
+Measured limits (`npm run measure`): CLS during load ≤ 0.02; the first region moves ≤ 2 px from its skeleton to its content; each route's answer element (on Overview, the first account that needs a look or the line that says none does) is inside 1440×900 and 390×844. Every measured route declares its answer selector and the measurements its page draws (table rows, header buttons, row actions, skeleton); a missing declaration or a declared measurement with no sample fails, and so do buttons of one role whose heights differ within a route.
 
 ### Keyboard
 
@@ -200,9 +200,9 @@ Motion covers press feedback, toast entry and exit, panel open and close, and a 
 - Colours are theme tokens passed as CSS variables (`dashboard-alert-rail:697-730`): series take `--color-data-categorical-*`, defined in the theme as Rosé Pine colours; failure stays gold and love. Chart code has no hex or px fallbacks.
 - `isAnimationActive` is off on every series: the 10 s poll must not replay an animation.
 - Hover or focus shows a point's tooltip, and the arrow keys step through points; a mouse click draws no browser outline, and keyboard focus draws Astryx's focus ring.
-- Geometry follows the house style: two series at most, 2 px lines or bars, grid lines across the value axis only (horizontal in a time chart), no dots. The plot is 14rem high, 12rem on a phone (`chartPlot` in `src/themes/site/charts.ts`); a bar list grows with its rows instead. The legend is one text row. Two chart cards side by side align at the top and keep their own heights.
-- Charts draw only what the API has: total and failed requests over 200 minutes (Overview), and source comparison and failure rate (Activity, Usage tab). The templates' 1h, 1d and 7d windows are dropped. Each chart has a one-line written conclusion as its screen-reader description, not shown: the tiles carry the same numbers, and a visible sentence would only repeat them.
-- KPI tiles (`MetricCard`) appear where the page's template has them: Overview and Activity's Usage tab.
+- Geometry follows the house style: two series at most, 2 px lines or bars, grid lines across the value axis only (horizontal in a time chart), no dots. The plot is 14rem high, 12rem on a phone (`chartPlot` in `src/themes/site/charts.ts`). The legend is one text row.
+- Charts draw only what the API has: total and failed requests over 200 minutes (Overview), and source comparison and failure rate (Activity, Usage tab). The templates' 1h, 1d and 7d windows are dropped. Each chart has a one-line written conclusion as its screen-reader description, not shown: the text beside the chart carries the same numbers, and a visible sentence would only repeat them.
+- KPI tiles (`MetricCard`) appear on Activity's Usage tab, for the live view.
 
 ## Not doing
 

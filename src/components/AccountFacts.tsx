@@ -75,7 +75,7 @@ export function StateWord({ row, now }: { row: Row; now: number }) {
 }
 
 /** A window's use as the current locale writes it. */
-const percentUsed = (used: number) =>
+export const percentUsed = (used: number) =>
   new Intl.NumberFormat(currentLocale(), { style: "percent" }).format(used / 100);
 
 const usedOf = (bar: Bar) => ("window" in bar ? bar.window.used : null);
@@ -145,6 +145,21 @@ function Line({ label, bar }: { label: string; bar: Bar }) {
       </Text>
       <Used label={label} bar={bar} />
     </>
+  );
+}
+
+/** How full the window is that puts the account in "low quota", beside a line that names it. */
+export function LowQuota({ used }: { used: number }) {
+  return (
+    <VStack xstyle={[styles.quota, styles.unnamed]}>
+      <ProgressBar
+        label={t("triage.columns.quota")}
+        isLabelHidden
+        value={used}
+        variant={barVariant(used)}
+      />
+      <Percent used={used} />
+    </VStack>
   );
 }
 

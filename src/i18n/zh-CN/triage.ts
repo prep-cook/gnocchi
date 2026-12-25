@@ -6,6 +6,7 @@ export default {
     "triage.step.serving": "可用",
     "triage.step.off": "已停用",
     "triage.row.back": "{state}，{time}后恢复",
+    "triage.row.line": "{state}，{reason}",
     "triage.row.signIn": "重新登录",
     "triage.row.why": "查看原因",
     "triage.row.window": "{window} {used, number}%",

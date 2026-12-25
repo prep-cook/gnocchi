@@ -1,7 +1,7 @@
 // One icon per meaning, so a verb or a thing shows the same glyph on every page: the actions on
 // buttons, and the things the side nav, section headings and empty states name. Lucide, the
-// neutral theme's own set; a string is the theme's semantic name. Tables of one surface (Overview's
-// attention reasons, the settings panels) keep their own maps; provider marks are ProviderIcon.tsx.
+// neutral theme's own set; a string is the theme's semantic name. Tables of one surface (the
+// settings panels) keep their own maps; provider marks are ProviderIcon.tsx.
 import type { IconProps } from "@astryxdesign/core/Icon";
 import {
   Activity,
@@ -62,7 +62,6 @@ export const icons = {
   server: ServerCog,
   settings: "wrench",
   allClear: "success",
-  attention: "warning",
   // what an account asks for (lib/triage.ts)
   repair: Wrench,
   waiting: Hourglass,

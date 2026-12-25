@@ -1,41 +1,52 @@
-// Overview, from the Astryx template dashboard-alert-rail, on the shared PageFrame with the house style's sizes (DESIGN.md "Roles"). Deviations from the template, one per line with its reason:
-// - The header and content padding are the page roles (24, 16 on a phone), not the template's own,
-//   so the h1 sits where every other page has it.
-// - KPI values are Text at the metric size (display-3) with tabular figures, not Heading level 2:
-//   roles "Numbers".
-// - No time-window, environment or region controls: the server keeps 200 minutes for one proxy.
+// Overview as a work list, from the Astryx template incident-console on the shared PageFrame: the
+// accounts by name, grouped by what they ask of the operator, and a side column with the providers
+// and the traffic. Deviations from the template, one per line with its reason:
+// - No inspector: a row opens the account on Accounts, which has it. Its place holds the two facts
+//   that say whether the proxy serves at all.
+// - No filter bar or status control: the page shows only what needs a look, never the whole list.
+// - The side column is a column of cards in the page's scroll, not a panel, and folds under the
+//   groups where dashboard-alert-rail folds its rail.
+// - No time-window control: the server keeps 200 minutes for one proxy.
 // - No header line: "Updated <time>" would arrive with the data and push the header on a phone,
 //   and the sidebar footer already shows the server and whether it answers.
-// - The primary action is default size, not lg: roles.primaryAction.
-// - Tiles: three judgements with one basis line each, no delta and no sparkline (the chart below
-//   has the series); at least layout.summaryTileMin wide, not 240, so a phone shows two per row.
-// - No alert rail: the reasons are a fixed, small set, so they are "Open work"
-//   cards under the tiles, one per reason with accounts, each linking to where it is fixed. The content takes the full width.
-// - Two chart cards as the template has, bar charts instead of line charts: requests per ten
-//   minutes with failures on top, and requests per source; the API reports no latency. Each card
-//   keeps its own height, aligned at the top.
-// - The chart grid's columns are at least layout.settingsColumnMin wide (320, the template's
-//   value): check:ui keeps size literals in the theme and that is the theme's 320 two-column floor.
-// - Tile labels lead with a status-coloured icon instead of the StatusDot, which would repeat it.
-// - First run: three step cards on the attention cards' grid, from the moment the server has no
-//   account and no provider key until the steps are done or dismissed; while it has none they replace the rest.
+// - First run: the step card shows from the moment the server has no account and no provider key
+//   until the steps are done or dismissed; while it has none it replaces the rest.
 import { useMemo } from "react";
 import { Button } from "@astryxdesign/core/Button";
+import { useMediaQuery } from "@astryxdesign/core/hooks";
 import { Icon } from "@astryxdesign/core/Icon";
-import { icons } from "../../components/icons.ts";
+import { HStack, StackItem, VStack } from "@astryxdesign/core/Layout";
 import { useConnectAccount } from "../../app/connectEntry.ts";
 import { PageFrame } from "../../app/PageFrame.tsx";
 import { useApiKeyUsage, useConfig, useCredentials } from "../../app/serverQueries.ts";
+import { useAccountRows } from "../../app/useAccountRows.ts";
+import { icons } from "../../components/icons.ts";
 import { ReadError } from "../../components/ReadError.tsx";
+import { useHeldPlaces } from "../../components/useHeldPlaces.ts";
+import type { Config } from "../../lib/api/config.ts";
+import type { Credential } from "../../lib/api/credentials.ts";
+import type { ApiKeyUsage } from "../../lib/api/observability.ts";
 import { readPath } from "../../lib/configPath.ts";
 import { t } from "../../lib/i18n.ts";
-import { countKeys, entriesOf } from "../../lib/providerGroups.ts";
+import { byStep, stepCounts } from "../../lib/triage.ts";
+import { layout } from "../../themes/site/layout.ts";
 import { roles } from "../../themes/site/roles.ts";
-import { Attention } from "./Attention.tsx";
 import { FirstRun, useFirstRun } from "./FirstRun.tsx";
-import { bucketTimes, servingOf, sources, summarize, totalTraffic } from "./summary.ts";
-import { Tiles } from "./Tiles.tsx";
-import { Charts, type Read } from "./Traffic.tsx";
+import { ProvidersCard, TrafficCard } from "./Side.tsx";
+import {
+  keyFamiliesOf,
+  keysOf,
+  keyTotals,
+  noticesOf,
+  providersOf,
+  reportOf,
+  servingOf,
+  totalTraffic,
+} from "./summary.ts";
+import { LoadingVerdict, Notices, Verdict } from "./Verdict.tsx";
+import { LoadingWork, Work } from "./Work.tsx";
+
+type Read = { error: unknown; what: string; retry: () => void };
 
 const failedRead = (
   query: { isError: boolean; error: unknown; refetch: () => unknown },
@@ -46,67 +57,151 @@ const failedRead = (
 const present = (reads: (Read | null)[]) => reads.filter((r): r is Read => r !== null);
 
 /**
+ * The provider keys by family, once the config that stores them is read, and their usage. The last
+ * report stands while a poll fails; `usage` is null when none has come, undefined before the first.
+ */
+function useKeys(config: Config | undefined) {
+  const read = useApiKeyUsage({ poll: true });
+  const usage = read.data ?? (read.isFetched ? null : undefined);
+  const families = useMemo(() => config && keyFamiliesOf(config, usage ?? null), [config, usage]);
+  return { read, usage, families, totals: keyTotals(families ?? []) };
+}
+
+const NO_FILES: Credential[] = [];
+const NO_TIMES: string[] = [];
+
+/** The traffic of the accounts and the keys, once both reads have ended; a failed one adds none. */
+function useTraffic(
+  files: Credential[] | undefined,
+  filesAt: number,
+  usage: ApiKeyUsage | null | undefined,
+  usageAt: number,
+) {
+  const traffic = useMemo(
+    () =>
+      files && usage !== undefined
+        ? totalTraffic([reportOf(filesAt, files), reportOf(usageAt, keysOf(usage))])
+        : undefined,
+    [files, filesAt, usage, usageAt],
+  );
+  return { traffic, times: traffic?.times ?? NO_TIMES };
+}
+
+/** How many client keys the config holds; undefined until it is read. */
+function clientKeysOf(config: Config | undefined) {
+  if (!config) return undefined;
+  const clients = readPath(config, "access/api-keys", []);
+  return Array.isArray(clients) ? clients.length : 0;
+}
+
+/**
  * Every read the page shows and what the regions derive from them. A failed poll keeps the last
- * answer on screen; the failure is shown beside it.
+ * answer on screen; the failure is shown above it.
  */
 function useOverviewData() {
-  const credentials = useCredentials({ poll: true });
-  const keyUsage = useApiKeyUsage({ poll: true });
+  // The page's clock is the last answer, so its waits count from what the server said.
+  const now = useCredentials({ poll: true }).dataUpdatedAt;
+  const { credentials, rows } = useAccountRows(now);
   const config = useConfig();
   const files = credentials.data?.credentials;
-  const now = credentials.dataUpdatedAt;
-  const clients = config.data && readPath(config.data, "access/api-keys", []);
-  const keys = config.data ? (Array.isArray(clients) ? clients.length : 0) : undefined;
-  // Key usage counts in every total, so the totals wait for it; a failed read leaves it out.
-  const usage = keyUsage.isError ? null : keyUsage.data;
-  const configData = config.data;
-  const providerKeys = useMemo(
-    () =>
-      configData &&
-      countKeys(entriesOf(configData, usage ?? undefined, String).flatMap(([, list]) => list)),
-    [configData, usage],
-  );
-  // The counts wait for the config as well, so they do not jump; a failed read leaves the keys out.
-  const isCounted = !!providerKeys || config.isError;
-  const summary = useMemo(
-    () => (files && isCounted ? summarize(files, keys, now, providerKeys) : undefined),
-    [files, isCounted, keys, now, providerKeys],
-  );
-  const traffic = useMemo(
-    () => (files && usage !== undefined ? totalTraffic(files, usage) : undefined),
-    [files, usage],
-  );
-  const bySource = useMemo(
-    () => (traffic ? files && sources(files, usage ?? null) : traffic),
-    [files, usage, traffic],
-  );
-  const times = useMemo(
-    () => (files && traffic ? bucketTimes(files, traffic.total.length, usage ?? null) : []),
-    [files, traffic, usage],
-  );
-  const accounts = failedRead(credentials, t("overview.read.accounts"));
+  const keys = useKeys(config.data);
+  // The accounts did not load; `isFetched` stays true while the read is tried again.
+  const isUnread = !files && credentials.isFetched;
+  const clientKeys = clientKeysOf(config.data);
+  // What the counts wait for, so they do not jump; a failed read leaves its part out.
+  const isPending =
+    !(files || isUnread) ||
+    !(keys.families || config.isError) ||
+    (keys.totals.total > 0 && keys.usage === undefined);
   return {
-    serving: servingOf(files, providerKeys?.total, usage),
-    keys,
-    now,
-    summary,
-    traffic,
-    bySource,
-    times,
-    accounts,
-    // With no accounts on screen, each region says why; with stale ones, the rail does.
-    unread: files ? null : accounts,
-    keyUsage: failedRead(keyUsage, t("overview.read.keyUsage")),
-    config: failedRead(config, t("overview.read.config")),
+    ...{ now, rows, clientKeys, isUnread, isLoading: isPending },
+    ...useTraffic(isUnread ? NO_FILES : files, now, keys.usage, keys.read.dataUpdatedAt),
+    families: keys.families ?? [],
+    keys: keys.totals,
+    notices: noticesOf(clientKeys, keys.totals.failing),
+    serving: servingOf(files, keys.families && keys.totals.total, keys.usage),
+    reads: present([
+      failedRead(credentials, t("overview.read.accounts")),
+      failedRead(config, t("overview.read.config")),
+      // Without any report only the traffic card says so, beside the numbers that lack it.
+      keys.read.data ? failedRead(keys.read, t("overview.read.keyUsage")) : null,
+    ]),
+    // A first read that failed is no error while it is tried again, but still missing.
+    retryKeys:
+      keys.read.isError || keys.usage === null ? () => void keys.read.refetch() : undefined,
   };
+}
+
+type Data = ReturnType<typeof useOverviewData>;
+
+/** The answer, the warnings and the groups. */
+function WorkColumn({ data, connect }: { data: Data; connect: () => void }) {
+  const { rows, now, keys } = data;
+  const { places, held, listProps } = useHeldPlaces(rows);
+  const groups = byStep(rows, places);
+  // What the page says is the state now; only a held row's place is an earlier one.
+  const counts = stepCounts(rows);
+  if (data.isLoading)
+    return (
+      <VStack gap={roles.gap.section}>
+        <LoadingVerdict />
+        <LoadingWork />
+      </VStack>
+    );
+  return (
+    <VStack gap={roles.gap.section} {...listProps}>
+      {/* Accounts that did not load are not "no account": the keys answer, or nothing does. */}
+      {(!data.isUnread || keys.total > 0) && (
+        <Verdict
+          accounts={{ total: rows.length, ready: rows.filter((r) => r.view.ready).length }}
+          keys={keys}
+          counts={counts}
+        />
+      )}
+      <Notices notices={data.notices} />
+      {rows.length > 0 && <Work {...{ groups, counts, held, now, connect }} />}
+    </VStack>
+  );
+}
+
+function Body({ data, connect }: { data: Data; connect: () => void }) {
+  const isNarrow = useMediaQuery(layout.railFolds);
+  const providers = providersOf(data.rows);
+  const work = <WorkColumn data={data} connect={connect} />;
+  const side = (
+    <VStack gap={roles.gap.card}>
+      {(data.isLoading || providers.length + data.families.length > 0) && (
+        <ProvidersCard providers={providers} keys={data.families} isLoading={data.isLoading} />
+      )}
+      <TrafficCard
+        traffic={data.traffic}
+        times={data.times}
+        isUnread={data.isUnread}
+        retryKeys={data.retryKeys}
+      />
+    </VStack>
+  );
+  if (isNarrow)
+    return (
+      <>
+        {work}
+        {side}
+      </>
+    );
+  return (
+    <HStack gap={roles.gap.section} vAlign="start" wrap="nowrap">
+      <StackItem size="fill">{work}</StackItem>
+      <VStack width={layout.sideColumn}>{side}</VStack>
+    </HStack>
+  );
 }
 
 export default function Overview() {
   const data = useOverviewData();
   const connect = useConnectAccount();
-  const firstRun = useFirstRun(data.serving, data.keys);
-  // While the server has nothing to serve with, or before that is known, the steps are the whole page.
-  const isFirstRun = firstRun.isShown && !data.serving?.count;
+  const firstRun = useFirstRun(data.serving, data.clientKeys);
+  // The steps are the whole page once the server has said that it has nothing to serve with.
+  const isFirstRun = firstRun.isShown && data.serving?.count === 0;
   return (
     <PageFrame
       title={t("overview.page.title")}
@@ -124,31 +219,19 @@ export default function Overview() {
       {firstRun.isShown && (
         <FirstRun
           done={firstRun.done}
-          // With the rest of the page shown, its own regions report these.
-          reads={isFirstRun ? present([data.unread, data.config]) : []}
+          // With the rest of the page shown, the errors stand above it.
+          reads={isFirstRun ? data.reads : []}
           connect={connect}
           onDismiss={firstRun.dismiss}
         />
       )}
-      {isFirstRun ? null : data.unread ? (
-        <ReadError {...data.unread} />
-      ) : (
-        <Tiles summary={data.summary} traffic={data.traffic} />
-      )}
       {!isFirstRun && (
-        <Attention
-          summary={data.summary}
-          now={data.now}
-          reads={present([data.accounts, data.config])}
-        />
-      )}
-      {!isFirstRun && (
-        <Charts
-          traffic={data.traffic}
-          times={data.times}
-          sources={data.bySource}
-          reads={present([data.unread, data.keyUsage])}
-        />
+        <>
+          {data.reads.map((read) => (
+            <ReadError key={read.what} {...read} />
+          ))}
+          <Body data={data} connect={connect} />
+        </>
       )}
     </PageFrame>
   );

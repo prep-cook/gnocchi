@@ -6,6 +6,7 @@ export default {
     "triage.step.serving": "Can serve",
     "triage.step.off": "Disabled",
     "triage.row.back": "{state}, back in {time}",
+    "triage.row.line": "{state}, {reason}",
     "triage.row.signIn": "Sign in again",
     "triage.row.why": "See why",
     "triage.row.window": "{window} {used, number}%",

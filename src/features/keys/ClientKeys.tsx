@@ -8,7 +8,7 @@
 //   secret, its masked form and stable identity; usage is counted per upstream key only.
 // - Row dividers stay on (Table's default `rows`), not the template's `none`: lists are flat with
 //   hairline dividers (DESIGN.md "Pages").
-// - The empty state has the add action and no warning banner: Overview's attention card already
+// - The empty state has the add action and no warning banner: Overview's notice already
 //   says when no key exists and links here.
 import { useState, type ReactNode } from "react";
 import { Button } from "@astryxdesign/core/Button";

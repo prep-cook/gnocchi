@@ -35,7 +35,7 @@ function keepFocus(event: MouseEvent<HTMLElement>) {
 /**
  * The layout every chart shares, loaded or not: the legend and the plot under the accessible name
  * `label`. The one-sentence `summary` is the plot's description for screen readers only: the
- * tiles beside the charts show the same numbers.
+ * text beside the chart shows the same numbers.
  */
 export function ChartFrame({
   label,
