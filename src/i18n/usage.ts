@@ -6,6 +6,8 @@ export default {
     "usage.traffic.time": "Time",
     "usage.traffic.table": "Requests and failures per 10 minutes",
     "usage.sources.heading": "By provider",
+    "usage.sources.headingPeriod":
+      "By provider, last {minutes, number} {minutes, plural, one {minute} other {minutes}}",
     "usage.sources.source": "Provider",
     "usage.sources.all": "All providers",
     "usage.sources.requests": "Requests",

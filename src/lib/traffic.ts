@@ -68,6 +68,13 @@ export function totalTraffic(reports: Report[], axis = axisOf(reports)): Traffic
   return { total, failed, times };
 }
 
+/**
+ * The minutes the buckets cover; 0 without any, which also says that there is no history to add up,
+ * as distinct from one with no requests.
+ */
+export const periodMinutes = (traffic: Traffic | null | undefined) =>
+  ((traffic?.times.length ?? 0) * BUCKET_MS) / 60_000;
+
 /** Requests, failures and the failed share in the buckets; a null share without requests. */
 export function failures(b: Buckets) {
   const total = sum(b.total);

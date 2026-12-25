@@ -21,16 +21,18 @@ export function KeyActions({
   isNarrow,
   onShow,
   onSetUp,
+  onRename,
   onRevoke,
 }: {
   resource: ClientKey;
-  /** The masked name the row shows. */
+  /** What the key is called, as `keyName` says it. */
   name: string;
   isShown: boolean;
   isNarrow: boolean;
   /** No value masks the key again. */
   onShow: (value?: Revealed) => void;
   onSetUp: () => void;
+  onRename: () => void;
   onRevoke: () => void;
 }) {
   const action = useAction("keys");
@@ -79,6 +81,7 @@ export function KeyActions({
             icon: isShown ? icons.hide : icons.show,
             onClick: toggle,
           },
+          { label: t("keys.row.rename"), icon: icons.edit, onClick: onRename },
           { type: "divider" },
           { label: t("keys.row.revoke"), icon: icons.delete, onClick: onRevoke },
         ]}

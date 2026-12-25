@@ -372,7 +372,9 @@ function mask(value, field = "", headers = false) {
   if ((headers || secretFields.has(field) || credentialUrl) && value != null && value !== "") return "$secret";
   if (Array.isArray(value)) return value.map((item) => mask(item, field, headers));
   if (!value || typeof value !== "object") return value;
-  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, mask(item, key, field === "headers" || field === "header-defaults")]));
+  // `@description` is where the mock keeps a client key's name; the configuration does not show it.
+  const shownEntries = Object.entries(value).filter(([key]) => key !== "@description");
+  return Object.fromEntries(shownEntries.map(([key, item]) => [key, mask(item, key, field === "headers" || field === "header-defaults")]));
 }
 function shownConfig(document) {
   const shown = mask(document);
@@ -414,7 +416,10 @@ function resources(document) {
     const { "@id": id, ...spec } = entry;
     add("provider", id, { ...spec, type: family }, ord);
   });
-  (document.access?.["api-keys"] || []).forEach((entry, ord) => add("client-key", entry["@id"], { key: entry.key }, ord));
+  (document.access?.["api-keys"] || []).forEach((entry, ord) => {
+    add("client-key", entry["@id"], { key: entry.key }, ord);
+    list.at(-1).description = entry["@description"] ?? "";
+  });
   (document["model-routers"] || []).forEach(({ "@id": id, ...spec }, ord) => add("router", id, spec, ord));
   return list;
 }
@@ -423,21 +428,32 @@ const resourceRevisions = new Map(resources(config).map((resource) => [resourceK
 function readResources(document = config) {
   return resources(document).map((resource) => ({ ...resource, ...resourceRevisions.get(resourceKey(resource)) }));
 }
-const shownResource = (resource) => ({ ...resource, spec: mask(resource.spec) });
-function replaceClientKey(document, id, spec, deleting) {
+// An ellipsis and the last four characters, only the ellipsis for a key of under 12 characters.
+const maskedKey = (key) => (key.length < 12 ? "…" : `…${key.slice(-4)}`);
+const shownResource = (resource) => ({
+  ...resource,
+  ...(resource.kind === "client-key" && { masked_key: maskedKey(resource.spec.key) }),
+  spec: mask(resource.spec),
+});
+function replaceClientKey(document, id, spec, description, deleting) {
   if (!deleting && (typeof spec?.key !== "string" || !spec.key.trim() || Object.keys(spec).length !== 1)) throw new Error("client key must have a non-empty key");
   document.access ??= {};
   const list = document.access["api-keys"] ??= [];
   const index = list.findIndex((entry) => entry["@id"] === id);
   if (deleting) list.splice(index, 1);
-  else if (index < 0) list.push({ "@id": id, key: spec.key });
-  else list[index] = { "@id": id, key: spec.key };
+  else {
+    const entry = { "@id": id, key: spec.key, ...(description && { "@description": description }) };
+    if (index < 0) list.push(entry);
+    else list[index] = entry;
+  }
 }
 function replaceResource(document, operation, existing) {
   const { kind, id } = operation;
   const deleting = operation.op === "delete";
   const spec = deleting ? undefined : resolveHiddenSecrets(withoutAuth(operation.op === "patch" ? mergePatch(existing.spec, operation.patch) : operation.spec), existing?.spec);
-  if (kind === "client-key") replaceClientKey(document, id, spec, deleting);
+  // As the server: a put or a patch that leaves the description out keeps it.
+  const description = operation.description ?? existing?.description ?? "";
+  if (kind === "client-key") replaceClientKey(document, id, spec, description, deleting);
   else throw new Error("unsupported resource kind");
 }
 function mergePatch(value, patch) {

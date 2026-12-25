@@ -22,13 +22,14 @@ import { roles } from "../../themes/site/roles.ts";
 import { sourceName } from "./sourceName.ts";
 import type { Source } from "./summary.ts";
 
+/** A null count or rate is unknown: there is no history, or no request to take a share of. */
 type Line = {
   id: string;
   name: string;
   provider: string;
-  requests: number;
-  failed: number;
-  rate: number;
+  requests: number | null;
+  failed: number | null;
+  rate: number | null;
   isFailing: boolean;
 };
 
@@ -38,11 +39,17 @@ const lineOf = (s: Source): Line => ({
   provider: s.provider,
   requests: s.total,
   failed: s.failed,
-  rate: s.total ? s.failed / s.total : 0,
+  rate: s.total && s.failed !== null ? s.failed / s.total : null,
   isFailing: s.isFailing,
 });
 
-const count = (n: number) => <Text hasTabularNumbers>{n.toLocaleString(currentLocale())}</Text>;
+const count = (n: number | null) => (
+  <Text hasTabularNumbers>{n === null ? "—" : n.toLocaleString(currentLocale())}</Text>
+);
+
+/** An unknown value counts below every known one, so it ends up last when sorting downward. */
+const byValue = (field: "requests" | "failed" | "rate") => (a: Line, b: Line) =>
+  (a[field] ?? -1) - (b[field] ?? -1);
 
 /** At half or more the provider itself is failing, so the rate carries the attention mark. */
 function Rate({ line }: { line: Line }) {
@@ -51,7 +58,9 @@ function Rate({ line }: { line: Line }) {
       {line.isFailing && (
         <Icon icon={icons.attention} size="sm" color="error" label={t("usage.sources.failing")} />
       )}
-      <Text hasTabularNumbers>{t("usage.sources.percent", { n: line.rate })}</Text>
+      <Text hasTabularNumbers>
+        {line.rate === null ? "—" : t("usage.sources.percent", { n: line.rate })}
+      </Text>
     </HStack>
   );
 }
@@ -96,15 +105,18 @@ function columnsOf(chosen: string, all: number, isNarrow: boolean): TableColumn<
     key: "share",
     header: t("usage.sources.share"),
     width: proportional(1, { minWidth: layout.columns.bar }),
-    renderCell: (r) => (
-      <ProgressBar
-        label={t("usage.sources.shareOf", { source: r.name })}
-        isLabelHidden
-        value={r.requests}
-        max={all || 1}
-        variant="neutral"
-      />
-    ),
+    renderCell: (r) =>
+      r.requests === null ? (
+        <Text color="secondary">—</Text>
+      ) : (
+        <ProgressBar
+          label={t("usage.sources.shareOf", { source: r.name })}
+          isLabelHidden
+          value={r.requests}
+          max={all || 1}
+          variant="neutral"
+        />
+      ),
   };
   const failed: TableColumn<Line> = {
     key: "failed",
@@ -121,10 +133,15 @@ function columnsOf(chosen: string, all: number, isNarrow: boolean): TableColumn<
 export function SourceTable({ rows, chosen }: { rows: Source[] | undefined; chosen: string }) {
   const isNarrow = useMediaQuery(layout.phone);
   const lines = (rows ?? []).map(lineOf);
-  const all = lines.reduce((n, r) => n + r.requests, 0);
+  const all = lines.reduce((n, r) => n + (r.requests ?? 0), 0);
   const { sortedData, sortConfig } = useTableSortableState<Line>({
     data: lines,
     defaultSort: [{ sortKey: "requests", direction: "descending" }],
+    comparators: {
+      requests: byValue("requests"),
+      failed: byValue("failed"),
+      rate: byValue("rate"),
+    },
   });
   const sortable = useTableSortable<Line>(sortConfig);
   const columns = columnsOf(chosen, all, isNarrow);

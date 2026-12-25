@@ -15,10 +15,10 @@ export type Source = {
   key: string;
   via: "accounts" | "keys";
   provider: string;
-  /** Null when the server reports no history for this source. */
+  /** Null when the server reports no history for this source, and then so are the counts. */
   buckets: Traffic | null;
-  total: number;
-  failed: number;
+  total: number | null;
+  failed: number | null;
   /** Whether half or more of its requests failed. */
   isFailing: boolean;
 };
@@ -57,14 +57,14 @@ export function sources(
   const isPast = (r: typeof keys) =>
     r.at < axis.at && r.histories.some((h) => h.length > 0) && !isCounted(r, axis);
   const source = (via: Source["via"], p: string, own: ReturnType<typeof reportOf>): Source => {
-    const b = totalTraffic([own], axis);
+    const b = isCounted(own, axis) ? totalTraffic([own], axis) : null;
     return {
       key: `${via}:${p}`,
       via,
       provider: p,
       buckets: b,
-      total: b ? sum(b.total) : 0,
-      failed: b ? sum(b.failed) : 0,
+      total: b && sum(b.total),
+      failed: b && sum(b.failed),
       isFailing: isFailing(b),
     };
   };
@@ -75,7 +75,7 @@ export function sources(
     ...Object.entries(ownKeys).map(([p, perKey]) =>
       source("keys", p, reportOf(at.usage, Object.values(perKey))),
     ),
-  ].sort((x, y) => Number(y.isFailing) - Number(x.isFailing) || y.total - x.total);
+  ].sort((x, y) => Number(y.isFailing) - Number(x.isFailing) || (y.total ?? -1) - (x.total ?? -1));
 }
 
 /** The buckets of the source `key`, or of every source when it is empty or unknown. */

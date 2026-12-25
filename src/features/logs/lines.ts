@@ -4,7 +4,10 @@ import type { ErrorLogFile, LogPage } from "../../lib/api/logs.ts";
 export type LogLine = {
   key: number;
   text: string;
-  /** Set when the line has the server's `[time] [request id] [level] message` shape. */
+  /**
+   * Set when the line has the server's `[time] [request id] [level] message` shape; `time` is the
+   * server's clock, date and all, as written.
+   */
   parsed?: { time: string; requestId: string; level: string; message: string };
 };
 
@@ -25,8 +28,19 @@ export function parseLine(text: string, key: number): LogLine {
   return {
     key,
     text,
-    parsed: { time: m[1].slice(11) || m[1], requestId, level: m[3].toLowerCase(), message: m[4] },
+    parsed: { time: m[1], requestId, level: m[3].toLowerCase(), message: m[4] },
   };
+}
+
+const two = (n: number) => String(n).padStart(2, "0");
+
+/**
+ * A line's time for a list: without the date when it is `today`'s. The server says no time zone, so
+ * nothing is converted, and `today` is the date where the page is read.
+ */
+export function shortTime(time: string, today = new Date()) {
+  const date = `${today.getFullYear()}-${two(today.getMonth() + 1)}-${two(today.getDate())} `;
+  return time.startsWith(date) ? time.slice(date.length) : time;
 }
 
 /** The `marker` of a page's `next` link, empty where there is nothing to follow. */

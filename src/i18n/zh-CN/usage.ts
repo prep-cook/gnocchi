@@ -6,6 +6,7 @@ export default {
     "usage.traffic.time": "时间",
     "usage.traffic.table": "每 10 分钟的请求与失败",
     "usage.sources.heading": "各供应商",
+    "usage.sources.headingPeriod": "各供应商，最近 {minutes, number} 分钟",
     "usage.sources.source": "供应商",
     "usage.sources.all": "全部供应商",
     "usage.sources.requests": "请求",

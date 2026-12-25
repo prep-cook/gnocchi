@@ -22,7 +22,15 @@ import { layout } from "../../themes/site/layout.ts";
 import { roles } from "../../themes/site/roles.ts";
 import { Grouped } from "./Grouped.tsx";
 import { modelColumns, useFocusBack, type ModelActions } from "./modelColumns.tsx";
-import { channels, inStepOrder, ruleRows, type ModelRow, type RuleRow } from "./modelConfig.ts";
+import {
+  channels,
+  groupFilter,
+  inStepOrder,
+  isChannel,
+  ruleRows,
+  type ModelRow,
+  type RuleRow,
+} from "./modelConfig.ts";
 import { ModelDetails } from "./ModelDetails.tsx";
 import { ruleColumns } from "./ruleColumns.tsx";
 import { AliasDialog, ExcludeDialog, type DialogStart } from "./RuleDialog.tsx";
@@ -69,7 +77,7 @@ function useModelPage() {
   const items = useItems(data);
   const [asked, setDialog] = useState<Dialog | null>(null);
   const start = (row?: ModelRow): DialogStart => ({
-    channel: row?.channel ?? view.provider ?? channels[0],
+    channel: [row?.channel, view.provider].find(isChannel) ?? channels[0],
     model: row?.id,
   });
   // The add form is in the address, so "Go to page" can open it from anywhere.
@@ -93,6 +101,7 @@ function useModelPage() {
     onExclude: (row) => setDialog({ kind: "exclude", start: start(row), stored: mark(row.key) }),
     // Allowing again removes the pattern that hides the model.
     onAllow: (row) => {
+      if (!isChannel(row.channel)) return;
       const [rule] = ruleRows(row.channel, [], [row.excludedBy ?? ""]);
       if (rule) remove(row.key, rule);
     },
@@ -119,7 +128,16 @@ function useModelPage() {
 type Page = ReturnType<typeof useModelPage>;
 
 /** The tabs over the search and the provider filter. */
-function Filters({ view, search }: { view: View; search: RefObject<HTMLInputElement | null> }) {
+function Filters({
+  view,
+  groups,
+  search,
+}: {
+  view: View;
+  /** The OpenAI-compatible groups that list models. */
+  groups: string[];
+  search: RefObject<HTMLInputElement | null>;
+}) {
   const placeholder =
     view.tab === "rules" ? t("models.filter.searchRules") : t("models.filter.search");
   return (
@@ -157,6 +175,11 @@ function Filters({ view, search }: { view: View; search: RefObject<HTMLInputElem
           options={[
             { value: "all", label: t("models.filter.allFamilies") },
             ...channels.map((id) => ({ value: id, label: label(id), icon: providerIcon(id) })),
+            ...groups.map((name) => ({
+              value: groupFilter(name),
+              label: name,
+              icon: providerIcon("openai-compatibility"),
+            })),
           ]}
         />
       </HStack>
@@ -318,7 +341,7 @@ export default function Models() {
         },
       ]}
       actions={<AddButton label={t("models.page.add")} onClick={() => view.setAdding(true)} />}
-      toolbar={<Filters view={view} search={page.search} />}
+      toolbar={<Filters view={view} groups={data.groups} search={page.search} />}
       panel={
         open && {
           label: t("models.panel.label", { model: open.id }),

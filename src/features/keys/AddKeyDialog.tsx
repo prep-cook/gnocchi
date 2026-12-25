@@ -21,6 +21,7 @@ export function AddKeyDialog({ onClose }: { onClose: () => void }) {
   const action = useAction("keys");
   const write = useClientKeyWrite(action);
   const { copy } = useClipboard();
+  const [name, setName] = useState("");
   const [draft, setDraft] = useState(newKey);
   const [error, setError] = useState("");
 
@@ -37,7 +38,7 @@ export function AddKeyDialog({ onClose }: { onClose: () => void }) {
     let copied = false;
     let id = "";
     const added = await write(async () => {
-      id = await createClientKey(key);
+      id = await createClientKey(key, name.trim());
       copied = await copy(key);
     });
     if (!added) return;
@@ -60,20 +61,30 @@ export function AddKeyDialog({ onClose }: { onClose: () => void }) {
       onSubmit={() => void submit()}
       onClose={onClose}
     >
-      <VStack gap={3} hAlign="start">
+      <VStack gap={4}>
         <TextInput
-          label={t("keys.add.field")}
+          label={t("keys.add.name")}
+          isOptional
           width="100%"
-          value={draft}
-          status={error ? { type: "error", message: error } : undefined}
-          onChange={edit}
+          value={name}
+          onChange={setName}
           onEnter={() => void submit()}
         />
-        <Button
-          label={t("keys.add.regenerate")}
-          icon={<Icon icon={icons.refresh} size="sm" />}
-          onClick={() => edit(newKey())}
-        />
+        <VStack gap={3} hAlign="start">
+          <TextInput
+            label={t("keys.add.field")}
+            width="100%"
+            value={draft}
+            status={error ? { type: "error", message: error } : undefined}
+            onChange={edit}
+            onEnter={() => void submit()}
+          />
+          <Button
+            label={t("keys.add.regenerate")}
+            icon={<Icon icon={icons.refresh} size="sm" />}
+            onClick={() => edit(newKey())}
+          />
+        </VStack>
       </VStack>
     </FormDialog>
   );

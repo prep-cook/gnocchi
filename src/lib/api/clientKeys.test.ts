@@ -7,7 +7,7 @@ const { connect } = await import("./client.ts");
 // The fake server must install location before the client reads its module-level base URL.
 const { ConfigChangedError, patchResource, readResource, replaceResource } =
   await import("./config.ts");
-const { createClientKey, deleteClientKey, listClientKeys, revealClientKey } =
+const { createClientKey, deleteClientKey, listClientKeys, renameClientKey, revealClientKey } =
   await import("./clientKeys.ts");
 const { listClientModels } = await import("./proxy.ts");
 connect({ unauthorized() {}, server() {} });
@@ -109,5 +109,31 @@ test("masked provider switches patch by revision without revealing their spec", 
   assert.equal(applies()[0].url.pathname, "/admin/v0/config/apply");
   assert.deepEqual(applies()[0].body, {
     ops: [{ op: "patch", kind: "provider", id: provider.id, patch: { enabled: false }, if_rev: 7 }],
+  });
+});
+
+test("a key is named when it is made, and renamed at its revision keeping the masked key", async () => {
+  server.sent.length = 0;
+  server.answer = ({ url }) => (isRevisionRead(url) ? revisions() : Response.json(written));
+  const id = await createClientKey("sk-new", "laptop");
+  await createClientKey("sk-other");
+  await renameClientKey(resource, "");
+  const ops = applies().map(({ body }) => (body as { ops: Record<string, unknown>[] }).ops[0]);
+  assert.deepEqual(ops[0], {
+    op: "put",
+    kind: "client-key",
+    id,
+    spec: { key: "sk-new" },
+    description: "laptop",
+    if_absent: true,
+  });
+  assert.equal("description" in (ops[1] ?? {}), false);
+  assert.deepEqual(ops[2], {
+    op: "put",
+    kind: "client-key",
+    id: resource.id,
+    spec: { key: "$secret" },
+    description: "",
+    if_rev: 3,
   });
 });

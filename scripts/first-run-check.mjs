@@ -158,7 +158,7 @@ try {
   await dialog.getByRole("button", { name: "Add and copy" }).focus();
   await page.keyboard.press("Enter");
   await dialog.waitFor({ state: "detached" });
-  await appears(page.getByRole("row").filter({ hasText: /Key 1/ }), "the new key's row");
+  await appears(page.getByRole("row").filter({ hasText: `…${key.slice(-4)}` }), "the new key's row");
   assert.equal(await main.getByText(key, { exact: true }).count(), 0, "the table does not show the new key");
   await page.evaluate(() => (location.hash = "#overview"));
   await appears(done(page), "the key step done");

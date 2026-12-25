@@ -9,6 +9,7 @@ import {
   SHOWN_BYTES,
   shownLines,
   shownPart,
+  shortTime,
 } from "./lines.ts";
 
 const page = (lines: string[], cursor: string, reset = false): LogPage => ({
@@ -23,15 +24,25 @@ const texts = (lines: { text: string }[]) => lines.map((l) => l.text);
 test("parse: the server's shape with and without a source part; dashes are no request id", () => {
   assert.deepEqual(
     parseLine("[2026-11-08 12:00:01] [a1b2c3d4] [warn ] [handler.go:42] cooling", 0).parsed,
-    { time: "12:00:01", requestId: "a1b2c3d4", level: "warn", message: "cooling" },
+    { time: "2026-11-08 12:00:01", requestId: "a1b2c3d4", level: "warn", message: "cooling" },
   );
   assert.deepEqual(parseLine("[2026-11-08 12:00:02] [--------] [INFO] started", 1).parsed, {
-    time: "12:00:02",
+    time: "2026-11-08 12:00:02",
     requestId: "",
     level: "info",
     message: "started",
   });
   assert.equal(parseLine("panic: boom", 2).parsed, undefined);
+});
+
+test("a line's time keeps its date unless it is today's", () => {
+  const today = new Date(2026, 0, 5, 23, 59);
+  assert.equal(shortTime("2026-01-05 00:00:07", today), "00:00:07");
+  assert.equal(shortTime("2026-01-04 23:59:59", today), "2026-01-04 23:59:59");
+  assert.equal(shortTime("2025-01-05 12:00:00", today), "2025-01-05 12:00:00");
+  // A line whose time is not a date and a clock is shown as written.
+  assert.equal(shortTime("12:00:00", today), "12:00:00");
+  assert.equal(shortTime("", today), "");
 });
 
 test("append: lines follow the previous ones; a reset starts over; the newest are kept", () => {

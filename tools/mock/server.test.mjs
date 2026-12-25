@@ -197,7 +197,18 @@ async function assertClientResourceMutations(read, apply, get, clients) {
     412,
   );
   assert.deepEqual(await get(`/admin/v0/config/resources/client-key/${added.id}`), added);
-  await apply([{ op: "delete", kind: "client-key", id: added.id, if_rev: added.rev }]);
+  // A description is the operator's name for the key: a put without one keeps it.
+  const put = { op: "put", kind: "client-key", id: added.id, spec: { key: "$secret" } };
+  await apply([{ ...put, description: "laptop", if_rev: added.rev }]);
+  const named = await get(`/admin/v0/config/resources/client-key/${added.id}`);
+  assert.equal(named.description, "laptop");
+  assert.equal(named.masked_key, "…cret");
+  assert.ok(named.rev > added.rev);
+  await apply([{ ...put, if_rev: named.rev }]);
+  const kept = await get(`/admin/v0/config/resources/client-key/${added.id}`);
+  assert.equal(kept.description, "laptop");
+  assert.deepEqual((await read()).access["api-keys"].at(-1), { "@id": added.id, key: "$secret" });
+  await apply([{ op: "delete", kind: "client-key", id: added.id, if_rev: kept.rev }]);
   await get(`/admin/v0/config/resources/client-key/${added.id}`, 404);
 }
 
