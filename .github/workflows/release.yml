@@ -1,11 +1,12 @@
-# A pushed tag v<version> runs the merge gate, publishes the package and its sha256 as a GitHub
-# release, and attests the package. The build job can only read; the publish job runs no code
+# A pushed tag v<version>-alpha.<n> runs the merge gate, publishes the package and its sha256 as
+# a GitHub prerelease, and attests the package. Only alpha versions are published for now, so
+# other tags start nothing. The build job can only read; the publish job runs no code
 # from the repository.
 name: release
 
 on:
   push:
-    tags: ["v*"]
+    tags: ["v*-alpha.[0-9]+"]
 
 permissions:
   contents: read
@@ -62,4 +63,4 @@ jobs:
       - name: GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" packages/* --repo "$GITHUB_REPOSITORY" --verify-tag --title "$GITHUB_REF_NAME" --generate-notes
+        run: gh release create "$GITHUB_REF_NAME" packages/* --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease --title "$GITHUB_REF_NAME" --generate-notes
