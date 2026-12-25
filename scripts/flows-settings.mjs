@@ -1,7 +1,7 @@
 // The flows of flows-check.mjs in the Settings dialog: search, review and save, the question about
 // unsaved changes and a write someone else got in first.
 import assert from "node:assert/strict";
-import { configure, dialog, shows } from "./flows-kit.mjs";
+import { configure, dialog, shows, until } from "./flows-kit.mjs";
 
 const requestLog = (page) =>
   page.evaluate(async () => {
@@ -74,5 +74,39 @@ export const settingsFlows = {
     await dialog(page).getByRole("button", { name: "Save 1 change" }).click();
     await shows(page, "Settings saved.");
     assert.equal(await requestLog(page), true);
+  },
+
+  async "a toast is read out in the open dialog, and dismissing it leaves the one before"({ open }) {
+    const page = await open("overview");
+    await change(page);
+    await page.evaluate(() => {
+      window.spoken = [];
+      new MutationObserver((changes) => {
+        for (const { target } of changes)
+          if (target.parentElement?.closest("dialog[open]") && target.matches?.("[aria-live]"))
+            window.spoken.push(target.textContent);
+      }).observe(document.body, { childList: true, subtree: true });
+    });
+    // Someone else writes the same setting while the page holds its copy.
+    const refused = async (value) => {
+      await configure(page, [{ op: "set", path: "observability/logs/request-log", value }]);
+      const write = page.waitForResponse((r) => r.status() >= 400);
+      await page.getByRole("button", { name: "Save 1 change" }).click();
+      await write;
+    };
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await refused(false);
+    const toast = page.getByRole("region", { name: /toast|notification/i });
+    await toast.getByText(/changed on the server/i).waitFor();
+    await until(
+      () => page.evaluate(() => window.spoken.some((text) => /changed on the server/i.test(text))),
+      "the toast read out in the dialog",
+    );
+    await refused(true);
+    await toast.getByRole("button", { name: "Dismiss notification" }).click();
+    // Longer than the region waits before it leaves the top layer.
+    await page.waitForTimeout(1500);
+    assert.ok(await toast.getByText(/changed on the server/i).isVisible());
+    assert.ok(await toast.evaluate((e) => e.matches(":popover-open")), "the toast is behind the dialog");
   },
 };

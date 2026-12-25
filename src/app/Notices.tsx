@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { useToast, type ToastDismissFn } from "@astryxdesign/core/Toast";
@@ -12,6 +13,11 @@ import { dismissNotice, onDismissNotice, onNotice, placement, type Notice } from
  */
 export function ToastBridge({ onShowing }: { onShowing: (isShowing: boolean) => void }) {
   const show = useToast();
+  // The library's function changes with the layer of the region; the toasts that are up do not.
+  const latest = useRef(show);
+  useLayoutEffect(() => {
+    latest.current = show;
+  }, [show]);
   useEffect(() => {
     const shown = new Map<number, ToastDismissFn>();
     let leaving: ReturnType<typeof setTimeout> | undefined;
@@ -20,6 +26,7 @@ export function ToastBridge({ onShowing }: { onShowing: (isShowing: boolean) => 
       if (where.surface !== "toast") return;
       const hide = () => {
         shown.delete(id);
+        clearTimeout(leaving);
         // The toast is still leaving when it reports that it is hidden.
         leaving = setTimeout(() => shown.size || onShowing(false), LEAVE_MS);
       };
@@ -27,10 +34,11 @@ export function ToastBridge({ onShowing }: { onShowing: (isShowing: boolean) => 
         dismissNotice(id);
         action?.run();
       };
-      onShowing(true);
+      // First the layer, then the toast: the library reads it out in the open dialog only from there.
+      flushSync(() => onShowing(true));
       shown.set(
         id,
-        show({
+        latest.current({
           body: message,
           type: where.type,
           isAutoHide: where.autoHide,
@@ -50,7 +58,7 @@ export function ToastBridge({ onShowing }: { onShowing: (isShowing: boolean) => 
       stopShowing();
       stopDismissing();
     };
-  }, [show, onShowing]);
+  }, [onShowing]);
   return null;
 }
 
