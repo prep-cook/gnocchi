@@ -1,6 +1,7 @@
-// The Usage tab's first section: requests per ten minutes for every source or the chosen one, then
-// the sources compared, each count beside the share it makes up.
-import { useMemo, type ReactNode } from "react";
+// The Usage tab's traffic: in words how much failed and where, then requests per ten minutes for
+// every source or the chosen one, then the sources compared, the failing ones first, each count
+// beside the share it makes up.
+import { useMemo, useState, type ReactNode } from "react";
 import { useAppShellMobile } from "@astryxdesign/core/AppShell";
 import { Card } from "@astryxdesign/core/Card";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
@@ -16,48 +17,74 @@ import { useApiKeyUsage, useCredentials } from "../../app/serverQueries.ts";
 import { CardHeading } from "../../components/CardHeading.tsx";
 import { TrafficChart } from "../../components/charts/index.ts";
 import { loadingCell, placeholderRows, type LoadingRow } from "../../components/loadingRows.tsx";
+import { useAvailable } from "../../components/MissingActions.tsx";
+import { NotCounted } from "../../components/NotCounted.tsx";
 import { ProviderLabel, providerIcon } from "../../components/ProviderIcon.tsx";
 import { ReadError } from "../../components/ReadError.tsx";
 import { SectionHeading } from "../../components/SectionHeading.tsx";
-import { notImplemented } from "../../lib/api/client.ts";
-import { label, type Buckets } from "../../lib/credentials.ts";
+import { span } from "../../components/trafficWords.ts";
+import { ApiError } from "../../lib/api/client.ts";
+import { routes } from "../../lib/api/routes.ts";
+import type { Buckets } from "../../lib/credentials.ts";
 import { t } from "../../lib/i18n.ts";
+import { errorText } from "../../lib/serverErrors.ts";
 import { layout } from "../../themes/site/layout.ts";
 import { roles } from "../../themes/site/roles.ts";
-import { bucketTimes, leaders, peaks, sources, trafficOf, type Source } from "./summary.ts";
+import { Headline } from "./Headline.tsx";
+import { sourceName } from "./sourceName.ts";
+import { areKeysCounted, leaders, peaks, sources, trafficOf, type Source } from "./summary.ts";
 
-type Read = { error: unknown; retry: () => void } | null;
+/** The last answer, also while later reads fail; without one null, undefined until a read ended. */
+const answerOf = <T,>(data: T | undefined, isFetched: boolean) =>
+  data ?? (isFetched ? null : undefined);
 
-/** Both traffic reads; a failed poll keeps the cached answer, so a failure drops its rows. */
+/** Why a read failed; a first read clears its error while it is tried again, so it is kept here. */
+function useReason(error: unknown) {
+  const [last, setLast] = useState(error);
+  if (error && error !== last) setLast(error);
+  return error ?? last;
+}
+
+/** Both traffic reads and the sources in them, as Overview counts them. */
 export function useSources() {
   const credentials = useCredentials({ poll: true });
   const keyUsage = useApiKeyUsage({ poll: true });
-  const files = credentials.isError ? null : credentials.data?.credentials;
-  const usage = keyUsage.isError ? null : keyUsage.data;
-  const rows = useMemo(
-    () => (files === undefined || usage === undefined ? undefined : sources(files, usage)),
-    [files, usage],
-  );
+  const isAvailable = useAvailable();
+  const reason = useReason(keyUsage.error);
+  // The last failure says whether the server has the route: one that lacked it may have it by now.
+  // Without a failure seen here, what this session knows does.
+  const isOffered = reason
+    ? !(reason instanceof ApiError && reason.notImplemented)
+    : isAvailable(routes.apiKeyUsage);
+  const files = answerOf(credentials.data?.credentials, credentials.isFetched);
+  const usage = answerOf(keyUsage.data, keyUsage.isFetched);
+  const filesAt = credentials.dataUpdatedAt;
+  const usageAt = keyUsage.dataUpdatedAt;
+  const { rows, isCounted } = useMemo(() => {
+    if (files === undefined || usage === undefined) return { rows: undefined, isCounted: false };
+    const at = { files: filesAt, usage: usageAt };
+    return { rows: sources(files, usage, at), isCounted: areKeysCounted(files, usage, at) };
+  }, [files, filesAt, usage, usageAt]);
+  const areKeysMissing = usage === null || keyUsage.isError;
   return {
     rows,
-    files: files ?? null,
-    usage: usage ?? null,
     accountRead: credentials.isError
       ? { error: credentials.error, retry: () => void credentials.refetch() }
       : null,
-    keyRead: keyUsage.isError
-      ? { error: keyUsage.error, retry: () => void keyUsage.refetch() }
+    /** The provider keys' traffic did not load the last time, or this server does not offer it. */
+    keyRead: areKeysMissing
+      ? {
+          isOffered,
+          /** An earlier report is still in the numbers. */
+          isCounted,
+          reason,
+          retry: () => void keyUsage.refetch(),
+        }
       : null,
+    /** The numbers lack something that this server has. */
+    isPartial: files === null || credentials.isError || (areKeysMissing && isOffered),
   };
 }
-
-const nameOf = (s: Source) =>
-  s.via === "accounts"
-    ? t("usage.sources.accounts", { provider: label(s.provider) })
-    : t("usage.sources.keys", { provider: label(s.provider) });
-
-/** The server writes a bucket as "14:50-15:00"; a range takes an en dash. */
-const span = (time: string) => time.replace("-", "–");
 
 function trafficSummary(b: Buckets, times: string[]) {
   const p = peaks(b);
@@ -77,8 +104,11 @@ function sourcesSummary(rows: Source[]) {
   const lead = leaders(rows);
   if (!lead) return t("usage.traffic.none");
   return lead.worst
-    ? t("usage.sources.summary", { source: nameOf(lead.busiest), worst: nameOf(lead.worst) })
-    : t("usage.sources.summaryCalm", { source: nameOf(lead.busiest) });
+    ? t("usage.sources.summary", {
+        source: sourceName(lead.busiest),
+        worst: sourceName(lead.worst),
+      })
+    : t("usage.sources.summaryCalm", { source: sourceName(lead.busiest) });
 }
 
 const NO_BUCKETS: Buckets = { total: [], failed: [] };
@@ -99,7 +129,7 @@ function TrafficCard({
     () => times.map((time) => ({ tick: time.split("-")[0] ?? "", full: span(time) })),
     [times],
   );
-  const name = choice ? nameOf(choice) : t("usage.traffic.all");
+  const name = choice ? sourceName(choice) : t("usage.traffic.all");
   return (
     <Card padding={roles.card.padding}>
       <VStack gap={roles.gap.card} id="activity-traffic">
@@ -117,7 +147,11 @@ function TrafficCard({
                 { value: "", label: t("usage.traffic.all") },
                 ...(rows ?? [])
                   .filter((r) => r.buckets)
-                  .map((r) => ({ value: r.key, label: nameOf(r), icon: providerIcon(r.provider) })),
+                  .map((r) => ({
+                    value: r.key,
+                    label: sourceName(r),
+                    icon: providerIcon(r.provider),
+                  })),
               ]}
             />
           }
@@ -147,7 +181,7 @@ function ShareBar({ source, all }: { source: Source; all: number }) {
     <HStack gap={3} vAlign="center" wrap="nowrap">
       <StackItem size="fill">
         <ProgressBar
-          label={t("usage.sources.shareOf", { source: nameOf(source) })}
+          label={t("usage.sources.shareOf", { source: sourceName(source) })}
           isLabelHidden
           value={source.total}
           max={Math.max(all, 1)}
@@ -172,7 +206,7 @@ function ChartToggle({
   isChosen: boolean;
   onChoose: ChooseSource;
 }) {
-  const name = nameOf(source);
+  const name = sourceName(source);
   return (
     <ToggleButton
       label={t("usage.sources.show", { source: name })}
@@ -190,9 +224,19 @@ type Row = LoadingRow<Source>;
 const count = (n: number) => <Text hasTabularNumbers>{t("usage.tiles.count", { n })}</Text>;
 
 const name = (s: Source) => (
-  <ProviderLabel provider={s.provider} color="secondary">
-    <Text weight={roles.textWeight.emphasis}>{nameOf(s)}</Text>
-  </ProviderLabel>
+  <VStack gap={0.5}>
+    <ProviderLabel provider={s.provider} color="secondary">
+      <Text weight={roles.textWeight.emphasis}>{sourceName(s)}</Text>
+    </ProviderLabel>
+    {s.isFailing && (
+      <HStack gap={1} vAlign="center" wrap="nowrap">
+        <Icon icon={icons.warning} color="warning" size="sm" />
+        <Text type={roles.textType.supporting} color="secondary">
+          {t("usage.sources.failing")}
+        </Text>
+      </HStack>
+    )}
+  </VStack>
 );
 
 const notReported = (
@@ -322,8 +366,12 @@ function SourceTable({
   );
 }
 
-function KeyUsageNote({ read }: { read: NonNullable<Read> }) {
-  if (notImplemented(read.error))
+type Traffic = ReturnType<typeof useSources>;
+
+/** What the numbers lack and why, with the way to read it again unless this server has none. */
+function KeysNotice({ read }: { read: NonNullable<Traffic["keyRead"]> }) {
+  const { isCounted, reason, retry } = read;
+  if (!read.isOffered)
     return (
       <HStack gap={2} vAlign="center">
         <Icon icon="info" size="sm" color="info" />
@@ -332,49 +380,57 @@ function KeyUsageNote({ read }: { read: NonNullable<Read> }) {
         </Text>
       </HStack>
     );
-  return <ReadError error={read.error} what={t("usage.sources.keyUsage")} retry={read.retry} />;
+  // The page was opened while the failed read was under way again: no reason yet.
+  if (!reason) return <NotCounted text={t("overview.chart.keysMissing")} retry={retry} />;
+  const why = { reason: errorText(reason) };
+  return (
+    <NotCounted
+      text={isCounted ? t("usage.sources.keysStale", why) : t("usage.sources.keysMissing", why)}
+      retry={retry}
+    />
+  );
+}
+
+const NO_TIMES: string[] = [];
+
+type SourcesProps = {
+  rows: Source[] | undefined;
+  chosen: string;
+  onChoose: ChooseSource;
+};
+
+/** The chart of every source or the chosen one, then the sources compared. */
+function Sources({ rows, chosen, onChoose }: SourcesProps) {
+  const times = rows?.find((r) => r.buckets)?.buckets?.times ?? NO_TIMES;
+  const choice = rows?.find((r) => r.key === chosen && r.buckets);
+  return (
+    <>
+      <TrafficCard rows={rows} times={times} choice={choice} onChoose={onChoose} />
+      <VStack gap={roles.gap.card}>
+        <SectionHeading icon={icons.sources} title={t("usage.sources.heading")} />
+        <SourceTable rows={rows} chosen={choice?.key ?? ""} onChoose={onChoose} />
+      </VStack>
+    </>
+  );
 }
 
 /**
  * The traffic section. `rows` is undefined while either read is pending, so a source still
- * loading never reads as no traffic; a read that already failed shows its banner meanwhile.
+ * loading never reads as no traffic; a read that already failed is named meanwhile.
  */
 export function TrafficSection({
   traffic,
   chosen,
   onChoose,
 }: {
-  traffic: ReturnType<typeof useSources>;
+  traffic: Traffic;
   chosen: string;
-  onChoose: (key: string) => void;
+  onChoose: ChooseSource;
 }) {
-  const { rows, files, usage, accountRead, keyRead } = traffic;
-  const length = rows?.find((r) => r.buckets)?.buckets?.total.length ?? 0;
-  const times = useMemo(() => bucketTimes(files, usage, length), [files, usage, length]);
-  const choice = rows?.find((r) => r.key === chosen && r.buckets);
-  const keysAnswered = !keyRead || notImplemented(keyRead.error);
-  // With no rows, a failed account read's banner says why; nothing read at all is the empty state.
-  const body =
-    rows?.length !== 0 ? (
-      // The chart and the table under it are spaced as sections, not packed as one card's blocks.
-      <VStack gap={roles.gap.section}>
-        <TrafficCard rows={rows} times={times} choice={choice} onChoose={onChoose} />
-        <SourceTable rows={rows} chosen={choice?.key ?? ""} onChoose={onChoose} />
-      </VStack>
-    ) : (
-      !accountRead &&
-      keysAnswered && (
-        <EmptyState
-          icon={<Icon icon={icons.sources} size="lg" />}
-          title={t("usage.sources.empty")}
-          headingLevel={3}
-          isCompact
-        />
-      )
-    );
+  const { rows, accountRead, keyRead, isPartial } = traffic;
+  const isEmpty = rows?.length === 0;
   return (
-    <VStack gap={roles.gap.card}>
-      <SectionHeading icon={icons.sources} title={t("usage.sources.heading")} />
+    <VStack gap={roles.gap.section}>
       {accountRead && (
         <ReadError
           error={accountRead.error}
@@ -382,8 +438,22 @@ export function TrafficSection({
           retry={accountRead.retry}
         />
       )}
-      {keyRead && <KeyUsageNote read={keyRead} />}
-      {body}
+      {(!isEmpty || keyRead) && (
+        <VStack gap={2}>
+          <Headline rows={rows} isPartial={isPartial} />
+          {keyRead && <KeysNotice read={keyRead} />}
+        </VStack>
+      )}
+      {!isEmpty && <Sources rows={rows} chosen={chosen} onChoose={onChoose} />}
+      {/* With no rows, a failed read says why; nothing read at all is the empty state. */}
+      {isEmpty && !isPartial && (
+        <EmptyState
+          icon={<Icon icon={icons.sources} size="lg" />}
+          title={t("usage.sources.empty")}
+          headingLevel={roles.heading.section}
+          isCompact
+        />
+      )}
     </VStack>
   );
 }

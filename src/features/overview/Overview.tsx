@@ -28,21 +28,13 @@ import type { Credential } from "../../lib/api/credentials.ts";
 import type { ApiKeyUsage } from "../../lib/api/observability.ts";
 import { readPath } from "../../lib/configPath.ts";
 import { t } from "../../lib/i18n.ts";
+import { axisOf, isCounted, keysOf, reportOf, totalTraffic } from "../../lib/traffic.ts";
 import { byStep, stepCounts } from "../../lib/triage.ts";
 import { layout } from "../../themes/site/layout.ts";
 import { roles } from "../../themes/site/roles.ts";
 import { FirstRun, useFirstRun } from "./FirstRun.tsx";
 import { ProvidersCard, TrafficCard } from "./Side.tsx";
-import {
-  keyFamiliesOf,
-  keysOf,
-  keyTotals,
-  noticesOf,
-  providersOf,
-  reportOf,
-  servingOf,
-  totalTraffic,
-} from "./summary.ts";
+import { keyFamiliesOf, keyTotals, noticesOf, providersOf, servingOf } from "./summary.ts";
 import { LoadingVerdict, Notices, Verdict } from "./Verdict.tsx";
 import { LoadingWork, Work } from "./Work.tsx";
 
@@ -70,21 +62,28 @@ function useKeys(config: Config | undefined) {
 const NO_FILES: Credential[] = [];
 const NO_TIMES: string[] = [];
 
-/** The traffic of the accounts and the keys, once both reads have ended; a failed one adds none. */
+/** The traffic of the accounts and the keys once both reads have ended; without an answer, none. */
 function useTraffic(
   files: Credential[] | undefined,
   filesAt: number,
   usage: ApiKeyUsage | null | undefined,
   usageAt: number,
 ) {
-  const traffic = useMemo(
-    () =>
-      files && usage !== undefined
-        ? totalTraffic([reportOf(filesAt, files), reportOf(usageAt, keysOf(usage))])
-        : undefined,
-    [files, filesAt, usage, usageAt],
-  );
-  return { traffic, times: traffic?.times ?? NO_TIMES };
+  const { traffic, areKeysCounted } = useMemo(() => {
+    if (!files || usage === undefined) return { traffic: undefined, areKeysCounted: false };
+    const keys = reportOf(usageAt, keysOf(usage));
+    const reports = [reportOf(filesAt, files), keys];
+    const axis = axisOf(reports);
+    return { traffic: totalTraffic(reports, axis), areKeysCounted: isCounted(keys, axis) };
+  }, [files, filesAt, usage, usageAt]);
+  return { traffic, times: traffic?.times ?? NO_TIMES, areKeysCounted };
+}
+
+/** The keys' traffic when it did not load the last time, and whether an earlier report counts. */
+function missingKeys({ read, usage }: ReturnType<typeof useKeys>, areCounted: boolean) {
+  // A first read that failed is no error while it is tried again, but still missing.
+  if (!read.isError && usage !== null) return null;
+  return { isCounted: areCounted, retry: () => void read.refetch() };
 }
 
 /** How many client keys the config holds; undefined until it is read. */
@@ -108,6 +107,12 @@ function useOverviewData() {
   // The accounts did not load; `isFetched` stays true while the read is tried again.
   const isUnread = !files && credentials.isFetched;
   const clientKeys = clientKeysOf(config.data);
+  const { areKeysCounted, ...traffic } = useTraffic(
+    isUnread ? NO_FILES : files,
+    now,
+    keys.usage,
+    keys.read.dataUpdatedAt,
+  );
   // What the counts wait for, so they do not jump; a failed read leaves its part out.
   const isPending =
     !(files || isUnread) ||
@@ -115,7 +120,7 @@ function useOverviewData() {
     (keys.totals.total > 0 && keys.usage === undefined);
   return {
     ...{ now, rows, clientKeys, isUnread, isLoading: isPending },
-    ...useTraffic(isUnread ? NO_FILES : files, now, keys.usage, keys.read.dataUpdatedAt),
+    ...traffic,
     families: keys.families ?? [],
     keys: keys.totals,
     notices: noticesOf(clientKeys, keys.totals.failing),
@@ -126,9 +131,7 @@ function useOverviewData() {
       // Without any report only the traffic card says so, beside the numbers that lack it.
       keys.read.data ? failedRead(keys.read, t("overview.read.keyUsage")) : null,
     ]),
-    // A first read that failed is no error while it is tried again, but still missing.
-    retryKeys:
-      keys.read.isError || keys.usage === null ? () => void keys.read.refetch() : undefined,
+    keyRead: missingKeys(keys, areKeysCounted),
   };
 }
 
@@ -177,7 +180,7 @@ function Body({ data, connect }: { data: Data; connect: () => void }) {
         traffic={data.traffic}
         times={data.times}
         isUnread={data.isUnread}
-        retryKeys={data.retryKeys}
+        keyRead={data.keyRead}
       />
     </VStack>
   );

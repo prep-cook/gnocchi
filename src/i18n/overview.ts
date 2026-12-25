@@ -42,6 +42,7 @@ export default {
       "{total, plural, one {# request} other {# requests}} in 200 min, {share} failed",
     "overview.chart.usage": "Open Usage",
     "overview.chart.keysMissing": "Provider key traffic did not load and is not counted.",
+    "overview.chart.keysStale": "Provider key traffic is not up to date.",
     "overview.chart.accountsMissing": "Account traffic did not load and is not counted.",
 
     "overview.start.heading": "Get started",

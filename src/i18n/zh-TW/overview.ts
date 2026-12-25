@@ -39,6 +39,7 @@ export default {
     "overview.chart.total": "200 分鐘內 {total, number} 個請求，失敗 {share}",
     "overview.chart.usage": "開啟用量頁",
     "overview.chart.keysMissing": "供應商金鑰流量載入失敗，未計入。",
+    "overview.chart.keysStale": "供應商金鑰流量不是最新資料。",
     "overview.chart.accountsMissing": "帳號流量載入失敗，未計入。",
 
     "overview.start.heading": "開始使用",

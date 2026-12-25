@@ -4,9 +4,9 @@ import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { Heading, Text } from "@astryxdesign/core/Text";
+import { LineSkeleton } from "../../components/LineSkeleton.tsx";
 import { t } from "../../lib/i18n.ts";
 import { roles } from "../../themes/site/roles.ts";
-import { LineSkeleton } from "./LineSkeleton.tsx";
 import type { Notice } from "./summary.ts";
 
 type Count = { ready: number; total: number };

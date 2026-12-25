@@ -5,19 +5,22 @@ import { Button } from "@astryxdesign/core/Button";
 import { Card } from "@astryxdesign/core/Card";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Icon } from "@astryxdesign/core/Icon";
-import { HStack, StackItem, VStack } from "@astryxdesign/core/Layout";
+import { VStack } from "@astryxdesign/core/Layout";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import { CardHeading } from "../../components/CardHeading.tsx";
 import { TrafficChart } from "../../components/charts/index.ts";
 import { icons } from "../../components/icons.ts";
 import { familyName } from "../../components/keyFamilies.ts";
+import { NotCounted } from "../../components/NotCounted.tsx";
 import { providerIcon } from "../../components/ProviderIcon.tsx";
+import { span, totals } from "../../components/trafficWords.ts";
 import { label, type Buckets } from "../../lib/credentials.ts";
-import { currentLocale, t } from "../../lib/i18n.ts";
+import { t } from "../../lib/i18n.ts";
+import { failures } from "../../lib/traffic.ts";
 import { joinHan } from "../../lib/words.ts";
 import { roles } from "../../themes/site/roles.ts";
-import { failures, type KeyFamily, type Provider } from "./summary.ts";
+import type { KeyFamily, Provider } from "./summary.ts";
 import { LoadingList } from "./Work.tsx";
 
 function ProviderRow({
@@ -94,25 +97,6 @@ export function ProvidersCard({
 }
 
 const NO_BUCKETS: Buckets = { total: [], failed: [] };
-/** The server writes a bucket as "14:50-15:00"; a range takes an en dash. */
-const span = (time: string) => time.replace("-", "–");
-
-/** One decimal, rounded up so any failure reads at least 0.1 %; only all failed reads 100 %. */
-function percent(failed: number, total: number) {
-  const shown = failed === total ? 1 : Math.min(0.999, Math.ceil((failed / total) * 1000) / 1000);
-  return new Intl.NumberFormat(currentLocale(), {
-    style: "percent",
-    maximumFractionDigits: 1,
-  }).format(shown);
-}
-
-/** The totals under the heading; the failed share is what the chart cannot be read for. */
-function totals(traffic: Buckets) {
-  const { total, failed } = failures(traffic);
-  return total
-    ? t("overview.chart.total", { total, share: percent(failed, total) })
-    : t("overview.chart.none");
-}
 
 /** The chart in one sentence: the totals, then the busiest ten minutes. */
 function conclusion(traffic: Buckets, times: string[]) {
@@ -123,42 +107,21 @@ function conclusion(traffic: Buckets, times: string[]) {
   return t("overview.chart.summary", { total, failed, peak, time: span(times[at] ?? "") });
 }
 
-/** Traffic that did not load and is not in the numbers above, and the way to read it again. */
-function Missing({ text, retry }: { text: string; retry?: () => void }) {
-  return (
-    <HStack gap={2} vAlign="center" wrap="nowrap">
-      <StackItem size="fill">
-        <Text type={roles.textType.supporting} color="secondary">
-          {text}
-        </Text>
-      </StackItem>
-      {retry && (
-        <Button
-          label={t("app.read.retry")}
-          variant={roles.rowAction.variant}
-          size={roles.rowAction.size}
-          onClick={retry}
-        />
-      )}
-    </HStack>
-  );
-}
-
 /**
  * Requests per ten-minute bucket with failures on top. `traffic` is undefined while loading and
  * null when no history was reported; `isUnread` says the accounts did not load (the page's error
- * has the retry), and `retryKeys` is given when the provider keys' traffic did not.
+ * has the retry), and `keyRead` is given when the provider keys' traffic did not.
  */
 export function TrafficCard({
   traffic,
   times,
   isUnread,
-  retryKeys,
+  keyRead,
 }: {
   traffic: Buckets | null | undefined;
   times: string[];
   isUnread: boolean;
-  retryKeys?: () => void;
+  keyRead: { isCounted: boolean; retry: () => void } | null;
 }) {
   const categories = useMemo(
     () => times.map((time) => ({ tick: time.split("-")[0] ?? "", full: span(time) })),
@@ -199,8 +162,15 @@ export function TrafficCard({
             loading={!traffic}
           />
         )}
-        {isUnread && <Missing text={t("overview.chart.accountsMissing")} />}
-        {retryKeys && <Missing text={t("overview.chart.keysMissing")} retry={retryKeys} />}
+        {isUnread && <NotCounted text={t("overview.chart.accountsMissing")} />}
+        {keyRead && (
+          <NotCounted
+            text={
+              keyRead.isCounted ? t("overview.chart.keysStale") : t("overview.chart.keysMissing")
+            }
+            retry={keyRead.retry}
+          />
+        )}
       </VStack>
     </Card>
   );

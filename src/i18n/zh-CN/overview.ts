@@ -39,6 +39,7 @@ export default {
     "overview.chart.total": "200 分钟内 {total, number} 个请求，失败 {share}",
     "overview.chart.usage": "打开用量页",
     "overview.chart.keysMissing": "供应商密钥流量加载失败，未计入。",
+    "overview.chart.keysStale": "供应商密钥流量不是最新数据。",
     "overview.chart.accountsMissing": "账号流量加载失败，未计入。",
 
     "overview.start.heading": "开始使用",
