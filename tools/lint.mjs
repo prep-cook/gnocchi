@@ -15,7 +15,13 @@ import { ESLint } from "eslint";
 
 const ui = fileURLToPath(new URL("..", import.meta.url));
 const ratchetFile = fileURLToPath(new URL("./lint-ratchet.json", import.meta.url));
-const ESLINT_TARGETS = ["src", "tools", "eslint.config.js", "vite.config.ts"];
+const ESLINT_TARGETS = [
+  "src",
+  "tools",
+  "eslint.config.js",
+  "vite.config.ts",
+  "vite.demo.config.ts",
+];
 const NO_RULE = "(no rule)";
 
 function prettierCheck() {

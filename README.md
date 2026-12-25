@@ -6,7 +6,7 @@ Product rules are in [PRODUCT.md](PRODUCT.md), the visual system in [DESIGN.md](
 
 ## Run it
 
-Use Node 24, as CI does; the minimum is Node 22.12.
+Use Node 24, as CI does; the minimum is Node 22.15.
 
 Against the mock server, which needs nothing else:
 
@@ -17,6 +17,8 @@ npm run dev        # in a second terminal
 ```
 
 Open `http://localhost:5173` and sign in with the key `mock`. `--scenario cases` in place of `--accounts` serves 40 accounts and eight provider key groups that cover every state and do not change; `--no-key-usage` fails the provider key usage read, so what the key groups do is unknown.
+
+`npm run build:demo` writes `dist-demo/`, the dashboard as a static site with made-up data: the mock server with `--scenario cases` runs inside the page, and nothing is sent to a management API. Any static file host can serve the folder, also under a sub-path. The demo opens signed in; after signing out, the key is `mock`. A reload discards every change.
 
 Against a cooker server, `npm run dev` proxies `/admin`, `/v1` and `/healthz` to `http://127.0.0.1:8317`; set `CK_BACKEND` for another address and sign in with that server's management key:
 
