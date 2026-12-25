@@ -73,10 +73,10 @@ export const shellFlows = {
   async "a row menu opens with the keyboard, and gives the focus back when it closes"({ open }) {
     const page = await open("clients");
     const closed = () => page.locator("[popover]").count();
-    const before = await closed();
     const more = page.getByRole("button", { name: /^Actions for/ }).last();
     await more.focus();
-    await page.keyboard.press("Enter");
+    const before = await closed();
+    await page.keyboard.press("ArrowDown");
     const first = page.getByRole("menuitem").first();
     await until(() => first.evaluate((e) => e === document.activeElement), "the first item focused");
     assert.ok((await closed()) > before, "the menu was in the page before it was opened");

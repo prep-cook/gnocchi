@@ -103,6 +103,10 @@ export const settingsFlows = {
       "the toast read out in the dialog",
     );
     await refused(true);
+    await until(
+      () => page.evaluate(() => window.spoken.filter(Boolean).length > 1),
+      "the second toast",
+    );
     await toast.getByRole("button", { name: "Dismiss notification" }).click();
     // Longer than the region waits before it leaves the top layer.
     await page.waitForTimeout(1500);
