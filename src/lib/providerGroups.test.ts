@@ -148,7 +148,13 @@ const entry = (
   family: Entry["family"],
   group: Entry["group"],
   ...keys: Entry["keys"][number]["traffic"][]
-) => ({ family, group, keys: keys.map((t) => ({ key: {}, traffic: t })) }) as unknown as Entry;
+) =>
+  ({
+    family,
+    group,
+    keys: keys.map((t) => ({ key: {}, traffic: t })),
+    isReported: true,
+  }) as unknown as Entry;
 
 test("a group that cannot serve does not say that it serves", () => {
   const compat = "openai-compatibility";
@@ -160,6 +166,8 @@ test("a group that cannot serve does not say that it serves", () => {
   // Few failures each, but no key without one.
   assert.equal(showOf(entry("claude", {}, traffic(9, 1), traffic(9, 1))), "errors");
   assert.equal(showOf(entry("claude", {}, traffic(9, 1), null)), "ready");
+  // A failing key is not hidden by the few failures of the other.
+  assert.equal(showOf(entry("claude", {}, traffic(2, 2), traffic(9, 1))), "someFailing");
   assert.equal(showOf(entry("claude", {}, traffic(2, 2))), "failing");
 });
 
@@ -180,4 +188,30 @@ test("one failed request among many does not take a key out of service", () => {
   const one = entry("openai-compatibility", { models: [{ name: "m" }] }, traffic(13, 1));
   assert.equal(showOf(one), "errors");
   assert.deepEqual(countKeys([one]), { total: 1, ready: 1, failing: 0 });
+});
+
+test("without a usage report a group set up to serve is unknown, never serving", () => {
+  const config = {
+    "api-keys": {
+      claude: [
+        { "@id": "a", keys: [{ auth_index: "bad" }, { auth_index: "good" }] },
+        { "@id": "b", keys: [] },
+      ],
+      codex: [{ "@id": "c", disabled: true, keys: [{ auth_index: "off" }] }],
+      "openai-compatibility": [{ "@id": "d", name: "d", keys: [{ auth_index: "x" }] }],
+    },
+  };
+  const listed = (usage?: ApiKeyUsage) =>
+    entriesOf(config, usage, String).flatMap(([, entries]) => entries);
+  const unread = listed();
+  assert.deepEqual(unread.map(showOf), ["unknown", "noKeys", "disabled", "noModels"]);
+  assert.deepEqual(countKeys(unread), { total: 4, ready: null, failing: 0 });
+  // Nothing here could serve, whatever a report says.
+  assert.deepEqual(countKeys(unread.slice(1)), { total: 2, ready: 0, failing: 0 });
+  const recent_requests = [{ time: "", success: 0, failed: 2 }];
+  // A report kept from before a failed read counts, and so does one without this group's keys.
+  const kept = listed({ claude: { bad: { success: 0, failed: 2, recent_requests } } });
+  assert.deepEqual(kept.map(showOf), ["someFailing", "noKeys", "disabled", "noModels"]);
+  assert.deepEqual(countKeys(kept), { total: 4, ready: 1, failing: 1 });
+  assert.equal(showOf(listed({})[0]), "ready");
 });

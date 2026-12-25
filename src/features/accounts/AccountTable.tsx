@@ -10,23 +10,18 @@
 import { useCallback, useMemo, useState, type Dispatch, type SetStateAction } from "react";
 import * as stylex from "@stylexjs/stylex";
 import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
-import { ChevronDown, ChevronRight } from "lucide-react";
-import { Badge } from "@astryxdesign/core/Badge";
-import { Button } from "@astryxdesign/core/Button";
-import { Icon } from "@astryxdesign/core/Icon";
-import { HStack, VStack } from "@astryxdesign/core/Layout";
+import { VStack } from "@astryxdesign/core/Layout";
 import {
   Table,
   TableCell,
   useTableSelectionState,
   type TablePlugin,
 } from "@astryxdesign/core/Table";
-import { Text } from "@astryxdesign/core/Text";
-import { colorVars } from "@astryxdesign/core/theme/tokens.stylex";
+import { GroupHeader } from "../../components/GroupHeader.tsx";
 import type { ListShape } from "../../components/listShape.ts";
 import { isRowItself, onRowKey, rowAt, useReturnFocus } from "../../components/rowKeys.ts";
 import { rowStyles } from "../../components/rowStyles.ts";
-import { stepIcon, stepName } from "../../components/steps.ts";
+import { stepName } from "../../components/steps.ts";
 import { useFocused, type FocusStore } from "../../components/useHeldPlaces.ts";
 import { scrollParent, useScrollMargin } from "../../components/useScrollMargin.ts";
 import type { Row } from "../../lib/accountRows.ts";
@@ -38,8 +33,6 @@ import { entriesOf, itemsOf, whereIs, withHeld, type Entry, type Item } from "./
 
 const styles = stylex.create({
   spacer: (height: number) => ({ height, paddingBlock: 0 }),
-  // A group's band, as Payload rules draws it.
-  group: { backgroundColor: colorVars["--color-background-muted"] },
 });
 
 // First guesses for the heights; every rendered row is measured, so they only steer the scrollbar
@@ -80,34 +73,6 @@ function useColumns({ scope, selected, setSelected, now, shape, actions }: Table
   );
 }
 
-function GroupHeader({
-  entry,
-  onFold,
-}: {
-  entry: Extract<Entry, { kind: "group" }>;
-  onFold: (step: Step) => void;
-}) {
-  const { step, count, isFolded } = entry;
-  return (
-    <Button
-      label={t("accounts.table.group", { group: stepName(step), count })}
-      variant="ghost"
-      size="sm"
-      aria-expanded={!isFolded}
-      onClick={() => onFold(step)}
-    >
-      <HStack gap={2} vAlign="center" wrap="nowrap">
-        <Icon icon={isFolded ? ChevronRight : ChevronDown} size="sm" color="secondary" />
-        <Icon {...stepIcon(step)} size="sm" />
-        <Text type={roles.textType.body} weight={roles.textWeight.emphasis}>
-          {stepName(step)}
-        </Text>
-        <Badge variant="neutral" label={String(count)} />
-      </HStack>
-    </Button>
-  );
-}
-
 /** The template's row activation, the group headers, and what the virtualizer measures. */
 function useRowPlugin(
   { openId, onToggle, onFold }: TableProps,
@@ -131,9 +96,13 @@ function useRowPlugin(
             ref: measure,
             htmlProps: { ...props.htmlProps, ...place, "data-group": item.step },
             children: (
-              <TableCell colSpan={999} xstyle={styles.group}>
-                <GroupHeader entry={item} onFold={onFold} />
-              </TableCell>
+              <GroupHeader
+                step={item.step}
+                count={item.count}
+                label={t("accounts.table.group", { group: stepName(item.step), count: item.count })}
+                isFolded={item.isFolded}
+                onFold={onFold}
+              />
             ),
           };
         const { row, order } = item;

@@ -320,7 +320,7 @@ const flows = {
     // The mock's fourth group has no model, so its key cannot serve.
     await shows(page, "3 of 4 provider keys can serve");
     await shows(page, "Account traffic did not load and is not counted.");
-    await page.locator('a[href="#accounts?view=providers&provider=claude&list=all"]').waitFor();
+    await page.locator('a[href="#accounts?view=providers&provider=claude"]').waitFor();
     assert.equal(await page.getByText("No account can serve").count(), 0);
   },
 
@@ -330,6 +330,60 @@ const flows = {
       await keyUsage(p, () => null);
     });
     await shows(page, "4 provider keys, state unknown");
+    await page.evaluate(() => (location.hash = "accounts?view=providers"));
+    await page.getByRole("button", { name: "State unknown, 3 key groups" }).waitFor();
+    assert.equal(await page.getByRole("button", { name: /^Can serve/ }).count(), 0);
+    // The mock's fourth group has no model, which needs no report.
+    const row = page.locator('tr[data-group="openai-compatibility:openrouter"]');
+    await row.getByRole("button", { name: "Add models" }).click();
+    await page.getByRole("dialog").getByRole("textbox", { name: /^Models/ }).waitFor();
+  },
+
+  async "a slow usage read holds up neither a linked key group nor, after 2 s, the list"(browser, base) {
+    let release;
+    const held = new Promise((resolve) => (release = resolve));
+    const page = await open(browser, base, "accounts?view=providers&group=codex:relay", (p) =>
+      p.route("**/admin/v0/usage/upstream-keys", async (route) => {
+        await held;
+        await route.fallback();
+      }),
+    );
+    // The list may keep its skeleton for 2 s; the panel does not wait for that.
+    await page.locator('[aria-busy="true"] table').first().waitFor();
+    const start = Date.now();
+    await page.getByRole("button", { name: "Close details" }).waitFor();
+    assert.equal(await page.locator("tr[data-group]").count(), 0);
+    const header = page.getByRole("button", { name: "State unknown, 3 key groups" });
+    await header.waitFor({ timeout: 4_000 - (Date.now() - start) });
+    release();
+    // The open group stays where it was; the others move.
+    await page.getByRole("button", { name: "Can serve, 2 key groups" }).waitFor();
+    await page.getByRole("button", { name: "State unknown, 1 key group" }).waitFor();
+  },
+
+  async "a focused key group keeps its place and focus when a poll changes its state"(browser, base) {
+    let isBroken = false;
+    const page = await open(browser, base, "accounts?view=providers", (p) =>
+      keyUsage(p, (keys) =>
+        keys.map((k) => ({
+          ...k,
+          recent_requests: k.recent_requests.map((b) => ({ ...b, success: 1, failed: isBroken && k.provider === "codex" ? 9 : 0 })),
+        })),
+      ),
+    );
+    const header = page.getByRole("button", { name: "Can serve, 3 key groups" });
+    await header.waitFor();
+    const row = page.locator('tr[data-group="codex:relay"]');
+    await row.focus();
+    isBroken = true;
+    await row.getByText("Every key failing").first().waitFor({ timeout: 20_000 });
+    const focused = () => page.evaluate(() => document.activeElement?.getAttribute("data-group"));
+    assert.equal(await focused(), "codex:relay");
+    assert.equal(await header.count(), 1);
+    // Closing the panel that its action opens brings focus back to it.
+    await row.getByRole("button", { name: "See why" }).click();
+    await page.getByRole("button", { name: "Close details" }).click();
+    await page.waitForFunction(() => document.activeElement?.getAttribute("data-group") === "codex:relay");
   },
 
   async "a focused account found by its message stays listed when a poll clears the message"(browser, base) {
@@ -400,7 +454,7 @@ const flows = {
       );
     });
     await shows(page, "Get started");
-    await page.locator('a[href="#accounts?view=providers&provider=claude&list=all"]').waitFor();
+    await page.locator('a[href="#accounts?view=providers&provider=claude"]').waitFor();
     await shows(page, "Account traffic did not load and is not counted.");
   },
 
@@ -430,6 +484,7 @@ const flows = {
     await page.getByRole("toolbar").getByRole("button", { name: /^Enable/ }).waitFor();
     await shows(page, "Priority");
   },
+
   ...phoneFlows,
 };
 

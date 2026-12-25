@@ -1,5 +1,6 @@
-// `--scenario cases`: 40 accounts written by hand, so every state a page must draw is on screen at
-// once and two runs show the same page. Times count from the server's start.
+// `--scenario cases`: 40 accounts and eight provider key groups written by hand, so every state a
+// page must draw is on screen at once and two runs show the same page. Times count from the
+// server's start.
 import { createHash } from "node:crypto";
 
 const HOUR = 3_600_000;
@@ -269,5 +270,75 @@ export function scenarioAccounts(now) {
       ...(more.note ? { note: more.note } : {}),
       ...stateOf(state, more, now),
     };
+  });
+}
+
+// family, group, each key's traffic level and state, extras
+const KEY_GROUPS = [
+  [
+    "claude",
+    "team",
+    [
+      [14, "ready"],
+      [9, "ready"],
+    ],
+  ],
+  ["claude", "spare", []],
+  [
+    "codex",
+    "relay",
+    [
+      [11, "ready"],
+      [8, "failing"],
+    ],
+    { "base-url": "https://relay.example.invalid/v1" },
+  ],
+  // Both Gemini groups list their models, so no key serves the other models of AI Studio.
+  ["gemini", "studio", [[7, "failing"]], { models: [{ name: "gemini-2.5-pro" }] }],
+  ["gemini", "studio-flash", [[6, "ready"]], { models: [{ name: "gemini-2.5-flash" }] }],
+  [
+    "openai-compatibility",
+    "openrouter",
+    [[0, "ready"]],
+    { "base-url": "https://openrouter.example.invalid/api/v1" },
+  ],
+  [
+    "openai-compatibility",
+    "lab",
+    [[12, "errors"]],
+    { "base-url": "https://lab.example.invalid/v1", models: [{ name: "lab-large" }] },
+  ],
+  [
+    "openai-compatibility",
+    "night-batch",
+    [[0, "ready"]],
+    {
+      "base-url": "https://batch.example.invalid/v1",
+      models: [{ name: "batch-small" }],
+      disabled: true,
+    },
+  ],
+];
+
+/** The config's `api-keys`: a group for every state that a usage report can show. */
+export function scenarioKeyGroups() {
+  const groups = {};
+  for (const [family, name, keys, more = {}] of KEY_GROUPS)
+    (groups[family] ??= []).push({
+      name,
+      ...more,
+      keys: keys.map((_, i) => ({ "api-key": `sk-${name}-${i + 1}` })),
+    });
+  return groups;
+}
+
+/** A key's [succeeded, failed] per ten minutes, oldest first; undefined for one added since. */
+export function scenarioKeyTraffic(group, index) {
+  const [level, state] = KEY_GROUPS.find(([, name]) => name === group)?.[2][index] ?? [];
+  if (level === undefined) return undefined;
+  return Array.from({ length: 20 }, (_, b) => {
+    const wave = level && Math.round(level * (1 + 0.5 * Math.sin((b + index) / 2.4)));
+    if (state === "failing") return [Math.floor(wave * 0.3), Math.ceil(wave * 0.7)];
+    return [wave, state === "errors" && b === 16 ? 1 : 0];
   });
 }

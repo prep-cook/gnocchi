@@ -102,6 +102,8 @@ export type Entry = {
   keys: { key: Key; traffic: KeyTraffic | null }[];
   /** Every key's traffic added up; null when no key has any reported. */
   traffic: KeyTraffic | null;
+  /** Whether a usage report has been read: without one nothing says what the keys do. */
+  isReported: boolean;
 };
 
 export function entryId(e: Pick<Entry, "family" | "group">): string {
@@ -142,6 +144,7 @@ export function entriesOf(
         name: names[index],
         keys,
         traffic: addUp(keys.map((k) => k.traffic)),
+        isReported: usage !== undefined,
       };
     });
     return [[family, entries]];
@@ -163,6 +166,7 @@ const allReportErrors = (keys: Entry["keys"]) =>
 /** A group's status, as the status filter (`show=`) names it. */
 export const shows = [
   "ready",
+  "unknown",
   "someFailing",
   "errors",
   "failing",
@@ -177,27 +181,30 @@ export const failingKeys = (entry: Pick<Entry, "keys">) =>
   entry.keys.filter((k) => isFailing(k.traffic)).length;
 
 /**
- * Switched off, holding no key or no model, every key failing, some failing, every key reporting
- * errors, or serving. Only an OpenAI-compatible group needs a model list: the other families serve
- * their provider's catalog without one.
+ * Switched off, holding no key or no model, unknown while no usage report has been read, every key
+ * failing, some failing, every key with a failed request but none failing, or serving. Only an
+ * OpenAI-compatible group needs a model list: the other families serve their provider's catalog
+ * without one.
  */
-export function showOf(entry: Pick<Entry, "family" | "group" | "keys">): Show {
+export function showOf(entry: Pick<Entry, "family" | "group" | "keys" | "isReported">): Show {
   if (entry.group.disabled) return "disabled";
   if (!entry.keys.length) return "noKeys";
   if (entry.family === "openai-compatibility" && !entry.group.models?.some((m) => m.name))
     return "noModels";
+  if (!entry.isReported) return "unknown";
   const failing = failingKeys(entry);
   if (failing === entry.keys.length) return "failing";
-  if (allReportErrors(entry.keys)) return "errors";
-  return failing ? "someFailing" : "ready";
+  if (failing) return "someFailing";
+  return allReportErrors(entry.keys) ? "errors" : "ready";
 }
 
 /**
  * How many provider keys there are, how many can serve, and how many are failing. A switched-off
- * group or key, and a group without a model, is neither.
+ * group or key, and a group without a model, is neither. `ready` is null when it is unknown for a
+ * key that is set up to serve.
  */
 export function countKeys(entries: Entry[]) {
-  const counts = { total: 0, ready: 0, failing: 0 };
+  const counts = { total: 0, ready: 0 as number | null, failing: 0 };
   for (const entry of entries) {
     const show = showOf(entry);
     counts.total += entry.keys.length;
@@ -205,8 +212,9 @@ export function countKeys(entries: Entry[]) {
     for (const { key, traffic } of entry.keys) {
       const own = key["excluded-models"];
       if (Array.isArray(own) && own.includes("*")) continue;
-      if (isFailing(traffic)) counts.failing++;
-      else counts.ready++;
+      if (show === "unknown") counts.ready = null;
+      else if (isFailing(traffic)) counts.failing++;
+      else if (counts.ready !== null) counts.ready++;
     }
   }
   return counts;

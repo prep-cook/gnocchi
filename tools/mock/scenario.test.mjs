@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { test } from "node:test";
+import { entriesOf, showOf, shows } from "../../src/lib/providerGroups.ts";
 import { startMock } from "./start.mjs";
 
 // A module that makes the server's clock run a minute for every millisecond.
@@ -8,10 +9,25 @@ const CLOCK =
   "const real = Date.now, start = real(); Date.now = () => start + (real() - start) * 60000;";
 const FAST = `data:text/javascript,${encodeURIComponent(CLOCK)}`;
 
-test("the cases scenario serves every state, does not change, and key usage fails", async () => {
+/** The statuses of the key groups the mock serves, as the pages work them out. */
+async function keyShows(read) {
+  const config = await (await read("config/effective")).json();
+  const answer = await read("usage/upstream-keys");
+  const isDown = answer.status === 502;
+  if (isDown) return entriesOf(config, undefined, String).flatMap(([, g]) => g.map(showOf));
+  assert.equal(answer.status, 200);
+  const usage = {};
+  for (const { provider, auth_index, ...counts } of (await answer.json()).upstream_keys)
+    (usage[provider] ??= {})[auth_index] = counts;
+  return entriesOf(config, usage, String).flatMap(([, groups]) => groups.map(showOf));
+}
+
+const reader = (base) => (path) =>
+  fetch(`${base}/admin/v0/${path}`, { headers: { Authorization: "Bearer mock" } });
+
+test("the cases scenario serves every state and does not change", async () => {
   const { child, base } = await startMock(["--scenario", "cases"], ["--import", FAST]);
-  const read = (path) =>
-    fetch(`${base}/admin/v0/${path}`, { headers: { Authorization: "Bearer mock" } });
+  const read = reader(base);
   try {
     const { credentials } = await (await read("credentials")).json();
     assert.equal(credentials.length, 40);
@@ -31,7 +47,43 @@ test("the cases scenario serves every state, does not change, and key usage fail
     // Past several ten-minute borders, where generated accounts start a new bucket.
     await new Promise((resolve) => setTimeout(resolve, 50));
     assert.deepEqual((await (await read("credentials")).json()).credentials, credentials);
+    const { "api-keys": keys } = await (await read("config/effective")).json();
+    const idsOf = async (provider) =>
+      (await (await read(`models/definitions?channel=${provider}`)).json()).models.map((m) => m.id);
+    const providers = [...new Set(credentials.map((a) => a.provider))];
+    // Provider not connected: Meta has a model, but neither an account nor a key.
+    assert.deepEqual(await idsOf("meta"), ["muse-spark"]);
+    assert.ok(!providers.includes("meta"));
+    assert.deepEqual(keys.meta ?? [], []);
+    // Not listed by any key: AI Studio has keys, but this model is in no key's list, and no provider
+    // with an account has it.
+    const lite = "gemini-2.5-flash-lite";
+    assert.ok((await idsOf("aistudio")).includes(lite));
+    assert.ok(!providers.includes("aistudio"));
+    for (const provider of providers) assert.ok(!(await idsOf(provider)).includes(lite), provider);
+    assert.deepEqual(keys.interactions ?? [], []);
+    assert.equal(keys.gemini.length, 2);
+    assert.ok(keys.gemini.every((group) => group.models.length > 0));
+    const listed = Object.values(keys).flatMap((groups) => groups.flatMap((g) => g.models ?? []));
+    assert.ok(listed.every((model) => model.name !== lite && model.alias !== lite));
+    // Unknown is what every group that could serve is while no report has been read.
+    const known = shows.filter((show) => show !== "unknown");
+    // Two groups are ready: one with the whole catalog, one with a model list.
+    assert.deepEqual((await keyShows(read)).sort(), [...known, "ready"].sort());
+  } finally {
+    child.kill();
+    await once(child, "exit");
+  }
+});
+
+test("--no-key-usage leaves the key groups that could serve unknown", async () => {
+  const { child, base } = await startMock(["--scenario", "cases", "--no-key-usage"]);
+  try {
+    const read = reader(base);
     assert.equal((await read("usage/upstream-keys")).status, 502);
+    const found = await keyShows(read);
+    const unused = ["noKeys", "noModels", "disabled"];
+    assert.deepEqual(new Set(found), new Set(["unknown", ...unused]));
   } finally {
     child.kill();
     await once(child, "exit");

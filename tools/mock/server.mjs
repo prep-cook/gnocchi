@@ -2,11 +2,12 @@
 // Mock Management and admin config APIs. Zero dependencies, deterministic for a seed.
 //
 //   node server.mjs [--port 0] [--accounts 1000] [--seed 1] [--key mock] [--release v0.0.0-mock]
-//                   [--scenario cases]
+//                   [--scenario cases] [--no-key-usage]
 //
 // --release none answers the release check as the server does for a repository with no release yet.
 // --scenario cases serves the 40 hand-written accounts of scenario.mjs in place of generated ones,
-// which do not change by themselves, and the provider-key usage fails: every state the pages draw is on screen at once.
+// which do not change by themselves, and its key groups: every state the pages draw is on screen at once.
+// --no-key-usage makes the provider-key usage fail, so what the key groups do is unknown.
 //
 // Response shapes follow cooker's management handlers. State lives in memory: write routes
 // answer like the real server and change what the next read returns. GET /credentials changes about
@@ -17,7 +18,7 @@ import http from "node:http";
 import { readFileSync } from "node:fs";
 import { parseArgs, isDeepStrictEqual } from "node:util";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { scenarioAccounts } from "./scenario.mjs";
+import { scenarioAccounts, scenarioKeyGroups, scenarioKeyTraffic } from "./scenario.mjs";
 
 const { values: opt } = parseArgs({
   options: {
@@ -30,6 +31,7 @@ const { values: opt } = parseArgs({
     quiet: { type: "boolean", default: false },
     release: { type: "string", default: "v0.0.0-mock" },
     scenario: { type: "string", default: "" },
+    "no-key-usage": { type: "boolean", default: false },
   },
 });
 if (!["", "cases"].includes(opt.scenario)) throw new Error(`unknown --scenario ${opt.scenario}`);
@@ -91,7 +93,7 @@ const MODELS = {
   devin: ["devin-swe-1"],
   vertex: ["gemini-2.5-pro"],
   meta: ["muse-spark"],
-  aistudio: ["gemini-2.5-pro", "gemini-2.5-flash"],
+  aistudio: ["gemini-2.5-pro", "gemini-2.5-flash", "gemini-2.5-flash-lite"],
 };
 
 /** Server-relative bucket clock: bucket 0 starts at the 10-minute boundary before server start. */
@@ -359,6 +361,7 @@ function identify(document, before = {}) {
   });
   return document;
 }
+if (IS_CASES) Object.assign(config["api-keys"], scenarioKeyGroups());
 identify(config);
 const secretFields = new Set(["api-key", "key", "secret-key", "github-token", "credential", "username", "password", "token", "access-token", "refresh-token", "client-secret", "authorization", "cookie"]);
 function mask(value, field = "", headers = false) {
@@ -798,13 +801,15 @@ on("GET", "/admin/v0/server/latest-version", () =>
 
 // Usage
 on("GET", "/admin/v0/usage/upstream-keys", () => {
-  if (IS_CASES) return refuse(502, "usage_unavailable", "usage store is not reachable");
-  const entries = (items) =>
+  if (opt["no-key-usage"]) return refuse(502, "usage_unavailable", "usage store is not reachable");
+  const generated = Array.from({ length: 20 }, (_, i) => [(i * 7) % 11, i % 9 === 0 ? 1 : 0]);
+  const entries = (group) =>
     Object.fromEntries(
-      items.map((k) => [
-        k,
-        { success: 120, failed: 3, recent_requests: Array.from({ length: 20 }, (_, i) => ({ time: bucketLabel(19 - i), success: (i * 7) % 11, failed: i % 9 === 0 ? 1 : 0 })) },
-      ]),
+      (group.keys || []).map((k, i) => {
+        const history = (IS_CASES && scenarioKeyTraffic(group.name, i)) || generated;
+        const recent_requests = history.map(([success, failed], b) => ({ time: bucketLabel(19 - b), success, failed }));
+        return [k.auth_index, { success: 120, failed: 3, recent_requests }];
+      }),
     );
   const body = {};
   for (const [family, groups] of Object.entries(config["api-keys"] || {})) {
@@ -812,7 +817,7 @@ on("GET", "/admin/v0/usage/upstream-keys", () => {
       // As the server: Interactions keys are reported under its provider name.
       const named = family === "interactions" ? "gemini-interactions" : family;
       const provider = family === "openai-compatibility" ? String(g.name || "").toLowerCase() : named;
-      body[provider] = { ...(body[provider] || {}), ...entries((g.keys || []).map((k) => k.auth_index)) };
+      body[provider] = { ...(body[provider] || {}), ...entries(g) };
     }
   }
   const upstream_keys = Object.entries(body).flatMap(([provider, keys]) =>

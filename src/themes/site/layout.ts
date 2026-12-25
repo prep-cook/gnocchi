@@ -54,7 +54,7 @@ export const layout = {
   // tabular digits, then the 20 ten-minute bars at one width, so every row's count and timeline
   // start at the same x. The column holds both plus the cell's inline padding.
   requests: { count: "5ch", strip: 120, column: 200 },
-  // The last column of Accounts: one 32 px button with the longest action ("Sign in again") on one
+  // The last column of Accounts and Provider keys: one 32 px button with the longest action ("Sign in again") on one
   // line, plus the cell's inline padding, which at the page's edge is the page's own 24.
   nextColumn: 160,
   // The end of an Overview row whose quota runs low: a bar and its percent.

@@ -27,6 +27,7 @@ import { useHashParams, useHashRoute } from "../../app/useHashRoute.ts";
 import { MissingActions } from "../../components/MissingActions.tsx";
 import { useListShape, type ListShape } from "../../components/listShape.ts";
 import { ReadError } from "../../components/ReadError.tsx";
+import { useFolded } from "../../components/useFolded.ts";
 import { useHeldPlaces } from "../../components/useHeldPlaces.ts";
 import { isShow, showOf, type Row } from "../../lib/accountRows.ts";
 import { routes } from "../../lib/api/routes.ts";
@@ -122,16 +123,7 @@ function useGroups(rows: Row[], filters: Filters, openId: string) {
     [rows, places, provider, show, search],
   );
   const groups = useMemo(() => byStep(scope, places), [scope, places]);
-  const [folded, setFolded] = useState<ReadonlySet<Step>>(() => new Set());
-  const onFold = useCallback(
-    (step: Step) =>
-      setFolded((now) => {
-        const next = new Set(now);
-        if (!next.delete(step)) next.add(step);
-        return next;
-      }),
-    [],
-  );
+  const { folded, onFold } = useFolded<Step>();
   return { scope, groups, folded, onFold, focus, listProps };
 }
 
