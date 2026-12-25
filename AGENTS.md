@@ -149,7 +149,7 @@ Use the scales, frames and dimensions in `DESIGN.md`; keep values there rather t
 - Show action loading on the affected button or row, not a full-page spinner. Every click responds visibly; success and failure are explicit.
 - Give a view one primary action with an action label, not "OK". Confirm irreversible destructive actions.
 - At phone widths, avoid horizontal page scroll, clipping and hover-only information. Tables fit or stack.
-- Before review, capture each changed page with real data at phone and desktop widths in every theme. Empty/error screenshots alone do not verify a page. Show an owner one screen of a new flow before building the rest.
+- Before review, capture each changed page with real data at phone and desktop widths in light and dark. Empty/error screenshots alone do not verify a page. Show an owner one screen of a new flow before building the rest.
 
 ### i18n (if present)
 
@@ -164,7 +164,7 @@ Use the scales, frames and dimensions in `DESIGN.md`; keep values there rather t
 ### Accessibility
 
 - Every action works by keyboard with visible focus. Route changes focus the page title.
-- The default Neutral palette meets the WCAG AA thresholds in `REQUIREMENTS.md`, "Numbers". The optional Rosé Pine palettes (Main, Moon, Dawn) are a recorded exception there.
+- The palette meets the WCAG AA thresholds in `REQUIREMENTS.md`, "Numbers"; the pairs that miss them are listed there.
 
 ### Performance
 

@@ -6,8 +6,8 @@
 //   scale props (gap, padding) take scale steps and stay legal; "100%" and full-viewport lengths
 //   fill their container and are not sizes.
 // - CSS files and CSS imports: only src/themes/ and the entry src/main.tsx (imports only). Under
-//   src/themes/, CSS other than the generated site.css, site-main.css and site-neutral.css
-//   selects only html, body and :root (with attribute selectors) and has no transition, animation or @keyframes.
+//   src/themes/, CSS other than the generated site.css selects only html, body and :root
+//   (with attribute selectors) and has no transition, animation or @keyframes.
 // - transition/animation/keyframes and animation libraries: only under src/components/motion/.
 // - Raw <div> and <span>: Astryx has Stack, HStack, Grid, Center, Layout and Text (0.7.11).
 // - Raw <svg> and <path>: icons are Astryx's semantic names or lucide components passed to Icon,
@@ -15,7 +15,7 @@
 //   vendored provider marks (REQUIREMENTS.md, Exceptions).
 // - registerIcons: no app icon registry; the theme's registry is the only one (Astryx default).
 // - A `components` block in a theme source under src/themes/: the theme sets tokens only, and
-//   component styles come from Astryx and the neutral theme it extends.
+//   component styles come from Astryx.
 // - No module or directory named util, common, helper, shared or misc.
 // - Type roles (src/themes/site/roles.ts): Heading levels 1 to 4; Text and Heading `size`,
 //   `weight` and `type` only as the roles table allows, written as literals or `roles.*`; it names
@@ -68,11 +68,7 @@ const SIZE_PROPERTY = new Set([
 const LENGTH = /(?:^|[^\w.])-?(?:\d+\.?\d*|\.\d+)(?:[a-z]+|%)?(?![\w.])/i;
 const FILL_ANYWHERE = /\b100(?:%|[dls]?v[hw]|v(?:min|max|[bi]))(?![\w.])|\b0(?![\w.%])/g;
 // What `astryx theme build` writes; every other CSS file under src/themes/ is hand-written.
-const GENERATED_CSS = new Set([
-  "src/themes/site/site.css",
-  "src/themes/site/site-main.css",
-  "src/themes/site/site-neutral.css",
-]);
+const GENERATED_CSS = new Set(["src/themes/site/site.css"]);
 const PAGE_SELECTOR = /^(?:html|body|:root)(?:\[[^\]]+\])*$/;
 const BANNED_NAME = /^(?:utils?|common|helpers?|shared|misc)$/i;
 const TEST_FILE = /\.test(?:Support)?\.tsx?$/;

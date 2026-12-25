@@ -1,6 +1,6 @@
 // Requests over the server's ten-minute buckets as a number and a small bar sparkline, for the
 // rows of Accounts and Provider keys. Each bar's height is
-// its bucket's requests against the row's busiest bucket; the failed part is stacked in love at
+// its bucket's requests against the row's busiest bucket; the failed part is stacked in the error colour at
 // the bar's foot. The bars stand on one baseline as wide as the strip, so empty buckets still mark
 // their span and every row's timeline has the same length. The count sits in a slot of fixed width
 // and the strip has a fixed width, so both start at the same x on every row. One tooltip on the

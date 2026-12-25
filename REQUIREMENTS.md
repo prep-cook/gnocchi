@@ -24,11 +24,11 @@ Before every release, run the performance harness (`tools/perf/README.md`) and c
 | JS heap after 5 min of polling | ≤ baseline | 23.0 MB after forced collection, 15.9 MB after load (same runs) | before-release comparison |
 | Idle CPU on Accounts | ≤ baseline | 1.95% of one core over 60 s with its polls, 0.91% between polls (same runs) | before-release comparison |
 | Select all, main thread | ≤ baseline | 97.7 ms including the click (same runs) | before-release comparison |
-| Type scale (size / line height, px) | No limit set | h1 26/36 600; h2 22/32 600; h3 18/28 600; h4 15/24 600; body 15/24 400; label 15/24 500; code 15/24; supporting 13/20; metric 31/44 600 (2026-12-24, Chromium 160.0.8195.19) | `DESIGN.md`; `tools/check-ui.mjs` |
+| Type scale (size / line height, px) | No limit set | h1 24/32 600; h2 20/28 600; h3 17/24 600; h4 14/20 600; body 14/20 400; label 14/20 500; code 14/20; supporting 12/20; metric 29/36 400 (the library's defaults, Astryx 0.7.35, not measured in a browser) | `DESIGN.md`; `tools/check-ui.mjs` |
 | Spacing (px) | No limit set | between sections 24; between cards 16; card inset 20; label to field 4 (2026-12-24, Chromium 160.0.8195.19) | `DESIGN.md` |
 | Supported widths | Phone 390x844 and laptop 1440x900, no horizontal scroll | met (`npm run measure`, 2026-12-24, Chrome 155.0.8059.39) | `tools/measure/run.mjs` |
-| Contrast, project targets | Body ≥ 10:1; secondary and status text ≥ 5:1 (`DESIGN.md`) | Moon dark: body 11.86, lowest 3.94; Main dark: body 13.39, lowest 3.16; Dawn light: body 8.69, lowest 2.86 (browser, 1440 px, en) | browser measurement, by hand |
-| Contrast, WCAG AA | Normal text 4.5:1; large text, UI components and focus indicators 3:1 | Exceptions | browser measurement, by hand |
+| Contrast, project targets | Body ≥ 10:1; secondary and status text ≥ 5:1 | Body: light 15.15, dark 11.54; secondary: light 6.35, dark 6.86; status: light 4.52, dark 5.03 (lowest on body, surface and raised, computed 2026-12-25) | by hand |
+| Contrast, WCAG AA | Normal text 4.5:1; large text, UI components and focus indicators 3:1 | Exceptions, "Contrast" | `src/themes/site/siteTheme.test.ts` for the text pairs and the control outline; the rest by hand |
 
 The bundle limits are ceilings with headroom, not the last measurement, so a pull request that grows the bundle does not edit `tools/size-budget.json`. `npm run check` prints each build's sizes next to the ceilings. Raising a ceiling needs a maintainer's approval.
 
@@ -73,67 +73,19 @@ Intentional designs that look like defects:
 | Polling pauses while the tab is hidden | No load for a dashboard nobody looks at |
 | Provider brand marks are drawn from vendored path data in `src/components/ProviderIcon.tsx`, the one file `check:ui` lets hold `<svg>` | lucide has no brand marks; the monochrome files of `@lobehub/icons-static-svg` 1.102.0 (MIT) are copied into `providerMarks.ts`, not installed, and take the text colour, so both themes follow without colour values |
 
-Contrast below the limits (official Rosé Pine colours). The optional Rosé Pine palettes (Main,
-Moon, Dawn) may fall below WCAG AA: the official values are used unmodified and the published
-colours take priority over the limits for these pairs (an owner, 2026-11-13:
-「主題的話是例外的」). The default Neutral palette must meet AA.
-"Browser" rows were measured on the rendered sign-in and System pages, menu open, info and
-error banners, at 1440 px in English; "palette" rows are pairs the theme maps but no measured page
-draws yet, computed from the palette values. Dawn rows apply to both palettes.
+Contrast. The ratios are computed from the roles in `src/themes/site/siteTheme.ts`; none was measured on a rendered page. These pairs miss WCAG AA:
 
-| Mode | Foreground on background | Ratio | Limit | Measured | Where |
-| --- | --- | --- | --- | --- | --- |
-| Moon dark | text on overlay | 8.82 | 10:1 | browser | Menu items |
-| Moon dark | text on highlight med | 7.41 | 10:1 | browser | Selected nav row, neutral badge, Kbd, "Go to page" button |
-| Moon dark | text on overlay under the hover layer | 7.65 | 10:1 | browser | Hovered or open menu row |
-| Moon dark | pine on surface | 3.94 | 5:1 | browser | Sign-in status line |
-| Moon dark | love on overlay | 4.00 | 5:1 | browser | Error banner, field error, destructive button label, error level on Logs |
-| Moon dark | subtle on surface | 4.46 | 5:1 | browser | Secondary text on cards, side nav, content area |
-| Moon dark | subtle on base | 4.86 | 5:1 | browser | Secondary text on the page and side nav |
-| Main dark | pine on surface | 3.16 | 5:1 | browser | Sign-in status line |
-| Main dark | text on highlight med | 7.93 | 10:1 | browser | Selected nav row, neutral badge, Kbd, "Go to page" button |
-| Dawn light | text on base | 8.69 | 10:1 | browser | Body text on the page and side nav |
-| Dawn light | text on surface | 9.14 | 10:1 | browser | Body text on cards and the content area |
-| Dawn light | text on overlay | 7.92 | 10:1 | browser | Menu items |
-| Dawn light | text on highlight med | 6.86 | 10:1 | browser | Selected nav row, neutral badge, Kbd, "Go to page" button |
-| Dawn light | text on overlay under the hover layer | 7.31 | 10:1 | browser | Hovered or open menu row |
-| Dawn light | base on text | 8.69 | 10:1 | browser | Primary button label |
-| Dawn light | foam on overlay | 2.86 | 5:1 | browser | Info banner |
-| Dawn light | love on overlay | 3.50 | 5:1 | browser | Error banner, field error, destructive button label, error level on Logs |
-| Dawn light | gold on overlay | 1.87 | 5:1 | browser | Warning level on Logs |
-| Dawn light | iris on surface | 3.65 | 5:1 | browser | Skip link |
-| Dawn light | subtle on base | 4.02 | 5:1 | browser | Secondary text on the page and side nav |
-| Dawn light | subtle on surface | 4.23 | 5:1 | browser | Secondary text on cards and the content area |
-| Moon dark | subtle on overlay | 3.61 | 5:1 | palette | Secondary text in menus and popovers |
-| Main dark | subtle on overlay | 4.71 | 5:1 | palette | Secondary text in menus and popovers |
-| Dawn light | subtle on overlay | 3.67 | 5:1 | palette | Secondary text in menus and popovers |
-| Moon dark | muted on base / surface / overlay | 3.03 / 2.79 / 2.25 | 5:1 | palette | Tertiary and placeholder text (disabled text is exempt) |
-| Main dark | muted on base / surface / overlay | 3.42 / 3.20 / 2.94 | 5:1 | palette | Tertiary and placeholder text (disabled text is exempt) |
-| Dawn light | muted on base / surface / overlay | 2.73 / 2.87 / 2.48 | 5:1 | palette | Tertiary and placeholder text (disabled text is exempt) |
-| Moon dark | pine on base / overlay | 4.29 / 3.19 | 5:1 | palette | Ready text |
-| Main dark | pine on base / overlay | 3.38 / 2.91 | 5:1 | palette | Ready text |
-| Moon dark | love on surface | 4.94 | 5:1 | palette | Failing text |
-| Dawn light | love on base / surface | 3.84 / 4.04 | 5:1 | palette | Failing text |
-| Dawn light | gold on base / surface / overlay | 2.05 / 2.16 / 1.87 | 5:1 | palette | Cooling text, warning banner |
-| Dawn light | foam on base / surface | 3.14 / 3.30 | 5:1 | palette | Info text |
-| Dawn light | iris on base / overlay | 3.47 / 3.16 | 5:1 | palette | Links |
+| Mode | Foreground on background | Ratio | Limit | Where |
+| --- | --- | --- | --- | --- |
+| Light | chart on surface | 2.78 | 3:1 | Request volume in charts; the axis, the tooltip and the text beside a chart carry the numbers |
+| Dark | control on raised | 2.92 | 3:1 | Outline of a field in a popover or menu (3.28 on surface) |
 
-Neutral, the default palette, computed from the built `site-neutral.css` values:
-body 18.59 light (on #f1f1f1) and 15.13 dark (on #262626), secondary 8.23 and 5.65, warning text
-10.27 and 8.65, the warning badge 7.70 and 6.46, bar fills 3.15 (#919191 on white) and 3.85
-(#777777 on #1b1b1b), chart volume 4.70 (#0171E3 on white) and 3.67 (on #1b1b1b), all against the
-3:1 non-text limit. Two of neutral's own status colours on the light page pass WCAG AA and miss
-only the 5:1 project target, so neither is an exception to the AA rule:
-
-| Mode | Foreground on background | Ratio | Limit | Measured | Where |
-| --- | --- | --- | --- | --- | --- |
-| Neutral light | success text #2f7d33 on page #f1f1f1 | 4.53 | 5:1 | palette | Ready text on the page (5.12 on white surfaces) |
-| Neutral light | info text #0067ce on page #f1f1f1 | 4.85 | 5:1 | palette | Info text on the page |
+These pass AA and miss only the 5:1 project target, all in light mode: error text 4.52 on body and 4.90 on surface, success text 4.81 on body, warning text 4.99 on body, accent text 4.83 on body.
 
 ## Not yet enforced
 
 | Rule | Current state | Plan |
 | --- | --- | --- |
-| Contrast is measured automatically | Measured by hand | Decide whether a check earns its cost |
+| Contrast of rendered pages | The palette's text pairs and the control outline are tested; what a page composes is measured by hand | Decide whether a check earns its cost |
 | API errors map to notification levels | Tested through the clear-logs write only | Review the other write actions' handling |
 | Commit and pull request title grammar | Review | Add a title check if review misses it |

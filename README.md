@@ -73,7 +73,7 @@ The table describes the React dashboard source.
 | `src/lib/` | The i18n runtime (`i18n.ts`), `notify()`, the session (sign-in, sign-in help) and pure domain logic with tests. |
 | `src/i18n/` | Message catalogs, one per area: English in `<area>.ts`, shipped with the app; translations in `zh-CN/` and `zh-TW/`, each locale loaded on demand as one chunk through its `index.ts`. |
 | `src/themes/layers.css` | The cascade layer order, imported first: reset, Astryx components, the project's StyleX (`app`), theme. |
-| `src/themes/site/` | The one theme in three palettes: `siteNeutralTheme.ts` (Astryx neutral colours, the default, built to `site-neutral.*`), `siteTheme.ts` (Rosé Pine Moon, built to `site.*`) and `siteMainTheme.ts` (Rosé Pine, built to `site-main.*`). The last two load on demand. All three are sources that extend `@astryxdesign/theme-neutral` with tokens only (fonts, icons and components are neutral's), and are rebuilt with `astryx theme build`. |
+| `src/themes/site/` | The one theme: `siteTheme.ts` holds the palette and sets tokens only (the icons are `@astryxdesign/theme-neutral`'s). After an edit, `npx astryx theme build src/themes/site/siteTheme.ts` rebuilds `site.*`. |
 
 ## Honest states
 
@@ -121,12 +121,8 @@ Use these scripts only with disposable servers and fake credentials; they edit c
 
 ## Security
 
-Sign-in sends the management key once, to `POST /admin/v0/session`. The server answers with an `HttpOnly; SameSite=Strict` session cookie that every later request carries (`credentials: "same-origin"`, no key header) together with `X-Ck-Dashboard: 1`. The server refuses a cookie request without that header, which an image, form, link or other origin cannot send; `curl` with the cookie no longer works, and command-line clients send the key. No copy of the key stays in memory or storage. The session lasts 7 days, or 30 when "Remember on this device" is ticked; a reload resumes it through `GET /admin/v0/session`. Sign-out revokes it on the server and, once the server has confirmed, tells the other tabs over `BroadcastChannel` (`src/lib/keyStore.ts`); those tabs return to the sign-in page without a request of their own. When the server does not confirm, the tab says so and stays signed in. Otherwise the dashboard stores only the theme mode, the palette and the language (`src/app/preferences.ts`), plus the first-run card's flags (`src/lib/firstRun.ts`). Downloaded credential files and configuration previews contain secrets; treat them accordingly. Do not use the dashboard over plain HTTP across a network.
+Sign-in sends the management key once, to `POST /admin/v0/session`. The server answers with an `HttpOnly; SameSite=Strict` session cookie that every later request carries (`credentials: "same-origin"`, no key header) together with `X-Ck-Dashboard: 1`. The server refuses a cookie request without that header, which an image, form, link or other origin cannot send; `curl` with the cookie no longer works, and command-line clients send the key. No copy of the key stays in memory or storage. The session lasts 7 days, or 30 when "Remember on this device" is ticked; a reload resumes it through `GET /admin/v0/session`. Sign-out revokes it on the server and, once the server has confirmed, tells the other tabs over `BroadcastChannel` (`src/lib/keyStore.ts`); those tabs return to the sign-in page without a request of their own. When the server does not confirm, the tab says so and stays signed in. Otherwise the dashboard stores only the theme mode and the language (`src/app/preferences.ts`), plus the first-run card's flags (`src/lib/firstRun.ts`). Downloaded credential files and configuration previews contain secrets; treat them accordingly. Do not use the dashboard over plain HTTP across a network.
 
 ## Fonts
 
-The neutral theme's own fonts: Figtree (body and headings, SIL Open Font License 1.1) and the system monospace stack, as `@astryxdesign/theme-neutral` (MIT) sets them. The theme package bundles no font files, and its `fonts.css` loads Figtree from Google Fonts at run time. `src/themes/site/index.ts` imports the same weights (400 to 700) from `@fontsource/figtree` (OFL 1.1) instead, so the dashboard makes no third-party request. CJK text uses the system fonts.
-
-## Colours
-
-Rosé Pine palette (MIT, https://github.com/rose-pine/palette); the values are unmodified in `src/themes/site/rosePine.ts`.
+Figtree (body and headings, SIL Open Font License 1.1) and the system monospace stack. `src/themes/site/index.ts` imports the weights the theme draws (400, 500 and 600) from `@fontsource/figtree`, so the dashboard makes no third-party request. CJK text uses the system fonts.

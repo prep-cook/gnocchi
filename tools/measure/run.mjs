@@ -66,31 +66,31 @@ const ROUTES = {
   settings: { answer: "#settings-nav", measures: ["primaryButton"] },
 };
 
-// The house style's values each role must have, per viewport; the
-// sidebar is 260 wide at 1440, so the h1 starts 24 inside the main area. A role not listed here is
-// only required to agree across routes.
+// The values each role must have, per viewport: the library's type and control sizes, the house
+// style's spacing. The sidebar is 260 wide at 1440, so the h1 starts 24 inside the main area. A role
+// not listed here is only required to agree across routes.
 const EXPECTED = {
   "1440x900": {
-    h1Size: "26px",
+    h1Size: "24px",
     h1Weight: "600",
     h1Left: 284,
     h1Top: 24,
     contentInset: "24px",
     hScroll: 0,
-    primaryButton: 36,
-    headerControl: 36,
-    rowAction: 32,
+    primaryButton: 32,
+    headerControl: 32,
+    rowAction: 28,
     cardPadding: "20px",
   },
   "390x844": {
-    h1Size: "26px",
+    h1Size: "24px",
     h1Weight: "600",
     h1Left: 16,
     contentInset: "16px",
     hScroll: 0,
-    primaryButton: 36,
-    headerControl: 36,
-    rowAction: 32,
+    primaryButton: 32,
+    headerControl: 32,
+    rowAction: 28,
     cardPadding: "20px",
   },
 };
@@ -280,7 +280,7 @@ function judgeRoute(label, route, result, { answer, required = ALWAYS }) {
   return { failures, values };
 }
 
-/** Failure lines for one viewport: samples, limits and the house style values per route, then roles across routes. */
+/** Failure lines for one viewport: samples, limits and the expected values per route, then roles across routes. */
 function judge(label, results, declared) {
   const failures = [];
   const values = {};

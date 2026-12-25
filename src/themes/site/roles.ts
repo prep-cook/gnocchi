@@ -1,5 +1,6 @@
-// One value for each role that repeats across pages. Sizes and spacing come from the house style: its layout spacing constants, its page frame and its rules for heading levels, cards and
-// buttons. The Astryx templates the pages are built from settle the rest. DESIGN.md "Roles"
+// One value for each role that repeats across pages. Spacing comes from the house style: its layout
+// spacing constants, its page frame and its rules for heading levels, cards and buttons. Type and
+// control sizes are the library's. The Astryx templates the pages are built from settle the rest. DESIGN.md "Roles"
 // lists every role with its source. Spacing inside one template's own composition (a toolbar's
 // `size="sm"`) stays as that template writes it and is not a role.
 import { layout } from "./layout.ts";
@@ -23,7 +24,7 @@ export const roles = {
   // The level sets a heading's scale, so no Heading takes `type`. Text types by use:
   // table-grouped (content, cells), dashboard-alert-rail (the line under a title, hints),
   // dashboard-alert-rail (field and metric labels), the house style's MetricCard (metric values,
-  // display-3: 31/600), dashboard-comparison (text inside another text); `code` is the Text
+  // display-3: 29/400), dashboard-comparison (text inside another text); `code` is the Text
   // docs' type for identifiers (model IDs, keys, paths, versions).
   textType: {
     body: "body",
@@ -38,10 +39,10 @@ export const roles = {
   // dashboard-alert-rail (emphasis), login-card and table-grouped (brand, group name),
   // table-inbox (the plain branch of a conditional emphasis). Headings take no weight.
   textWeight: { emphasis: "semibold", strong: "bold", plain: "normal" },
-  // The house style's button rules: one primary per view, default size (36 px with the theme's
-  // control sizes), at the header's end; other header controls default size too.
+  // The house style's button rules: one primary per view, default size (32 px), at
+  // the header's end; other header controls default size too.
   primaryAction: { variant: "primary", size: "md" },
-  // Row actions are ghost sm (32 px): table-inbox, table-filter, the house style.
+  // Row actions are ghost sm (28 px): table-inbox, table-filter, the house style.
   rowAction: { variant: "ghost", size: "sm" },
   // Beside the list, as table-filter places it; below `compactSurface` the detail is a
   // BottomSheet, as the same template does.
