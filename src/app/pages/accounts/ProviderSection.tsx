@@ -1,5 +1,5 @@
 // One provider's card: a heading that folds it, then its accounts and key groups in one table.
-import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { useEffect, useRef, type ComponentProps, type ReactNode } from "react";
 import * as stylex from "@stylexjs/stylex";
 import { colorVars, radiusVars } from "@astryxdesign/core/theme/tokens.stylex";
 import { Button } from "@astryxdesign/core/Button";
@@ -19,11 +19,8 @@ import { Text } from "@astryxdesign/core/Text";
 import { providerName } from "../../../components/keyFamilies.ts";
 import { providerIcon } from "../../../components/ProviderIcon.tsx";
 import { StateText, type State } from "../../../components/Titled.tsx";
-import { useTouched } from "../../../components/useTouched.ts";
 import {
-  drawnOf,
   headerState,
-  limitOf,
   nextOf,
   tick,
   type Item,
@@ -164,29 +161,17 @@ function useCardSelection(listed: Row[], page: AccountsState) {
   return { selection, boxed };
 }
 
-/** The rows drawn: the first ones, more by the button, and the open and focused rows. */
-function useDrawn(items: Item[], page: AccountsState) {
-  const [presses, setPresses] = useState(0);
-  const openId = items.find((item) => item.open === page.openId)?.id ?? "";
-  const [touched, setTouched] = useTouched(openId);
-  const drawn = drawnOf(items, limitOf(presses), [openId, touched]);
-  return {
-    drawn,
-    rest: items.length - drawn.length,
-    showMore: () => setPresses(presses + 1),
-    setTouched,
-  };
-}
-
 function Rows({
+  id,
   items,
+  drawn,
   page,
   shape,
   name,
-}: Omit<Props, "card" | "isOpen" | "onOpenChange"> & { name: string }) {
+}: Omit<Props, "card" | "isOpen" | "onOpenChange"> & { id: string; name: string }) {
   const listed = items.flatMap((item) => (item.row ? [item.row] : []));
   const { selection, boxed } = useCardSelection(listed, page);
-  const { drawn, rest, showMore, setTouched } = useDrawn(items, page);
+  const rest = items.length - drawn.length;
   const hasBoxes = !shape.isNarrow && listed.length > 0;
   return (
     <VStack
@@ -194,7 +179,7 @@ function Rows({
       gap={2}
       onFocusCapture={(event) => {
         const link = event.target.closest("tr")?.querySelector<HTMLElement>("[data-row]");
-        if (link) setTouched(link.dataset.row ?? "");
+        if (link) page.touch(id, link.dataset.row ?? "");
       }}
     >
       <Table<Item>
@@ -216,7 +201,7 @@ function Rows({
               : t("accounts.list.more", { count: rest })
           }
           variant="ghost"
-          onClick={showMore}
+          onClick={() => page.showMore(id)}
         />
       )}
     </VStack>
@@ -226,6 +211,8 @@ function Rows({
 type Props = {
   card: ProviderCard;
   items: Item[];
+  /** The ones of `items` that the card draws. */
+  drawn: Item[];
   page: AccountsState;
   shape: Shape;
   isOpen: boolean;
@@ -257,7 +244,7 @@ export function ProviderSection({ card, isOpen, onOpenChange, ...rows }: Props) 
           />
         }
       >
-        <Rows name={name} {...rows} />
+        <Rows id={card.id} name={name} {...rows} />
       </Collapsible>
     </CardFrame>
   );

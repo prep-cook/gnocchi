@@ -34,7 +34,26 @@ const thousand = async ({ open }) => {
   const counted = await claude.getByText(/^\d+ \/ \d+ usable$/).innerText();
   // Less the one key group of the card.
   const total = Number(counted.match(/\/ (\d+)/)[1]) - 1;
-  await shows(page, `${total} selected`);
+  // What the card has not drawn is selected and not shown.
+  const hidden = total - (await accountRows(claude).count());
+  await shows(page, `${total} selected, ${hidden} not shown`);
+};
+
+/** The accounts with two models of Claude's first ready one cooling for an hour. */
+const cooling = (list) => {
+  const one = list.find(
+    (a) => a.provider === "claude" && a.status === "active" && !a.disabled && !a.unavailable,
+  );
+  const retry_at = new Date(Date.now() + 3_600_000).toISOString();
+  const cools = (model_key) => ({
+    scope: "model",
+    model_key,
+    reason: "quota",
+    retry_at,
+    remaining_seconds: 3600,
+  });
+  const cooldowns = [cools("claude-opus-4-1"), cools("claude-sonnet-4-5")];
+  return list.map((a) => (a === one ? { ...a, cooldowns } : a));
 };
 
 async function focusKept({ open }) {
@@ -59,6 +78,43 @@ async function focusKept({ open }) {
 }
 
 export const accountFlows = {
+  async "a cooling model shows in the row, in the details and in the row's menu"({ open }) {
+    const page = await open("accounts", { prepare: (p) => accounts(p, cooling) });
+    const row = rowsOf(card(page, "Claude")).filter({ hasText: "Ready · 2 cooling" });
+    await row.waitFor();
+    await actionsOf(row).click();
+    await page.getByRole("menuitem", { name: "Reset cooldown" }).waitFor();
+    await page.keyboard.press("Escape");
+    await row.getByRole("link").first().click();
+    const whole = page.getByText("Ready · 2 models cooling", { exact: true });
+    await whole.filter({ visible: true }).waitFor();
+    for (const model of ["claude-opus-4-1", "claude-sonnet-4-5"]) await shows(page, model);
+    await page.getByText(/^Back in /).nth(1).waitFor();
+  },
+
+  async "a batch delete closes a deleted account's details, though the list cannot be read"({
+    open,
+  }) {
+    const page = await open("accounts");
+    const claude = card(page, "Claude");
+    await accountRows(claude).first().waitFor();
+    const { name, row } = await firstOf(claude);
+    await row.getByRole("checkbox").check();
+    await row.getByRole("link", { name }).click();
+    const title = page.getByRole("heading", { level: 3, name });
+    await title.waitFor();
+    await page.route("**/admin/v0/credentials", (route) =>
+      route.request().method() === "GET"
+        ? route.fulfill(refusal(500, "internal", "The list cannot be read."))
+        : route.fallback(),
+    );
+    await bar(page).getByRole("button", { name: "More batch actions" }).click();
+    await page.getByRole("menuitem", { name: "Delete" }).click();
+    await dialog(page).getByRole("button", { name: "Delete" }).click();
+    await title.waitFor({ state: "detached" });
+    assert.equal(hashOf(page), "#accounts");
+  },
+
   async "an account's details open beside the cards and close back to its row"({ open }) {
     const page = await open("accounts");
     const { name, row } = await firstOf(card(page, "Claude"));
@@ -84,9 +140,14 @@ export const accountFlows = {
     ];
     for (const { row } of picked) await row.getByRole("checkbox").check();
     await shows(page, "2 selected");
-    // A folded card keeps its selection.
+    // A folded card keeps its selection, which the bar and the delete question count as not shown.
     await card(page, "Claude").getByRole("button", { name: /^Claude / }).click();
-    await shows(page, "2 selected");
+    await shows(page, "2 selected, 1 not shown");
+    await bar(page).getByRole("button", { name: "More batch actions" }).click();
+    await page.getByRole("menuitem", { name: "Delete" }).click();
+    await shows(page, "1 account is not shown in the list.");
+    await dialog(page).getByRole("button", { name: "Cancel" }).click();
+    await page.locator("dialog[open]").waitFor({ state: "detached" });
     const sent = writes(page);
     await bar(page).getByRole("button", { name: "Disable" }).click();
     await card(page, "Claude").getByRole("button", { name: /^Claude / }).click();
@@ -137,12 +198,17 @@ export const accountFlows = {
     const page = await open("accounts");
     const all = page.locator("[role=main] tbody tr");
     await all.first().waitFor();
+    // Switched-off rows stand last, so every card is drawn in full first.
+    const more = page.getByRole("button", { name: /^Show \d+ more/ });
+    while (await more.count()) await more.first().click();
     const total = await all.count();
+    const off = await all.filter({ hasText: "Disabled" }).count();
     await page.getByRole("combobox", { name: "Status" }).click();
     await page.getByRole("option", { name: "Disabled" }).click();
     const other = all.filter({ hasNotText: "Disabled" });
     await until(async () => (await other.count()) === 0, "the disabled accounts alone");
-    assert.ok((await all.count()) > 0, "no disabled account");
+    assert.ok(off > 0, "no disabled account");
+    assert.equal(await all.count(), off);
     assert.equal(hashOf(page), "#accounts?state=off");
     // The details and the way back keep it.
     await all.first().getByRole("link").first().click();
@@ -243,6 +309,13 @@ export const accountFlows = {
     await compat.getByRole("link", { name: "openrouter" }).click();
     await page.getByRole("heading", { level: 3, name: "openrouter" }).waitFor();
     await shows(page, "https://openrouter.example.invalid/api/v1");
+    // Its one key, masked, and the way to its requests.
+    await page.getByText(/^…\w{4}$/).waitFor();
+    const requests = page.getByRole("link", { name: "View requests" });
+    assert.match(
+      await requests.getAttribute("href"),
+      /^#activity\?view=logs&filter=openai-compatibility%3Aopenrouter$/,
+    );
     assert.match(hashOf(page), /open=openai-compatibility%3A/);
     await page.getByRole("button", { name: "Edit", exact: true }).click();
     await dialog(page).getByRole("heading", { name: /^Edit .* key group$/ }).waitFor();
@@ -253,8 +326,15 @@ export const accountFlows = {
     await dialog(page).getByRole("heading", { name: /openrouter/ }).waitFor();
     await dialog(page).getByRole("button", { name: "Cancel" }).click();
     await page.locator("dialog[open]").waitFor({ state: "detached" });
+    const sent = writes(page);
     await compat.getByRole("switch", { name: "Use openrouter" }).click();
     await shows(page, "Group disabled.");
+    // The switch writes only over the revision of the group that it showed.
+    const [check] = JSON.parse(sent[0].body).ops;
+    assert.deepEqual(
+      [check.op, check.kind, check.id, check.revisions.length],
+      ["check", "provider", "openrouter", 1],
+    );
   },
 
   async "a link that names a provider unfolds its card and brings it into view"({ open }) {

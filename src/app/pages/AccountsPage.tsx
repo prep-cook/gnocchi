@@ -143,11 +143,12 @@ function Nothing({ page }: { page: AccountsState }) {
 function Cards({ page, shape }: ViewProps) {
   if (page.isLoading) return <LoadingCards page={page} shape={shape} />;
   if (!page.listed.length) return <Nothing page={page} />;
-  return page.listed.map(({ card, items }) => (
+  return page.listed.map(({ card, items, drawn }) => (
     <ProviderSection
       key={card.id}
       card={card}
       items={items}
+      drawn={drawn}
       page={page}
       shape={shape}
       isOpen={!page.folded.has(card.id)}
@@ -172,6 +173,7 @@ export default function AccountsPage() {
   const shape: Shape = {
     isNarrow,
     isTight: !isNarrow && width > 0 && width < layout.cardTightBelow,
+    hasCount: width >= layout.cardCountFrom,
     isPicking: picking.isPicking,
   };
   const { selection, groups } = page;
@@ -197,6 +199,7 @@ export default function AccountsPage() {
           selected={selection.selected}
           setSelected={selection.setSelected}
           writes={page.writes}
+          onDeleted={page.onDeleted}
           onClear={picking.stop}
         />
       )}

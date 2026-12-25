@@ -1,6 +1,6 @@
 // The flows of flows-check.mjs on a phone: the drawer, details as a sheet and one wizard.
 import assert from "node:assert/strict";
-import { card, email, rowsOf } from "./flows-accounts.mjs";
+import { accountRows, card, email, rowsOf } from "./flows-accounts.mjs";
 import { dialog, shows, until, writes } from "./flows-kit.mjs";
 import { pageTitle } from "./page-title.mjs";
 
@@ -33,7 +33,8 @@ export const phoneFlows = {
 
   async "phone: an account's details open as a sheet"({ open }) {
     const page = await open("accounts", phone);
-    const row = rowsOf(card(page, "Claude")).first();
+    // A key group with failures can stand first.
+    const row = rowsOf(card(page, "Claude")).filter({ hasText: "@" }).first();
     const name = await email(row);
     await row.getByRole("link", { name }).click();
     const sheet = page.getByRole("dialog", { name: `Details of ${name}` });
@@ -57,7 +58,7 @@ export const phoneFlows = {
     await page.getByRole("menuitem", { name: "Select several" }).click();
     const picked = [];
     for (const name of ["Claude", "Codex"]) {
-      const row = rowsOf(card(page, name)).filter({ hasText: "Ready" });
+      const row = accountRows(card(page, name)).filter({ hasText: "Ready" });
       const who = await email(row.first());
       await rowsOf(card(page, name)).getByRole("checkbox", { name: who }).check();
       picked.push({ name: who, row: rowsOf(card(page, name)).filter({ hasText: who }) });

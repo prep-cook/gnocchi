@@ -1,7 +1,7 @@
 import { matchesWords } from "../../lib/search.ts";
 import { rowKey, type Row } from "../../lib/accountRows.ts";
 import type { Credential, CredentialFields } from "../../lib/api/credentials.ts";
-import { label } from "../../lib/credentials.ts";
+import { label, planName } from "../../lib/credentials.ts";
 import { stepOf } from "../../lib/triage.ts";
 
 /**
@@ -43,6 +43,26 @@ export const isIn = (r: Row, filter: StateFilter | "") => !filter || filterOf(r)
 // Subtraction would make NaN of two unknown (infinite) values.
 const compare = (a: number, b: number) => (a < b ? -1 : a > b ? 1 : 0);
 const placeOf = (r: Row) => stateFilters.indexOf(filterOf(r));
+
+/**
+ * What tells apart the accounts of one provider that share a name, by row key: the plan where
+ * theirs all differ, else the file name.
+ */
+export function tellApart(rows: Row[]): ReadonlyMap<string, string> {
+  const named = new Map<string, Row[]>();
+  for (const r of rows) {
+    const name = `${r.provider}\u0000${r.name}`;
+    named.set(name, [...(named.get(name) ?? []), r]);
+  }
+  const apart = new Map<string, string>();
+  for (const same of named.values()) {
+    if (same.length < 2) continue;
+    const plans = new Set(same.map((r) => planName(r.account)).filter(Boolean));
+    const byPlan = plans.size === same.length;
+    for (const r of same) apart.set(r.key, byPlan ? planName(r.account) : r.account.name);
+  }
+  return apart;
+}
 
 /** What needs handling first, then what comes back, the soonest first, then by name. */
 export const compareRows = (a: Row, b: Row) =>

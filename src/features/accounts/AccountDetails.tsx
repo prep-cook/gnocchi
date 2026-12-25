@@ -2,7 +2,7 @@
 import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Icon } from "@astryxdesign/core/Icon";
-import { VStack } from "@astryxdesign/core/Layout";
+import { HStack, StackItem, VStack } from "@astryxdesign/core/Layout";
 import { Switch } from "@astryxdesign/core/Switch";
 import { Text } from "@astryxdesign/core/Text";
 import { useConnectAccount } from "../../app/connectEntry.ts";
@@ -14,10 +14,17 @@ import { PanelBlock } from "../../components/PanelBlock.tsx";
 import { quotaWhy, QuotaWindow } from "../../components/QuotaWindow.tsx";
 import { UpstreamReply } from "../../components/UpstreamReply.tsx";
 import { routes } from "../../lib/api/routes.ts";
-import { sum, upstreamMessage } from "../../lib/credentials.ts";
+import {
+  coolingModels,
+  planName,
+  recentMinutes,
+  sum,
+  upstreamMessage,
+} from "../../lib/credentials.ts";
 import { t } from "../../lib/i18n.ts";
 import { quotaErrorText } from "../../lib/quota.ts";
 import { canConnect } from "../../lib/signInProviders.ts";
+import { ago, roughSpan } from "../../lib/time.ts";
 import { roles } from "../../themes/site/roles.ts";
 import { AccountFields, type HeldDraft } from "./AccountFields.tsx";
 import { AccountMenu, quotaCheck, type AccountProps } from "./AccountMenu.tsx";
@@ -26,7 +33,7 @@ import { AccountMenu, quotaCheck, type AccountProps } from "./AccountMenu.tsx";
 function Quota({ row, quota, now }: AccountProps) {
   const limits = quota.limits(row.account);
   const windows = limits && "windows" in limits ? limits.windows : [];
-  const staleFor = row.view.stale && limits && "at" in limits ? now - limits.at : null;
+  const staleFor = row.view.staleAt === null ? null : now - row.view.staleAt;
   const why = limits?.error
     ? t("accounts.panel.usageFailed", { error: quotaErrorText(limits.error) })
     : windows.length
@@ -46,6 +53,39 @@ function Quota({ row, quota, now }: AccountProps) {
   );
 }
 
+/** The models that cool while the account serves, each with when it is back. */
+function Cooling({ row, now }: Pick<AccountProps, "row" | "now">) {
+  const models = row.view.ready ? coolingModels(row.account, now) : [];
+  if (!models.length) return null;
+  return (
+    <PanelBlock title={t("accounts.panel.cooling")}>
+      {models.map(({ model, until }) => (
+        <HStack key={model} gap={2} vAlign="center">
+          <StackItem size="fill">
+            <Text type="code" wordBreak="break-all">
+              {model}
+            </Text>
+          </StackItem>
+          <Text type={roles.textType.supporting} color="secondary">
+            {t("accounts.state.backIn", { time: roughSpan(until - now) })}
+          </Text>
+        </HStack>
+      ))}
+    </PanelBlock>
+  );
+}
+
+/** Plan, file and last token refresh, each where it is set. */
+function accountFacts({ account }: AccountProps["row"], now: number) {
+  const facts: [string, string][] = [
+    [t("accounts.columns.plan"), planName(account)],
+    // Without a document the name is the server's own.
+    [t("accounts.panel.file"), account.source === "file" ? account.name : ""],
+    [t("accounts.panel.lastRefresh"), ago(account.last_refresh, now)],
+  ];
+  return facts.filter(([, value]) => value);
+}
+
 function Actions(props: AccountProps) {
   const { row, rows, writes, quota } = props;
   const isAvailable = useAvailable();
@@ -54,7 +94,8 @@ function Actions(props: AccountProps) {
   const isOn = !row.account.disabled;
   const { icon, ...check } = quotaCheck(props);
   return (
-    <>
+    // The row centres the switch, which is shorter than the buttons beside it.
+    <HStack gap={2} vAlign="center">
       {row.view.state.state === "signIn" && canConnect(row.provider) ? (
         <Button
           label={t("accounts.actions.signIn")}
@@ -76,7 +117,7 @@ function Actions(props: AccountProps) {
         isDisabled={!isAvailable(routes.batchCredentials)}
         onChange={(on) => writes.setStatus(rows, only, !on)}
       />
-    </>
+    </HStack>
   );
 }
 
@@ -87,6 +128,7 @@ export function AccountDetails({
 }: AccountProps & { held: HeldDraft; onClose: () => void }) {
   const { row, writes, now } = props;
   const message = row.view.ready ? "" : upstreamMessage(row.account);
+  const minutes = recentMinutes([row.buckets]);
   return (
     <Details
       title={row.name}
@@ -94,8 +136,9 @@ export function AccountDetails({
       note={nextOf(row.view, row.account)}
       actions={<Actions {...props} />}
       facts={[
+        ...accountFacts(row, now),
         [
-          t("accounts.panel.recent"),
+          minutes ? t("accounts.panel.recent", { minutes }) : t("accounts.columns.requests"),
           row.buckets
             ? t("accounts.panel.requests", {
                 total: sum(row.buckets.total),
@@ -107,6 +150,7 @@ export function AccountDetails({
       record={
         <VStack gap={roles.gap.card}>
           {message && <UpstreamReply message={message} />}
+          <Cooling row={row} now={now} />
           <Quota {...props} />
           <Divider />
           <AccountFields row={row} writes={writes} held={held} />

@@ -39,10 +39,10 @@ export function GroupMenu({
   /** Absent in the details, whose menu holds only the delete. */
   showDetails?: () => void;
 }) {
-  const id = group["@id"];
   const act = (kind: GroupAction["kind"]) => ({
-    isDisabled: isBusy || !id,
-    onClick: () => id && press({ kind, family, id }),
+    isDisabled: isBusy,
+    // A listed group has its id: `entryId` throws on one without.
+    onClick: () => press({ kind, family, id: group["@id"] }),
   });
   const remove = { label: t("providers.group.delete"), icon: icons.delete, ...act("delete") };
   const items: DropdownMenuOption[] = showDetails

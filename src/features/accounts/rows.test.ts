@@ -20,6 +20,7 @@ import {
   reach,
   redraft,
   stateFilterOf,
+  tellApart,
   tick,
   toSwitch,
   unpick,
@@ -213,4 +214,19 @@ test("the state filter puts a low account among the ready ones and ignores an un
   assert.deepEqual(shown("wait"), []);
   assert.equal(shown("nonsense").length, 4);
   assert.equal(shown().length, 4);
+});
+
+test("accounts of one provider with one name are told apart by plan, else by file", () => {
+  const plan = (plan_type: string) => ({ id_token: { plan_type } });
+  const list = rows([
+    { name: "a.json", auth_index: "a", email: "two@x.example", ...plan("pro") },
+    { name: "b.json", auth_index: "b", email: "two@x.example", ...plan("team") },
+    { name: "c.json", auth_index: "c", email: "same@x.example", ...plan("pro") },
+    { name: "d.json", auth_index: "d", email: "same@x.example", ...plan("pro") },
+    { name: "e.json", auth_index: "e", email: "one@x.example" },
+    { name: "f.json", auth_index: "f", email: "two@x.example", provider: "other" },
+  ]);
+  const apart = tellApart(list);
+  const told = Object.fromEntries(list.map((r) => [r.account.auth_index, apart.get(r.key) ?? ""]));
+  assert.deepEqual(told, { a: "Pro", b: "Team", c: "c.json", d: "d.json", e: "", f: "" });
 });

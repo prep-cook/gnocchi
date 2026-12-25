@@ -421,7 +421,9 @@ function resolveHiddenSecrets(value, before, isReplacing = false) {
 }
 function resources(document) {
   const list = [];
-  const add = (kind, id, spec, ord = 0) => list.push({ kind, id, ord, description: "", spec: withoutAuth(spec) });
+  const add = (kind, id, spec, ord = 0, more = {}) => list.push({ kind, id, ord, description: "", spec: withoutAuth(spec), ...more });
+  // As the server: an ellipsis and the last four characters, the ellipsis alone under 12.
+  const masked = (key) => `\u2026${key.length < 12 ? "" : key.slice(-4)}`;
   for (const [id, value] of Object.entries(document)) {
     if (["config-version", "api-keys", "model-routers"].includes(id)) continue;
     const spec = structuredClone(value);
@@ -430,7 +432,8 @@ function resources(document) {
   }
   for (const [family, groups] of Object.entries(document["api-keys"] || {})) groups.forEach((entry, ord) => {
     const { "@id": id, ...spec } = entry;
-    add("provider", id, { ...spec, type: family }, ord);
+    const keys = (spec.keys || []).filter((k) => k["api-key"]).map((k) => ({ id: k["@id"], masked_key: masked(k["api-key"]) }));
+    add("provider", id, { ...spec, type: family }, ord, keys.length ? { keys } : {});
   });
   (document.access?.["api-keys"] || []).forEach((entry, ord) => {
     add("client-key", entry["@id"], { key: entry.key }, ord);

@@ -63,7 +63,6 @@ export function useGroupWrites(
   nameOf: (family: Family, index: number) => string,
   focusAfter: () => void,
 ) {
-  const write = useConfigWrite(action);
   const replace = useReplace(action);
   const config = useConfig().data;
   const queryClient = useQueryClient();
@@ -71,14 +70,16 @@ export function useGroupWrites(
   const [editing, setEditing] = useState<Snapshot | null>(null);
   const [toggling, setToggling] = useState<string | null>(null);
 
-  const toggle = async (family: Family, id: string, current: Group[]) => {
-    const group = current.find((g) => g["@id"] === id);
+  /** Switches the group, only while it is the one the switch showed. */
+  const toggle = async (from: Snapshot) => {
+    const current = groupsIn(from);
+    const group = current.find((g) => g["@id"] === from.id);
     if (!group) return;
     const disabled = !group.disabled;
-    setToggling(id);
-    await write(
-      `api-keys/${family}`,
-      current.map((g) => (g["@id"] === id ? { ...g, disabled } : g)),
+    setToggling(from.id);
+    await replace(
+      from,
+      current.map((g) => (g["@id"] === from.id ? { ...g, disabled } : g)),
       disabled ? t("providers.toggle.disabled") : t("providers.toggle.enabled"),
     );
     setToggling(null);
@@ -112,7 +113,7 @@ export function useGroupWrites(
       if (index < 0) return;
       if (kind === "delete") setDeleting({ family, id, config, name: nameOf(family, index) });
       else if (kind === "edit") setEditing({ family, id, config });
-      else void toggle(family, id, groups);
+      else void toggle({ family, id, config });
     },
     cancelDelete: () => setDeleting(null),
     confirmDelete: async () => {

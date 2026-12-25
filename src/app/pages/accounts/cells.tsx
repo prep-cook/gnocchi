@@ -1,11 +1,14 @@
 // What the cells of a card's table draw: an account's or a key group's name, state, quota and the
 // controls of its row.
+import type { ReactElement } from "react";
 import { Button } from "@astryxdesign/core/Button";
 import { HStack, StackItem, VStack } from "@astryxdesign/core/Layout";
 import { Link } from "@astryxdesign/core/Link";
 import { ProgressBar } from "@astryxdesign/core/ProgressBar";
 import { Switch } from "@astryxdesign/core/Switch";
 import { Text } from "@astryxdesign/core/Text";
+import { Tooltip } from "@astryxdesign/core/Tooltip";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { AccountState } from "../../../components/AccountState.tsx";
 import { resetLine } from "../../../components/accountWords.ts";
 import { quotaWhy } from "../../../components/QuotaWindow.tsx";
@@ -15,6 +18,7 @@ import type { Row } from "../../../lib/accountRows.ts";
 import { routes } from "../../../lib/api/routes.ts";
 import { sum } from "../../../lib/credentials.ts";
 import { t } from "../../../lib/i18n.ts";
+import { ago } from "../../../lib/time.ts";
 import { canConnect } from "../../../lib/signInProviders.ts";
 import { barVariant } from "../../../lib/triage.ts";
 import { layout } from "../../../themes/site/layout.ts";
@@ -29,6 +33,8 @@ export type Shape = {
   isNarrow: boolean;
   /** The cards are too narrow for every column. */
   isTight: boolean;
+  /** The state column holds a count of cooling models. */
+  hasCount: boolean;
   /** A phone is selecting several, so its rows have checkboxes and no controls. */
   isPicking: boolean;
 };
@@ -39,8 +45,10 @@ const isOff = (item: Item) =>
   item.row ? !!item.row.account.disabled : !!item.entry.group.disabled;
 export const tone = (item: Item) => (isOff(item) ? "secondary" : "primary");
 
+/** The name's link; under a name that another account of the card has, what tells them apart. */
 export function Name({ item, page }: CellProps) {
-  return (
+  const apart = item.row && page.apart.get(item.row.key);
+  const link = (
     <Link
       href={page.hrefOf(item.open)}
       color={tone(item)}
@@ -52,11 +60,22 @@ export function Name({ item, page }: CellProps) {
       {item.row ? item.row.name : item.entry.name}
     </Link>
   );
+  if (!apart) return link;
+  return (
+    <VStack hAlign="start">
+      {link}
+      <Quiet>{apart}</Quiet>
+    </VStack>
+  );
 }
 
-export function State({ item, page }: CellProps) {
+export function State({
+  item,
+  page,
+  cooling,
+}: CellProps & { cooling?: "whole" | "short" | "tooltip" }) {
   return item.row ? (
-    <AccountState row={item.row} now={page.now} />
+    <AccountState row={item.row} now={page.now} cooling={cooling} />
   ) : (
     <KeyState entry={item.entry} />
   );
@@ -68,27 +87,47 @@ const Quiet = ({ children }: { children: string }) => (
   </Text>
 );
 
-/** What is left of the tightest quota; a phone shows the number alone. */
+/**
+ * What is left of the tightest quota; a phone shows the number alone. A key group has none. Numbers
+ * kept past a refused sign-in are greyed, and say how old they are.
+ */
 export function Left({ item, page, isNarrow }: CellProps & { isNarrow: boolean }) {
-  if (!item.row)
-    return <Quiet>{isNarrow ? t("accounts.table.none") : t("accounts.table.noQuota")}</Quiet>;
-  const { left, why } = item.row.view;
+  if (!item.row) return <VisuallyHidden>{t("accounts.table.noQuota")}</VisuallyHidden>;
+  const { left, why, staleAt } = item.row.view;
   if (left === null) return <Quiet>{isNarrow ? t("accounts.table.none") : quotaWhy(why)}</Quiet>;
+  const age = staleAt === null ? "" : t("accounts.table.asOf", { ago: ago(staleAt, page.now) });
   const percent = (
-    <Text hasTabularNumbers color={tone(item)}>
+    <Text hasTabularNumbers color={age ? "secondary" : tone(item)}>
       {t("accounts.table.percent", { left: Math.floor(left) })}
     </Text>
   );
-  if (isNarrow) return percent;
+  const dated = (cell: ReactElement) =>
+    age ? (
+      <Tooltip content={age} hasHoverIndication={false}>
+        {cell}
+      </Tooltip>
+    ) : (
+      cell
+    );
+  if (isNarrow && !age) return percent;
+  if (isNarrow)
+    return dated(
+      <HStack hAlign="end">
+        {percent}
+        <VisuallyHidden>{age}</VisuallyHidden>
+      </HStack>,
+    );
   const reset = resetLine(item.row.view, page.now);
-  return (
+  const name = t("accounts.table.leftOf", { name: item.row.name });
+  return dated(
     <HStack gap={3} vAlign="center">
       <StackItem size="fill">
         <ProgressBar
-          label={t("accounts.table.leftOf", { name: item.row.name })}
+          label={age ? `${name}, ${age}` : name}
           isLabelHidden
           value={left}
           variant={barVariant(100 - left)}
+          isDisabled={!!age}
         />
       </StackItem>
       {reset && (
@@ -99,7 +138,7 @@ export function Left({ item, page, isNarrow }: CellProps & { isNarrow: boolean }
       <VStack width={layout.columns.percent} hAlign="end">
         {percent}
       </VStack>
-    </HStack>
+    </HStack>,
   );
 }
 

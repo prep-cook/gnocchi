@@ -4,15 +4,19 @@ import { useEffect, useRef, useState } from "react";
 import {
   asPicked,
   cardsOf,
+  drawnOf,
   itemsOf,
+  limitOf,
   pickHashes,
   pruneSelection,
   stateFilterOf,
+  tellApart,
   unpick,
   useHeldDraft,
   useNow,
   useWrites,
   type AccountProps,
+  type Item,
   type Picked,
 } from "../../../features/accounts";
 import { accountsHref, type Row } from "../../../lib/accountRows.ts";
@@ -81,6 +85,30 @@ function useFocusBack(openId: string) {
   }, [openId]);
 }
 
+/**
+ * The rows each card draws: its first ones, more by its button, and the open and focused rows.
+ * `open` is the row whose details are open and its card.
+ */
+function useDrawn(open: { card: string; id: string } | undefined) {
+  const [presses, setPresses] = useState<Record<string, number>>({});
+  // The row focus or the details last touched in each card, so focus can return to it.
+  const [touched, setTouched] = useState<Record<string, string>>({});
+  const [seen, setSeen] = useState("");
+  const openId = open?.id ?? "";
+  const touch = (card: string, id: string) =>
+    setTouched((now) => (now[card] === id ? now : { ...now, [card]: id }));
+  if (openId !== seen) {
+    setSeen(openId);
+    if (open) touch(open.card, open.id);
+  }
+  return {
+    of: (card: string, items: Item[]) =>
+      drawnOf(items, limitOf(presses[card] ?? 0), [openId, touched[card] ?? ""]),
+    showMore: (card: string) => setPresses((now) => ({ ...now, [card]: (now[card] ?? 0) + 1 })),
+    touch,
+  };
+}
+
 /** `afterDelete` moves focus somewhere that still exists once a deleted group's row is gone. */
 export function useAccountsPage(afterDelete: () => void) {
   const [params, setParams] = useHashParams();
@@ -97,16 +125,29 @@ export function useAccountsPage(afterDelete: () => void) {
   const openEntry = open ? undefined : entries.find((e) => entryId(e) === openId);
   const held = useHeldDraft(open);
   useFocusBack(openId);
-  const cards = cardsOf(rows, entries).map((card) => ({
-    card,
-    items: itemsOf(
+  const {
+    of: drawnIn,
+    showMore,
+    touch,
+  } = useDrawn(
+    open
+      ? { card: open.provider, id: open.key }
+      : openEntry && { card: openEntry.family, id: openId },
+  );
+  const cards = cardsOf(rows, entries).map((card) => {
+    const items = itemsOf(
       rows.filter((r) => r.provider === card.id),
       entries.filter((e) => e.family === card.id),
       view,
-    ),
-  }));
+    );
+    return { card, items, drawn: drawnIn(card.id, items) };
+  });
   const listed = cards.filter((c) => c.items.length);
-  const shown = listed.flatMap((c) => c.items.flatMap((i) => (i.row ? [i.row] : [])));
+  // The accounts on screen: not those of a folded card or past a card's cut.
+  const shown = listed
+    .filter((c) => !folded.has(c.card.id))
+    .flatMap((c) => c.drawn.flatMap((i) => (i.row ? [i.row] : [])));
+  const apart = tellApart(rows);
   const hrefOf = (id: string) => accountsHref({ ...view, open: id });
   const go = (id: string) => {
     location.hash = hrefOf(id);
@@ -119,7 +160,7 @@ export function useAccountsPage(afterDelete: () => void) {
   return {
     ...{ credentials, quota, rows, groups, selection, writes, now, view },
     ...{ openId, open, openEntry, held, cards, listed, shown, folded, setFolded },
-    ...{ hrefOf, go, close },
+    ...{ apart, showMore, touch, hrefOf, go, close, onDeleted },
     isLoading: credentials.isPending || groups.keys.isPending,
     target: params.provider ?? "",
     /** A new search or filter is a new intent: it no longer brings a card into view. */

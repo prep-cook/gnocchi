@@ -27,7 +27,9 @@ const keyStep = (e: Entry) => keyStepOf(showOf(e));
 const compareKeys = (a: Entry, b: Entry) =>
   keyOrder.indexOf(keyStep(a)) - keyOrder.indexOf(keyStep(b)) || a.name.localeCompare(b.name);
 
-const isFailing = (e: Entry) => keyStep(e) === "act" || keyStep(e) === "partly";
+/** Every key, some keys or some requests fail, or the group cannot serve. */
+const isFailing = (e: Entry) =>
+  keyStep(e) === "act" || keyStep(e) === "partly" || showOf(e) === "errors";
 const isHeldBack = (row: Row) => isIn(row, "act") || isIn(row, "wait");
 
 /** A key group serves as an account does; one that no report speaks of is in no state. */
@@ -42,7 +44,7 @@ const isKeyMatch = (e: Entry, q: string) =>
 
 /**
  * The rows of one provider that the search and the state filter leave, problems first: accounts
- * that need a person or wait, key groups that fail, then the other accounts and key groups.
+ * that need a person or wait, key groups with failures, then the other accounts and key groups.
  */
 export function itemsOf(rows: Row[], entries: Entry[], { q = "", state = "" }: Filter): Item[] {
   const accounts = rows.filter((r) => isIn(r, state) && matches(r, q)).sort(compareRows);

@@ -7,10 +7,12 @@ import { Icon } from "@astryxdesign/core/Icon";
 import { HStack, StackItem, VStack } from "@astryxdesign/core/Layout";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
+import { Tooltip } from "@astryxdesign/core/Tooltip";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { icons } from "../../../components/icons.ts";
 import { headerState, rowButtonOf, tick, type Item } from "../../../features/accounts";
 import type { Row } from "../../../lib/accountRows.ts";
+import { planName, recentMinutes } from "../../../lib/credentials.ts";
 import { t } from "../../../lib/i18n.ts";
 import { layout } from "../../../themes/site/layout.ts";
 import {
@@ -64,8 +66,9 @@ const lead = (children?: ReactNode, isBox = false) => (
 const typeIcon = (item: Item) => (
   <Icon icon={item.row ? icons.account : icons.keys} size="sm" color="secondary" />
 );
+/** An account's plan where the server names one. */
 const typeWord = (item: Item) =>
-  item.row ? t("accounts.columns.account") : t("accounts.type.key");
+  item.row ? planName(item.row.account) || t("accounts.columns.account") : t("accounts.type.key");
 
 function box(props: ColumnsProps, rows: Row[], label: string) {
   const { selected, setSelected } = props.page.selection;
@@ -161,10 +164,34 @@ function typeColumn({ shape }: ColumnsProps): TableColumn<Item> {
     renderCell: (item) => (
       <HStack gap={2} vAlign="center">
         {typeIcon(item)}
-        {isTight ? hidden(typeWord(item)) : <Text color={tone(item)}>{typeWord(item)}</Text>}
+        {isTight ? (
+          hidden(typeWord(item))
+        ) : (
+          <Text color={tone(item)} maxLines={1}>
+            {typeWord(item)}
+          </Text>
+        )}
       </HStack>
     ),
   };
+}
+
+/** "Requests", with the period that the server's history counts in a tooltip and its name. */
+function requestsHeader({ rows, groups }: AccountsState) {
+  const minutes = recentMinutes([
+    ...rows.map((r) => r.buckets),
+    ...groups.entries.map((e) => e.traffic),
+  ]);
+  if (!minutes) return t("accounts.columns.requests");
+  const period = t("accounts.panel.recent", { minutes });
+  return (
+    <>
+      <Tooltip content={period} hasHoverIndication={false}>
+        {t("accounts.columns.requests")}
+      </Tooltip>
+      <VisuallyHidden>{period}</VisuallyHidden>
+    </>
+  );
 }
 
 function wideColumns(props: ColumnsProps): TableColumn<Item>[] {
@@ -185,7 +212,9 @@ function wideColumns(props: ColumnsProps): TableColumn<Item>[] {
     key: "state",
     header: t("accounts.columns.status"),
     width: proportional(1),
-    renderCell: (item) => <State item={item} page={page} />,
+    renderCell: (item) => (
+      <State item={item} page={page} cooling={shape.hasCount ? "short" : "tooltip"} />
+    ),
   };
   const left: TableColumn<Item> = {
     key: "left",
@@ -196,7 +225,7 @@ function wideColumns(props: ColumnsProps): TableColumn<Item>[] {
   };
   const requests: TableColumn<Item> = {
     key: "requests",
-    header: t("accounts.columns.requests"),
+    header: requestsHeader(page),
     width: pixel(layout.columns.countNarrow),
     align: "end",
     renderCell: (item) => <Requests item={item} />,

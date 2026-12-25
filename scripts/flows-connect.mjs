@@ -188,6 +188,7 @@ export const connectFlows = {
     await page.getByRole("button", { name: "Sign in again" }).first().click();
     await dialog(page).getByRole("link", { name: "Open sign-in page" }).waitFor();
     assert.equal(started(sent).length, 1);
+    assert.equal(JSON.parse(started(sent)[0].body).provider, "claude");
     await page.reload();
     const get = dialog(page).getByRole("button", { name: "Get sign-in page" });
     await get.waitFor();
