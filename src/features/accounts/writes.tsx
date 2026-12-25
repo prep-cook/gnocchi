@@ -1,0 +1,228 @@
+// Every write on Accounts, one at a time through the page's useAction (PAGE-MAP "Writes"). Each
+// batch acts on whole files, because the server deletes and toggles by file (REQUIREMENTS
+// intentional design). Deleting and switching is one request that changes all accounts or none;
+// refreshing and uploading rereads the list after each request so the table shows progress.
+import { useEffect, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { AlertDialog } from "@astryxdesign/core/AlertDialog";
+import { serverKeys } from "../../app/serverQueries.ts";
+import { useAction } from "../../app/useAction.ts";
+import { ApiError, ConnectionError } from "../../lib/api/client.ts";
+import {
+  deleteCredentials,
+  refreshCredential,
+  switchCredentials,
+  uploadCredentials,
+  type Credential,
+  type CredentialList,
+} from "../../lib/api/credentials.ts";
+import { list, t } from "../../lib/i18n.ts";
+import { serverErrorText } from "../../lib/serverErrors.ts";
+import { partialText, sendAtOnce, sendEach } from "./batch.ts";
+import { onePerFile, reach, toSwitch, type Row } from "./rows.ts";
+import { checkUploads } from "./uploads.ts";
+
+/** A question before a destructive or far-reaching write. */
+type Ask = { title: string; description: string; actionLabel: string; run: () => void };
+
+const names = (rows: Row[]) => list(rows.map((r) => r.name));
+/** The session is over (signed out, a new key, or the key refused): nothing more may be sent. */
+const endsSession = (e: unknown) =>
+  (e instanceof ConnectionError && (e.reason === "signed-out" || e.reason === "session-changed")) ||
+  (e instanceof ApiError && e.status === 401);
+
+/** Throws the partial outcome: what finished, then each failure with its reason. */
+function report(done: string, failed: { name: string; why?: string }[]) {
+  if (!failed.length) return;
+  throw new Error(partialText(done, failed));
+}
+
+/** What every write needs from the page: the one action, the list reread, and the question. */
+type Context = {
+  run: (id: string, work: () => Promise<unknown>, success?: string) => Promise<boolean>;
+  /**
+   * Rereads the list; false when the reread failed, which the list shows as its own error, so
+   * a write that succeeded still reports success.
+   */
+  reload: () => Promise<boolean>;
+  isMounted: () => boolean;
+  current: () => Credential[];
+  /** Selected accounts of these name the document that the reread list shows. */
+  repick: (accounts: Credential[]) => void;
+  ask: (ask: Ask) => void;
+};
+
+const repicking = (c: Context, rows: Row[]) => ({
+  reload: c.reload,
+  repick: () => c.repick(rows.map((r) => r.account)),
+});
+
+/** Enable or disable every account the selection reaches, asking when others change too. */
+function setStatus(c: Context, rows: Row[], selected: ReadonlySet<string>, disabled: boolean) {
+  const units = toSwitch(reach(rows, selected), selected, disabled);
+  const also = units.filter((r) => !selected.has(r.key));
+  const count = units.length;
+  const accounts = onePerFile(units, selected);
+  const go = () =>
+    void c.run(
+      disabled ? "disable" : "enable",
+      () => sendAtOnce(repicking(c, units), () => switchCredentials(accounts, disabled)),
+      disabled ? t("accounts.batch.disabled", { count }) : t("accounts.batch.enabled", { count }),
+    );
+  if (!also.length) return go();
+  c.ask({
+    title: disabled
+      ? t("accounts.confirm.disableTitle", { count: units.length })
+      : t("accounts.confirm.enableTitle", { count: units.length }),
+    description: t("accounts.confirm.sameFiles", { names: names(also) }),
+    actionLabel: disabled ? t("accounts.actions.disable") : t("accounts.actions.enable"),
+    run: go,
+  });
+}
+
+/** One token refresh per file: the accounts of one file share its token. */
+function refresh(c: Context, files: Row[][], selected: ReadonlySet<string>) {
+  const pickOf = (g: Row[]) => g.find((r) => selected.has(r.key)) ?? g[0];
+  const doneText = (count: number) => t("accounts.batch.refreshed", { count });
+  return c.run(
+    "refresh",
+    async () => {
+      const send = (g: Row[]) => refreshCredential(pickOf(g).account.id);
+      const failed = await sendEach(c, files, send);
+      const renewed = files.filter((g) => !failed.some(({ u }) => u === g));
+      c.repick(renewed.flat().map((r) => r.account));
+      report(
+        doneText(files.length - failed.length),
+        failed.map(({ u, why }) => ({ name: names(u), why })),
+      );
+    },
+    doneText(files.length),
+  );
+}
+
+/** Delete whole files after naming each file and its accounts; `deleted` gets their keys. */
+function remove(
+  c: Context,
+  files: Row[][],
+  selected: ReadonlySet<string>,
+  deleted: (keys: string[]) => void,
+) {
+  const deletable = files.filter((g) => !g[0].account.runtime_only);
+  const accounts = onePerFile(deletable.flat(), selected);
+  const each = deletable.map((g) =>
+    t("accounts.confirm.fileWith", { file: g[0].account.name, names: names(g) }),
+  );
+  const send = async () => {
+    await deleteCredentials(accounts);
+    deleted(deletable.flat().map((r) => r.key));
+  };
+  const go = () =>
+    void c.run(
+      "delete",
+      () => sendAtOnce(repicking(c, deletable.flat()), send),
+      t("accounts.batch.deleted", { count: deletable.length }),
+    );
+  c.ask({
+    title: t("accounts.confirm.deleteTitle", { count: deletable.flat().length }),
+    description: t("accounts.confirm.deleteFiles", { count: deletable.length, files: list(each) }),
+    actionLabel: t("accounts.actions.delete"),
+    run: go,
+  });
+}
+
+/**
+ * Upload credential files: the new ones together, then each one that replaces a file of the list,
+ * which names the document it replaces. The outcome names each one refused here or by the server.
+ */
+const upload = (c: Context, files: File[]) =>
+  c.run(
+    "upload",
+    async () => {
+      const { accepted, refused: unfit } = await checkUploads(files);
+      const known = new Map(c.current().map((a) => [a.id, a.document_hash]));
+      const added = accepted.filter((f) => !known.get(f.name));
+      const units = accepted.filter((f) => known.get(f.name)).map((f) => [f]);
+      if (added.length) units.unshift(added);
+      const refused: { name: string; why?: string }[] = [...unfit];
+      let saved = 0;
+      const send = async (unit: File[]) => {
+        const result = await uploadCredentials(unit, known.get(unit[0].name));
+        saved += result.saved.length;
+        refused.push(
+          ...result.failed.map((f) => ({ name: f.name, why: serverErrorText(f.detail) })),
+        );
+      };
+      const failed = await sendEach(c, units, send);
+      for (const { u, why } of failed) refused.push({ name: list(u.map((f) => f.name)), why });
+      report(t("accounts.done.uploaded", { count: saved }), refused);
+    },
+    t("accounts.done.uploaded", { count: files.length }),
+  );
+
+export type Writes = ReturnType<typeof useWrites>;
+
+/** `repick` hears of accounts whose documents were written, or shown anew after a refusal. */
+export function useWrites(repick: (accounts: Credential[]) => void) {
+  const action = useAction("accounts");
+  const queryClient = useQueryClient();
+  const [pressed, setPressed] = useState("");
+  const [question, setQuestion] = useState<Ask | null>(null);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  const c: Context = {
+    // The busy mark moves only when the action takes the work; a press while busy does nothing.
+    run: (id, work, success) =>
+      action.run(async () => {
+        setPressed(id);
+        await work();
+      }, success),
+    reload: () =>
+      queryClient.refetchQueries({ queryKey: serverKeys.credentials }, { throwOnError: true }).then(
+        () => true,
+        (e: unknown) => {
+          if (endsSession(e)) throw e;
+          return false;
+        },
+      ),
+    isMounted: () => mounted.current,
+    current: () =>
+      queryClient.getQueryData<CredentialList>(serverKeys.credentials)?.credentials ?? [],
+    repick,
+    ask: setQuestion,
+  };
+  const dialog = (
+    <AlertDialog
+      isOpen={!!question}
+      onOpenChange={(open) => !open && setQuestion(null)}
+      title={question?.title ?? ""}
+      description={question?.description ?? ""}
+      actionLabel={question?.actionLabel ?? ""}
+      cancelLabel={t("accounts.confirm.cancel")}
+      onAction={() => {
+        question?.run();
+        setQuestion(null);
+      }}
+    />
+  );
+  return {
+    run: c.run,
+    reload: c.reload,
+    repick: c.repick,
+    /** The account as the list shows it now. */
+    current: (id: string) => c.current().find((a) => a.id === id),
+    ask: c.ask,
+    isBusy: (id: string) => action.busy && pressed === id,
+    setStatus: (rows: Row[], selected: ReadonlySet<string>, disabled: boolean) =>
+      setStatus(c, rows, selected, disabled),
+    refresh: (files: Row[][], selected: ReadonlySet<string>) => refresh(c, files, selected),
+    remove: (files: Row[][], selected: ReadonlySet<string>, deleted: (keys: string[]) => void) =>
+      remove(c, files, selected, deleted),
+    upload: (files: File[]) => upload(c, files),
+    dialog,
+  };
+}

@@ -1,0 +1,53 @@
+// Every Management API route the dashboard calls, in the router's path syntax. tools/check-api.mjs
+// compares this table with contract/openapi.json, so it must stay a plain object literal with no
+// imports.
+type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+export type Route = { readonly method: Method; readonly path: string };
+
+export const routes = {
+  signIn: { method: "POST", path: "/admin/v0/session" },
+  checkSession: { method: "GET", path: "/admin/v0/session" },
+  signOut: { method: "DELETE", path: "/admin/v0/session" },
+
+  readConfig: { method: "GET", path: "/admin/v0/config/effective" },
+  applyConfig: { method: "POST", path: "/admin/v0/config/apply" },
+  listRevisions: { method: "GET", path: "/admin/v0/config/revisions" },
+  listClientKeys: { method: "GET", path: "/admin/v0/config/resources/client-key" },
+  exportConfig: { method: "GET", path: "/admin/v0/config/export" },
+  readResource: { method: "GET", path: "/admin/v0/config/resources/{kind}/{id}" },
+
+  listCredentials: { method: "GET", path: "/admin/v0/credentials" },
+  uploadCredentials: { method: "POST", path: "/admin/v0/credentials" },
+  updateCredential: { method: "PATCH", path: "/admin/v0/credentials/{id}" },
+  batchCredentials: { method: "POST", path: "/admin/v0/credentials/batch" },
+  listCredentialModels: { method: "GET", path: "/admin/v0/credentials/{id}/models" },
+  downloadCredential: { method: "GET", path: "/admin/v0/credentials/{id}/download" },
+  refreshCredential: { method: "POST", path: "/admin/v0/credentials/{id}/refresh" },
+  resetCooldown: { method: "POST", path: "/admin/v0/credentials/{id}/cooldown/reset" },
+
+  listModelDefinitions: { method: "GET", path: "/admin/v0/models/definitions" },
+
+  latestVersion: { method: "GET", path: "/admin/v0/server/latest-version" },
+
+  callProvider: { method: "POST", path: "/admin/v0/probes" },
+
+  apiKeyUsage: { method: "GET", path: "/admin/v0/usage/upstream-keys" },
+  drainUsageQueue: { method: "POST", path: "/admin/v0/usage/queue/drain" },
+  readLogs: { method: "GET", path: "/admin/v0/logs" },
+  clearLogs: { method: "DELETE", path: "/admin/v0/logs" },
+  listErrorLogs: { method: "GET", path: "/admin/v0/logs/errors" },
+  downloadErrorLog: { method: "GET", path: "/admin/v0/logs/errors/{name}" },
+  readRequestLog: { method: "GET", path: "/admin/v0/logs/requests/{id}" },
+
+  startSignIn: { method: "POST", path: "/admin/v0/sign-ins" },
+  readSignIn: { method: "GET", path: "/admin/v0/sign-ins/{id}" },
+  cancelSignIn: { method: "DELETE", path: "/admin/v0/sign-ins/{id}" },
+  submitCallback: { method: "POST", path: "/admin/v0/sign-ins/{id}/callback" },
+  importCredential: { method: "POST", path: "/admin/v0/credentials/imports" },
+} as const satisfies Record<string, Route>;
+
+// Routes that need no key, relative to the page's base. tools/check-api.mjs finds each in
+// contract/legacy-routes.json.
+export const publicRoutes = {
+  healthz: { method: "GET", path: "/healthz" },
+} as const satisfies Record<string, Route>;

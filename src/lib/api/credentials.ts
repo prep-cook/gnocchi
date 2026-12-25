@@ -1,0 +1,141 @@
+import { request } from "./client.ts";
+import { routes } from "./routes.ts";
+
+export type Cooldown = {
+  scope: "credential" | "model";
+  model_key?: string;
+  reason:
+    | "credential_quota"
+    | "quota"
+    | "unauthorized"
+    | "payment_required"
+    | "not_found"
+    | "transient_error"
+    | "unknown";
+  retry_at: string;
+  remaining_seconds: number;
+  /** cooker only: the upstream's stated reset when the trusted cooldown bound cut it. */
+  recover_at?: string;
+  backoff_level?: number;
+  http_status?: number;
+};
+
+/** One ten-minute traffic bucket; the server always sends 20, oldest first. */
+export type RequestBucket = { time: string; success: number; failed: number };
+
+/** Rate-limit headers and quota fields the server saw on real traffic, without asking the provider. */
+type QuotaObservation = { observed_at?: string; signals: Record<string, string> };
+
+export type Credential = {
+  id: string;
+  /** Hash of the stored document; a write names the one it was decided on. */
+  document_hash?: string;
+  auth_index: string;
+  name: string;
+  type: string;
+  provider: string;
+  label: string;
+  status: "active" | "disabled" | "error";
+  status_message: string;
+  disabled: boolean;
+  unavailable: boolean;
+  runtime_only: boolean;
+  source: "memory" | "file";
+  size: number;
+  success: number;
+  failed: number;
+  recent_requests: RequestBucket[];
+  quota: QuotaObservation;
+  cooldowns: Cooldown[];
+  model_quotas?: Record<string, QuotaObservation>;
+  email?: string;
+  project_id?: string;
+  account_type?: "oauth" | "api_key";
+  account?: string;
+  created_at?: string;
+  updated_at?: string;
+  modtime?: string;
+  last_refresh?: string;
+  next_retry_after?: string;
+  path?: string;
+  /** Codex: the ChatGPT account the token belongs to, when the file records it. */
+  account_id?: string;
+  id_token?: { chatgpt_account_id?: string; plan_type?: string };
+  priority?: number;
+  note?: string;
+  weight?: number;
+  websockets?: boolean;
+  request_retry?: number;
+  siwc_bind_supported?: boolean;
+  use_siwc?: boolean;
+  siwc_bound?: boolean;
+  siwc_expires_at?: string;
+};
+
+export type CredentialList = { observed_at: string; credentials: Credential[] };
+
+export const listCredentials = (signal?: AbortSignal) =>
+  request<CredentialList>(routes.listCredentials, { signal });
+
+/** A write goes on only while the stored document is the one the page showed. */
+const ifMatch = (hash: string | undefined): Record<string, string> =>
+  hash ? { "If-Match": `"${hash}"` } : {};
+
+/** The names saved, and each file refused with its reason (HTTP 207). */
+type UploadResult = { saved: string[]; failed: { name: string; detail: string }[] };
+
+/** `replaces` is the hash of the document that one file replaces; without it every file is new. */
+export function uploadCredentials(files: File[], replaces?: string) {
+  const form = new FormData();
+  for (const file of files) form.append("file", file, file.name);
+  const headers = replaces ? ifMatch(replaces) : { "If-None-Match": "*" };
+  return request<UploadResult>(routes.uploadCredentials, { body: form, headers });
+}
+
+const named = (a: Credential) => ({ id: a.id, document_hash: a.document_hash });
+
+/** Deletes the documents of `accounts`, or none of them when one is not as it was shown. */
+export const deleteCredentials = (accounts: Credential[]) =>
+  request<unknown>(routes.batchCredentials, { body: { deletions: accounts.map(named) } });
+
+/** Switches `accounts` off or on, or none of them when one is not as it was shown. */
+export const switchCredentials = (accounts: Credential[], disabled: boolean) =>
+  request<unknown>(routes.batchCredentials, {
+    body: { updates: accounts.map((a) => ({ ...named(a), disabled })) },
+  });
+
+type CredentialModel = {
+  id: string;
+  display_name?: string;
+  type?: string;
+  owned_by?: string;
+};
+
+export const listCredentialModels = (id: string, signal?: AbortSignal) =>
+  request<{ models: CredentialModel[] }>(routes.listCredentialModels, { params: { id }, signal });
+
+/** The credential file as saved. */
+export const downloadCredential = (id: string, signal?: AbortSignal) =>
+  request<Blob>(routes.downloadCredential, { params: { id }, signal, as: "blob" });
+
+/**
+ * The parts of one credential to change. Every key is written as given; null deletes weight and
+ * request_retry.
+ */
+export type CredentialFields = {
+  note?: string;
+  priority?: number | null;
+  weight?: number | null;
+  request_retry?: number | null;
+  [field: string]: unknown;
+};
+
+export const updateCredential = (a: Credential, fields: CredentialFields) =>
+  request<Credential>(routes.updateCredential, {
+    params: { id: a.id },
+    headers: ifMatch(a.document_hash),
+    body: fields,
+  });
+
+export const refreshCredential = (id: string) =>
+  request<Credential>(routes.refreshCredential, { params: { id } });

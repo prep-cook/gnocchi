@@ -1,0 +1,7 @@
+{
+  "initialJs": 360000,
+  "initialCss": 55000,
+  "largestLazyChunk": 120000,
+  "totalJs": null,
+  "totalCss": null
+}

@@ -1,0 +1,130 @@
+import {
+  useConfig,
+  useConfigChanges,
+  useConfigWrite,
+  useCredentials,
+} from "../../app/serverQueries.ts";
+import { familyName } from "../../components/keyFamilies.ts";
+import { failureNotice, useAction } from "../../app/useAction.ts";
+import { ApiError } from "../../lib/api/client.ts";
+import { ConfigChangedError } from "../../lib/api/config.ts";
+import { removeConfirmed } from "../../lib/api/configRemoval.ts";
+import { absent } from "../../lib/configPath.ts";
+import { list, t } from "../../lib/i18n.ts";
+import { entriesOf } from "../../lib/providerGroups.ts";
+import {
+  excludedPatterns,
+  exclusionChanges,
+  holders,
+  isExcluded,
+  refusedPart,
+  stillServing,
+} from "./exclusions.ts";
+import {
+  configPath,
+  readList,
+  signedIn,
+  type Alias,
+  type Channel,
+  type RuleRow,
+} from "./modelConfig.ts";
+
+/** A refused exclusion as the part that failed; the write is atomic, so nothing else was stored. */
+function namedPart(error: unknown) {
+  let path = "";
+  if (error instanceof ConfigChangedError) path = error.path;
+  else if (error instanceof ApiError) path = error.pointer?.replace(/^\//, "") ?? "";
+  const refused = refusedPart(path);
+  const why = failureNotice(error)?.message;
+  if (!refused || why === undefined) return error;
+  const part =
+    refused === "accounts"
+      ? t("models.exclude.partAccounts")
+      : t("models.exclude.partKeys", { family: familyName(refused) });
+  return new Error(
+    error instanceof ConfigChangedError
+      ? t("models.exclude.partChanged", { part })
+      : t("models.exclude.partFailed", { part, why }),
+    { cause: error },
+  );
+}
+
+/** Each family's aliases and exclusions from the config, with the stale-checked writes. */
+export function useModelSettings() {
+  const config = useConfig();
+  // Read with the page, so the alias form opens already knowing where a rule can work.
+  const accounts = useCredentials();
+  const usable = signedIn(accounts.data?.credentials);
+  const action = useAction("models");
+  const write = useConfigWrite(action);
+  const apply = useConfigChanges(action);
+  const data = config.data;
+  const aliases = (channel: Channel) => data && readList<Alias>(data, "model-alias", channel);
+  const excluded = (channel: Channel) => data && excludedPatterns(data, channel);
+  const entries = () => {
+    const unnamed = (n: number) => t("providers.group.unnamed", { n });
+    return data ? entriesOf(data, undefined, unnamed).flatMap(([, groups]) => groups) : [];
+  };
+  /** Excludes the pattern, or allows it again, for the accounts and every key group at once. */
+  const setExcluded = async (
+    channel: Channel,
+    pattern: string,
+    to: "excluded" | "allowed",
+    done: string,
+  ) => {
+    if (!data) return false;
+    return apply(
+      () => {
+        const changes = exclusionChanges(data, channel, pattern, to);
+        if (!changes.length) throw new ConfigChangedError(configPath("excluded-models", channel));
+        return changes.map((change) => ({ ...change, unset: absent }));
+      },
+      done,
+      namedPart,
+    );
+  };
+
+  return {
+    config,
+    usable,
+    isLoadingAccounts: accounts.isPending,
+    busy: action.busy,
+    aliases,
+    excluded,
+    addAlias: async (channel: Channel, alias: Alias) => {
+      const stored = aliases(channel);
+      if (!stored) return false;
+      const done = t("models.add.added", { alias: alias.alias });
+      return write(configPath("model-alias", channel), [...stored, alias], done);
+    },
+    isExcluded: (channel: Channel, pattern: string) => !!data && isExcluded(data, channel, pattern),
+    /** The OpenAI-compatible groups an exclusion of `pattern` does not reach. */
+    stillServing: (pattern: string) => stillServing(entries(), pattern),
+    /** The names of the groups and keys that lose the rule when it is allowed again. */
+    holders: (row: RuleRow) =>
+      holders(entries(), row.channel, row.pattern).map(({ name, key }) =>
+        key ? t("models.remove.holderKey", { name, n: key }) : name,
+      ),
+    exclude: (channel: Channel, pattern: string) => {
+      const groups = stillServing(entries(), pattern);
+      const done = groups.length
+        ? t("models.exclude.addedPartly", { model: pattern, groups: list(groups) })
+        : t("models.exclude.added", { model: pattern });
+      return setExcluded(channel, pattern, "excluded", done);
+    },
+    /** Removes the alias, or allows the pattern again; true when it was stored. */
+    removeRule: async (row: RuleRow) => {
+      if (row.kind === "excluded") {
+        const allowed = t("models.rules.allowed", { model: row.pattern });
+        return setExcluded(row.channel, row.pattern, "allowed", allowed);
+      }
+      const stored = aliases(row.channel);
+      if (!stored) return false;
+      const done = t("models.rules.aliasRemoved", { alias: row.alias ?? "" });
+      const path = configPath("model-alias", row.channel);
+      return write(path, () => removeConfirmed(stored, row.index, row.confirmed, path), done);
+    },
+  };
+}
+
+export type ModelSettings = ReturnType<typeof useModelSettings>;

@@ -1,0 +1,55 @@
+import type { RequestBucket } from "./credentials.ts";
+import { request } from "./client.ts";
+import type { components } from "./openapi.gen.ts";
+import { routes } from "./routes.ts";
+
+/** Per provider, then per runtime auth_index, lifetime and recent counts. */
+export type ApiKeyUsage = Record<
+  string,
+  Record<string, { success: number; failed: number; recent_requests: RequestBucket[] }>
+>;
+
+export async function apiKeyUsage(signal?: AbortSignal) {
+  const { upstream_keys } = await request<components["schemas"]["UpstreamKeys"]>(
+    routes.apiKeyUsage,
+    { signal },
+  );
+  // No prototype: a provider may be named like an Object member, such as `constructor`.
+  const usage = Object.create(null) as ApiKeyUsage;
+  for (const { provider, auth_index, ...counts } of upstream_keys)
+    (usage[provider] ??= {})[auth_index] = counts;
+  return usage;
+}
+
+/** One finished request. Records also carry the client key, client IP and headers; the server sends more fields. */
+export type UsageRecord = {
+  timestamp: string;
+  latency_ms: number;
+  ttft_ms: number;
+  failed: boolean;
+  fail: { status_code: number; body: string };
+  provider: string;
+  model: string;
+  alias: string;
+  auth_index: string;
+  request_id: string;
+  tokens: {
+    input_tokens: number;
+    output_tokens: number;
+    reasoning_tokens: number;
+    cached_tokens: number;
+    total_tokens: number;
+  };
+};
+
+/**
+ * Take up to `count` records off the server's queue. Reading removes them for every reader, so
+ * this runs only while the user has the live view on. Records that are not JSON arrive as strings.
+ */
+export const drainUsageQueue = async (count: number, signal?: AbortSignal) => {
+  const drained = await request<components["schemas"]["DrainedUsage"]>(routes.drainUsageQueue, {
+    query: { count },
+    signal,
+  });
+  return drained.records as (UsageRecord | string)[];
+};

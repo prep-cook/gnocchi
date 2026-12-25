@@ -1,0 +1,18 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  // The Vite entry (src/main.tsx via index.html) is found by knip's Vite plugin.
+  "entry": [
+    "src/**/*.test.{ts,tsx}",
+    "tools/*.mjs",
+    "tools/mock/server.mjs",
+    "tools/perf/run.mjs",
+    "tools/perf/adapters/*.mjs",
+    // The sources `astryx theme build` compiles into site.*, site-main.* and site-neutral.*, which the app imports.
+    "src/themes/site/siteTheme.ts",
+    "src/themes/site/siteMainTheme.ts",
+    "src/themes/site/siteNeutralTheme.ts"
+  ],
+  "project": ["src/**/*.{ts,tsx}", "tools/**/*.mjs"],
+  // Generated from contract/openapi.json: it exports every section, used or not.
+  "ignoreIssues": { "src/lib/api/openapi.gen.ts": ["types", "exports"] }
+}

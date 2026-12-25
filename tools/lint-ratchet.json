@@ -1,0 +1,50 @@
+{
+  "@typescript-eslint/no-base-to-string": {
+    "src/lib/api/fakeServer.testSupport.ts": 1,
+    "src/lib/routing.ts": 1,
+    "src/lib/time.ts": 1
+  },
+  "@typescript-eslint/no-floating-promises": {
+    "src/lib/quota.ts": 1
+  },
+  "@typescript-eslint/no-unsafe-assignment": {
+    "src/lib/api/client.ts": 1,
+    "src/lib/api/fakeServer.testSupport.ts": 1,
+    "src/lib/api/proxy.ts": 1,
+    "src/lib/toolSetup.test.ts": 3
+  },
+  "@typescript-eslint/no-unsafe-member-access": {
+    "src/lib/toolSetup.test.ts": 5
+  },
+  "@typescript-eslint/no-unsafe-return": {
+    "src/lib/api/fakeServer.testSupport.ts": 1,
+    "src/lib/toolSetup.test.ts": 1
+  },
+  "@typescript-eslint/no-unused-vars": {
+    "src/lib/api/fakeServer.testSupport.ts": 1
+  },
+  "complexity": {
+    "src/lib/api/client.ts": 1,
+    "src/lib/credentials.ts": 2,
+    "src/lib/quotaWindows.ts": 3,
+    "src/lib/usage.ts": 1,
+    "tools/contract.mjs": 2,
+    "tools/mock/server.mjs": 2,
+    "tools/perf/run.mjs": 2
+  },
+  "max-lines": {
+    "tools/mock/server.mjs": 1
+  },
+  "max-lines-per-function": {
+    "src/lib/quota.ts": 1,
+    "tools/mock/server.mjs": 1,
+    "tools/perf/run.mjs": 1
+  },
+  "no-control-regex": {
+    "src/lib/configPath.ts": 1
+  },
+  "no-empty": {
+    "src/lib/firstRun.ts": 1,
+    "tools/perf/run.mjs": 3
+  }
+}

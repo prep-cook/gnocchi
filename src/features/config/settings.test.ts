@@ -1,0 +1,190 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { dynamicKeys, hinted } from "../../i18n/config.ts";
+import { absent } from "../../lib/configPath.ts";
+import {
+  changes,
+  draftAfterFailure,
+  editDraft,
+  diffText,
+  groups,
+  isValid,
+  locksOut,
+  settingId,
+  settings,
+  shown,
+} from "./settings.ts";
+
+const setting = (path: string) => settings.find((s) => s.path === path)!;
+
+test("shown takes the draft, then the stored value, then the server default", () => {
+  const port = setting("server/port");
+  assert.equal(shown({}, port, {}), 8317);
+  assert.equal(shown({ server: { port: 9000 } }, port, {}), 9000);
+  assert.equal(shown({ server: { port: 9000 } }, port, { "server/port": 9001 }), 9001);
+});
+
+test("changes skips a value drafted back to the saved one or to the default of an unset key", () => {
+  const config = { server: { port: 9000 } };
+  assert.deepEqual(changes(config, { "server/port": 9000, "routing/session-affinity": false }), []);
+  const [change] = changes(config, { "server/port": 9001 });
+  assert.equal(change?.before, 9000);
+  assert.equal(change?.after, 9001);
+});
+
+test("diffText writes dotted keys and marks an unset key", () => {
+  const list = changes({ server: { port: 9000 } }, { "server/port": 9001, "server/host": "::" });
+  assert.equal(
+    diffText(list, "(unset)"),
+    '-server.host: (unset)\n+server.host: "::"\n-server.port: 9000\n+server.port: 9001',
+  );
+});
+
+test("a duration must be one Go accepts", () => {
+  const ttl = setting("routing/session-affinity-ttl");
+  assert.equal(isValid(ttl, "1h30m"), true);
+  assert.equal(isValid(ttl, "90"), false);
+});
+
+test("a duration is within what the server keeps", () => {
+  const ttl = setting("routing/session-affinity-ttl");
+  for (const right of ["1s", "1000ms", "0.5h", "2562047h", "2562047h47m16s"])
+    assert.equal(isValid(ttl, right), true, right);
+  // Past 63 bits of nanoseconds the server uses 1h; under a second it uses 1s, and for 0 also 1h.
+  for (const wrong of ["3000000h", "2562048h", "2562047h48m", "0s", "999ms"])
+    assert.equal(isValid(ttl, wrong), false, wrong);
+});
+
+test("a number must be whole and in range, and nothing swaps it for one that is", () => {
+  const port = setting("server/port");
+  for (const wrong of [0, 65_536, 1.5, NaN, null]) assert.equal(isValid(port, wrong), false);
+  assert.equal(isValid(port, 8317), true);
+  const [change] = changes({ server: { port: 9000 } }, { "server/port": 99_999 });
+  assert.equal(change.after, 99_999);
+});
+
+test("a proxy address must be one the server can use", () => {
+  const proxy = setting("requests/proxy-url");
+  for (const right of [
+    "",
+    "direct",
+    "none",
+    "http://p:1",
+    "https://p",
+    "socks5://p",
+    "socks5h://p",
+  ])
+    assert.equal(isValid(proxy, right), true, right);
+  for (const wrong of ["p:1", "ftp://p", "socks5://", "hello"])
+    assert.equal(isValid(proxy, wrong), false, wrong);
+});
+
+test("after a refused write the draft keeps the typed value over the server's new one", () => {
+  const typed = editDraft({ server: { port: 9000 } }, {}, "server/port", 9100);
+  const now = { server: { port: 9500 } };
+  const [stale] = changes(now, typed.values, typed.baseline);
+  assert.equal(stale.before, 9000);
+  assert.equal(draftAfterFailure(false, now, typed), typed);
+  const rebased = draftAfterFailure(true, now, typed);
+  const [change] = changes(now, rebased.values, rebased.baseline);
+  assert.deepEqual([change.before, change.after], [9500, 9100]);
+  assert.equal(diffText([change], "(unset)"), "-server.port: 9500\n+server.port: 9100");
+  // The other writer chose the same value: nothing is left to save.
+  const same = draftAfterFailure(true, { server: { port: 9100 } }, typed);
+  assert.deepEqual(same, { values: {}, baseline: {} });
+});
+
+test("a setting put back is out of the draft, so a refused write does not bring it back", () => {
+  const before = { server: { port: 9000 }, routing: { retry: { "request-retry": 1 } } };
+  const port = editDraft(before, {}, "server/port", 9100);
+  const back = editDraft(before, port.values, "server/port", 9000, port.baseline);
+  const retry = editDraft(before, back.values, "routing/retry/request-retry", 3, back.baseline);
+  assert.deepEqual(Object.keys(retry.values), ["routing/retry/request-retry"]);
+  const now = { server: { port: 9500 }, routing: { retry: { "request-retry": 2 } } };
+  const rebased = draftAfterFailure(true, now, retry);
+  assert.deepEqual(
+    changes(now, rebased.values, rebased.baseline).map((c) => [c.setting.path, c.before, c.after]),
+    [["routing/retry/request-retry", 2, 3]],
+  );
+});
+
+test("every group, setting and unit has its names in the catalog", () => {
+  const listed = new Set(dynamicKeys);
+  const wanted = [
+    ...groups.flatMap((g) => [`config.group.${g}`]),
+    ...settings.map((s) => `config.label.${settingId(s)}`),
+    ...hinted.map((id) => `config.hint.${id}`),
+    ...settings.flatMap((s) => (s.kind === "number" && s.units ? [`config.unit.${s.units}`] : [])),
+  ];
+  assert.deepEqual(
+    wanted.filter((key) => !listed.has(key)),
+    [],
+  );
+});
+
+test("every hint belongs to a setting", () => {
+  const ids = new Set<string>(settings.map(settingId));
+  assert.deepEqual(
+    hinted.filter((id) => !ids.has(id)),
+    [],
+  );
+});
+
+test("draft baseline survives a refetch and subsequent edits", () => {
+  const path = "server/port";
+  const first = editDraft({ server: { port: 0 } }, {}, path, 2);
+  const next = editDraft({ server: { port: 4 } }, first.values, path, 3, first.baseline);
+  assert.equal(changes({ server: { port: 4 } }, next.values, next.baseline)[0]?.before, 0);
+});
+
+test("each field keeps the value from its own first edit", () => {
+  const first = editDraft({ server: { port: 9000, host: "a" } }, {}, "server/port", 9001);
+  const latest = { server: { port: 9002, host: "b" } };
+  const second = editDraft(latest, first.values, "server/host", "c", first.baseline);
+  const pending = changes(latest, second.values, second.baseline);
+  assert.equal(pending.find((c) => c.setting.path === "server/port")?.before, 9000);
+  assert.equal(pending.find((c) => c.setting.path === "server/host")?.before, "b");
+});
+
+test("pending changes retain absent and stored baselines together after a refetch", () => {
+  const original = { server: { port: 9000 } };
+  const first = editDraft(original, {}, "server/host", "localhost");
+  const second = editDraft(original, first.values, "server/port", 9001, first.baseline);
+  const pending = changes(
+    { server: { host: "other", port: 9002 } },
+    second.values,
+    second.baseline,
+  );
+  assert.equal(pending.length, 2);
+  assert.equal(pending.find((change) => change.setting.path === "server/host")?.before, absent);
+  assert.equal(pending.find((change) => change.setting.path === "server/port")?.before, 9000);
+});
+
+test("the allowed hosts list reads as stored and writes what was typed", () => {
+  const hosts = setting("management/allowed-hosts");
+  assert.equal(hosts.kind, "list");
+  assert.equal(hosts.restart, undefined);
+  assert.deepEqual(shown({}, hosts, {}), []);
+  const config = { management: { "allowed-hosts": ["panel.example"] } };
+  assert.deepEqual(shown(config, hosts, {}), ["panel.example"]);
+  const after = ["panel.example", "desk.example:3000"];
+  const [change] = changes(config, { [hosts.path]: after });
+  assert.deepEqual(change?.before, ["panel.example"]);
+  assert.deepEqual(change?.after, after);
+});
+
+test("saving a list without the name the dashboard is open under locks this browser out", () => {
+  const config = { management: { "allowed-hosts": ["panel.example"] } };
+  const after = (list: string[]) => changes(config, { "management/allowed-hosts": list });
+  assert.equal(locksOut(after([]), "panel.example"), true);
+  assert.equal(locksOut(after(["other.example"]), "panel.example:8317"), true);
+  assert.equal(locksOut(after(["panel.example:9000"]), "panel.example:8317"), true);
+  // Covered: any port, the exact port, a default port the browser left out, another case.
+  assert.equal(locksOut(after(["Panel.Example", "x"]), "panel.example:8317"), false);
+  assert.equal(locksOut(after(["panel.example:8317"]), "panel.example:8317"), false);
+  assert.equal(locksOut(after(["panel.example:443"]), "panel.example"), false);
+  for (const host of ["127.0.0.1:8317", "192.168.1.2", "[::1]:8317", "localhost:8317"])
+    assert.equal(locksOut(after([]), host), false, host);
+  // Another setting's change says nothing about the list.
+  assert.equal(locksOut(changes(config, { "server/port": 9001 }), "panel.example"), false);
+});
