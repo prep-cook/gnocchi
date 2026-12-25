@@ -79,7 +79,7 @@ function pageItems(): PaletteItem[] {
     // The step where a key is typed, which starts at the provider that needs its address too.
     {
       id: "?open=connect&connect=openai-compatibility",
-      label: t("providers.page.add"),
+      label: t("app.palette.addApiKey"),
       icon: icons.add,
     },
     { id: "#clients?open=add", label: t("app.palette.addClientKey"), icon: icons.add },
@@ -110,7 +110,7 @@ async function accountResults(client: QueryClient, search: string): Promise<Pale
   return findAccounts(list?.credentials ?? [], search).map((account) => {
     const provider = providerOf(account);
     return {
-      id: accountsHref(provider, {}, rowId(account)),
+      id: accountsHref({ provider, open: rowId(account) }),
       label: credName(account),
       auxiliaryData: { group: t("app.palette.accounts"), provider },
     };

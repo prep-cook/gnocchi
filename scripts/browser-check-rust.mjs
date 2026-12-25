@@ -88,7 +88,7 @@ try {
   browser("eval", "location.hash='accounts'");
   settled();
   await match("POST", "/credentials", "upload", () => offered("More actions", "Upload credential files"));
-  browser("eval", "location.hash='accounts/claude-research.json?provider=claude'");
+  browser("eval", "location.hash='accounts?open=claude-research.json'");
   browser("wait", '[aria-label^="Details of"]');
   browser("wait", "2500");
   const menu = evaluate(`document.querySelector('[aria-label^="Details of"] [aria-label^="Actions for"]').getAttribute('aria-label')`);

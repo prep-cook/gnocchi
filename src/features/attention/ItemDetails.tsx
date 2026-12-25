@@ -13,6 +13,7 @@ import { routes } from "../../lib/api/routes.ts";
 import { buckets, provider, upstreamMessage } from "../../lib/credentials.ts";
 import { t } from "../../lib/i18n.ts";
 import { logsHref } from "../../lib/logsHref.ts";
+import { accountsHref } from "../../lib/accountRows.ts";
 import { entryId } from "../../lib/providerGroups.ts";
 import { canConnect } from "../../lib/signInProviders.ts";
 import { layout } from "../../themes/site/layout.ts";
@@ -79,7 +80,7 @@ function KeyActions({ item }: { item: KeyItem }) {
       <Button
         label={keyFix(item)}
         variant="primary"
-        href={`#accounts?provider=${item.entry.family}&tab=keys`}
+        href={accountsHref({ provider: item.entry.family, open: entryId(item.entry) })}
       />
       <Button
         label={t("attention.fix.logs")}

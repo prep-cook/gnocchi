@@ -217,6 +217,7 @@ export default {
     "app.palette.accounts": "Matching accounts",
     "app.palette.settings": "Matching settings",
     "app.palette.models": "Matching models",
+    "app.palette.addApiKey": "Add API key",
     "app.palette.addClientKey": "Add client key",
     "app.palette.keyOpen": "Open",
     "app.palette.keyClose": "Close",

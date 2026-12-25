@@ -46,7 +46,7 @@ const ROUTES = {
     measures: ["primaryButton", "cardPadding", "skeletonShift"],
   },
   accounts: {
-    answer: "[role=main] tbody tr[data-account]",
+    answer: "[role=main] tbody tr",
     measures: ["primaryButton", "skeletonShift"],
   },
   clients: {

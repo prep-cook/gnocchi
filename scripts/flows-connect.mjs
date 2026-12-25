@@ -25,6 +25,15 @@ const arrives = (page, state) =>
 const started = (sent) => sent.filter((w) => w.line === "POST /admin/v0/sign-ins");
 const cancelled = (sent) => sent.filter((w) => w.line.startsWith("DELETE /admin/v0/sign-ins/"));
 
+/** The accounts with Claude's first one signed out. */
+const signedOut = (list) => {
+  const first = list.find((a) => a.provider === "claude" && !a.disabled);
+  const status_message = "unauthorized (refresh token invalid)";
+  return list.map((a) =>
+    a === first ? { ...a, status: "error", status_message, unavailable: true } : a,
+  );
+};
+
 async function signInFrom(page) {
   await page.getByRole("button", { name: "Add account" }).click();
   await dialog(page).getByRole("button", { name: "Continue" }).click();
@@ -97,8 +106,7 @@ export const connectFlows = {
     await dialog(page).getByText("API key added").waitFor();
     assert.equal(sent.length, 1, sent.map((w) => w.line).join(", "));
     await dialog(page).getByRole("button", { name: "Done" }).click();
-    await page.goto(new URL("#accounts?provider=openai-compatibility&tab=keys", page.url()).href);
-    await page.getByRole("cell", { name: "flowprovider", exact: true }).waitFor();
+    await page.getByRole("link", { name: "flowprovider", exact: true }).waitFor();
   },
 
   async "a refused sign-in says why and can be started again"({ open }) {
@@ -141,14 +149,14 @@ export const connectFlows = {
   },
 
   async "a sign-in that could not be cancelled is said, and can be cancelled again"({ open }) {
-    const page = await open("accounts?provider=claude");
+    const page = await open("accounts");
     const sent = writes(page);
     const failing = (route) =>
       route.request().method() === "DELETE"
         ? route.fulfill(refusal(500, "internal", "The server could not cancel it."))
         : route.fallback();
     await page.route("**/admin/v0/sign-ins/*", failing);
-    await page.getByRole("button", { name: "Add account" }).click();
+    await signInFrom(page);
     await dialog(page).getByRole("link", { name: "Open sign-in page" }).waitFor();
     await dialog(page).getByRole("button", { name: "Close", exact: true }).click();
     await page.locator("dialog[open]").waitFor({ state: "detached" });
@@ -174,10 +182,10 @@ export const connectFlows = {
     assert.equal(lines[0], lines[1]);
   },
 
-  async "a button starts one sign-in, and a reload of its address starts none"({ open }) {
-    const page = await open("accounts?provider=claude");
+  async "a row's button starts one sign-in, and a reload of its address starts none"({ open }) {
+    const page = await open("accounts", { prepare: (p) => accounts(p, signedOut) });
     const sent = writes(page);
-    await page.getByRole("button", { name: "Add account" }).click();
+    await page.getByRole("button", { name: "Sign in again" }).first().click();
     await dialog(page).getByRole("link", { name: "Open sign-in page" }).waitFor();
     assert.equal(started(sent).length, 1);
     await page.reload();

@@ -25,10 +25,22 @@ export const layout = {
   metricCardMin: 160,
   // Table columns, as px numbers: the Table takes no other unit for a fixed width.
   columns: {
-    // Page padding, checkbox and gap, so the checkbox starts on the page's line.
-    selection: 56,
     // The row menu's button plus the inset the last column takes from the page's padding.
     menu: 72,
+    // A provider's card: the type, the state's button, the switch and the row menu, the last with
+    // the cell's own inset.
+    type: 128,
+    rowAction: 112,
+    switch: 64,
+    cardMenu: 60,
+    // The percent, or the word that there is no quota, on a phone.
+    percentNarrow: 60,
+    // The checkbox column of a card, so a name starts where the card's title does.
+    cardSelect: 48,
+    // The type as its icon alone.
+    typeIcon: 48,
+    switchNarrow: 48,
+    cardMenuNarrow: 44,
     count: 104,
     // "Requests" without the sort mark.
     countNarrow: 88,
@@ -45,6 +57,12 @@ export const layout = {
     // A day and a time, in Chinese the longest.
     date: 192,
   },
+  // The width of the cards below which their tables drop the least needed columns.
+  cardTightBelow: 960,
+  // The tile a provider's mark sits on in its card's heading.
+  providerTile: "var(--spacing-6)",
+  // A card heading's inset and mark tile, so a phone row's name starts under the card's.
+  cardLeadNarrow: 24,
   // The side nav opens at 240 and can be dragged between 220 and 420.
   sidebar: { defaultWidth: 240, minWidth: 220, maxWidth: 420 },
   // The config editor dialog uses the settings dialog's size; its code box takes that height
@@ -64,13 +82,10 @@ export const layout = {
   tableSkeleton: { first: ["60%", "45%"], second: "35%", other: "70%" },
   // A switch on its way.
   switchSkeleton: { width: "var(--spacing-10)", height: "var(--spacing-6)" },
-  // A provider's card on its way: its name, its count and its state.
-  cardSkeleton: { name: "40%", count: "60%", state: "50%" },
+  // A provider card's heading on its way: its name and its count.
+  cardSkeleton: { name: "var(--spacing-12)", count: "var(--spacing-12)" },
   // A request's log on its way.
   logSkeleton: "var(--spacing-12)",
-  // The settings template's two columns, a Region's heading and its controls, are each at least
-  // this wide; where both do not fit they stack.
-  settingsColumnMin: 320,
   // The title row is as tall as a button on every page, with or without one; a control in it that is
   // no button takes the same height.
   headerControl: "var(--size-element-md)",

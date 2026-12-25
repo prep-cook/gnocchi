@@ -1,18 +1,15 @@
 // Which models nothing can serve now, and why. An account serves its provider's whole catalog; a key
 // group serves the models in its list, or the whole catalog when it has none. A model ID can be in
 // several catalogs, so a row is called down only when no source that may serve has the ID.
-import type { Row } from "../../lib/accountRows.ts";
+import { accountsHref, type Row } from "../../lib/accountRows.ts";
 import { countKeys, showOf, type Entry } from "../../lib/providerGroups.ts";
 import { keyStepOf, stepOf } from "../../lib/triage.ts";
 import { keyFamiliesOf } from "./exclusions.ts";
 import { channels, isChannel, type Alias, type Channel, type Down } from "./modelConfig.ts";
 
-const accountsHref = (provider: string) => `#accounts?provider=${encodeURIComponent(provider)}`;
-const keysHref = (family: string) => `${accountsHref(family)}&tab=keys`;
-
 /** The provider's accounts; nobody signs in to AI Studio, which issues the Gemini API keys. */
 export const providerHref = (channel: Channel) =>
-  channel === "aistudio" ? keysHref("gemini") : accountsHref(channel);
+  accountsHref({ provider: channel === "aistudio" ? "gemini" : channel });
 
 /** Whether some of the keys can serve, or nothing says that they cannot. */
 const mayServe = (entries: Entry[]) => countKeys(entries).ready !== 0;
@@ -45,8 +42,11 @@ export function downOf(channel: Channel, accounts: Row[], entries: Entry[]): Dow
   const groups = keysOf(channel, entries);
   if (rows.some((row) => row.view.ready) || mayServe(groups)) return undefined;
   const parts = [
-    ...rows.map((row) => ({ step: stepOf(row.view), href: accountsHref(channel) })),
-    ...groups.map((e) => ({ step: stepOfKeys(e), href: keysHref(e.family) })),
+    ...rows.map((row) => ({ step: stepOf(row.view), href: accountsHref({ provider: channel }) })),
+    ...groups.map((e) => ({
+      step: stepOfKeys(e),
+      href: accountsHref({ provider: e.family }),
+    })),
   ];
   for (const why of ["act", "wait", "off"] as const) {
     const part = parts.find(({ step }) => step === why);
@@ -105,7 +105,7 @@ function whyDown(
     down?.why === "none" ? groups.length > 0 : down?.why === "off" && !isListed && mayServe(groups);
   if (!isUnlisted) return down;
   const { family } = groups.find((e) => mayServe([e])) ?? groups[0];
-  return { why: "unlisted", to: "why", href: keysHref(family) };
+  return { why: "unlisted", to: "why", href: accountsHref({ provider: family }) };
 }
 
 /**

@@ -1,0 +1,184 @@
+// What the cells of a card's table draw: an account's or a key group's name, state, quota and the
+// controls of its row.
+import { Button } from "@astryxdesign/core/Button";
+import { HStack, StackItem, VStack } from "@astryxdesign/core/Layout";
+import { Link } from "@astryxdesign/core/Link";
+import { ProgressBar } from "@astryxdesign/core/ProgressBar";
+import { Switch } from "@astryxdesign/core/Switch";
+import { Text } from "@astryxdesign/core/Text";
+import { AccountState } from "../../../components/AccountState.tsx";
+import { resetLine } from "../../../components/accountWords.ts";
+import { quotaWhy } from "../../../components/QuotaWindow.tsx";
+import { AccountMenu, askCooldownReset, rowButtonOf, type Item } from "../../../features/accounts";
+import { GroupMenu, KeyState } from "../../../features/providers";
+import type { Row } from "../../../lib/accountRows.ts";
+import { routes } from "../../../lib/api/routes.ts";
+import { sum } from "../../../lib/credentials.ts";
+import { t } from "../../../lib/i18n.ts";
+import { canConnect } from "../../../lib/signInProviders.ts";
+import { barVariant } from "../../../lib/triage.ts";
+import { layout } from "../../../themes/site/layout.ts";
+import { roles } from "../../../themes/site/roles.ts";
+import { useConnectAccount } from "../../connectEntry.ts";
+import { useAvailable } from "../../useAvailable.ts";
+import type { AccountsState } from "./useAccountsPage.ts";
+
+/** How a card is drawn at this width. */
+export type Shape = {
+  /** A phone. */
+  isNarrow: boolean;
+  /** The cards are too narrow for every column. */
+  isTight: boolean;
+  /** A phone is selecting several, so its rows have checkboxes and no controls. */
+  isPicking: boolean;
+};
+
+export type CellProps = { item: Item; page: AccountsState };
+
+const isOff = (item: Item) =>
+  item.row ? !!item.row.account.disabled : !!item.entry.group.disabled;
+export const tone = (item: Item) => (isOff(item) ? "secondary" : "primary");
+
+export function Name({ item, page }: CellProps) {
+  return (
+    <Link
+      href={page.hrefOf(item.open)}
+      color={tone(item)}
+      maxLines={1}
+      data-open={item.open}
+      data-row={item.id}
+      aria-current={item.open === page.openId ? true : undefined}
+    >
+      {item.row ? item.row.name : item.entry.name}
+    </Link>
+  );
+}
+
+export function State({ item, page }: CellProps) {
+  return item.row ? (
+    <AccountState row={item.row} now={page.now} />
+  ) : (
+    <KeyState entry={item.entry} />
+  );
+}
+
+const Quiet = ({ children }: { children: string }) => (
+  <Text type={roles.textType.supporting} color="secondary" maxLines={1}>
+    {children}
+  </Text>
+);
+
+/** What is left of the tightest quota; a phone shows the number alone. */
+export function Left({ item, page, isNarrow }: CellProps & { isNarrow: boolean }) {
+  if (!item.row)
+    return <Quiet>{isNarrow ? t("accounts.table.none") : t("accounts.table.noQuota")}</Quiet>;
+  const { left, why } = item.row.view;
+  if (left === null) return <Quiet>{isNarrow ? t("accounts.table.none") : quotaWhy(why)}</Quiet>;
+  const percent = (
+    <Text hasTabularNumbers color={tone(item)}>
+      {t("accounts.table.percent", { left: Math.floor(left) })}
+    </Text>
+  );
+  if (isNarrow) return percent;
+  const reset = resetLine(item.row.view, page.now);
+  return (
+    <HStack gap={3} vAlign="center">
+      <StackItem size="fill">
+        <ProgressBar
+          label={t("accounts.table.leftOf", { name: item.row.name })}
+          isLabelHidden
+          value={left}
+          variant={barVariant(100 - left)}
+        />
+      </StackItem>
+      {reset && (
+        <Text type={roles.textType.supporting} color="secondary">
+          {reset}
+        </Text>
+      )}
+      <VStack width={layout.columns.percent} hAlign="end">
+        {percent}
+      </VStack>
+    </HStack>
+  );
+}
+
+export function Requests({ item }: { item: Item }) {
+  const buckets = item.row ? item.row.buckets : item.entry.traffic;
+  return (
+    <Text hasTabularNumbers color={tone(item)}>
+      {buckets
+        ? t("accounts.table.count", { count: sum(buckets.total) })
+        : t("accounts.table.none")}
+    </Text>
+  );
+}
+
+/** A button only where the row asks for something to be done. */
+export function RowButton({ row, page }: { row: Row; page: AccountsState }) {
+  const connect = useConnectAccount();
+  const isAvailable = useAvailable();
+  const button = rowButtonOf(row);
+  if (button === "signIn")
+    return (
+      <Button
+        label={t("accounts.actions.signIn")}
+        size={roles.rowAction.size}
+        onClick={() => connect(canConnect(row.provider) ? row.provider : undefined)}
+      />
+    );
+  if (button === "cooldown")
+    return (
+      <Button
+        label={t("accounts.actions.resetCooldown")}
+        size={roles.rowAction.size}
+        isLoading={page.writes.isBusy("cooldown", new Set([row.key]))}
+        isDisabled={!isAvailable(routes.resetCooldown)}
+        onClick={() => askCooldownReset(page.propsOf(row))}
+      />
+    );
+  return null;
+}
+
+/** An account's switch; keys switch only where the server can switch a group. */
+export function OnOff({ item, page }: CellProps) {
+  const isAvailable = useAvailable();
+  const { row, entry } = item;
+  if (entry && entry.family !== "openai-compatibility") return null;
+  const only = new Set([row?.key ?? ""]);
+  const id = entry?.group["@id"];
+  const { writes, groups, rows } = page;
+  return (
+    <Switch
+      label={t("accounts.actions.use", { name: row ? row.name : entry.name })}
+      isLabelHidden
+      size="sm"
+      value={!isOff(item)}
+      isLoading={
+        row
+          ? writes.isBusy("enable", only) || writes.isBusy("disable", only)
+          : groups.writes.toggling === id
+      }
+      isDisabled={row ? !isAvailable(routes.batchCredentials) : groups.isBusy || !id}
+      onChange={(on) => {
+        if (row) writes.setStatus(rows, only, !on);
+        else if (id) groups.writes.press({ kind: "toggle", family: entry.family, id });
+      }}
+    />
+  );
+}
+
+export function RowMenu({ item, page, shape }: CellProps & { shape: Shape }) {
+  const showDetails = () => page.go(item.open);
+  if (item.entry)
+    return (
+      <GroupMenu
+        entry={item.entry}
+        isBusy={page.groups.isBusy}
+        press={page.groups.writes.press}
+        showDetails={showDetails}
+      />
+    );
+  const button = shape.isNarrow ? "name" : shape.isTight ? "menu" : "row";
+  return <AccountMenu {...page.propsOf(item.row)} place={{ button, showDetails }} />;
+}

@@ -191,6 +191,7 @@ export default {
     "app.palette.accounts": "符合的帳號",
     "app.palette.settings": "符合的設定",
     "app.palette.models": "符合的模型",
+    "app.palette.addApiKey": "新增 API 金鑰",
     "app.palette.addClientKey": "新增用戶端金鑰",
     "app.palette.keyOpen": "開啟",
     "app.palette.keyClose": "關閉",

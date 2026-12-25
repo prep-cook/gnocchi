@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { findAccounts } from "./accountRows.ts";
+import { accountsHref, findAccounts } from "./accountRows.ts";
 import type { Credential } from "./api/credentials.ts";
 
 const account = (email: string, note = "") =>
@@ -19,4 +19,14 @@ test("the palette finds accounts by name, from two characters on and 8 at most",
   assert.deepEqual(found(" a "), []);
   assert.deepEqual(found(""), []);
   assert.equal(found("seat").length, 8);
+});
+
+test("an address keeps the search, the filter, the open row and the card to show", () => {
+  assert.equal(accountsHref(), "#accounts");
+  assert.equal(accountsHref({ q: "", state: "", open: "" }), "#accounts");
+  assert.equal(accountsHref({ provider: "claude" }), "#accounts?provider=claude");
+  assert.equal(
+    accountsHref({ q: "a b", state: "act", open: "x/y.json" }),
+    "#accounts?q=a+b&state=act&open=x%2Fy.json",
+  );
 });

@@ -1,7 +1,7 @@
 import { matchesWords } from "../../lib/search.ts";
-import { accountsHref, rowKey, type ListView, type Row } from "../../lib/accountRows.ts";
+import { rowKey, type Row } from "../../lib/accountRows.ts";
 import type { Credential, CredentialFields } from "../../lib/api/credentials.ts";
-import { label, sum } from "../../lib/credentials.ts";
+import { label } from "../../lib/credentials.ts";
 import { stepOf } from "../../lib/triage.ts";
 
 /**
@@ -24,14 +24,13 @@ export function matches(row: Row, search: string) {
   );
 }
 
-export const accountHref = (row: Row, view?: ListView) => accountsHref(row.provider, view, row.id);
-
 /** The states the list can be narrowed to, in the order it sorts them. */
 export const stateFilters = ["act", "wait", "serving", "off"] as const;
-type StateFilter = (typeof stateFilters)[number];
+export type StateFilter = (typeof stateFilters)[number];
 
 /** The filter that the address names; "" shows every state. */
-export const stateFilterOf = (value?: string) => stateFilters.find((s) => s === value) ?? "";
+export const stateFilterOf = (value?: string): StateFilter | "" =>
+  stateFilters.find((s) => s === value) ?? "";
 
 /** Ready with a low quota is still ready, so it counts and sorts among the ready ones. */
 function filterOf(r: Row): StateFilter {
@@ -44,39 +43,14 @@ export const isIn = (r: Row, filter: StateFilter | "") => !filter || filterOf(r)
 // Subtraction would make NaN of two unknown (infinite) values.
 const compare = (a: number, b: number) => (a < b ? -1 : a > b ? 1 : 0);
 const placeOf = (r: Row) => stateFilters.indexOf(filterOf(r));
-const requestsOf = (r: Row) => (r.buckets ? sum(r.buckets.total) : -1);
 
-/** What needs handling first, then what comes back, the soonest first, then the rest. */
-export const comparators = {
-  name: (a: Row, b: Row) => a.name.localeCompare(b.name),
-  state: (a: Row, b: Row) =>
-    placeOf(a) - placeOf(b) ||
-    (filterOf(a) === "wait"
-      ? compare(a.view.state.until ?? Infinity, b.view.state.until ?? Infinity)
-      : 0),
-  left: (a: Row, b: Row) => compare(a.view.left ?? Infinity, b.view.left ?? Infinity),
-  requests: (a: Row, b: Row) => requestsOf(a) - requestsOf(b),
-};
-
-export type SortKey = keyof typeof comparators;
-type Sort = { sortKey: SortKey; direction: "ascending" | "descending" };
-const isSortKey = (key: string): key is SortKey => Object.hasOwn(comparators, key);
-/** The sort that the address leaves out. */
-const FIRST_SORT = "state";
-
-/** The sort in the address: the column's key, after a "-" when it descends. */
-export function sortOf(param = FIRST_SORT): Sort {
-  const sortKey = param.replace(/^-/, "");
-  if (!isSortKey(sortKey)) return sortOf();
-  return { sortKey, direction: param.startsWith("-") ? "descending" : "ascending" };
-}
-
-/** `sort` for the address; "" for the first sort, and for none, which a third press asks for. */
-export function sortParam(sort: Sort | undefined) {
-  if (!sort) return "";
-  const param = sort.direction === "descending" ? `-${sort.sortKey}` : sort.sortKey;
-  return param === FIRST_SORT ? "" : param;
-}
+/** What needs handling first, then what comes back, the soonest first, then by name. */
+export const compareRows = (a: Row, b: Row) =>
+  placeOf(a) - placeOf(b) ||
+  (filterOf(a) === "wait"
+    ? compare(a.view.state.until ?? Infinity, b.view.state.until ?? Infinity)
+    : 0) ||
+  a.name.localeCompare(b.name);
 
 /** The write under way: the button that started it, and the keys of the accounts it is for. */
 export type UnderWay = { id: string; keys: ReadonlySet<string> };

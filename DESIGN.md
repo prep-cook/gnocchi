@@ -79,7 +79,7 @@ There are six hash routes. A second page of a route is a view (`?view=`), and a 
 | --- | --- | --- |
 | Overview (`overview`) | Is all well? | Four figures, each a link to its page: accounts ready, what needs handling, requests, failure rate. Then the traffic. With nothing to serve with, the steps to a first request instead |
 | Needs handling (`attention`) | What can only a person bring back? | Accounts, then API keys, one row each with the reason and one button; the details stand beside the list. What recovers by itself, runs low or was switched off is not here. The side nav shows the count |
-| Accounts (`accounts`) | Which providers serve, and how many accounts of each? | One card per provider. `?provider=<id>` is that provider's page: a table of its accounts, a table of its API keys, or both as tabs (`&tab=keys`). `#accounts/<id>?provider=<id>` opens one account beside the table |
+| Accounts (`accounts`) | Which account needs attention, and what has each left? | Every account and API key group, one collapsible card per provider that has something (`table-collapsible`), problems first. `?q=` and `?state=` search and filter all the cards, `?open=<account or key group>` shows its details beside them, and `?provider=<id>` unfolds that provider's card and brings it into view |
 | Clients (`clients`) | Which key do I use, and how do I revoke one? | One table of client keys. Dialogs: Add key (`?open=add`), Set up a tool (`?open=use`), which the toast after adding a key also offers, with that key chosen |
 | Models (`models`) | Which models can clients ask for, and which can nothing serve now? | Two tabs, models and rules, each one table in foldable groups. View: Payload rules (`?view=payload`), one row per rule in the order the server applies them. The add forms are `?open=alias` and, on Payload rules, `?open=add` |
 | Activity (`activity`) | Does something fail, and where does traffic come from? | Usage: the traffic of all sources or a chosen one, then the figures by provider. View: Logs (`?view=logs`), with tabs for live requests, the application log and error logs; an error log opens beside the list, its first 200 kB as text and the whole file as a download |
@@ -122,12 +122,15 @@ Adding an account and setting up a tool are wizards of three steps in one frame 
 
 - Every page renders in `src/app/PageFrame.tsx`: `Layout height="fill"` with the padding set once, `LayoutHeader`, `LayoutContent` and, for details, a `LayoutPanel` at the end that stands beside the whole page. The title sits at the same place on every page.
 - The header is a title row, then the page's tabs, then a list's search and filters, with no divider. It stays while the content scrolls. A warning or an error is the page's own banner.
-- On a provider's accounts the actions on the selection float over the end of the list, as the library's own floating bar does, so nothing above moves and the search and the filter stay in reach. A selection outlasts a search or a filter, and the bar and the delete question say how many of it are not shown.
+- On Accounts, three vertical lines run down every card: the provider's mark and the checkboxes, its name and the rows' names, its chevron and the rows' menus. Rows stand problems first, then soonest back, then by name; no column sorts. A row has a button only where something is to be done (sign in again, reset the cooldown), then its switch and its menu.
+- A card draws its first 10 rows and adds up to 50 more at a press, and always the open and the focused row. A key group with a problem stands among the first rows.
+- Where the cards are narrower than 960 px their tables show the type as its icon and drop the requests and the button. On a phone a row is its name over its state, and checkboxes appear after the page menu's "Select several", until Done.
+- On Accounts the actions on the selection float over the end of the list, as wide as the cards, so nothing above moves and the search and the filter stay in reach. A selection spans cards and outlasts a search, a filter and folding; a card's header checkbox means the rows of that card that match, drawn or not; the bar and the delete question say how many selected accounts are not shown.
 - The title row is as tall as a button (32 px) and always one line. Its end holds the secondary controls, then at most one primary action. Where they do not fit, the secondary ones go into a menu; if that is not enough, the primary action shows its short label and keeps the full one as its accessible name (`src/app/useTitleFit.ts`).
 - A section's title, a card's name and a provider's title have their icon before them (`Titled`); a page's title has none.
-- Cards hold a few related facts: a figure, a provider, a group of settings. Lists, tables and logs are flat with hairline dividers. Where a page shows two or more lists (Needs handling), each stands in a card with padding 0 and `spacious` rows; on a phone they stay flat.
+- Cards hold a few related facts: a figure, a group of settings. A provider's card holds its table. Other lists, tables and logs are flat with hairline dividers. Where a page shows two or more lists (Needs handling), each stands in a card with padding 0 and `spacious` rows; on a phone they stay flat.
 - What a row opens is one component, `Details`, always in one order: name, state, one sentence, what can be done, the facts, the record. On a phone it is a bottom sheet.
-- The accounts, the application log and the live requests can be long: `WindowedTable` draws only the rows in view, and the open and focused ones wherever they are.
+- The application log and the live requests can be long: `WindowedTable` draws only the rows in view, and the open and focused ones wherever they are.
 
 ### States
 
@@ -150,7 +153,7 @@ A role that repeats across pages has one value. Spacing, heading levels and card
 | Card gap | 4 (16 px) between cards, between blocks inside one card and between a form's fields |
 | Heading gap | 3 (12 px) between a section's or a block's heading and what it heads (`roles.gap.heading`) |
 | Card | One style: `Card` with the theme's radius, hairline border, padding 5 (20 px), or 0 around rows |
-| Table density | `balanced` |
+| Table density | `balanced`; a provider's table on a wide screen is `spacious` |
 | Heading levels | Page title drawn at level 2 (20 px); section, card and details title at 3 (17 px); inside a card at 4; `accessibilityLevel` gives the outline; one level 1 per page; never two headings stacked |
 | Text types | `body` content and cells (14); `supporting` the line under a title and hints (12); `label` a field label; `code` identifiers (model IDs, keys, paths); `inherit` text inside another text. A `Heading` takes no `type` |
 | Text size and weight | No size. Weight: `semibold` for emphasis |

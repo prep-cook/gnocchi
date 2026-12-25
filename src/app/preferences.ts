@@ -2,10 +2,12 @@ import { createContext, use } from "react";
 import type { ProviderMessagesByLocale } from "@astryxdesign/core/i18n";
 import { isLocale, loadLocale, type Locale } from "../lib/i18n.ts";
 
-// The only two choices this dashboard keeps across reloads. index.html reads the same keys before
-// first paint and sets <html data-theme> and <html lang>, which the app then starts from.
+// The choices this dashboard keeps across reloads, beside the side nav's own. index.html reads the
+// theme and locale keys before first paint and sets <html data-theme> and <html lang>, which the app
+// then starts from.
 const THEME_KEY = "cooker-theme";
 const LOCALE_KEY = "cooker-locale";
+const FOLDED_KEY = "cooker-folded-providers";
 
 export type ThemeMode = "system" | "light" | "dark";
 
@@ -27,6 +29,19 @@ function store(key: string, value: string | null) {
     // Storage may be blocked; the choice still applies until reload.
   }
 }
+
+/** The providers whose cards on Accounts are folded; none where storage is blocked. */
+export function initialFolded(): Set<string> {
+  try {
+    const stored: unknown = JSON.parse(localStorage.getItem(FOLDED_KEY) ?? "[]");
+    return new Set(Array.isArray(stored) ? stored.map(String) : []);
+  } catch {
+    return new Set();
+  }
+}
+
+export const storeFolded = (folded: ReadonlySet<string>) =>
+  store(FOLDED_KEY, folded.size ? JSON.stringify([...folded]) : null);
 
 export const storeMode = (mode: ThemeMode) => store(THEME_KEY, mode === "system" ? null : mode);
 

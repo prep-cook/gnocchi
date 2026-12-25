@@ -71,7 +71,10 @@ export function LiveDetails({ request, onClose }: { request: LiveRequest; onClos
   if (account)
     facts.push([
       t("logs.request.account"),
-      <Link key="account" href={accountsHref(provider(account), {}, rowId(account))}>
+      <Link
+        key="account"
+        href={accountsHref({ provider: provider(account), open: rowId(account) })}
+      >
         {credName(account)}
       </Link>,
     ]);

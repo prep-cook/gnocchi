@@ -1,0 +1,239 @@
+// The columns of a card's table. Three lines run down every card: the provider's mark and the
+// checkboxes, its name and the rows' names, its chevron and the rows' menus.
+import type { ReactNode } from "react";
+import * as stylex from "@stylexjs/stylex";
+import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
+import { Icon } from "@astryxdesign/core/Icon";
+import { HStack, StackItem, VStack } from "@astryxdesign/core/Layout";
+import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
+import { Text } from "@astryxdesign/core/Text";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
+import { icons } from "../../../components/icons.ts";
+import { headerState, rowButtonOf, tick, type Item } from "../../../features/accounts";
+import type { Row } from "../../../lib/accountRows.ts";
+import { t } from "../../../lib/i18n.ts";
+import { layout } from "../../../themes/site/layout.ts";
+import {
+  Left,
+  Name,
+  OnOff,
+  Requests,
+  RowButton,
+  RowMenu,
+  State,
+  tone,
+  type Shape,
+} from "./cells.tsx";
+import type { AccountsState } from "./useAccountsPage.ts";
+
+export const styles = stylex.create({
+  fixed: { flexShrink: 0 },
+  // The library centres a checkbox in its column, and the type icon starts with the name column;
+  // these put both on the centre line of the card's mark.
+  onTile: { position: "relative", insetInlineStart: "var(--spacing-2)" },
+  // The names start under the card's name, inside the first cell's own inset.
+  underName: { position: "relative", insetInlineStart: "calc(-1 * var(--spacing-4))" },
+  // The row menu's button ends where the header's chevron does.
+  underChevron: {
+    position: "relative",
+    insetInlineStart: "calc(var(--spacing-2) + var(--border-width))",
+  },
+  underChevronNarrow: { position: "relative", insetInlineStart: "var(--spacing-3)" },
+  boxUnderTile: { position: "relative", insetInlineStart: "calc(-1 * var(--spacing-2))" },
+  underTile: { position: "relative", insetInlineStart: "calc(-1 * var(--spacing-1))" },
+});
+
+export type ColumnsProps = {
+  page: AccountsState;
+  shape: Shape;
+  /** The accounts the card lists, drawn or not: what its header checkbox speaks for. */
+  listed: Row[];
+  /** The provider's name, for the header checkbox of a phone. */
+  name: string;
+};
+
+const hidden = (label: string) => <VisuallyHidden>{label}</VisuallyHidden>;
+
+/** A phone row's start, under the mark of the card: the type, or the checkbox. */
+const lead = (children?: ReactNode, isBox = false) => (
+  <HStack width={layout.cardLeadNarrow} vAlign="center" xstyle={styles.fixed}>
+    <HStack xstyle={isBox ? styles.boxUnderTile : styles.underTile}>{children}</HStack>
+  </HStack>
+);
+
+const typeIcon = (item: Item) => (
+  <Icon icon={item.row ? icons.account : icons.keys} size="sm" color="secondary" />
+);
+const typeWord = (item: Item) =>
+  item.row ? t("accounts.columns.account") : t("accounts.type.key");
+
+function box(props: ColumnsProps, rows: Row[], label: string) {
+  const { selected, setSelected } = props.page.selection;
+  return (
+    <CheckboxInput
+      label={label}
+      isLabelHidden
+      value={headerState(rows, selected)}
+      onChange={(on) => setSelected((now) => tick(now, rows, on))}
+    />
+  );
+}
+
+/** The name of a phone's row, with its state and a sign-in under it. */
+function NarrowName({ item, props }: { item: Item; props: ColumnsProps }) {
+  const { page, shape } = props;
+  return (
+    <HStack vAlign="start">
+      {lead(
+        shape.isPicking && item.row ? box(props, [item.row], item.row.name) : typeIcon(item),
+        shape.isPicking && !!item.row,
+      )}
+      <StackItem size="fill">
+        <VStack gap={1} hAlign="start">
+          <Name item={item} page={page} />
+          <State item={item} page={page} />
+          {item.row && rowButtonOf(item.row) === "signIn" && (
+            <RowButton row={item.row} page={page} />
+          )}
+        </VStack>
+      </StackItem>
+    </HStack>
+  );
+}
+
+function switchColumn({ page, shape }: ColumnsProps): TableColumn<Item> {
+  return {
+    key: "switch",
+    header: hidden(t("accounts.actions.enable")),
+    width: pixel(shape.isNarrow ? layout.columns.switchNarrow : layout.columns.switch),
+    renderCell: (item) => <OnOff item={item} page={page} />,
+  };
+}
+
+function menuColumn({ page, shape }: ColumnsProps): TableColumn<Item> {
+  const under = shape.isNarrow ? styles.underChevronNarrow : styles.underChevron;
+  return {
+    key: "actions",
+    header: hidden(t("accounts.columns.actions")),
+    width: pixel(shape.isNarrow ? layout.columns.cardMenuNarrow : layout.columns.cardMenu),
+    align: "center",
+    renderCell: (item) => (
+      <HStack hAlign="center" xstyle={under}>
+        <RowMenu item={item} page={page} shape={shape} />
+      </HStack>
+    ),
+  };
+}
+
+function narrowColumns(props: ColumnsProps): TableColumn<Item>[] {
+  const { page, shape, listed, name } = props;
+  const isBoxed = shape.isPicking && listed.length > 0;
+  const columns: TableColumn<Item>[] = [
+    {
+      key: "name",
+      header: (
+        <HStack vAlign="center">
+          {lead(isBoxed && box(props, listed, t("accounts.list.selectAll", { name })), true)}
+          {t("accounts.columns.account")}
+        </HStack>
+      ),
+      width: proportional(1),
+      renderCell: (item) => <NarrowName item={item} props={props} />,
+    },
+    {
+      key: "left",
+      header: t("accounts.columns.leftShort"),
+      width: pixel(layout.columns.percentNarrow),
+      align: "end",
+      renderCell: (item) => <Left item={item} page={page} isNarrow />,
+    },
+  ];
+  return shape.isPicking ? columns : [...columns, switchColumn(props), menuColumn(props)];
+}
+
+/** The type as an icon and a word, or where the card is tight as the icon alone. */
+function typeColumn({ shape }: ColumnsProps): TableColumn<Item> {
+  const { isTight } = shape;
+  return {
+    key: "type",
+    header: isTight ? hidden(t("accounts.columns.type")) : t("accounts.columns.type"),
+    width: pixel(isTight ? layout.columns.typeIcon : layout.columns.type),
+    renderCell: (item) => (
+      <HStack gap={2} vAlign="center">
+        {typeIcon(item)}
+        {isTight ? hidden(typeWord(item)) : <Text color={tone(item)}>{typeWord(item)}</Text>}
+      </HStack>
+    ),
+  };
+}
+
+function wideColumns(props: ColumnsProps): TableColumn<Item>[] {
+  const { page, shape } = props;
+  const name: TableColumn<Item> = {
+    key: "name",
+    header: <HStack xstyle={styles.underName}>{t("accounts.columns.account")}</HStack>,
+    width: proportional(1.6),
+    renderCell: (item) => (
+      <HStack vAlign="center" xstyle={styles.underName}>
+        <StackItem size="fill">
+          <Name item={item} page={page} />
+        </StackItem>
+      </HStack>
+    ),
+  };
+  const state: TableColumn<Item> = {
+    key: "state",
+    header: t("accounts.columns.status"),
+    width: proportional(1),
+    renderCell: (item) => <State item={item} page={page} />,
+  };
+  const left: TableColumn<Item> = {
+    key: "left",
+    header: t("accounts.columns.left"),
+    width: proportional(1.8),
+    align: "end",
+    renderCell: (item) => <Left item={item} page={page} isNarrow={false} />,
+  };
+  const requests: TableColumn<Item> = {
+    key: "requests",
+    header: t("accounts.columns.requests"),
+    width: pixel(layout.columns.countNarrow),
+    align: "end",
+    renderCell: (item) => <Requests item={item} />,
+  };
+  const button: TableColumn<Item> = {
+    key: "button",
+    header: hidden(t("accounts.columns.actions")),
+    width: pixel(layout.columns.rowAction),
+    align: "end",
+    renderCell: (item) =>
+      item.row && (
+        <HStack hAlign="end">
+          <RowButton row={item.row} page={page} />
+        </HStack>
+      ),
+  };
+  const controls = [switchColumn(props), menuColumn(props)];
+  return [
+    name,
+    typeColumn(props),
+    state,
+    left,
+    ...(shape.isTight ? controls : [requests, button, ...controls]),
+  ];
+}
+
+/** The checkbox column's place in a card that has no checkbox, so its names start where others do. */
+const noBoxes: TableColumn<Item> = {
+  key: "selection",
+  header: "",
+  width: pixel(layout.columns.cardSelect),
+  renderCell: () => null,
+};
+
+/** The columns of a card; where it has checkboxes, the table's selection adds their column. */
+export function columnsOf(props: ColumnsProps): TableColumn<Item>[] {
+  if (props.shape.isNarrow) return narrowColumns(props);
+  const columns = wideColumns(props);
+  return props.listed.length ? columns : [noBoxes, ...columns];
+}

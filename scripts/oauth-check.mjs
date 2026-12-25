@@ -415,7 +415,9 @@ try {
     await button("Close").click();
     for (const [provider, email] of [["claude", "claude-login"], ["codex", "codex-login"], ["meta", "meta-login"], ["xai", "xai-login"], ["kimi"], ["devin"]]) {
       await page.evaluate((p) => (location.hash = `#accounts?provider=${p}`), provider);
-      const listed = email ? main.getByText(`${email}@example.invalid`) : main.locator("tbody tr");
+      const listed = email
+        ? main.getByText(`${email}@example.invalid`)
+        : main.getByRole("group", { name: new RegExp(`^${provider}$`, "i") }).locator("tbody tr");
       await listed.first().waitFor({ timeout: 15_000 });
     }
     await page.screenshot({ path: `${out}/oauth-credentials-after.png`, fullPage: true });

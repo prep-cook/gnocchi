@@ -25,7 +25,7 @@ const ALL = "all";
 
 /** The accounts or the keys the source's requests went through. */
 const sourceHref = ({ via, provider }: Source) =>
-  via === "accounts" ? accountsHref(provider) : `${accountsHref(familyOfUsage(provider))}&tab=keys`;
+  accountsHref({ provider: via === "accounts" ? provider : familyOfUsage(provider) });
 
 function SourceFilter({
   rows,

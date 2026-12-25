@@ -1,0 +1,132 @@
+// What the accounts page reads and keeps. The search, the state filter, the open row and the card a
+// link names are in the hash; the selection is the page's, and the folded cards the browser's.
+import { useEffect, useRef, useState } from "react";
+import {
+  asPicked,
+  cardsOf,
+  itemsOf,
+  pickHashes,
+  pruneSelection,
+  stateFilterOf,
+  unpick,
+  useHeldDraft,
+  useNow,
+  useWrites,
+  type AccountProps,
+  type Picked,
+} from "../../../features/accounts";
+import { accountsHref, type Row } from "../../../lib/accountRows.ts";
+import { entryId } from "../../../lib/providerGroups.ts";
+import { initialFolded, storeFolded } from "../../preferences.ts";
+import { useAccountRows } from "../../useAccountRows.ts";
+import { useAction } from "../../useAction.ts";
+import { useGroupWrites } from "../../useGroupWrites.ts";
+import { useHashParams } from "../../useHashRoute.ts";
+import { useKeyEntries } from "../../useKeyEntries.ts";
+
+function useSelection(rows: Row[]) {
+  const [picked, setPicked] = useState<Picked>(() => new Map());
+  const [selected, setSelected] = useState<Set<string>>(() => new Set());
+  const present = pruneSelection(rows, selected);
+  if (present !== selected) setSelected(present);
+  // A batch names each document as it was when the account was selected, whatever a later poll shows.
+  const hashes = pickHashes(picked, rows, present);
+  if (hashes !== picked) setPicked(hashes);
+  return {
+    selected,
+    setSelected,
+    /** Every account, the selected ones naming the documents they were selected with. */
+    asPicked: asPicked(rows, picked),
+    repick: (accounts: Parameters<typeof unpick>[1]) => setPicked((p) => unpick(p, accounts)),
+  };
+}
+
+/** The folded cards. A link that names a provider unfolds its card once. */
+function useFolded(provider: string) {
+  const [folded, setFolded] = useState(initialFolded);
+  const [seen, setSeen] = useState("");
+  if (provider !== seen) {
+    setSeen(provider);
+    if (folded.has(provider)) setFolded(new Set([...folded].filter((id) => id !== provider)));
+  }
+  useEffect(() => storeFolded(folded), [folded]);
+  return [folded, setFolded] as const;
+}
+
+/** The key groups, and the writes their rows and details start. */
+function useGroups(afterDelete: () => void) {
+  const keys = useKeyEntries();
+  const action = useAction("providers");
+  const writes = useGroupWrites(
+    action,
+    (family, index) =>
+      keys.entries?.find((e) => e.family === family && e.index === index)?.name ?? "",
+    afterDelete,
+  );
+  return { keys, entries: keys.entries ?? [], writes, isBusy: action.busy };
+}
+
+/** When the details close and take focus with them, focus goes back to the row's link. */
+function useFocusBack(openId: string) {
+  const was = useRef(openId);
+  useEffect(() => {
+    const closed = was.current;
+    was.current = openId;
+    if (!closed || openId) return;
+    requestAnimationFrame(() => {
+      // Only focus that the closing details dropped; a move made on purpose stays.
+      if (document.activeElement && document.activeElement !== document.body) return;
+      document.querySelector<HTMLElement>(`a[data-open="${CSS.escape(closed)}"]`)?.focus();
+    });
+  }, [openId]);
+}
+
+/** `afterDelete` moves focus somewhere that still exists once a deleted group's row is gone. */
+export function useAccountsPage(afterDelete: () => void) {
+  const [params, setParams] = useHashParams();
+  const openId = params.open ?? "";
+  const now = useNow(!!openId);
+  const { credentials, quota, rows } = useAccountRows(now);
+  const groups = useGroups(afterDelete);
+  const { entries } = groups;
+  const selection = useSelection(rows);
+  const writes = useWrites(selection.repick);
+  const [folded, setFolded] = useFolded(params.provider ?? "");
+  const view = { q: params.q ?? "", state: stateFilterOf(params.state) };
+  const open = rows.find((r) => r.id === openId);
+  const openEntry = open ? undefined : entries.find((e) => entryId(e) === openId);
+  const held = useHeldDraft(open);
+  useFocusBack(openId);
+  const cards = cardsOf(rows, entries).map((card) => ({
+    card,
+    items: itemsOf(
+      rows.filter((r) => r.provider === card.id),
+      entries.filter((e) => e.family === card.id),
+      view,
+    ),
+  }));
+  const listed = cards.filter((c) => c.items.length);
+  const shown = listed.flatMap((c) => c.items.flatMap((i) => (i.row ? [i.row] : [])));
+  const hrefOf = (id: string) => accountsHref({ ...view, open: id });
+  const go = (id: string) => {
+    location.hash = hrefOf(id);
+  };
+  const close = () => go("");
+  const onDeleted = (keys: string[]) => {
+    selection.setSelected((s) => new Set([...s].filter((k) => !keys.includes(k))));
+    if (open && keys.includes(open.key)) close();
+  };
+  return {
+    ...{ credentials, quota, rows, groups, selection, writes, now, view },
+    ...{ openId, open, openEntry, held, cards, listed, shown, folded, setFolded },
+    ...{ hrefOf, go, close },
+    isLoading: credentials.isPending || groups.keys.isPending,
+    target: params.provider ?? "",
+    /** A new search or filter is a new intent: it no longer brings a card into view. */
+    setView: (changes: { q?: string; state?: string }) =>
+      setParams({ ...changes, provider: undefined }, "replace"),
+    propsOf: (row: Row): AccountProps => ({ row, rows, shown, quota, writes, now, onDeleted }),
+  };
+}
+
+export type AccountsState = ReturnType<typeof useAccountsPage>;
