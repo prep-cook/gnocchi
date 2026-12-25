@@ -204,7 +204,7 @@ try {
   await startHeading(page).waitFor({ state: "detached", timeout: 30_000 }).catch(() => {
     throw new Error("expected Get started to close once the server has an account, but it is still shown");
   });
-  await appears(main.getByRole("heading", { name: "Providers" }), "the overview's tiles after setup");
+  await appears(main.getByRole("link", { name: /^Claude, / }), "the Claude tile after setup");
   await shot(page, "07-overview-ready-desktop-light");
   for (const [theme, device, name] of [
     ["dark", desktop, "08-overview-ready-desktop-dark"],

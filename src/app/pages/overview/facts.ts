@@ -3,7 +3,7 @@ import type { ProviderCard } from "../../../features/accounts";
 import type { Row } from "../../../lib/accountRows.ts";
 import type { ApiKeyUsage } from "../../../lib/api/observability.ts";
 import { label, sum } from "../../../lib/credentials.ts";
-import { familyOfUsage } from "../../../lib/providerGroups.ts";
+import { familyOfUsage, type Entry } from "../../../lib/providerGroups.ts";
 import { axisOf, keysOf, reportOf, totalTraffic } from "../../../lib/traffic.ts";
 
 export type Next = { at: number; isRecovery: boolean };
@@ -62,6 +62,8 @@ type Reads = {
   rows: Row[];
   /** Undefined while the report on the provider keys is unread. */
   usage: ApiKeyUsage | undefined;
+  /** The stored key groups, which say whose a reported key is. */
+  entries: Entry[];
   /** When each read was answered. */
   now: number;
   usageAt: number;
@@ -70,7 +72,7 @@ type Reads = {
 /** The cards, each with its quota, what comes next and its requests, on one row of buckets. */
 export function providersOf(
   cards: ProviderCard[],
-  { rows, usage, now, usageAt }: Reads,
+  { rows, usage, entries, now, usageAt }: Reads,
 ): Provider[] {
   const own = new Map<string, Row[]>();
   for (const row of rows) {
@@ -79,9 +81,17 @@ export function providersOf(
     else own.set(row.provider, [row]);
   }
   const keys = new Map<string, Parameters<typeof reportOf>[1]>();
+  // A compatible group is reported under its own name, which may be a native provider's.
+  const compatible = new Set(
+    entries
+      .filter((e) => e.family === "openai-compatibility")
+      .flatMap((e) => e.keys.map((k) => k.key.auth_index)),
+  );
   for (const [name, perKey] of Object.entries(usage ?? {})) {
-    const id = familyOfUsage(name);
-    keys.set(id, [...(keys.get(id) ?? []), ...Object.values(perKey)]);
+    for (const [index, counts] of Object.entries(perKey)) {
+      const id = compatible.has(index) ? "openai-compatibility" : familyOfUsage(name);
+      keys.set(id, [...(keys.get(id) ?? []), counts]);
+    }
   }
   const axis = axisOf([
     reportOf(

@@ -1,6 +1,6 @@
 // The flows of flows-check.mjs over what the server records: what needs handling, usage and logs.
 import assert from "node:assert/strict";
-import { accounts, answer, configure, dialog, rows, shows, until } from "./flows-kit.mjs";
+import { accounts, answer, configure, dialog, refusal, rows, shows, until } from "./flows-kit.mjs";
 import { pageTitle } from "./page-title.mjs";
 
 export const recordFlows = {
@@ -183,5 +183,38 @@ export const recordFlows = {
     await page.waitForURL((url) => url.hash.startsWith("#attention?item="));
     await pageTitle(page, "Needs handling").waitFor();
     await page.getByRole("heading", { name: "openrouter" }).waitFor();
+  },
+
+  async "an Overview chart is no tab stop, and a history without requests reads 0"({ open }) {
+    const page = await open("overview", {
+      prepare: (p) =>
+        accounts(p, (list) =>
+          list.map((a) => {
+            if (a.provider !== "kimi") return a;
+            const recent_requests = a.recent_requests.map((b) => ({ ...b, success: 0, failed: 0 }));
+            return { ...a, recent_requests };
+          }),
+        ),
+    });
+    const kimi = page.getByRole("link", { name: /^Kimi, / });
+    await kimi.waitFor();
+    const main = page.getByRole("main");
+    assert.equal(await main.getByRole("img", { name: "0 requests" }).innerText(), "0");
+    await main.locator(".recharts-surface").first().waitFor();
+    assert.equal(await main.locator(".recharts-wrapper [tabindex='0']").count(), 0);
+  },
+
+  async "a failed required read shows its error alone, with key usage still on its way"({ open }) {
+    const page = await open("overview", {
+      prepare: async (p) => {
+        await p.route("**/admin/v0/usage/upstream-keys", () => {});
+        await p.route("**/admin/v0/config/effective", (route) =>
+          route.fulfill(refusal(500, "internal_error", "flow")),
+        );
+      },
+    });
+    // The read is tried again before it counts as failed.
+    await page.getByText(/the configuration/).first().waitFor({ timeout: 15_000 });
+    assert.equal(await page.getByRole("main").getByRole("status", { name: /Providers/ }).count(), 0);
   },
 };

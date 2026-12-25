@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { toRows } from "../../../lib/accountRows.ts";
 import type { Credential } from "../../../lib/api/credentials.ts";
 import type { Limits } from "../../../lib/credentials.ts";
+import { entriesOf } from "../../../lib/providerGroups.ts";
 import { backSoon, leftOf, nextOf, providersOf } from "./facts.ts";
 
 const now = Date.parse("2026-01-01T00:00:00Z");
@@ -73,10 +74,39 @@ test("the rail lists what comes back, the soonest first", () => {
 
 test("with the key report unread, a count with key groups is unknown, and so are its requests", () => {
   const card = { id: "claude", total: 2, ready: 1, unknown: 1, act: 0, wait: 0 };
-  const reads = { rows: rowsOf({ name: "a" }), now, usageAt: 0 };
+  // The account's own history, which alone would undercount the provider.
+  const rows = rowsOf({ name: "a" }).map((r) => ({
+    ...r,
+    account: { ...r.account, recent_requests: [{ time: "00:00-00:10", success: 1, failed: 0 }] },
+  }));
+  const reads = { rows, entries: [], now, usageAt: 0 };
   const [unread] = providersOf([card], { ...reads, usage: undefined });
   assert.equal(unread.ready, null);
   assert.equal(unread.requests, null);
   const [read] = providersOf([card], { ...reads, usage: {} });
   assert.equal(read.ready, 1);
+});
+
+test("a compatible group named like a native provider keeps its requests", () => {
+  const config = {
+    "api-keys": {
+      claude: [{ keys: [{ auth_index: "native" }] }],
+      "openai-compatibility": [{ name: "Claude", keys: [{ auth_index: "relay" }] }],
+    },
+  };
+  const of = (success: number) => ({
+    success,
+    failed: 0,
+    recent_requests: [{ time: "00:00-00:10", success, failed: 0 }],
+  });
+  const usage = { claude: { native: of(2), relay: of(5) } };
+  const cards = ["claude", "openai-compatibility"].map(
+    (id) => ({ id, total: 1, ready: 1, unknown: 0, act: 0, wait: 0 }) as const,
+  );
+  const entries = entriesOf(config, usage, String).flatMap(([, list]) => list);
+  const reads = { rows: [], usage, entries, now, usageAt: now };
+  assert.deepEqual(
+    providersOf([...cards], reads).map((p) => p.requests),
+    [[2], [5]],
+  );
 });

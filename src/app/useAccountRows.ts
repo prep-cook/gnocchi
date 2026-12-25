@@ -4,8 +4,10 @@ import { toRows } from "../lib/accountRows.ts";
 import { useQuota } from "./QuotaProvider.tsx";
 import { useCredentials } from "./serverQueries.ts";
 
-export function useAccountRows(now: number) {
+/** `at` is when the waits count from; without it, the last answer. */
+export function useAccountRows(at?: number) {
   const credentials = useCredentials({ poll: true });
+  const now = at ?? credentials.dataUpdatedAt;
   const quota = useQuota();
   const rows = useMemo(
     () =>
@@ -19,5 +21,5 @@ export function useAccountRows(now: number) {
       ),
     [credentials.data, quota, now],
   );
-  return { credentials, quota, rows };
+  return { credentials, quota, rows, now };
 }

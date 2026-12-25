@@ -6,8 +6,9 @@ import { layout } from "../../themes/site/layout.ts";
 import { usePlots } from "./loadPlots.ts";
 
 /**
- * `total` null when the history is not known. Without a request there is a dash, as an empty plot
- * would say nothing. `label` names the bars; an unknown history has no name to give.
+ * `total` null when the history is not known, which reads as a dash. A history without a request
+ * reads 0, as an empty plot would say nothing. `label` names the bars or the 0; an unknown history
+ * has no name to give.
  */
 export function Spark({ total, label }: { total: number[] | null; label: string }) {
   const hasRequests = !!total && sum(total) > 0;
@@ -17,7 +18,7 @@ export function Spark({ total, label }: { total: number[] | null; label: string 
     <VStack height={layout.spark.height} vAlign="center" {...named}>
       {!hasRequests ? (
         <Text type="supporting" color="secondary">
-          —
+          {total ? 0 : "—"}
         </Text>
       ) : (
         plots && <plots.SparkPlot total={total} height={layout.spark.height} />
