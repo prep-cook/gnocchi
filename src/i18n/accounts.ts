@@ -2,6 +2,9 @@ export default {
   en: {
     "accounts.page.what": "accounts",
     "accounts.filters.search": "Search accounts",
+    "accounts.filters.provider": "Provider",
+    "accounts.filters.allProviders": "All providers",
+    "accounts.filters.allTypes": "All types",
     "accounts.filters.allStates": "All states",
     "accounts.filters.waiting": "Waiting",
     "accounts.actions.upload": "Upload credential files",

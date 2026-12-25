@@ -32,7 +32,9 @@ export const styles = stylex.create({
   fixed: { flexShrink: 0 },
   // The library centres a checkbox in its column, and the type icon starts with the name column;
   // these put both on the centre line of the card's mark.
-  onTile: { position: "relative", insetInlineStart: "var(--spacing-2)" },
+  // A row's cell starts its content further in than the header's cell does.
+  onTile: { position: "relative", insetInlineStart: "var(--spacing-1)" },
+  onTileHeader: { position: "relative", insetInlineStart: "var(--spacing-2)" },
   // The names start under the card's name, inside the first cell's own inset.
   underName: { position: "relative", insetInlineStart: "calc(-1 * var(--spacing-4))" },
   // The row menu's button ends where the header's chevron does.

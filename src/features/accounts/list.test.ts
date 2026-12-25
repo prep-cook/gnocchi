@@ -97,6 +97,8 @@ test("the search and the state filter leave only what matches", () => {
   assert.deepEqual(shown("off"), ["off", "parked"]);
   assert.deepEqual(names(itemsOf(list, groups, { q: "team" })), ["team"]);
   assert.deepEqual(names(itemsOf(list, groups, { q: "claude ready" })), ["ready"]);
+  assert.deepEqual(names(itemsOf(list, groups, { type: "key", state: "off" })), ["parked"]);
+  assert.deepEqual(names(itemsOf(list, groups, { type: "account", state: "off" })), ["off"]);
 });
 
 test("a card draws 10 rows, then the rest, 50 at a time where more are left", () => {

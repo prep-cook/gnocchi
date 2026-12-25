@@ -1,5 +1,5 @@
 // One provider's card: a heading that folds it, then its accounts and key groups in one table.
-import { useEffect, useRef, type ComponentProps, type ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import * as stylex from "@stylexjs/stylex";
 import { colorVars, radiusVars } from "@astryxdesign/core/theme/tokens.stylex";
 import { Button } from "@astryxdesign/core/Button";
@@ -140,8 +140,8 @@ function useCardSelection(listed: Row[], page: AccountsState) {
     getIsIndeterminate: () => header === "indeterminate",
   });
   // Puts the checkbox column on the line of the card's mark.
-  const onTile = (box: ReactNode) => (
-    <HStack hAlign="center" xstyle={columnStyles.onTile}>
+  const onTile = (box: ReactNode, place: "onTile" | "onTileHeader") => (
+    <HStack hAlign="center" xstyle={columnStyles[place]}>
       {box}
     </HStack>
   );
@@ -152,8 +152,8 @@ function useCardSelection(listed: Row[], page: AccountsState) {
       const column: TableColumn<Item> = {
         ...first,
         width: pixel(layout.columns.cardSelect),
-        header: onTile(first.header),
-        renderCell: (item: Item) => onTile(cell(item)),
+        header: onTile(first.header, "onTileHeader"),
+        renderCell: (item: Item) => onTile(cell(item), "onTile"),
       };
       return [column, ...others];
     },
@@ -220,18 +220,10 @@ type Props = {
 };
 
 export function ProviderSection({ card, isOpen, onOpenChange, ...rows }: Props) {
-  const { page, shape } = rows;
+  const { shape } = rows;
   const name = providerName(card.id);
-  const ref = useRef<HTMLDivElement>(null);
-  const isTarget = page.target === card.id;
-  useEffect(() => {
-    if (!isTarget) return;
-    // The card has its rows one frame after it unfolds.
-    const frame = requestAnimationFrame(() => ref.current?.scrollIntoView({ block: "start" }));
-    return () => cancelAnimationFrame(frame);
-  }, [isTarget]);
   return (
-    <CardFrame isNarrow={shape.isNarrow} ref={ref} role="group" aria-label={name}>
+    <CardFrame isNarrow={shape.isNarrow} role="group" aria-label={name}>
       <Collapsible
         isOpen={isOpen}
         onOpenChange={onOpenChange}

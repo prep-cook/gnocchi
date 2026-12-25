@@ -1,5 +1,5 @@
-// What the accounts page reads and keeps. The search, the state filter, the open row and the card a
-// link names are in the hash; the selection is the page's, and the folded cards the browser's.
+// What the accounts page reads and keeps. The search, the filters and the open row are in the hash;
+// the selection is the page's, and the folded cards the browser's.
 import { useEffect, useRef, useState } from "react";
 import {
   asPicked,
@@ -11,6 +11,7 @@ import {
   pruneSelection,
   stateFilterOf,
   tellApart,
+  typeFilterOf,
   unpick,
   useHeldDraft,
   useNow,
@@ -19,7 +20,7 @@ import {
   type Item,
   type Picked,
 } from "../../../features/accounts";
-import { accountsHref, type Row } from "../../../lib/accountRows.ts";
+import { accountsHref, type ListView, type Row } from "../../../lib/accountRows.ts";
 import { entryId } from "../../../lib/providerGroups.ts";
 import { initialFolded, storeFolded } from "../../preferences.ts";
 import { parseHash } from "../../routes.ts";
@@ -46,7 +47,7 @@ function useSelection(rows: Row[]) {
   };
 }
 
-/** The folded cards. A link that names a provider unfolds its card once. */
+/** The folded cards. Choosing a provider unfolds its card once. */
 function useFolded(provider: string) {
   const [folded, setFolded] = useState(initialFolded);
   const [seen, setSeen] = useState("");
@@ -121,7 +122,13 @@ export function useAccountsPage(afterDelete: () => void) {
   const selection = useSelection(rows);
   const writes = useWrites(selection.repick);
   const [folded, setFolded] = useFolded(params.provider ?? "");
-  const view = { q: params.q ?? "", state: stateFilterOf(params.state) };
+  const all = cardsOf(rows, entries);
+  const view = {
+    q: params.q ?? "",
+    provider: all.find((card) => card.id === params.provider)?.id ?? "",
+    type: typeFilterOf(params.type),
+    state: stateFilterOf(params.state),
+  };
   const open = rows.find((r) => r.id === openId);
   const openEntry = open ? undefined : entries.find((e) => entryId(e) === openId);
   const held = useHeldDraft(open);
@@ -135,7 +142,7 @@ export function useAccountsPage(afterDelete: () => void) {
       ? { card: open.provider, id: open.key }
       : openEntry && { card: openEntry.family, id: openId },
   );
-  const cards = cardsOf(rows, entries).map((card) => {
+  const cards = all.map((card) => {
     const items = itemsOf(
       rows.filter((r) => r.provider === card.id),
       entries.filter((e) => e.family === card.id),
@@ -143,10 +150,13 @@ export function useAccountsPage(afterDelete: () => void) {
     );
     return { card, items, drawn: drawnIn(card.id, items) };
   });
-  const listed = cards.filter((c) => c.items.length);
-  /** The rows that the search and the filter leave; undefined while neither is used. */
-  const count =
-    view.q || view.state ? listed.reduce((sum, c) => sum + c.items.length, 0) : undefined;
+  const listed = cards.filter(
+    (c) => c.items.length && (!view.provider || c.card.id === view.provider),
+  );
+  /** The rows that the search and the filters leave; undefined while none is used. */
+  const count = Object.values(view).some(Boolean)
+    ? listed.reduce((sum, c) => sum + c.items.length, 0)
+    : undefined;
   // The accounts on screen: not those of a folded card or past a card's cut.
   const shown = listed
     .filter((c) => !folded.has(c.card.id))
@@ -169,10 +179,8 @@ export function useAccountsPage(afterDelete: () => void) {
     ...{ openId, open, openEntry, held, cards, listed, count, shown, folded, setFolded },
     ...{ apart, showMore, touch, hrefOf, go, close, onDeleted },
     isLoading: credentials.isPending || groups.keys.isPending,
-    target: params.provider ?? "",
-    /** A new search or filter is a new intent: it no longer brings a card into view. */
-    setView: (changes: { q?: string; state?: string }) =>
-      setParams({ ...changes, provider: undefined }, "replace"),
+    setView: (changes: Omit<ListView, "open">) => setParams(changes, "replace"),
+    clearView: () => setParams({ q: "", provider: "", type: "", state: "" }, "replace"),
     propsOf: (row: Row): AccountProps => ({ row, rows, shown, quota, writes, now, onDeleted }),
   };
 }

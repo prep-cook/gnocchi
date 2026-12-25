@@ -29,14 +29,15 @@ export const rowId = (a: Credential) => String(a.id || a.name);
 /** What the address of the accounts page keeps. */
 export type ListView = {
   q?: string;
+  /** The one provider whose card is listed. */
+  provider?: string;
+  type?: string;
   state?: string;
   /** The account (its id) or key group (`entryId`) whose details are open. */
   open?: string;
-  /** The provider whose card a link brings into view. */
-  provider?: string;
 };
 
-/** The accounts page, narrowed, with a row open or a provider's card shown. */
+/** The accounts page, narrowed, or with a row open. */
 export function accountsHref(view: ListView = {}) {
   const query = new URLSearchParams();
   for (const [key, value] of Object.entries(view)) if (value) query.set(key, value);

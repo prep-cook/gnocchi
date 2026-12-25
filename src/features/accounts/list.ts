@@ -20,7 +20,15 @@ const keyItem = (entry: Entry): Item => {
   return { id, open: id, entry };
 };
 
-export type Filter = { q?: string; state?: StateFilter | "" };
+/** Signed-in accounts, or API key groups. */
+export const typeFilters = ["account", "key"] as const;
+export type TypeFilter = (typeof typeFilters)[number];
+
+/** The type that the address names; "" shows both. */
+export const typeFilterOf = (value?: string): TypeFilter | "" =>
+  typeFilters.find((type) => type === value) ?? "";
+
+export type Filter = { q?: string; type?: TypeFilter | ""; state?: StateFilter | "" };
 
 const keyOrder: KeyStep[] = ["act", "partly", "serving", "unknown", "off"];
 const keyStep = (e: Entry) => keyStepOf(showOf(e));
@@ -43,12 +51,17 @@ const isKeyMatch = (e: Entry, q: string) =>
   matchesWords([e.name, providerName(e.family), e.group["base-url"]], q);
 
 /**
- * The rows of one provider that the search and the state filter leave, problems first: accounts
+ * The rows of one provider that the search and the filters leave, problems first: accounts
  * that need a person or wait, key groups with failures, then the other accounts and key groups.
  */
-export function itemsOf(rows: Row[], entries: Entry[], { q = "", state = "" }: Filter): Item[] {
-  const accounts = rows.filter((r) => isIn(r, state) && matches(r, q)).sort(compareRows);
-  const keys = entries.filter((e) => isKeyIn(e, state) && isKeyMatch(e, q)).sort(compareKeys);
+export function itemsOf(rows: Row[], entries: Entry[], filter: Filter): Item[] {
+  const { q = "", type = "", state = "" } = filter;
+  const accounts = rows
+    .filter((r) => type !== "key" && isIn(r, state) && matches(r, q))
+    .sort(compareRows);
+  const keys = entries
+    .filter((e) => type !== "account" && isKeyIn(e, state) && isKeyMatch(e, q))
+    .sort(compareKeys);
   return [
     ...accounts.filter(isHeldBack).map(accountItem),
     ...keys.filter(isFailing).map(keyItem),

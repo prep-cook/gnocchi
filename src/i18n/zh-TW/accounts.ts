@@ -2,6 +2,9 @@ export default {
   "zh-TW": {
     "accounts.page.what": "帳號",
     "accounts.filters.search": "搜尋帳號",
+    "accounts.filters.provider": "供應商",
+    "accounts.filters.allProviders": "全部供應商",
+    "accounts.filters.allTypes": "全部類型",
     "accounts.filters.allStates": "全部狀態",
     "accounts.filters.waiting": "等待恢復",
     "accounts.actions.upload": "上傳憑證檔",

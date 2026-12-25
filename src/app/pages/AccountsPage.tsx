@@ -126,12 +126,7 @@ function Nothing({ page }: { page: AccountsState }) {
         />
       )
     );
-  return (
-    <NoMatch
-      title={t("accounts.empty.noMatch")}
-      onClear={() => page.setView({ q: "", state: "" })}
-    />
-  );
+  return <NoMatch title={t("accounts.empty.noMatch")} onClear={page.clearView} />;
 }
 
 function Cards({ page, shape }: ViewProps) {
@@ -180,8 +175,9 @@ export default function AccountsPage() {
           <Filters
             view={page.view}
             setView={page.setView}
+            providers={page.cards.map(({ card }) => card.id)}
             count={page.count}
-            onClear={() => page.setView({ q: "", state: "" })}
+            onClear={page.clearView}
           />
         )
       }

@@ -2,6 +2,9 @@ export default {
   "zh-CN": {
     "accounts.page.what": "账号",
     "accounts.filters.search": "搜索账号",
+    "accounts.filters.provider": "供应商",
+    "accounts.filters.allProviders": "全部供应商",
+    "accounts.filters.allTypes": "全部类型",
     "accounts.filters.allStates": "全部状态",
     "accounts.filters.waiting": "等待恢复",
     "accounts.actions.upload": "上传凭证文件",

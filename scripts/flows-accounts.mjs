@@ -339,17 +339,38 @@ export const accountFlows = {
     );
   },
 
-  async "a link that names a provider unfolds its card and brings it into view"({ open }) {
-    const folded = () => localStorage.setItem("cooker-folded-providers", '["vertex"]');
-    const page = await open("accounts", { prepare: (p) => p.addInitScript(folded) });
-    const trigger = card(page, "Vertex").getByRole("button", { name: /^Vertex / });
-    assert.equal(await trigger.getAttribute("aria-expanded"), "false");
-    // Short enough that the card starts below the fold.
-    await page.setViewportSize({ width: 1440, height: 400 });
-    assert.ok((await trigger.boundingBox()).y > 400, "the card was in view already");
-    await page.evaluate(() => (location.hash = "#accounts?provider=vertex"));
-    await until(async () => (await trigger.getAttribute("aria-expanded")) === "true", "unfolded");
-    await until(async () => (await trigger.boundingBox()).y < 400, "the card in view");
+  async "a provider and a type narrow the list, from a link and from the toolbar"({ open }) {
+    const folded = () => localStorage.setItem("cooker-folded-providers", '["claude"]');
+    const page = await open("accounts?provider=claude", {
+      prepare: (p) => p.addInitScript(folded),
+    });
+    const other = card(page, "Codex");
+    // The link unfolds the card it names, and no other provider is listed.
+    const boxes = rowsOf(card(page, "Claude")).getByRole("checkbox");
+    await boxes.first().waitFor();
+    assert.equal(await other.count(), 0);
+    const pick = async (filter, option) => {
+      await page.getByRole("combobox", { name: filter }).click();
+      await page.getByRole("option", { name: option, exact: true }).click();
+    };
+    await pick("Type", "API key");
+    await until(async () => (await boxes.count()) === 0, "the key groups alone");
+    assert.ok((await rowsOf(card(page, "Claude")).count()) > 0, "no key group");
+    assert.equal(hashOf(page), "#accounts?provider=claude&type=key");
+    await pick("Provider", "All providers");
+    await other.waitFor();
+    assert.equal(hashOf(page), "#accounts?type=key");
+    await page.getByRole("button", { name: "Clear", exact: true }).click();
+    await boxes.first().waitFor();
+    assert.equal(hashOf(page), "#accounts");
+  },
+
+  async "the checkboxes of a card stand on one line, under its mark"({ open }) {
+    const page = await open("accounts");
+    const boxes = card(page, "Claude").getByRole("checkbox");
+    await boxes.nth(1).waitFor();
+    const lefts = await boxes.evaluateAll((all) => all.map((e) => e.getBoundingClientRect().x));
+    assert.deepEqual([...new Set(lefts)], [lefts[0]]);
   },
 
   async "the page menu folds every card, and the folding is remembered"({ open }) {
