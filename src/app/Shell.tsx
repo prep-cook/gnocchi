@@ -4,7 +4,7 @@
 // settings button in the footer icon row beside the collapse button. On phones AppShell turns the nav into its drawer
 // behind its own bar. There is no top bar.
 
-import { LogOut, Network } from "lucide-react";
+import { LogOut } from "lucide-react";
 import { lazy, Suspense, useEffect, useMemo, useState, type AnchorHTMLAttributes } from "react";
 import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { AppShell } from "@astryxdesign/core/AppShell";
@@ -36,6 +36,7 @@ import { lampVariant, StatusLamp } from "../components/StatusLamp.tsx";
 import { t } from "../lib/i18n.ts";
 import { repository } from "../lib/repository.ts";
 import { layout } from "../themes/site/layout.ts";
+import { BrandIcon } from "./Brand.tsx";
 import { PageDialog, useDialogParam } from "./pages/PageDialog.tsx";
 import { PageWarning } from "./Notices.tsx";
 import { ColorModeToggle } from "./PreferenceMenus.tsx";
@@ -223,8 +224,8 @@ function PageNav({ current, onGoToPage }: { current: PageRoute; onGoToPage: () =
       header={
         <SideNavHeading
           heading={t("app.brand.name")}
-          // The mark itself, as BoothDex's heading: NavIcon would paint an accent disc behind it.
-          icon={<Icon icon={Network} />}
+          // The mark itself: NavIcon would paint an accent disc behind it.
+          icon={<Icon icon={BrandIcon} size="lg" />}
           headingHref={`#${routes[0].id}`}
         />
       }

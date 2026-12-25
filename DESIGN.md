@@ -1,5 +1,5 @@
 ---
-name: cooker
+name: gnocchi
 description: A quiet operator console. Warm grey carries hierarchy; peach marks what to act on; other hues carry state.
 ---
 
@@ -19,7 +19,7 @@ The product rules in `PRODUCT.md` apply. Where that file and this one disagree o
 
 ## Colour
 
-There is one palette, light and dark. Its values are written once, as roles in `src/themes/site/siteTheme.ts`; every token takes a role, and nothing else in the repository names a colour value except `public/favicon.svg`, which repeats ink.
+There is one palette, light and dark. Its values are written once, as roles in `src/themes/site/siteTheme.ts`; every token takes a role, and nothing else in the repository names a colour value except the logo files `public/favicon.svg` and `docs/logo*.svg`, which cannot read the theme and repeat the logo tone and ink.
 
 | Role | Light | Dark | Used for |
 | --- | --- | --- | --- |
@@ -87,8 +87,8 @@ Six hash routes are defined. Not every screen needs its own page, so the remaini
 The precedent is the BoothDex admin console, itself built from the same template.
 
 - Astryx `AppShell` with the side nav only; there is no top bar. `SideNav` is `collapsible` and `resizable` (260 px default, 220 to 360).
-- Header: `SideNavHeading` with the brand mark and "cooker", linking to the first page.
-- Body: one `SideNavSection` per entry of `navSections`, with its title as a small heading over its `SideNavItem`s, each with its lucide icon; there are no collapsible groups. The current page uses Astryx's own selected item. `Network` is the brand mark and never a nav icon.
+- Header: `SideNavHeading` with the brand mark (`BrandIcon`) and "gnocchi", linking to the first page.
+- Body: one `SideNavSection` per entry of `navSections`, with its title as a small heading over its `SideNavItem`s, each with its lucide icon; there are no collapsible groups. The current page uses Astryx's own selected item.
 - Collapsed rail: section headings hide and every page becomes one icon that navigates on click, with its name as `SideNavItem`'s own tooltip on hover and keyboard focus; no flyout or submenu exists. Tab reaches each icon in order, and Enter navigates. The width and the collapsed state persist through `resizable.autoSaveId` (Astryx reads and writes localStorage in try/catch), a per-viewer convenience.
 - Footer (`SideNavSection isHeaderHidden`): the connection row (host with its `StatusDot`; a popover gives the lamp, version and commit), "Go to page" (`CommandPalette`, also Ctrl/Cmd+K, lists the pages and, under them, their tabs and dialogs; SideNav has no search slot), GitHub (new tab) and Sign out.
 - Footer icon row (`SideNav footerIcons`, beside the collapse button, the slot SideNav keeps in the collapsed rail): the colour-mode toggle and the settings button, each a ghost icon button with a tooltip.
@@ -105,7 +105,7 @@ The precedent is the BoothDex admin console, itself built from the same template
 ### Sign-in (`login-card`)
 
 - One flat card, centred (the template's: no `elevation`), with the preference controls above. Under the card, one link to the repository. The template's third-party sign-in, forgotten password, sign-up and terms do not exist for cooker and are left out.
-- Inside the card, top to bottom: the brand mark and name; the h1 "Connect to this server"; a status line (lamp, host, and whether `GET /healthz` answers, rechecked every 10 s while the tab is shown); the key field with a show/hide button (`InputGroup`); the primary Connect button; the help as a closed `Collapsible`.
+- The logo stands above the card. Inside the card, top to bottom: the h1 "Connect to this server"; a status line (lamp, host, and whether `GET /healthz` answers, rechecked every 10 s while the tab is shown); the key field with a show/hide button (`InputGroup`); the primary Connect button; the help as a closed `Collapsible`.
 - Connect is never greyed out. With an empty field it focuses the field and shows the field's error; while signing in it shows Astryx's busy state, and one press sends one request. Enter in the field submits through `onEnter`, which ignores Enter that commits an IME conversion.
 - Sign-in errors are the field's error status, so the field describes them (`aria-describedby`).
 
@@ -150,7 +150,7 @@ A role that repeats across pages has one value. Spacing, heading levels and card
 | Table density | `balanced`; `table-filter`'s density switch (`:3896`) is removed, a recorded deviation | `table-inbox:2628`, `table-grouped:953`, `table-page:933` |
 | Heading levels | 1 page title, 2 `SectionHeading` outside cards, 3 `CardHeading` inside, 4 a sub-block; nothing deeper; one level 1 per route; never two headings stacked | house style page rules |
 | Text types | `body` content and cells (14); `supporting` the line under a title and hints (12); `label` a field or metric label; `display-3` a metric value (29/400); `code` identifiers (model IDs, keys, paths) as plain mono text; versions and other numbers take `body` with tabular figures. The `Code` chip (filled, padded) is only for code inside a sentence or a snippet, never in a table cell, list row or metadata value; `inherit` text inside another text. A `Heading` takes no `type`: its level sets the scale | house style; `table-grouped:777`, `dashboard-alert-rail:1461`, `:863`, `dashboard-comparison:389` |
-| Text size and weight | Size: `lg` for the brand name only. Weight: `semibold` for emphasis, `bold` for the brand and a group name (drawn at 600), `normal` as the plain branch of a conditional emphasis. Rendered weights are 400/500/600 | `login-card:94`, `dashboard-alert-rail:1098`, `table-grouped:1001`, `table-inbox:1059` |
+| Text size and weight | No size. Weight: `semibold` for emphasis, `bold` for a group name (drawn at 600), `normal` as the plain branch of a conditional emphasis. Rendered weights are 400/500/600 | `login-card:94`, `dashboard-alert-rail:1098`, `table-grouped:1001`, `table-inbox:1059` |
 | Primary action | At most one `Button variant="primary"` per page, default size (32 px), at the header's end; the other header controls are 32 too | house style button rules |
 | Row actions | `IconButton variant="ghost" size="sm"`: 28 × 28 with a 16 px glyph | house style; `table-inbox:1008`, `table-filter:2159` |
 | Nav row | Astryx `SideNavItem`'s own height, 16 px icon | the library |
@@ -212,5 +212,5 @@ Motion covers press feedback, toast entry and exit, panel open and close, and a 
 - No disabled-grey primary buttons: a primary action stays pressable and explains itself (with focus and a field error, or a banner) instead of greying out.
 - No long explanatory paragraphs above data: one supporting line under the title; anything more is a collapsed section or one muted note after the data.
 - No second accent: peach in its places (primary button, links, focus ring, chart volume) and no other hue outside a state.
-- Icons are the component library's defaults and there is no app registry: use a semantic name from the theme where one fits the meaning (`calendar`, `wrench`, `search`, `copy`, `check`, `eyeSlash` and similar; the list is `npx astryx docs icons available-names`), otherwise a lucide component passed straight to `Icon` or an `icon` prop and typed with Astryx's `IconProps["icon"]`. There is no `registerIcons` and no second icon set, and template icons (heroicons) become lucide. The brand mark is lucide `Network` in the text colour with no tile behind it, in the side nav, on the sign-in card and in `public/favicon.svg` (gate: `check:ui`; any `<svg>`, `<path>` or `registerIcons` fails).
+- Icons are the component library's defaults and there is no app registry: use a semantic name from the theme where one fits the meaning (`calendar`, `wrench`, `search`, `copy`, `check`, `eyeSlash` and similar; the list is `npx astryx docs icons available-names`), otherwise a lucide component passed straight to `Icon` or an `icon` prop and typed with Astryx's `IconProps["icon"]`. There is no `registerIcons` and no second icon set, and template icons (heroicons) become lucide. The logo is three dumplings with no tile behind them, in the palette's logo tone, drawn only by `src/app/Brand.tsx`: `BrandIcon` in the side nav, with two grooves each, and `BrandLogo` above the sign-in card, with three grooves and the name in Baloo 2's letters. `public/favicon.svg` has no grooves, which a 16 px tab cannot show (gate: `check:ui`; any `<svg>`, `<path>` or `registerIcons` fails).
 - No per-page colours, spacings or font sizes: the Roles table holds the one value per role.

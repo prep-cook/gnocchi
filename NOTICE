@@ -23,8 +23,9 @@ Third-party files copied into this repository:
   Copyright (c) 2023 LobeHub, MIT License (src/components/providerMarks.LICENSE).
 - Screen layouts in src/ start from Astryx templates (@astryxdesign/cli),
   Copyright (c) 2026 Meta Platforms, Inc., MIT License.
-- public/favicon.svg and the brand mark: the lucide "network" icon
-  (https://lucide.dev), ISC License.
+- The name in src/app/brandPaths.ts and docs/logo*.svg: letter shapes of Baloo 2,
+  Copyright 2019 The Baloo 2 Project Authors (https://github.com/EkType/Baloo2),
+  SIL Open Font License 1.1. No font file is included.
 
 dist/licenses.json in a build lists the packages bundled into it and their
 licenses.

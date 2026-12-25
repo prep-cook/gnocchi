@@ -34,9 +34,7 @@ export const roles = {
     identifier: "code",
     nested: "inherit",
   },
-  // The only Text size: the brand name on the sign-in card (login-card).
-  textSize: { brand: "lg" },
-  // dashboard-alert-rail (emphasis), login-card and table-grouped (brand, group name),
+  // dashboard-alert-rail (emphasis), table-grouped (group name),
   // table-inbox (the plain branch of a conditional emphasis). Headings take no weight.
   textWeight: { emphasis: "semibold", strong: "bold", plain: "normal" },
   // The house style's button rules: one primary per view, default size (32 px), at

@@ -1,6 +1,11 @@
-# gnocchi
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/logo-dark.svg" />
+    <img src="docs/logo.svg" alt="gnocchi" height="64" />
+  </picture>
+</h1>
 
-gnocchi is the dashboard of [cooker](https://github.com/prep-cook/cooker), an AI gateway. It uses React 19 and the Astryx design system and calls cooker's management API under `/admin/v0`. The pages show the name cooker.
+gnocchi is the dashboard of [cooker](https://github.com/prep-cook/cooker), an AI gateway. It uses React 19 and the Astryx design system and calls cooker's management API under `/admin/v0`.
 
 Product rules are in [PRODUCT.md](PRODUCT.md), the visual system in [DESIGN.md](DESIGN.md), code rules in [CONVENTIONS.md](CONVENTIONS.md) and the gates in [REQUIREMENTS.md](REQUIREMENTS.md).
 

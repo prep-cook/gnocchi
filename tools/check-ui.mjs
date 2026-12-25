@@ -11,8 +11,8 @@
 // - transition/animation/keyframes and animation libraries: only under src/components/motion/.
 // - Raw <div> and <span>: Astryx has Stack, HStack, Grid, Center, Layout and Text (0.7.11).
 // - Raw <svg> and <path>: icons are Astryx's semantic names or lucide components passed to Icon,
-//   the brand mark included. The one exception is src/components/ProviderIcon.tsx, which draws the
-//   vendored provider marks (REQUIREMENTS.md, Exceptions).
+//   with two exceptions: src/components/ProviderIcon.tsx draws the vendored provider marks and
+//   src/app/Brand.tsx the logo (REQUIREMENTS.md, Exceptions).
 // - registerIcons: no app icon registry; the theme's registry is the only one (Astryx default).
 // - A `components` block in a theme source under src/themes/: the theme sets tokens only, and
 //   component styles come from Astryx.
@@ -75,14 +75,14 @@ const TEST_FILE = /\.test(?:Support)?\.tsx?$/;
 const HEADING_LEVELS = new Set(Object.values(roles.heading));
 const TYPE_PROPS = {
   Text: {
-    size: new Set(Object.values(roles.textSize)),
+    size: new Set(),
     weight: new Set(Object.values(roles.textWeight)),
     type: new Set(Object.values(roles.textType)),
   },
   Heading: { size: new Set(), weight: new Set(), type: new Set() },
 };
 const FRAME = "src/app/PageFrame.tsx";
-const BRAND_MARKS = "src/components/ProviderIcon.tsx";
+const DRAWS_MARKS = ["src/components/ProviderIcon.tsx", "src/app/Brand.tsx"];
 const CARD_PADDINGS = new Set([roles.card.padding, 0]);
 const CARD_PADDING_EXCEPTIONS = {
   // login-card's own card (padding 8); the house style's rules exempt the auth card the same way.
@@ -355,7 +355,7 @@ function checkFile(file, errors, routes) {
   const themeSource = inThemes && !file.endsWith(".d.ts") && /\.tsx?$/.test(file);
   const visit = (node) => {
     checkImport(node, fail, { relativePath, inMotion });
-    if (relativePath !== BRAND_MARKS) checkGlyph(node, fail);
+    if (!DRAWS_MARKS.includes(relativePath)) checkGlyph(node, fail);
     checkRegistry(node, fail);
     checkTypeRoles(node, fail);
     checkCardPadding(node, fail, relativePath);
