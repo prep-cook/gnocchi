@@ -110,9 +110,9 @@ const flows = {
       usage = p.waitForResponse("**/admin/v0/usage/upstream-keys");
     });
     assert.equal((await usage).status(), 200);
-    await page.locator("#overview-attention a").first().waitFor();
+    await page.locator("#overview-attention a, #overview-attention-clear").first().waitFor();
     // The failure share waits for the key usage; before it arrives no key can be failing.
-    await page.getByText(/^[\d,]+ failed$/).first().waitFor();
+    await page.getByText(/^[\d,]+ requests? in 200 min, [\d.]+% failed$/).first().waitFor();
     assert.equal(await page.getByText("Provider keys failing").count(), 0);
   },
 
@@ -370,6 +370,52 @@ const flows = {
     assert.equal(await row.getByRole("progressbar").count(), 1);
   },
 
+  async "a failing key beside a working one stays failing through a failed poll, and the link lists it"(browser, base) {
+    let isDown = false;
+    const page = await open(browser, base, "overview", async (p) => {
+      await answer(p, "/admin/v0/config/effective", (config) => {
+        config["api-keys"].codex[0].keys.push({ "@id": "second", "api-key": "sk-second", auth_index: "second" });
+        return config;
+      });
+      await keyUsage(p, (keys) =>
+        isDown
+          ? null
+          : keys.map((k) =>
+              k.provider === "codex"
+                ? { ...k, recent_requests: k.recent_requests.map((b) => ({ ...b, success: 0, failed: 1 })) }
+                : k,
+            ),
+      );
+    });
+    await shows(page, "Provider keys failing");
+    isDown = true;
+    await page.getByText(/provider key traffic/i).first().waitFor({ timeout: 20_000 });
+    await shows(page, "Provider keys failing");
+    await page.getByRole("link", { name: "See why" }).click();
+    await page.locator('tr[data-group="codex:relay"]').waitFor();
+  },
+
+  async "Overview without the account list keeps the provider keys and their traffic"(browser, base) {
+    const page = await open(browser, base, "overview", (p) =>
+      p.route("**/admin/v0/credentials", (route) =>
+        route.fulfill(refusal(502, "request_failed", "The credential store does not answer.")),
+      ),
+    );
+    // The mock's fourth group has no model, so its key cannot serve.
+    await shows(page, "3 of 4 provider keys can serve");
+    await shows(page, "Account traffic did not load and is not counted.");
+    await page.locator('a[href="#accounts?view=providers&provider=claude&list=all"]').waitFor();
+    assert.equal(await page.getByText("No account can serve").count(), 0);
+  },
+
+  async "provider keys without any usage report are unknown, not ready"(browser, base) {
+    const page = await open(browser, base, "overview", async (p) => {
+      await accounts(p, () => []);
+      await keyUsage(p, () => null);
+    });
+    await shows(page, "4 provider keys, state unknown");
+  },
+
   async "a focused account found by its message stays listed when a poll clears the message"(browser, base) {
     let isBack = false;
     const page = await open(browser, base, "accounts?q=boom", (p) =>
@@ -384,6 +430,62 @@ const flows = {
     await row.getByText("boom").first().waitFor({ state: "hidden", timeout: 20_000 });
     assert.equal(await row.count(), 1);
     assert.equal(await focusedAccount(page), "copy-0");
+  },
+
+  async "Overview counts a focused account by its new state while its row stays in place"(browser, base) {
+    let isBroken = false;
+    const retry_at = new Date(Date.now() + 3_600_000).toISOString();
+    const cooling = { status: "error", unavailable: true, cooldowns: [{ scope: "credential", reason: "quota", retry_at }] };
+    const page = await open(browser, base, "overview", (p) =>
+      accounts(p, (list) =>
+        many(list, 2, (i) => (i ? {} : isBroken ? { status: "error", status_message: "boom" } : cooling)),
+      ),
+    );
+    await shows(page, "No account needs you");
+    await page.locator('a[href="#accounts/copy-0"]').first().focus();
+    assert.equal(await focusedAccount(page), "copy-0");
+    isBroken = true;
+    await page.getByText(/^1 needs you, 0 come back/).waitFor({ timeout: 20_000 });
+    assert.equal(await page.getByText("No account needs you").count(), 0);
+    await page.getByRole("heading", { name: "Coming back by itself" }).waitFor();
+    assert.equal(await focusedAccount(page), "copy-0");
+  },
+
+  async "a kept key usage report adds to the accounts' buckets of the same time only"(browser, base) {
+    let isDown = false;
+    // One request in each of 20 buckets, the first named after `from`.
+    const history = (from) =>
+      Array.from({ length: 20 }, (_, i) => ({ time: `b${from + i}`, success: 1, failed: 0 }));
+    const page = await open(browser, base, "overview", async (p) => {
+      await accounts(p, (list) =>
+        many(list, 1, () => ({ recent_requests: history(isDown ? 1 : 0) })),
+      );
+      await keyUsage(p, (keys) =>
+        isDown ? null : keys.map((k) => ({ ...k, recent_requests: history(0) })),
+      );
+    });
+    // 20 of the account and 20 of each of the mock's four keys.
+    await page.getByText(/^100 requests in 200 min/).first().waitFor();
+    const missing = page.getByText("Provider key traffic did not load and is not counted.");
+    assert.equal(await missing.count(), 0);
+    isDown = true;
+    await missing.waitFor({ timeout: 30_000 });
+    // The accounts moved on by a bucket, so each key's oldest request is off the chart.
+    await page.getByText(/^96 requests in 200 min/).first().waitFor({ timeout: 30_000 });
+    // Ready and failing still come from the kept report.
+    assert.equal(await page.getByText(/state unknown/).count(), 0);
+  },
+
+  async "an unfinished first run does not hide what loaded when the accounts do not"(browser, base) {
+    const page = await open(browser, base, "overview", async (p) => {
+      await p.addInitScript(() => localStorage.setItem("cooker-start", "open"));
+      await p.route("**/admin/v0/credentials", (route) =>
+        route.fulfill(refusal(502, "request_failed", "The credential store does not answer.")),
+      );
+    });
+    await shows(page, "Get started");
+    await page.locator('a[href="#accounts?view=providers&provider=claude&list=all"]').waitFor();
+    await shows(page, "Account traffic did not load and is not counted.");
   },
 
   async "a running quota check is still shown after a selection"(browser, base) {

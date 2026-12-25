@@ -1,47 +1,79 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import type { Credential } from "../../lib/api/credentials.ts";
-import { bucketTimes, failures, servingOf, sources, summarize, totalTraffic } from "./summary.ts";
+import { toRows } from "../../lib/accountRows.ts";
+import {
+  failures,
+  firstRows,
+  keyFamiliesOf,
+  keysOf,
+  keyTotals,
+  noticesOf,
+  providersOf,
+  reportOf,
+  servingOf,
+  totalTraffic,
+} from "./summary.ts";
 
 const now = Date.parse("2026-11-08T12:00:00Z");
-const at = (ms: number) => new Date(now + ms).toISOString();
 const account = (name: string, fields: Partial<Credential> = {}) =>
   ({ name, provider: "codex", status: "active", cooldowns: [], ...fields }) as Credential;
-const cooling = (name: string, ms: number) =>
-  account(name, {
-    cooldowns: [{ scope: "credential", reason: "quota", retry_at: at(ms), remaining_seconds: 0 }],
-  });
 const bucketsOf = (...pairs: [number, number][]) =>
   pairs.map(([success, failed], i) => ({ time: `t${i}`, success, failed }));
 
-test("alerts: one card per reason, failing first, then the no-key warning; waits carry the soonest", () => {
-  const files = [
-    cooling("late", 3 * 3_600_000),
-    account("ready"),
-    account("broken", { status: "error", status_message: "boom" }),
-    cooling("soon", 60_000),
-    account("off", { disabled: true, status: "disabled", unavailable: true }),
-    account("revoked", { status: "error", unavailable: true, status_message: "unauthorized" }),
-    account("expired", { status: "error", status_message: "invalid refresh token" }),
-  ];
-  const s = summarize(files, 0, now);
-  assert.deepEqual(s.alerts, [
-    { kind: "group", reason: "signIn", count: 2, soonest: null },
-    { kind: "group", reason: "error", count: 1, soonest: null },
-    { kind: "noKeys" },
-    { kind: "group", reason: "cooling", count: 2, soonest: now + 60_000 },
-    { kind: "group", reason: "disabled", count: 1, soonest: null },
-  ]);
-  assert.deepEqual(
-    { total: s.total, ready: s.ready, failing: s.failing },
-    { total: 7, ready: 1, failing: 3 },
-  );
-  // Keys configured, or not read yet: no warning.
-  assert.ok(summarize(files, 2, now).alerts.every((a) => a.kind !== "noKeys"));
-  assert.ok(summarize(files, undefined, now).alerts.every((a) => a.kind !== "noKeys"));
+test("notices: no client key, then failing provider keys; nothing while they are unknown", () => {
+  assert.deepEqual(noticesOf(0, 2), [{ kind: "noKeys" }, { kind: "keysFailing", count: 2 }]);
+  assert.deepEqual(noticesOf(2, 0), []);
+  assert.deepEqual(noticesOf(undefined, undefined), []);
 });
 
-test("traffic: accounts and provider keys add up per bucket and per source; nothing reported is null", () => {
+test("providers: accounts that can serve out of all, the provider with the most first", () => {
+  const list = [
+    account("a", { provider: "claude" }),
+    account("b"),
+    account("c", { disabled: true }),
+    account("d", { provider: "devin", status: "error", status_message: "boom" }),
+  ];
+  const quota = { limits: () => null, isLive: () => false, hasSource: () => false };
+  assert.deepEqual(providersOf(toRows(list, quota, now)), [
+    { provider: "codex", ready: 1, total: 2 },
+    { provider: "claude", ready: 1, total: 1 },
+    { provider: "devin", ready: 0, total: 1 },
+  ]);
+});
+
+test("provider keys: ready is unknown without a usage report, not all of them", () => {
+  const config = {
+    "api-keys": {
+      claude: [{ "@id": "a", keys: [{ auth_index: "bad" }, { auth_index: "good" }] }],
+      codex: [{ "@id": "b", disabled: true, keys: [{ auth_index: "off" }] }],
+    },
+  };
+  const usage = { claude: { bad: { success: 0, failed: 2, recent_requests: bucketsOf([0, 2]) } } };
+  const known = keyFamiliesOf(config, usage);
+  assert.deepEqual(known, [
+    { family: "claude", total: 2, ready: 1, failing: 1 },
+    { family: "codex", total: 1, ready: 0, failing: 0 },
+  ]);
+  assert.deepEqual(keyTotals(known), { total: 3, ready: 1, failing: 1 });
+  const unknown = keyFamiliesOf(config, null);
+  const readiness = unknown.map((f) => f.ready);
+  assert.deepEqual(readiness, [null, 0]);
+  assert.deepEqual(keyTotals(unknown), { total: 3, ready: null, failing: 0 });
+  assert.deepEqual(keyTotals([]), { total: 0, ready: 0, failing: 0 });
+});
+
+test("a group's first rows, and the held account that was pushed past them", () => {
+  const quota = { limits: () => null, isLive: () => false, hasSource: () => false };
+  const files = ["a", "b", "c", "d"].map((name) => account(name));
+  const list = toRows(files, quota, now);
+  const names = (held: string[]) => firstRows(list, 2, held).map((r) => r.name);
+  assert.deepEqual(names([]), ["a", "b"]);
+  assert.deepEqual(names([list[3].id]), ["a", "b", "d"]);
+  assert.deepEqual(names([list[0].id]), ["a", "b"]);
+});
+
+test("traffic: accounts and provider keys add up per bucket; nothing reported is null", () => {
   const files = [
     account("a", { recent_requests: bucketsOf([2, 1], [3, 0]) }),
     account("c", { provider: "claude", recent_requests: undefined as never }),
@@ -49,14 +81,46 @@ test("traffic: accounts and provider keys add up per bucket and per source; noth
   const usage = {
     openrouter: { "u|k1": { success: 0, failed: 0, recent_requests: bucketsOf([4, 2], [0, 0]) } },
   };
-  assert.deepEqual(totalTraffic(files, usage), { total: [9, 3], failed: [3, 0] });
-  assert.equal(totalTraffic([files[1]], null), null);
-  assert.deepEqual(bucketTimes(files, 2), ["t0", "t1"]);
-  assert.deepEqual(bucketTimes([files[1]], 2), ["", ""]);
-  assert.deepEqual(sources(files, usage), [
-    { kind: "accounts", provider: "codex", total: 6, failed: 1 },
-    { kind: "keys", provider: "openrouter", total: 6, failed: 2 },
+  assert.deepEqual(totalTraffic([reportOf(now, files), reportOf(now, keysOf(usage))]), {
+    total: [9, 3],
+    failed: [3, 0],
+    times: ["t0", "t1"],
+  });
+  assert.equal(totalTraffic([reportOf(now, [files[1]]), reportOf(0, keysOf(null))]), null);
+});
+
+/** A report of one source: `requests` in the buckets from t<from> on, one of each failed. */
+const reported = (at: number, from: number, ...requests: number[]) =>
+  reportOf(at, [
+    {
+      recent_requests: requests.map((n, i) => ({
+        time: `t${from + i}`,
+        success: n - 1,
+        failed: 1,
+      })),
+    },
   ]);
+
+test("reports a bucket apart add up by the bucket's span, on the axis received last", () => {
+  const ahead = { total: [22, 33, 4], failed: [2, 2, 1], times: ["t1", "t2", "t3"] };
+  // The accounts have the new bucket first, then the keys; the order of the reads says nothing.
+  const accountsFirst = [reported(now + 1, 1, 2, 3, 4), reported(now, 0, 10, 20, 30)];
+  assert.deepEqual(totalTraffic(accountsFirst), ahead);
+  const keysFirst = [reported(now, 0, 10, 20, 30), reported(now + 1, 1, 2, 3, 4)];
+  assert.deepEqual(totalTraffic(keysFirst), ahead);
+});
+
+test("a report older than the time it covers adds nothing, though its spans come back", () => {
+  const fresh = reported(now, 0, 2, 3, 4);
+  const alone = { total: [2, 3, 4], failed: [1, 1, 1], times: ["t0", "t1", "t2"] };
+  const kept = (age: number) => totalTraffic([fresh, reported(now - age, 0, 10, 20, 30)]);
+  assert.deepEqual(kept(24 * 3_600_000), alone);
+  // Three buckets cover 30 minutes.
+  assert.deepEqual(kept(30 * 60_000), alone);
+  assert.deepEqual(kept(30 * 60_000 - 1)?.total, [12, 23, 34]);
+  // An answer without any account is as good a clock.
+  const old = reported(now - 24 * 3_600_000, 0, 10, 20, 30);
+  assert.deepEqual(totalTraffic([reportOf(now, []), old]), { total: [], failed: [], times: [] });
 });
 
 test("failures: none without requests, else the failed share", () => {
@@ -75,20 +139,13 @@ test("failures: none without requests, else the failed share", () => {
 test("key-only traffic supplies bucket times without OAuth accounts", () => {
   const history = bucketsOf([4, 1], [2, 0]);
   const usage = { openrouter: { key: { success: 6, failed: 1, recent_requests: history } } };
-  assert.deepEqual(bucketTimes([], 2, usage), ["t0", "t1"]);
-  assert.deepEqual(bucketTimes([account("a", { recent_requests: bucketsOf([1, 0]) })], 2, usage), [
-    "t0",
-    "t1",
-  ]);
-  assert.deepEqual(bucketTimes([], 3, usage), ["", "", ""]);
-});
-
-test("provider keys count with the accounts, and failing ones get a card", () => {
-  const s = summarize([account("ready")], 1, now, { total: 3, ready: 1, failing: 2 });
-  assert.deepEqual(
-    { total: s.total, ready: s.ready, failing: s.failing, alerts: s.alerts },
-    { total: 4, ready: 2, failing: 2, alerts: [{ kind: "keysFailing", count: 2 }] },
-  );
+  const keys = reportOf(now, keysOf(usage));
+  assert.deepEqual(totalTraffic([reportOf(now, []), keys])?.times, ["t0", "t1"]);
+  // Nor does an account whose history is empty or shorter take them away.
+  const empty = [account("a", { recent_requests: [] })];
+  assert.deepEqual(totalTraffic([reportOf(now + 1, empty), keys])?.times, ["t0", "t1"]);
+  const short = [account("a", { recent_requests: bucketsOf([1, 0]) })];
+  assert.deepEqual(totalTraffic([reportOf(now - 1, short), keys])?.total, [6, 2]);
 });
 
 test("a server with provider keys and no account can serve, and their traffic counts", () => {

@@ -2,46 +2,32 @@ export default {
   en: {
     "overview.page.title": "Overview",
     "overview.page.connect": "Connect account",
+    "overview.page.loading": "Loading…",
 
     "overview.read.accounts": "accounts",
-    "overview.read.keyUsage": "provider key traffic",
     "overview.read.config": "the configuration",
+    "overview.read.keyUsage": "provider key traffic",
 
-    "overview.tiles.label": "Status",
-    "overview.tiles.loading": "Loading…",
-    "overview.tiles.good": "Healthy",
-    "overview.tiles.attention": "Needs attention",
-    "overview.tiles.urgent": "Needs attention now",
-    "overview.tiles.none": "Nothing to judge yet",
-    "overview.tiles.canServe": "Can serve",
-    "overview.tiles.requests": "Requests, 200 min",
-    "overview.tiles.failureShare": "Failure share",
-    "overview.tiles.readyOf": "{ready, number} of {total, number}",
-    "overview.tiles.cannotServe": "{count, number} cannot serve",
-    "overview.tiles.allReady": "All accounts and keys ready",
-    "overview.tiles.soonestBack": "Soonest back in {time}",
-    "overview.tiles.notReported": "Not reported by this server",
-    "overview.tiles.lastBucket": "Last 10 min: {count, number}",
-    "overview.tiles.noRequests": "No requests yet",
-    "overview.tiles.failed": "{count, number} failed",
+    "overview.now.ready": "{ready, number} of {total, number} accounts can serve",
+    "overview.now.none": "No account can serve",
+    "overview.now.keys": "{ready, number} of {total, number} provider keys can serve",
+    "overview.now.keysUnknown":
+      "{total, plural, one {# provider key} other {# provider keys}}, state unknown",
+    "overview.now.away":
+      "{act, plural, one {# needs} other {# need}} you, {wait, plural, one {# comes back by itself} other {# come back by themselves}}, {off, number} disabled",
+    "overview.now.calm": "No account needs you",
+    "overview.now.showAll": "Show all {count, number}",
 
-    "overview.attention.heading": "Needs attention",
-    "overview.attention.noKeys": "No client keys",
-    "overview.attention.noKeysText": "Anyone who can reach this address can use the accounts",
-    "overview.attention.signIn": "Sign-in expired",
-    "overview.attention.unavailable": "Unavailable",
-    "overview.attention.error": "Returning errors",
-    "overview.attention.limited": "Out of quota",
-    "overview.attention.cooling": "Cooling down",
-    "overview.attention.disabled": "Disabled",
-    "overview.attention.other": "Other status",
-    "overview.attention.unavailableHint": "The upstream cannot be reached",
-    "overview.attention.failing": "Failing",
-    "overview.attention.waiting": "Waiting",
-    "overview.attention.idle": "Inactive",
-    "overview.attention.unprotected": "Unprotected",
-    "overview.attention.allClear": "All clear",
-    "overview.attention.nothingYet": "Nothing to check yet",
+    "overview.notice.noKeys": "No client keys",
+    "overview.notice.noKeysText": "Anyone who can reach this address can use the accounts",
+    "overview.notice.keysFailing": "Provider keys failing",
+    "overview.notice.keysFailingText":
+      "At least half of the recent requests failed on {count, plural, one {# key} other {# keys}}",
+
+    "overview.providers.heading": "Providers",
+    "overview.providers.keys": "{provider} keys",
+    "overview.providers.readyOf": "{ready, number} of {total, number}",
+    "overview.providers.unknown": "{total, number}, state unknown",
 
     "overview.chart.heading": "Traffic",
     "overview.chart.window": "Last 200 minutes",
@@ -52,15 +38,11 @@ export default {
     "overview.chart.none": "No requests in the last 200 minutes.",
     "overview.chart.summary":
       "{total, plural, one {# request} other {# requests}} in 200 minutes, {failed, number} failed. The busiest 10 minutes were {time}, with {peak, number}.",
-
-    "overview.sources.heading": "Requests by source",
-    "overview.sources.label": "Requests per source",
-    "overview.sources.accounts": "{provider} accounts",
-    "overview.sources.keys": "{provider} keys",
-    "overview.sources.summary":
-      "{source} sent the most requests: {count, number} of {total, number}.",
-    "overview.sources.other": "Other ({count, number})",
-    "overview.sources.usage": "Open Usage",
+    "overview.chart.total":
+      "{total, plural, one {# request} other {# requests}} in 200 min, {share} failed",
+    "overview.chart.usage": "Open Usage",
+    "overview.chart.keysMissing": "Provider key traffic did not load and is not counted.",
+    "overview.chart.accountsMissing": "Account traffic did not load and is not counted.",
 
     "overview.start.heading": "Get started",
     "overview.start.key": "Create a client key",
@@ -72,8 +54,5 @@ export default {
     "overview.start.connectLine": "Sign in to a provider, or add its API key.",
     "overview.start.testLine": "Send one request to check the whole path.",
     "overview.start.allSet": "All set.",
-
-    "overview.attention.keysFailing": "Provider keys failing",
-    "overview.attention.keysFailingText": "Recent requests failed",
   },
 };

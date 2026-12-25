@@ -32,18 +32,10 @@ export const chartGeometry = {
 // sets the SVG's style itself, so the outline cannot be turned off on the SVG).
 export const chartPlot = stylex.create({
   // The house style's fixed plot height (its trend chart): 14rem, 12rem on a phone (the
-  // media query is layout.phone; StyleX takes only a literal key). Both overview charts take it,
-  // so the two cards beside each other end level.
+  // media query is layout.phone; StyleX takes only a literal key).
   plot: {
     height: { default: "14rem", "@media (max-width: 47.99rem)": "12rem" },
     width: "100%",
     overflow: "hidden",
   },
 });
-
-// The bars the sources chart draws before folding the rest into one: at 12rem each band keeps
-// about 1.7rem, room for a label and its mark.
-export const SOURCE_BARS = 6;
-
-// The space between a source's mark and its bar, in px as recharts takes a tick margin.
-export const MARK_GAP = 6;

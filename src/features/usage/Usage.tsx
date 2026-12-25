@@ -8,7 +8,7 @@
 // - The only header control is the live view switch (plan 五: opened from the header, confirmed
 //   first), a labelled Switch: an on/off state, and a ghost toggle read as plain text. Reading the
 //   usage queue removes records for other readers (REQUIREMENTS Exceptions).
-// - No "Key metrics" grid over the 200 minutes: the totals are Overview's tiles and this chart's
+// - No "Key metrics" grid over the 200 minutes: the totals are on Overview's traffic card and this chart's
 //   conclusion, so tiles here would repeat them. MetricCards appear for the live view only.
 // - The source filter sits on the chart card, not in the header: it changes that chart only.
 // - One chart, a bar chart (TrafficChart) instead of the area trend: requests per ten minutes
