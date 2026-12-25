@@ -20,5 +20,6 @@ export default {
     "usage.sources.keysRead": "供應商金鑰流量",
     "usage.sources.loading": "正在載入供應商",
     "usage.sources.empty": "還沒有流量來源",
+    "usage.sources.view": "查看帳號",
   },
 };

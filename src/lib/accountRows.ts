@@ -9,7 +9,7 @@ import {
   type Buckets,
   type Limits,
 } from "./credentials.ts";
-import { matchesWords } from "./search.ts";
+import { findFew } from "./search.ts";
 
 export interface Row extends Record<string, unknown> {
   /** Id and auth index: two files can share a name. Selection is kept by this key. */
@@ -37,10 +37,8 @@ export function accountsHref(provider: string, view: ListView = {}, account = ""
 }
 
 /** The first 8 accounts whose name holds every word of `search`; none before two characters. */
-export function findAccounts(list: Credential[], search: string): Credential[] {
-  if (search.trim().length < 2) return [];
-  return list.filter((a) => matchesWords([credName(a)], search)).slice(0, 8);
-}
+export const findAccounts = (list: Credential[], search: string): Credential[] =>
+  findFew(list, search, (a) => [credName(a)]);
 
 /** What the tab's quota checker knows about an account, as accountRow reads it. */
 type QuotaView = {

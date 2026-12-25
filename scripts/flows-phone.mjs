@@ -1,6 +1,6 @@
 // The flows of flows-check.mjs on a phone: the drawer, details as a sheet and one wizard.
 import assert from "node:assert/strict";
-import { dialog, rows, shows } from "./flows-kit.mjs";
+import { dialog, rows, shows, until } from "./flows-kit.mjs";
 import { pageTitle } from "./page-title.mjs";
 
 const phone = { phone: true };
@@ -44,6 +44,23 @@ export const phoneFlows = {
     await page.keyboard.press("Escape");
     await sheet.waitFor({ state: "hidden" });
     assert.equal(new URL(page.url()).hash, "#accounts?provider=claude");
+  },
+
+  async "phone: Search in the drawer finds a setting and opens it at its field"({ open }) {
+    const page = await open("overview", phone);
+    await page.getByRole("button", { name: "Open navigation" }).click();
+    await dialog(page).getByRole("button", { name: "Search", exact: true }).click();
+    const palette = page.getByRole("dialog", { name: "Go to page" });
+    await palette.locator("input").first().fill("request log");
+    await palette.getByRole("option", { name: "Request log" }).click();
+    const field = dialog(page).getByRole("switch", { name: "Request log" });
+    await field.waitFor();
+    await until(
+      () => field.evaluate((element) => element === document.activeElement),
+      "the focus on the setting",
+    );
+    const { hash } = new URL(page.url());
+    assert.match(hash, /open=settings&section=logs&setting=/);
   },
 
   async "phone: the tool wizard runs to its end inside the screen"({ open }) {

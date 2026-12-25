@@ -53,9 +53,9 @@ export function FormDialogHeader({
 
 /**
  * A form in a dialog: title, the fields, Cancel at the start and the primary action at the end. A
- * write cannot be called back once sent, so while `busy` nothing closes it and both buttons show
- * the busy state. While `isSubmitWaiting`, for a read the write depends on, only the primary
- * action does.
+ * write cannot be called back once sent, so while `busy` nothing closes it: Cancel is disabled and
+ * the primary action shows the busy state, as it does while `isSubmitWaiting`, for a read the write
+ * depends on.
  */
 export function FormDialog({
   title,
@@ -95,7 +95,7 @@ export function FormDialog({
                 <Button
                   label={t("app.dialog.cancel")}
                   variant="secondary"
-                  isLoading={busy}
+                  isDisabled={busy}
                   onClick={close}
                 />
               </StackItem>

@@ -69,14 +69,17 @@ function useKeyColumns(
 export default function ClientKeys() {
   const query = useClientKeys();
   const keys = query.data?.resources;
-  const [adding, setAdding] = useState(false);
+  // In the address, so "Go to page" can open it from anywhere.
+  const [{ open }, setParams] = useHashParams();
   const [revoking, setRevoking] = useState<Revoking | null>(null);
   const columns = useKeyColumns(keys ?? [], setRevoking);
 
   return (
     <PageFrame
       title={t("keys.page.title")}
-      actions={<AddButton label={t("keys.page.add")} onClick={() => setAdding(true)} />}
+      actions={
+        <AddButton label={t("keys.page.add")} onClick={() => setParams({ open: "add" }, "push")} />
+      }
     >
       {query.isError && (
         <ReadError
@@ -109,7 +112,7 @@ export default function ClientKeys() {
           hasHover
         />
       )}
-      {adding && <AddKeyDialog onClose={() => setAdding(false)} />}
+      {open === "add" && <AddKeyDialog onClose={() => setParams({ open: undefined }, "push")} />}
       {revoking && <RevokeKeyDialog {...revoking} onClose={() => setRevoking(null)} />}
     </PageFrame>
   );

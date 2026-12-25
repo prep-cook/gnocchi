@@ -1,10 +1,10 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { focusManager, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAvailable } from "../../app/useAvailable.ts";
-import { listErrorLogs, readLogs, readRequestLog } from "../../lib/api/logs.ts";
+import { downloadErrorLog, listErrorLogs, readLogs, readRequestLog } from "../../lib/api/logs.ts";
 import { drainUsageQueue, type UsageRecord } from "../../lib/api/observability.ts";
 import { routes } from "../../lib/api/routes.ts";
-import { appendPage, type Tail } from "./lines.ts";
+import { appendPage, shownPart, type Tail } from "./lines.ts";
 import { drains } from "./live.ts";
 
 export const logKeys = {
@@ -12,6 +12,7 @@ export const logKeys = {
   requests: ["logs", "request"] as const,
   request: (id: string) => ["logs", "request", id] as const,
   errors: ["logs", "errors"] as const,
+  errorFile: (name: string) => ["logs", "error-file", name] as const,
   queue: ["logs", "usage-queue"] as const,
 };
 
@@ -56,6 +57,18 @@ export const useErrorLogs = (isShown: boolean) =>
     queryKey: logKeys.errors,
     queryFn: async ({ signal }) => (await listErrorLogs(signal)).files,
     enabled: isShown,
+  });
+
+/** One error log: the file for the download, and the part of it that is shown. */
+export const useErrorFile = (name: string) =>
+  useQuery({
+    queryKey: logKeys.errorFile(name),
+    queryFn: async ({ signal }) => {
+      const file = await downloadErrorLog(name, signal);
+      return { file, ...(await shownPart(file)) };
+    },
+    // The server writes such a file once.
+    staleTime: Infinity,
   });
 
 const DRAIN_MS = 3_000;

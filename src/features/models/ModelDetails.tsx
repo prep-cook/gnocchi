@@ -1,12 +1,14 @@
 import { Button } from "@astryxdesign/core/Button";
 import { useClipboard } from "@astryxdesign/core/hooks";
 import { Icon } from "@astryxdesign/core/Icon";
+import { Link } from "@astryxdesign/core/Link";
 import { Details } from "../../components/Details.tsx";
 import { icons } from "../../components/icons.ts";
 import { StateText } from "../../components/Titled.tsx";
 import { label } from "../../lib/credentials.ts";
 import { t } from "../../lib/i18n.ts";
 import { modelStepOf, stateOf, type Down, type ModelRow } from "./modelConfig.ts";
+import { providerHref } from "./serving.ts";
 import { detailReasonOf } from "./words.ts";
 
 const nextSteps: Record<Down["to"], () => string> = {
@@ -50,7 +52,12 @@ export function ModelDetails({
         </>
       }
       facts={[
-        [t("models.col.family"), label(row.channel)],
+        [
+          t("models.col.family"),
+          <Link key="family" href={providerHref(row.channel)}>
+            {label(row.channel)}
+          </Link>,
+        ],
         [t("models.col.aliases"), row.aliases.join(", ") || t("models.row.noAlias")],
         [t("models.panel.context"), limit(row.context)],
         [t("models.panel.output"), limit(row.output)],

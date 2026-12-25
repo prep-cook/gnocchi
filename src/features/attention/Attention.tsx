@@ -31,14 +31,19 @@ import { fixOf, type Item } from "../../lib/attention.ts";
 import { useAccountFix } from "./useAccountFix.tsx";
 import { markOf, nameOf, reasonOf } from "./words.ts";
 
-// On a phone the rows reach past the page's line by their own inset, so their icons and buttons
-// stand on it.
-const styles = stylex.create({ flush: { marginInline: "calc(-1 * var(--spacing-2))" } });
+// On a phone the rows, their dividers with them, reach both edges of the screen, as a table's do;
+// their inset is the page's own padding, so their icons and buttons stand on the page's line.
+const styles = stylex.create({
+  bleed: { marginInline: "calc(-1 * var(--spacing-4))" },
+  row: { paddingInline: "var(--spacing-4)" },
+});
+
+const useRowStyle = () => (useMediaQuery(layout.phone) ? styles.row : undefined);
 
 function Group({ children }: { children: ReactNode }) {
   if (useMediaQuery(layout.phone))
     return (
-      <List density="balanced" hasDividers xstyle={styles.flush}>
+      <List density="balanced" hasDividers xstyle={styles.bleed}>
         {children}
       </List>
     );
@@ -85,9 +90,10 @@ function Rows({
   openId,
   onOpen,
 }: { icon: IconProps["icon"]; title: string; items: Item[] } & RowsProps) {
+  const rowStyle = useRowStyle();
   if (!items.length) return null;
   return (
-    <VStack gap={2}>
+    <VStack gap={roles.gap.heading}>
       <SectionTitle icon={icon} title={title} />
       <Group>
         {items.map((item) => (
@@ -99,6 +105,7 @@ function Rows({
             endContent={<RowButton item={item} onOpen={onOpen} />}
             isSelected={item.id === openId}
             onClick={() => onOpen(item.id)}
+            xstyle={rowStyle}
           />
         ))}
       </Group>
@@ -109,24 +116,33 @@ function Rows({
 const shapes = ["a", "b", "c", "d"];
 
 /** Rows on their way, under the group that is nearly always there when anything is. */
-const LoadingRows = () => (
-  <VStack gap={2} role="status" aria-busy aria-label={t("attention.page.loading")}>
-    <SectionTitle icon={icons.accounts} title={t("attention.list.accounts")} />
-    <Group>
-      {shapes.map((id, i) => (
-        <ListItem
-          key={id}
-          label={<LineSkeleton role="body" index={i} />}
-          description={<LineSkeleton role="supporting" index={i} />}
-          startContent={<Bone width={layout.smallIcon} height={layout.smallIcon} radius={2} />}
-          endContent={
-            <Bone width={layout.valueSkeleton.width} height={layout.rowControl} radius={2} />
-          }
-        />
-      ))}
-    </Group>
-  </VStack>
-);
+function LoadingRows() {
+  const rowStyle = useRowStyle();
+  return (
+    <VStack
+      gap={roles.gap.heading}
+      role="status"
+      aria-busy
+      aria-label={t("attention.page.loading")}
+    >
+      <SectionTitle icon={icons.accounts} title={t("attention.list.accounts")} />
+      <Group>
+        {shapes.map((id, i) => (
+          <ListItem
+            key={id}
+            label={<LineSkeleton role="body" index={i} />}
+            description={<LineSkeleton role="supporting" index={i} />}
+            startContent={<Bone width={layout.smallIcon} height={layout.smallIcon} radius={2} />}
+            endContent={
+              <Bone width={layout.valueSkeleton.width} height={layout.rowControl} radius={2} />
+            }
+            xstyle={rowStyle}
+          />
+        ))}
+      </Group>
+    </VStack>
+  );
+}
 
 type Attention = ReturnType<typeof useAttention>;
 

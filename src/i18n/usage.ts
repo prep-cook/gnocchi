@@ -20,5 +20,6 @@ export default {
     "usage.sources.keysRead": "provider key traffic",
     "usage.sources.loading": "Loading providers",
     "usage.sources.empty": "No traffic sources yet",
+    "usage.sources.view": "View accounts",
   },
 };

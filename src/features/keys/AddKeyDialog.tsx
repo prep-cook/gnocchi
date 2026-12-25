@@ -35,13 +35,20 @@ export function AddKeyDialog({ onClose }: { onClose: () => void }) {
     if (problem === "required") return setError(t("keys.add.required"));
     if (problem === "spaces") return setError(t("app.clientKey.spaces"));
     let copied = false;
+    let id = "";
     const added = await write(async () => {
-      await createClientKey(key);
+      id = await createClientKey(key);
       copied = await copy(key);
     });
     if (!added) return;
-    if (copied) action.saved(t("keys.add.copied"));
-    else notify("error", t("keys.add.copyFailed"));
+    const setUp = {
+      label: t("app.nav.use"),
+      run: () => {
+        location.hash = `#clients?${new URLSearchParams({ open: "use", key: id })}`;
+      },
+    };
+    if (copied) action.saved(t("keys.add.copied"), setUp);
+    else notify("error", t("keys.add.copyFailed"), setUp);
     onClose();
   };
 

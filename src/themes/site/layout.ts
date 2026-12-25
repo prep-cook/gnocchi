@@ -8,6 +8,8 @@ export const layout = {
   // The phone breakpoint at which the page padding drops to 16 px: Astryx `md` (AppShell's phone
   // bar starts below it).
   phone: "(max-width: 47.99rem)",
+  // A device worked by touch, which has no use for the names of keys.
+  touch: "(pointer: coarse)",
   // The detail panel beside a list, as the table-filter template sizes it: wide enough for a
   // MetadataList's label column, narrow enough to leave the table its columns.
   detailPanel: { defaultSize: 380, minSize: 320, maxSize: 480 },
@@ -40,8 +42,8 @@ export const layout = {
     actions: 280,
     actionsNarrow: 200,
     requestId: 120,
-    // A day and a time.
-    date: 160,
+    // A day and a time, in Chinese the longest.
+    date: 192,
   },
   // The side nav opens at 240 and can be dragged between 220 and 420.
   sidebar: { defaultWidth: 240, minWidth: 220, maxWidth: 420 },

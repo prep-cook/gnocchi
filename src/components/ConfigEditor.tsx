@@ -1,9 +1,9 @@
 // Edit a config value as JSON in a form dialog. Review shows the change as a diff, and Save
 // refuses when the server value changed since the editor opened.
 // Template: the DialogFormDialog block: Dialog `purpose="form"`, a Layout with the DialogHeader,
-// the content, and Cancel beside the primary action at the end of a LayoutFooter; only the content
-// scrolls. Deviation: the settings dialog's size (layout.settingsDialog), not the block's 480,
-// for every editor, since code lines are long.
+// the content and a LayoutFooter; only the content scrolls. Deviations: Cancel stands at the start of
+// the footer, as in FormDialog; and the settings dialog's size (layout.settingsDialog), not the
+// block's 480, for every editor, since code lines are long.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { Icon } from "@astryxdesign/core/Icon";
@@ -13,7 +13,14 @@ import { Button } from "@astryxdesign/core/Button";
 import { Center } from "@astryxdesign/core/Center";
 import { CodeBlock } from "@astryxdesign/core/CodeBlock";
 import { Dialog } from "@astryxdesign/core/Dialog";
-import { HStack, Layout, LayoutContent, LayoutFooter, VStack } from "@astryxdesign/core/Layout";
+import {
+  HStack,
+  Layout,
+  LayoutContent,
+  LayoutFooter,
+  StackItem,
+  VStack,
+} from "@astryxdesign/core/Layout";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { icons } from "./icons.ts";
@@ -28,6 +35,7 @@ import { layout } from "../themes/site/layout.ts";
 import { CodeEditor } from "./CodeEditor.tsx";
 import { FormDialogHeader } from "./FormDialog.tsx";
 import { ReadError } from "./ReadError.tsx";
+import { SaveKey } from "./SaveKey.tsx";
 
 /** A config key path such as "routing/strategy", edited as JSON. */
 type ConfigSource = { path: string };
@@ -344,12 +352,14 @@ function EditorBody({
     }
     setReviewed(text);
   };
+  const write = () => reviewed !== null && void save(reviewed);
 
   return (
     <Layout
       header={header}
       content={
         <LayoutContent>
+          <SaveKey onSave={isSaving ? undefined : reviewed === null ? review : write} />
           <VStack gap={4}>
             {error && <Banner status="error" title={error} />}
             {reviewed === null ? (
@@ -377,7 +387,7 @@ function EditorBody({
           onCancel={onCancel}
           onReview={review}
           onBack={() => setReviewed(null)}
-          onSave={() => reviewed !== null && void save(reviewed)}
+          onSave={write}
         />
       }
     />
@@ -401,28 +411,25 @@ function EditorFooter({
 }) {
   return (
     <LayoutFooter>
-      <HStack gap={2} hAlign="end">
+      <HStack gap={2}>
+        <StackItem size="fill">
+          <Button
+            label={isReviewing ? t("app.unsaved.keep") : t("app.dialog.cancel")}
+            variant="secondary"
+            isDisabled={isSaving}
+            onClick={isReviewing ? onBack : onCancel}
+          />
+        </StackItem>
         {isReviewing ? (
-          <>
-            <Button
-              label={t("app.unsaved.keep")}
-              variant="secondary"
-              isDisabled={isSaving}
-              onClick={onBack}
-            />
-            <Button
-              label={t("app.editor.save")}
-              variant="primary"
-              icon={<Icon icon={icons.save} />}
-              isLoading={isSaving}
-              onClick={onSave}
-            />
-          </>
+          <Button
+            label={t("app.editor.save")}
+            variant="primary"
+            icon={<Icon icon={icons.save} />}
+            isLoading={isSaving}
+            onClick={onSave}
+          />
         ) : (
-          <>
-            <Button label={t("app.dialog.cancel")} variant="secondary" onClick={onCancel} />
-            <Button label={t("app.editor.review")} variant="primary" onClick={onReview} />
-          </>
+          <Button label={t("app.editor.review")} variant="primary" onClick={onReview} />
         )}
       </HStack>
     </LayoutFooter>

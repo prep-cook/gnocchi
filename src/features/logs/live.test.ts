@@ -49,3 +49,14 @@ test("matching: model or ID, and failed requests only when asked", () => {
     ["x"],
   );
 });
+
+test("matching: only the requests of the given keys", () => {
+  const batch = [record("a", { auth_index: "k1" }), record("b", { auth_index: "k2" }), record("c")];
+  const rows = addBatch([], batch, NOW);
+  const own = matching(rows, "", false, new Set(["k2"]));
+  assert.deepEqual(
+    own.map((r) => r.model),
+    ["b"],
+  );
+  assert.equal(matching(rows, "", false, new Set()).length, 0);
+});

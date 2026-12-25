@@ -3,8 +3,8 @@ import { VStack } from "@astryxdesign/core/Layout";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import type { GroupAction } from "../../app/useGroupWrites.ts";
+import { actionsColumn } from "../../components/actionsColumn.tsx";
 import { icons } from "../../components/icons.ts";
 import { stepState } from "../../components/stepState.ts";
 import { StateText } from "../../components/Titled.tsx";
@@ -85,12 +85,9 @@ export function columnsOf({
     align: "end",
     renderCell: (entry) => <Text hasTabularNumbers>{entry.keys.length}</Text>,
   };
-  const actions: TableColumn<Entry> = {
-    key: "actions",
-    header: <VisuallyHidden>{t("providers.table.actions")}</VisuallyHidden>,
-    width: pixel(layout.columns.menu),
-    renderCell: (entry) => <GroupMenu entry={entry} {...menu} />,
-  };
+  const actions = actionsColumn<Entry>(t("providers.table.actions"), (entry) => (
+    <GroupMenu entry={entry} {...menu} />
+  ));
   if (isNarrow)
     return [
       {

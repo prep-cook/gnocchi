@@ -10,6 +10,10 @@ import { channels, isChannel, type Alias, type Channel, type Down } from "./mode
 const accountsHref = (provider: string) => `#accounts?provider=${encodeURIComponent(provider)}`;
 const keysHref = (family: string) => `${accountsHref(family)}&tab=keys`;
 
+/** The provider's accounts; nobody signs in to AI Studio, which issues the Gemini API keys. */
+export const providerHref = (channel: Channel) =>
+  channel === "aistudio" ? keysHref("gemini") : accountsHref(channel);
+
 /** Whether some of the keys can serve, or nothing says that they cannot. */
 const mayServe = (entries: Entry[]) => countKeys(entries).ready !== 0;
 

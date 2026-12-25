@@ -11,8 +11,8 @@ export const roles = {
   page: { padding: 6, phonePadding: 4, bottomPadding: 10 },
   // The house style: SECTION_GAP between a page's sections, CARD_GAP between cards and between
   // blocks inside one card, and from the title row to the tabs, the filter row and the body;
-  // CARD_PADDING the one Card padding.
-  gap: { section: 6, card: 4 },
+  // CARD_PADDING the one Card padding. `heading` stands between a heading and what it heads.
+  gap: { section: 6, card: 4, heading: 3 },
   card: { padding: 5 },
   // Balanced, on every table.
   table: { density: "balanced" },

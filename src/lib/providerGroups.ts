@@ -67,6 +67,10 @@ export function groupNames(groups: Group[], unnamed: (n: number) => string): str
 /** The families the usage report names differently: it uses the server's provider name. */
 const usageNames: Partial<Record<Family, string>> = { interactions: "gemini-interactions" };
 
+/** The family behind a name in the usage report; any other name is an OpenAI-compatible group's. */
+export const familyOfUsage = (provider: string): Family =>
+  families.find((family) => (usageNames[family] ?? family) === provider) ?? "openai-compatibility";
+
 /** One key's requests per ten-minute bucket, with each bucket's span as the server writes it. */
 type KeyTraffic = Buckets & { times: string[] };
 

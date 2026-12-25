@@ -1,4 +1,5 @@
-// The error logs: one row per file the server kept for a failed request, as listed.
+// The error logs: one row per file the server kept for a failed request, as listed. Its name opens
+// the file in the details.
 import { useState } from "react";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Icon } from "@astryxdesign/core/Icon";
@@ -6,9 +7,8 @@ import { IconButton } from "@astryxdesign/core/IconButton";
 import { VStack } from "@astryxdesign/core/Layout";
 import { pixel, proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { Timestamp } from "@astryxdesign/core/Timestamp";
-import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useAction } from "../../app/useAction.ts";
+import { actionsColumn } from "../../components/actionsColumn.tsx";
 import { icons } from "../../components/icons.ts";
 import { LoadingTable } from "../../components/loadingRows.tsx";
 import { ReadError } from "../../components/ReadError.tsx";
@@ -19,6 +19,7 @@ import { layout } from "../../themes/site/layout.ts";
 import { roles } from "../../themes/site/roles.ts";
 import { filesMatching } from "./lines.ts";
 import { useErrorLogs } from "./queries.ts";
+import { fileDate, fileSize, OpenLink } from "./words.tsx";
 
 /** Downloads are reads: they wait for one another, not for the page's writes. */
 function useDownload() {
@@ -33,29 +34,22 @@ function useDownload() {
   return { pending, download };
 }
 
-const date = (f: ErrorLogFile) =>
-  f.modified > 0 && <Timestamp value={f.modified} format="date_time" />;
-const size = (f: ErrorLogFile) => t("logs.errors.size", { size: f.size / 1024 });
-
 function columnsOf(
   isPhone: boolean,
+  hrefOf: (name: string) => string,
   { pending, download }: ReturnType<typeof useDownload>,
 ): TableColumn<ErrorLogFile>[] {
-  const actions: TableColumn<ErrorLogFile> = {
-    key: "actions",
-    header: <VisuallyHidden>{t("logs.columns.actions")}</VisuallyHidden>,
-    width: pixel(layout.columns.menu),
-    renderCell: (f) => (
-      <IconButton
-        label={t("logs.errors.download", { name: f.name })}
-        variant={roles.rowAction.variant}
-        size={roles.rowAction.size}
-        icon={<Icon icon={icons.download} size="sm" />}
-        isLoading={pending === f.name}
-        onClick={() => void download(f.name)}
-      />
-    ),
-  };
+  const link = (f: ErrorLogFile) => <OpenLink arg={f.name} href={hrefOf(f.name)} label={f.name} />;
+  const actions = actionsColumn<ErrorLogFile>(t("logs.columns.actions"), (f) => (
+    <IconButton
+      label={t("logs.errors.download", { name: f.name })}
+      variant={roles.rowAction.variant}
+      size={roles.rowAction.size}
+      icon={<Icon icon={icons.download} size="sm" />}
+      isLoading={pending === f.name}
+      onClick={() => void download(f.name)}
+    />
+  ));
   const name = { key: "name", header: t("logs.columns.file"), width: proportional(1) };
   if (isPhone)
     return [
@@ -63,9 +57,9 @@ function columnsOf(
         ...name,
         renderCell: (f) => (
           <VStack gap={1}>
-            <Text>{f.name}</Text>
+            {link(f)}
             <Text type="supporting" color="secondary" hasTabularNumbers>
-              {date(f)} {size(f)}
+              {fileDate(f)} · {fileSize(f)}
             </Text>
           </VStack>
         ),
@@ -73,27 +67,35 @@ function columnsOf(
       actions,
     ];
   return [
-    { ...name, renderCell: (f) => <Text>{f.name}</Text> },
+    { ...name, renderCell: link },
     {
       key: "modified",
       header: t("logs.columns.time"),
       width: pixel(layout.columns.date),
-      renderCell: date,
+      renderCell: fileDate,
     },
     {
       key: "size",
       header: t("logs.columns.size"),
       width: pixel(layout.columns.count),
       align: "end",
-      renderCell: (f) => <Text hasTabularNumbers>{size(f)}</Text>,
+      renderCell: (f) => <Text hasTabularNumbers>{fileSize(f)}</Text>,
     },
     actions,
   ];
 }
 
-export function ErrorLogs({ term, isPhone }: { term: string; isPhone: boolean }) {
+export function ErrorLogs({
+  term,
+  isPhone,
+  hrefOf,
+}: {
+  term: string;
+  isPhone: boolean;
+  hrefOf: (name: string) => string;
+}) {
   const files = useErrorLogs(true);
-  const columns = columnsOf(isPhone, useDownload());
+  const columns = columnsOf(isPhone, hrefOf, useDownload());
   if (files.isError)
     return (
       <ReadError

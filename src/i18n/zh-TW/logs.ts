@@ -75,5 +75,10 @@ export default {
     "logs.errors.empty": "沒有錯誤日誌",
     "logs.errors.size": "{size, number, ::unit/kilobyte unit-width-short .#}",
     "logs.errors.download": "下載 {name}",
+    "logs.errors.title": "錯誤日誌",
+    "logs.errors.file": "錯誤日誌",
+    "logs.errors.panel": "錯誤日誌詳情",
+    "logs.errors.cut":
+      "僅顯示前 {size, number, ::unit/kilobyte unit-width-short}，下載可取得完整檔案。",
   },
 };

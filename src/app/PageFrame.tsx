@@ -159,7 +159,8 @@ function FrameHeader({ title, start, actions, secondary = [], toolbar, isPhone }
   const fit = useTitleFit({ row, heading, controls }, isPhone, held.join("|"));
   return (
     <LayoutHeader paddingBlockEnd={3}>
-      <VStack gap={roles.gap.card}>
+      {/* The name by which "/" finds the page's search field (searchKey.ts). */}
+      <VStack gap={roles.gap.card} data-page-head="">
         <HStack ref={row} gap={2} vAlign="center" wrap="nowrap" height={layout.headerControl}>
           {start}
           <StackItem size="fill">

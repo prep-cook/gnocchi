@@ -1,19 +1,24 @@
 // Logs (`#activity?view=logs[&tab=app|errors]`): the live requests, the application log and the
-// error logs; `#activity/<request ID>?view=logs` opens one beside the list.
+// error logs; `#activity/<request ID or file>?view=logs` opens one beside the list, and `filter=`
+// narrows the list.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMediaQuery } from "@astryxdesign/core/hooks";
 import { HStack } from "@astryxdesign/core/Layout";
 import { PageFrame } from "../../app/PageFrame.tsx";
-import { useIsOff } from "../../app/serverQueries.ts";
+import { useConfig, useIsOff } from "../../app/serverQueries.ts";
 import { useHashParams, useHashRoute } from "../../app/useHashRoute.ts";
 import { useAvailable } from "../../app/useAvailable.ts";
+import { providerName } from "../../components/keyFamilies.ts";
 import { routes } from "../../lib/api/routes.ts";
 import { t } from "../../lib/i18n.ts";
+import { logFilterOf, logsHref, type LogTab } from "../../lib/logsHref.ts";
+import { entriesOf, entryId } from "../../lib/providerGroups.ts";
 import { layout } from "../../themes/site/layout.ts";
 import { LogMenu, PauseButton } from "./Actions.tsx";
 import { AppLog } from "./AppLog.tsx";
+import { ErrorFileDetails } from "./ErrorFile.tsx";
 import { ErrorLogs } from "./ErrorLogs.tsx";
-import { Filters, isTab, type TabId } from "./Filters.tsx";
+import { Filters, isTab } from "./Filters.tsx";
 import { lineAt, shownLines, type LevelFilter } from "./lines.ts";
 import { argOf, matching } from "./live.ts";
 import { LiveRequests } from "./LiveRequests.tsx";
@@ -29,10 +34,30 @@ const goTo = (href: string) => {
 function useLogsRoute() {
   const [params] = useHashParams();
   const { arg } = useHashRoute();
-  const tab: TabId = isTab(params.tab) ? params.tab : "live";
-  const hrefOf = (open: string, at: TabId = tab) =>
-    `#activity${open ? `/${encodeURIComponent(open)}` : ""}?view=logs${at === "live" ? "" : `&tab=${at}`}`;
-  return { tab, arg, hrefOf };
+  const tab: LogTab = isTab(params.tab) ? params.tab : "live";
+  const filter = logFilterOf(tab, params.filter);
+  // An opened or closed row keeps the filter; another tab has its own.
+  const hrefOf = (open: string, at: LogTab = tab) =>
+    logsHref({ tab: at, open, filter: at === tab ? filter : undefined });
+  return { tab, arg, filter, hrefOf };
+}
+
+/** The key group the filter names, as the filter lists it, and the keys its requests carry. */
+function useSource(filter: string | undefined) {
+  const config = useConfig().data;
+  const id = filter?.includes(":") ? filter : undefined;
+  if (!id) return undefined;
+  const entry =
+    config &&
+    entriesOf(config, undefined, (n) => t("providers.group.unnamed", { n }))
+      .flatMap(([, entries]) => entries)
+      .find((e) => e.group["@id"] && entryId(e) === id);
+  const keys = new Set(entry?.keys.map(({ key }) => key.auth_index ?? ""));
+  // A request whose key is unknown carries an empty one, and is not this group's.
+  keys.delete("");
+  // A group that is gone, or not read yet, is still named in the filter, by its provider.
+  const family = id.slice(0, id.indexOf(":"));
+  return { value: id, label: entry?.name ?? providerName(family), keys };
 }
 
 /** When the details close and take focus with them, focus goes back to the row's link. */
@@ -50,24 +75,26 @@ function useFocusBack(arg: string) {
   }, [arg]);
 }
 
-/** The search, the filter and the management calls switch; another tab starts over. */
-function useFilters(tab: TabId) {
+/** The search and the management calls switch; another tab starts the search over. */
+function useFilters(tab: LogTab) {
   // Kept in memory: a pasted key fragment in the hash would land in the browser history.
   const [term, setTerm] = useState("");
-  const [filter, setFilter] = useState("all");
   const [showsOwn, setShowsOwn] = useState(false);
   const [was, setWas] = useState(tab);
   if (was !== tab) {
     setWas(tab);
     setTerm("");
-    setFilter("all");
   }
-  return { term, setTerm, filter, setFilter, showsOwn, toggleOwn: () => setShowsOwn((v) => !v) };
+  return { term, setTerm, showsOwn, toggleOwn: () => setShowsOwn((v) => !v) };
 }
 
 /** The records of the live view and the application log, filtered. */
-function useRecords(tab: TabId, isPaused: boolean, filters: ReturnType<typeof useFilters>) {
-  const { term, filter, showsOwn } = filters;
+function useRecords(
+  { tab, filter }: ReturnType<typeof useLogsRoute>,
+  keys: ReadonlySet<string> | undefined,
+  isPaused: boolean,
+  { term, showsOwn }: ReturnType<typeof useFilters>,
+) {
   const isUsageOff = useIsOff("observability/usage/usage-statistics-enabled") === true;
   const isFileOff = useIsOff("observability/logs/logging-to-file") === true;
   const live = useLiveRequests({ isOpenTab: tab === "live", isPaused, isOff: isUsageOff });
@@ -81,7 +108,7 @@ function useRecords(tab: TabId, isPaused: boolean, filters: ReturnType<typeof us
         .reverse(),
     [lines, term, showsOwn, level],
   );
-  const shownLive = matching(live.requests, term, filter === "failed");
+  const shownLive = matching(live.requests, term, filter === "failed", keys);
   return { live, shownLive, tail, shownLog, isUsageOff, isFileOff };
 }
 
@@ -91,7 +118,13 @@ function panelOf(
   { live, tail }: ReturnType<typeof useRecords>,
   onClose: () => void,
 ) {
-  if (!arg || tab === "errors") return undefined;
+  if (!arg) return undefined;
+  if (tab === "errors")
+    return {
+      label: t("logs.errors.panel"),
+      content: <ErrorFileDetails key={arg} name={arg} onClose={onClose} />,
+      onClose,
+    };
   const request = tab === "live" ? live.requests.find((r) => argOf(r) === arg) : undefined;
   const line = tab === "app" ? lineAt(tail.data?.lines ?? [], arg) : undefined;
   const id = arg.startsWith("~") ? "" : arg;
@@ -121,7 +154,7 @@ function Body({
 }) {
   const isPhone = useMediaQuery(layout.phone);
   const isAvailable = useAvailable();
-  if (tab === "errors") return <ErrorLogs term={term} isPhone={isPhone} />;
+  if (tab === "errors") return <ErrorLogs term={term} isPhone={isPhone} hrefOf={hrefOf} />;
   if (tab === "app")
     return (
       <AppLog
@@ -147,10 +180,12 @@ function Body({
 
 export default function Logs() {
   const route = useLogsRoute();
-  const { tab, arg, hrefOf } = route;
+  const { tab, arg, filter, hrefOf } = route;
+  const [, setParams] = useHashParams();
+  const source = useSource(filter);
   const [isPaused, setPaused] = useState(false);
   const filters = useFilters(tab);
-  const records = useRecords(tab, isPaused, filters);
+  const records = useRecords(route, source?.keys, isPaused, filters);
   useFocusBack(arg);
   const canPause = tab === "app" ? !records.isFileOff : records.live.isStarted;
   const start = () => {
@@ -177,8 +212,11 @@ export default function Logs() {
           onTab={(next) => goTo(hrefOf("", next))}
           term={filters.term}
           onTerm={filters.setTerm}
-          filter={filters.filter}
-          onFilter={filters.setFilter}
+          filter={filter ?? "all"}
+          onFilter={(value) =>
+            setParams({ filter: value === "all" ? undefined : value }, "replace")
+          }
+          source={source}
         />
       }
       panel={panelOf(route, records, () => goTo(hrefOf("")))}

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Button } from "@astryxdesign/core/Button";
+import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { Icon } from "@astryxdesign/core/Icon";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { TextArea } from "@astryxdesign/core/TextArea";
@@ -56,7 +57,6 @@ function EndpointFields({ form, isNew }: { form: Form; isNew: boolean }) {
     <>
       <TextInput
         label={t("providers.add.name")}
-        size="lg"
         isRequired={isNew}
         hasAutoFocus
         value={draft.name}
@@ -67,7 +67,6 @@ function EndpointFields({ form, isNew }: { form: Form; isNew: boolean }) {
       />
       <TextInput
         label={t("providers.add.baseUrl")}
-        size="lg"
         isRequired={compat}
         isOptional={!compat}
         type="url"
@@ -266,7 +265,7 @@ export function GroupDialog({
       onSubmit={form.submit}
       onClose={onClose}
     >
-      <VStack gap={3}>
+      <FormLayout>
         <EndpointFields form={form} isNew={!stored} />
         {stored ? (
           <EditFields form={form} />
@@ -281,7 +280,7 @@ export function GroupDialog({
             submit={form.submit}
           />
         )}
-      </VStack>
+      </FormLayout>
     </FormDialog>
   );
 }

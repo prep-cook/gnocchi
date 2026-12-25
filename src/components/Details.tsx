@@ -12,7 +12,8 @@ import { layout } from "../themes/site/layout.ts";
 import { roles } from "../themes/site/roles.ts";
 
 /**
- * The title row, as tall as the page's own so the two titles are level, with the state under it.
+ * The title row, as tall as the page's own so the two titles are level, with the state under it. A
+ * title of several lines grows downwards: its first line and the button stay where they are.
  * The phone's sheet has its handle to close it, so the button is the panel's alone.
  */
 function DetailsHeader({
@@ -28,20 +29,25 @@ function DetailsHeader({
   const isMobile = useAppShellMobile().isMobile;
   return (
     <VStack gap={2}>
-      <HStack gap={2} vAlign="center" minHeight={layout.headerControl}>
+      <HStack gap={2} vAlign="start">
         <StackItem size="fill">
-          <Heading level={roles.heading.details} accessibilityLevel={roles.heading.section}>
-            {title}
-          </Heading>
+          {/* Half of what the row is taller than the heading's line (32 and 24). */}
+          <VStack paddingBlock={1}>
+            <Heading level={roles.heading.details} accessibilityLevel={roles.heading.section}>
+              {title}
+            </Heading>
+          </VStack>
         </StackItem>
         {onClose && !isMobile && (
-          <IconButton
-            label={t("app.panel.close")}
-            variant={roles.rowAction.variant}
-            size={roles.rowAction.size}
-            icon={<Icon icon="close" size="sm" />}
-            onClick={onClose}
-          />
+          <HStack vAlign="center" height={layout.headerControl}>
+            <IconButton
+              label={t("app.panel.close")}
+              variant={roles.rowAction.variant}
+              size={roles.rowAction.size}
+              icon={<Icon icon="close" size="sm" />}
+              onClick={onClose}
+            />
+          </HStack>
         )}
       </HStack>
       {children}

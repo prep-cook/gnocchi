@@ -1,7 +1,15 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import type { LogPage } from "../../lib/api/logs.ts";
-import { appendPage, lineAt, MAX_LINES, parseLine, shownLines } from "./lines.ts";
+import {
+  appendPage,
+  lineAt,
+  MAX_LINES,
+  parseLine,
+  SHOWN_BYTES,
+  shownLines,
+  shownPart,
+} from "./lines.ts";
 
 const page = (lines: string[], cursor: string, reset = false): LogPage => ({
   lines,
@@ -96,4 +104,16 @@ test("open: a request's worst line speaks for it; a line without a request opens
   assert.equal(lineAt(lines, "aa")?.parsed?.message, "broke");
   assert.equal(lineAt(lines, "~3")?.text, "plain");
   assert.equal(lineAt(lines, "bb"), undefined);
+});
+
+test("an error log is shown whole up to the limit, and cut after it", async () => {
+  const whole = await shownPart(new Blob(["x".repeat(SHOWN_BYTES)]));
+  assert.deepEqual([whole.text.length, whole.isCut], [SHOWN_BYTES, false]);
+  const long = await shownPart(new Blob(["x".repeat(SHOWN_BYTES + 1)]));
+  assert.deepEqual([long.text.length, long.isCut], [SHOWN_BYTES, true]);
+});
+
+test("a cut inside a character leaves no broken one behind", async () => {
+  const { text } = await shownPart(new Blob([`x${"帳".repeat(SHOWN_BYTES / 2)}`]));
+  assert.match(text, /^x帳+$/);
 });

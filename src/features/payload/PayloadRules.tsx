@@ -1,6 +1,6 @@
 // Payload rules: which requests get changed, and how. The rows keep the order in which the server
 // applies the rules; one opens in the details panel (a bottom sheet on phones).
-import { useRef, useState, type RefObject } from "react";
+import { useRef, type RefObject } from "react";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Icon } from "@astryxdesign/core/Icon";
@@ -26,12 +26,11 @@ import { modelNames } from "./words.ts";
 const search = (rows: RuleRow[], query: string) =>
   rows.filter(({ rule }) => matchesWords([modelNames(rule), ...fieldsOf(rule)], query));
 
-/** The page's state: hash keys (search, open rule), the rules as rows, the removal. */
+/** The page's state: hash keys (search, open rule, add form), the rules as rows, the removal. */
 function usePayloadPage(addRef: RefObject<HTMLButtonElement | null>) {
   const [params, setParams] = useHashParams();
   const rules = useRules();
   const { rows, change, action } = rules;
-  const [adding, setAdding] = useState(false);
   const removal = useRemoveRule({
     rows,
     busy: action.busy,
@@ -52,8 +51,8 @@ function usePayloadPage(addRef: RefObject<HTMLButtonElement | null>) {
     query: params.q ?? "",
     setQuery: (q: string | undefined) => setParams({ q }, "replace"),
     setOpen: (key: string | undefined) => setParams({ rule: key }, "push"),
-    adding,
-    setAdding,
+    isAdding: params.open === "add",
+    setAdding: (on: boolean) => setParams({ open: on ? "add" : undefined }, "push"),
     removal,
     shown: rows && search(rows, params.q ?? ""),
     open: rows?.find((row) => row.key === params.rule),
@@ -145,7 +144,7 @@ export default function PayloadRules() {
             placeholder={t("payload.page.searchHint")}
             value={page.query}
             onChange={page.setQuery}
-            startIcon={<Icon icon="search" size="sm" />}
+            startIcon={icons.search}
             hasClear
           />
         )
@@ -153,7 +152,7 @@ export default function PayloadRules() {
       panel={panelOf(page)}
     >
       <Body page={page} />
-      {page.adding && rows && (
+      {page.isAdding && rows && (
         <AddRuleDialog
           busy={action.busy}
           add={(kind, rule) => change(kind, (stored) => [...stored, rule], t("payload.add.added"))}

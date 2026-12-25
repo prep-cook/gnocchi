@@ -20,11 +20,14 @@ export type ClientKey = {
 export const listClientKeys = (signal?: AbortSignal) =>
   request<{ resources: ClientKey[] }>(routes.listClientKeys, { signal });
 
-export function createClientKey(key: string) {
+/** Resolves with the new key's id. */
+export async function createClientKey(key: string) {
   if (!isUsableSecret(key)) throw new ConfigChangedError("client-key");
-  return applyResourceOperations([
-    { op: "put", kind: "client-key", id: crypto.randomUUID(), spec: { key }, if_absent: true },
+  const id = crypto.randomUUID();
+  await applyResourceOperations([
+    { op: "put", kind: "client-key", id, spec: { key }, if_absent: true },
   ]);
+  return id;
 }
 
 export const deleteClientKey = (resource: ClientKey) =>

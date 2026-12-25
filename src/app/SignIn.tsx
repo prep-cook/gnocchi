@@ -152,6 +152,7 @@ export function SignIn() {
             <KeyField
               label={t("app.signIn.managementKey")}
               kind="sign-in"
+              size="lg"
               secret={secret}
               onChange={(value) => {
                 // Typing a key is the sign that the shell will be needed.

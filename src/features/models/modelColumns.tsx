@@ -4,15 +4,14 @@ import { Icon } from "@astryxdesign/core/Icon";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
-import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
+import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
+import { actionsColumn } from "../../components/actionsColumn.tsx";
 import { icons } from "../../components/icons.ts";
 import { providerIcon } from "../../components/ProviderIcon.tsx";
 import { StateText } from "../../components/Titled.tsx";
 import { label } from "../../lib/credentials.ts";
 import { t } from "../../lib/i18n.ts";
-import { layout } from "../../themes/site/layout.ts";
 import { stateOf, type ModelRow } from "./modelConfig.ts";
 import { reasonOf } from "./words.ts";
 
@@ -104,20 +103,15 @@ export function modelColumns(
   // The group already says that a model works; only what stops one is written out.
   const reason = (row: ModelItem) =>
     stateOf(row) !== "ready" && <StateText state={stateOf(row)}>{reasonOf(row)}</StateText>;
-  const menu: TableColumn<ModelItem> = {
-    key: "actions",
-    header: <VisuallyHidden>{t("models.col.actions")}</VisuallyHidden>,
-    width: pixel(layout.columns.menu),
-    renderCell: (row) => (
-      <MoreMenu
-        ref={bind(row.key)}
-        label={t("models.row.menu", { model: row.id })}
-        size="sm"
-        alignment="end"
-        items={menuItems(row, actions)}
-      />
-    ),
-  };
+  const menu = actionsColumn<ModelItem>(t("models.col.actions"), (row) => (
+    <MoreMenu
+      ref={bind(row.key)}
+      label={t("models.row.menu", { model: row.id })}
+      size="sm"
+      alignment="end"
+      items={menuItems(row, actions)}
+    />
+  ));
   const model = { key: "id", header: t("models.col.model") };
   if (isNarrow)
     return [

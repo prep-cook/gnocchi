@@ -89,6 +89,17 @@ export function filesMatching(files: ErrorLogFile[], filter: string) {
   return needle ? files.filter((f) => f.name.toLowerCase().includes(needle)) : files;
 }
 
+/** How much of an error log is shown: 200 kB, which the code block still draws at once. */
+export const SHOWN_BYTES = 200_000;
+
+/** The start of an error log, and whether the file goes on after it. */
+export async function shownPart(file: Blob) {
+  if (file.size <= SHOWN_BYTES) return { text: await file.text(), isCut: false };
+  // The cut can fall inside a character, which then decodes to U+FFFD.
+  const text = (await file.slice(0, SHOWN_BYTES).text()).replace(/\uFFFD+$/, "");
+  return { text, isCut: true };
+}
+
 /** What a line is opened by: its request ID, or its place for a line outside any request. */
 export const argOfLine = (line: LogLine) => line.parsed?.requestId || `~${line.key}`;
 

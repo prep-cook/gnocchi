@@ -1,25 +1,17 @@
 // The app frame, from the Astryx page template shell-side-nav: AppShell with one collapsible,
-// resizable SideNav: its heading on top, the pages of routes.ts in their sections, Settings and
-// Sign out in the footer, and language and colour mode in the footer icon row beside the collapse
-// button. On phones AppShell turns the nav into its drawer behind its own bar. There is no
+// resizable SideNav: its heading on top, Search, the pages of routes.ts in their sections, Settings
+// and Sign out in the footer, and language and colour mode in the footer icon row beside the
+// collapse button. On phones AppShell turns the nav into its drawer behind its own bar. There is no
 // top bar.
 
-import * as stylex from "@stylexjs/stylex";
-import type { StyleXStyles } from "@stylexjs/stylex";
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
-import { useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { AlertDialog } from "@astryxdesign/core/AlertDialog";
-import { AppShell } from "@astryxdesign/core/AppShell";
+import { AppShell, useAppShellMobile } from "@astryxdesign/core/AppShell";
 import { Badge } from "@astryxdesign/core/Badge";
 import { Center } from "@astryxdesign/core/Center";
-import {
-  CommandPalette,
-  CommandPaletteInput,
-  useCommandPaletteContext,
-} from "@astryxdesign/core/CommandPalette";
-import { useHotkeys } from "@astryxdesign/core/hooks";
+import { useMediaQuery } from "@astryxdesign/core/hooks";
 import { Icon } from "@astryxdesign/core/Icon";
-import { HStack } from "@astryxdesign/core/Layout";
+import { Kbd } from "@astryxdesign/core/Kbd";
 import {
   SideNav,
   SideNavHeading,
@@ -28,29 +20,18 @@ import {
   useSideNavCollapse,
 } from "@astryxdesign/core/SideNav";
 import { Spinner } from "@astryxdesign/core/Spinner";
-import { Text } from "@astryxdesign/core/Text";
-import {
-  createStaticSource,
-  type SearchableItem,
-  type SearchSource,
-} from "@astryxdesign/core/Typeahead";
 import { icons } from "../components/icons.ts";
-import { providerName } from "../components/keyFamilies.ts";
-import { providerIcon } from "../components/ProviderIcon.tsx";
-import { accountsHref, findAccounts, rowId } from "../lib/accountRows.ts";
-import { credName, provider as providerOf } from "../lib/credentials.ts";
 import { useAttentionCount } from "./useAttention.ts";
 import { t } from "../lib/i18n.ts";
 import { layout } from "../themes/site/layout.ts";
 import { BrandIcon } from "./Brand.tsx";
-import { useConnectAccount } from "./connectEntry.ts";
+import { GoToPage } from "./GoToPage.tsx";
 import { PageWarning } from "./Notices.tsx";
 import { ColorModeToggle, LanguageMenu } from "./PreferenceMenus.tsx";
-import { usePreferences } from "./preferences.ts";
 import { QueryBoundary } from "./QueryBoundary.tsx";
 import { hrefOf, navItemOf, navSections, routes, type NavItem } from "./routes.ts";
-import { credentialsQuery } from "./serverQueries.ts";
 import { ServerUnreachable } from "./ServerUnreachable.tsx";
+import { useSearchKey } from "./searchKey.ts";
 import { useSession } from "./Session.tsx";
 import { useOpenSettings } from "./settingsEntry.ts";
 import { useDocumentTitle } from "./useDocumentTitle.ts";
@@ -80,110 +61,6 @@ function FocusHeading() {
     return () => drawer?.removeEventListener("close", afterClose);
   }, []);
   return null;
-}
-
-/**
- * The palette's own query field. Astryx 0.7.11 highlights no result after a search, so Enter did
- * nothing: the first result is highlighted while none is.
- */
-function PaletteInput() {
-  const palette = useCommandPaletteContext();
-  useEffect(() => {
-    if (palette && palette.highlightedIndex < 0 && palette.selectableItems.length)
-      palette.setHighlightedIndex(0);
-  }, [palette]);
-  return <CommandPaletteInput xstyle={styles.paletteInput as StyleXStyles} />;
-}
-
-const styles = stylex.create({
-  // The palette's one field always holds the focus, and the library draws its ring with square
-  // corners there, only after a key press. StyleX's own type does not know custom properties.
-  paletteInput: { "--focus-outline-style": "none" },
-});
-
-/** `id` is the address it opens, or the name of a dialog; `provider` is set for an account. */
-type PaletteItem = SearchableItem<{ group: string; provider?: string }>;
-
-/** The accounts a search finds, from the cached list; it is read here only when there is none. */
-async function accountResults(client: QueryClient, search: string): Promise<PaletteItem[]> {
-  // The pages are still found when the accounts cannot be read.
-  const list = await client.ensureQueryData(credentialsQuery).catch(() => undefined);
-  return findAccounts(list?.credentials ?? [], search).map((account) => {
-    const provider = providerOf(account);
-    return {
-      id: accountsHref(provider, {}, rowId(account)),
-      label: credName(account),
-      auxiliaryData: { group: t("app.palette.accounts"), provider },
-    };
-  });
-}
-
-const paletteItem = ({ label, auxiliaryData }: PaletteItem) =>
-  auxiliaryData?.provider ? (
-    <HStack gap={2} vAlign="center">
-      <Icon icon={providerIcon(auxiliaryData.provider)} size="sm" />
-      <Text maxLines={1}>{label}</Text>
-      <Text type="supporting" color="secondary">
-        {providerName(auxiliaryData.provider)}
-      </Text>
-    </HStack>
-  ) : (
-    label
-  );
-
-/**
- * "Go to page", opened with Ctrl/Cmd+K on every page: the side nav's pages, then the dialogs, which
- * open over the page shown, then the accounts whose name is searched for.
- */
-function GoToPage() {
-  const [isOpen, setOpen] = useState(false);
-  const client = useQueryClient();
-  const { locale } = usePreferences();
-  const connect = useConnectAccount();
-  const openSettings = useOpenSettings();
-  // The titles come from the catalog, so the list is rebuilt when the language changes.
-  const source = useMemo((): SearchSource<PaletteItem> => {
-    const pages = createStaticSource<PaletteItem>([
-      ...navSections.flatMap((section) =>
-        section.items.map((item) => ({
-          id: hrefOf(item),
-          label: item.title(),
-          auxiliaryData: { group: section.title?.() ?? t("app.palette.pages") },
-        })),
-      ),
-      ...[
-        { id: "connect", label: t("accounts.page.add") },
-        { id: "#clients?open=use", label: t("app.nav.use") },
-        { id: "settings", label: t("app.settings.title") },
-      ].map((d) => ({ ...d, auxiliaryData: { group: t("app.palette.actions") } })),
-    ]);
-    return {
-      bootstrap: () => pages.bootstrap(),
-      search: async (text) => [
-        ...(await pages.search(text)),
-        ...(await accountResults(client, text)),
-      ],
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- locale changes what t() returns
-  }, [client, locale]);
-  useHotkeys([{ keys: "mod+k", onPress: () => setOpen(true), allowInInputs: true }]);
-  return (
-    <CommandPalette
-      isOpen={isOpen}
-      onOpenChange={setOpen}
-      searchSource={source}
-      input={<PaletteInput />}
-      renderItem={paletteItem}
-      label={t("app.palette.label")}
-      emptySearchText={t("app.palette.empty")}
-      onValueChange={(id) => {
-        setOpen(false);
-        if (id === "connect") connect();
-        else if (id === "settings") openSettings();
-        else location.hash = id;
-      }}
-    />
-  );
 }
 
 /** How many things need a person, on the item of the page that lists them. */
@@ -218,7 +95,37 @@ function PageSections({ current }: { current: NavItem }) {
   ));
 }
 
-function PageNav({ current }: { current: NavItem }) {
+/** Opens "Go to page", in the drawer too, which then makes room for it. */
+function SearchItem({ onSearch }: { onSearch: () => void }) {
+  const { isMobile, closeMobileNav } = useAppShellMobile();
+  const isTouch = useMediaQuery(layout.touch);
+  return (
+    <SideNavSection title={t("app.nav.search")} isHeaderHidden>
+      <SideNavItem
+        label={t("app.nav.search")}
+        icon={icons.search}
+        endContent={isTouch ? undefined : <Kbd keys="mod+k" />}
+        onClick={() => {
+          if (isMobile) closeMobileNav();
+          onSearch();
+        }}
+      />
+    </SideNavSection>
+  );
+}
+
+/** The language and the colour mode: as tall as the menu button beside them in the phone's bar. */
+function FooterIcons() {
+  const size = useAppShellMobile().isMobile ? "md" : "sm";
+  return (
+    <>
+      <LanguageMenu size={size} alignment="start" />
+      <ColorModeToggle size={size} />
+    </>
+  );
+}
+
+function PageNav({ current, onSearch }: { current: NavItem; onSearch: () => void }) {
   const { signOut } = useSession();
   const openSettings = useOpenSettings();
   return (
@@ -237,12 +144,7 @@ function PageNav({ current }: { current: NavItem }) {
         />
       }
       // The slot SideNav also stacks in the collapsed rail.
-      footerIcons={
-        <>
-          <LanguageMenu size="sm" alignment="start" />
-          <ColorModeToggle size="sm" />
-        </>
-      }
+      footerIcons={<FooterIcons />}
       footer={
         <SideNavSection title={t("app.nav.footer")} isHeaderHidden>
           <SideNavItem
@@ -259,6 +161,7 @@ function PageNav({ current }: { current: NavItem }) {
         </SideNavSection>
       }
     >
+      <SearchItem onSearch={onSearch} />
       <PageSections current={current} />
     </SideNav>
   );
@@ -279,7 +182,9 @@ function Dialogs() {
     <QueryBoundary resetKey={open ?? ""}>
       <Suspense fallback={null}>
         {open === "connect" && <Connect onClose={() => close("connect")} />}
-        {open === "settings" && <SettingsDialog onClose={() => close("section", "key")} />}
+        {open === "settings" && (
+          <SettingsDialog onClose={() => close("section", "setting", "key")} />
+        )}
       </Suspense>
     </QueryBoundary>
   );
@@ -330,10 +235,15 @@ export function Shell() {
   const page = hrefOf(current);
   useDocumentTitle(t("app.document.pageTitle", { title }));
   usePrefetchPages();
+  useSearchKey();
+  const [isSearching, setSearching] = useState(false);
   const Page = route.page;
 
   return (
-    <AppShell contentPadding={0} sideNav={<PageNav current={current} />}>
+    <AppShell
+      contentPadding={0}
+      sideNav={<PageNav current={current} onSearch={() => setSearching(true)} />}
+    >
       <ServerUnreachable />
       <QueryBoundary resetKey={page}>
         <Suspense
@@ -350,7 +260,7 @@ export function Shell() {
         </Suspense>
       </QueryBoundary>
       <Dialogs />
-      <GoToPage />
+      <GoToPage isOpen={isSearching} onOpenChange={setSearching} />
       <DiscardChanges />
     </AppShell>
   );

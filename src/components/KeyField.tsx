@@ -34,6 +34,7 @@ type KeyFieldProps = {
   htmlName?: string;
   /** Off when the field is not the dialog's first, so focus lands on the first one. */
   hasAutoFocus?: boolean;
+  /** `lg` on the sign-in card, whose button is as tall. */
   size?: InputGroupProps["size"];
 };
 
@@ -48,7 +49,7 @@ export function KeyField({
   kind,
   htmlName,
   hasAutoFocus = true,
-  size = "lg",
+  size = "md",
 }: KeyFieldProps) {
   const [shown, setShown] = useState(false);
   const toggle = shown ? t("app.signIn.hideKey") : t("app.signIn.showKey");

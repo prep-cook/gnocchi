@@ -76,5 +76,10 @@ export default {
     "logs.errors.empty": "No error logs",
     "logs.errors.size": "{size, number, ::unit/kilobyte unit-width-short .#}",
     "logs.errors.download": "Download {name}",
+    "logs.errors.title": "Error log",
+    "logs.errors.file": "the error log",
+    "logs.errors.panel": "Error log details",
+    "logs.errors.cut":
+      "Only the first {size, number, ::unit/kilobyte unit-width-short} are shown. The download has the whole file.",
   },
 };

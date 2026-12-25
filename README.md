@@ -43,6 +43,7 @@ English / [繁體中文](README.zh-TW.md) / [简体中文](README.zh-CN.md)
 
 ### Settings, languages and phones
 
+- Go to a page, setting, model or account from one search (Ctrl/Cmd+K).
 - Search all settings, and review the changes before saving them.
 - Use a light or dark theme, on a computer or a phone.
 

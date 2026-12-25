@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { VStack } from "@astryxdesign/core/Layout";
+import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { Table, type TableColumn } from "@astryxdesign/core/Table";
 import { layout } from "../themes/site/layout.ts";
 import { roles } from "../themes/site/roles.ts";
@@ -49,7 +49,7 @@ export function LoadingTable<T extends Record<string, unknown>>({
     align,
     renderCell: ({ id }) =>
       key === "actions" ? (
-        buttonShape
+        <HStack hAlign={align === "end" ? "end" : "start"}>{buttonShape}</HStack>
       ) : (
         <LineShape row={Number(id)} isFirst={i === 0} lines={lines} />
       ),

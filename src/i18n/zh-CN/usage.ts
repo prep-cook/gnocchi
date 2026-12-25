@@ -20,5 +20,6 @@ export default {
     "usage.sources.keysRead": "供应商密钥流量",
     "usage.sources.loading": "正在加载供应商",
     "usage.sources.empty": "还没有流量来源",
+    "usage.sources.view": "查看账号",
   },
 };

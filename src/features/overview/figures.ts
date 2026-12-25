@@ -3,6 +3,7 @@ import type { Row } from "../../lib/accountRows.ts";
 import type { Buckets } from "../../lib/credentials.ts";
 import { t } from "../../lib/i18n.ts";
 import type { Entry } from "../../lib/providerGroups.ts";
+import { logsHref } from "../../lib/logsHref.ts";
 import { failures } from "../../lib/traffic.ts";
 import { icons } from "../../components/icons.ts";
 import type { Figure } from "./Figures.tsx";
@@ -46,7 +47,7 @@ function trafficFigures(traffic: Buckets | null | undefined): Figure[] {
       label: t("overview.figures.failureRate"),
       value: sums && sums.share !== null ? t("overview.figures.percent", { n: sums.share }) : null,
       note: sums && t("overview.figures.failed", { count: sums.failed }),
-      href: "#activity?view=logs",
+      href: logsHref({ tab: "errors" }),
       icon: icons.failed,
     },
   ];

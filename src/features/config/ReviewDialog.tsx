@@ -5,6 +5,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { CodeBlock } from "@astryxdesign/core/CodeBlock";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { FormDialog } from "../../components/FormDialog.tsx";
+import { SaveKey } from "../../components/SaveKey.tsx";
 import { t } from "../../lib/i18n.ts";
 import { diffText, locksOut, type Change } from "./settings.ts";
 
@@ -34,6 +35,7 @@ export function ReviewDialog({
       onSubmit={onSave}
       onClose={onClose}
     >
+      <SaveKey onSave={busy ? undefined : onSave} />
       <VStack gap={4}>
         {restart.length > 0 && (
           <Banner

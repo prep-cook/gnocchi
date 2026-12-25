@@ -88,4 +88,31 @@ export const recordFlows = {
       .first()
       .waitFor();
   },
+
+  async "an error log opens beside the list, with its text and its download"({ open }) {
+    const page = await open("activity?view=logs&tab=errors");
+    const link = rows(page).first().getByRole("link");
+    const name = (await link.innerText()).trim();
+    await link.click();
+    await page.getByRole("heading", { name, exact: true }).waitFor();
+    await shows(page, /REQUEST INFO/);
+    const [download] = await Promise.all([
+      page.waitForEvent("download"),
+      page.getByRole("button", { name: "Download log", exact: true }).click(),
+    ]);
+    assert.equal(download.suggestedFilename(), name);
+    await page.getByRole("button", { name: "Close details" }).click();
+    await page.waitForURL((url) => url.hash === "#activity?view=logs&tab=errors");
+    await until(
+      () => link.evaluate((element) => element === document.activeElement),
+      "the focus back on the row",
+    );
+  },
+
+  async "the failure rate on Overview leads to the error logs"({ open }) {
+    const page = await open("overview");
+    await page.getByText("Failure rate", { exact: true }).click();
+    await page.waitForURL((url) => url.hash === "#activity?view=logs&tab=errors");
+    await rows(page).first().getByRole("link", { name: /^error-/ }).waitFor();
+  },
 };

@@ -6,13 +6,12 @@ import { Icon } from "@astryxdesign/core/Icon";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { VStack } from "@astryxdesign/core/Layout";
 import { Link } from "@astryxdesign/core/Link";
-import { pixel, proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
+import { proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
+import { actionsColumn } from "../../components/actionsColumn.tsx";
 import { icons } from "../../components/icons.ts";
 import { LoadingTable } from "../../components/loadingRows.tsx";
 import { t } from "../../lib/i18n.ts";
-import { layout } from "../../themes/site/layout.ts";
 import { roles } from "../../themes/site/roles.ts";
 import { actionOf, type RuleRow } from "./rules.ts";
 import { actionWord, fieldNames, modelNames } from "./words.ts";
@@ -79,18 +78,13 @@ function columnsOf(isMobile: boolean, props: Props): TableColumn<RuleRow>[] {
   const model = (row: RuleRow) => (
     <ModelLink row={row} isOpen={row.key === props.openKey} onOpen={() => props.onOpen(row)} />
   );
-  const remove: TableColumn<RuleRow> = {
-    key: "actions",
-    header: <VisuallyHidden>{t("payload.col.actions")}</VisuallyHidden>,
-    width: pixel(layout.columns.menu),
-    renderCell: (row) => (
-      <RemoveButton
-        name={t("payload.row.removeOf", { model: modelNames(row.rule) })}
-        focused={row.key === props.focus}
-        onRemove={() => props.onRemove(row)}
-      />
-    ),
-  };
+  const remove = actionsColumn<RuleRow>(t("payload.col.actions"), (row) => (
+    <RemoveButton
+      name={t("payload.row.removeOf", { model: modelNames(row.rule) })}
+      focused={row.key === props.focus}
+      onRemove={() => props.onRemove(row)}
+    />
+  ));
   if (isMobile)
     return [
       {

@@ -38,12 +38,13 @@ test("ordinary client listing does not request a plaintext export", async () => 
 test("client creation and deletion use resource identity and revision", async () => {
   server.sent.length = 0;
   server.answer = ({ url }) => (isRevisionRead(url) ? revisions() : Response.json(written));
-  await createClientKey("new-client-key");
+  const id = await createClientKey("new-client-key");
   const creation = applies()[0].body as {
     ops: { kind: string; id: string; spec: unknown; if_absent: boolean }[];
   };
   assert.equal(creation.ops[0].kind, "client-key");
-  assert.ok(creation.ops[0].id);
+  assert.ok(id);
+  assert.equal(creation.ops[0].id, id);
   assert.equal(creation.ops[0].if_absent, true);
   assert.deepEqual(creation.ops[0].spec, { key: "new-client-key" });
   await deleteClientKey(resource);
@@ -88,7 +89,7 @@ test("resource writes reject a stale revision without retry", async () => {
 test("masked or empty values cannot become a client credential", async () => {
   server.sent.length = 0;
   for (const key of ["", "$secret"]) {
-    assert.throws(() => createClientKey(key), ConfigChangedError);
+    await assert.rejects(createClientKey(key), ConfigChangedError);
     await assert.rejects(listClientModels(key), ConfigChangedError);
   }
   assert.equal(server.sent.length, 0);

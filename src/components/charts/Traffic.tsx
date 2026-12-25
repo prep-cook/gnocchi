@@ -8,6 +8,7 @@ import { focusOutlineStyles } from "@astryxdesign/core/utils/focusOutline.stylex
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { t } from "../../lib/i18n.ts";
 import { chartPlot } from "../../themes/site/charts.ts";
+import { roles } from "../../themes/site/roles.ts";
 import { icons } from "../icons.ts";
 import { Bone } from "../LineSkeleton.tsx";
 import { Titled } from "../Titled.tsx";
@@ -35,7 +36,7 @@ function Plot({ rows, field }: { rows: Bucket[] | null; field: Field }) {
   const name = nameOf(field);
   const isShort = field === "failed";
   return (
-    <VStack gap={3}>
+    <VStack gap={roles.gap.heading}>
       <Titled icon={isShort ? icons.failed : icons.requests}>
         <Heading level={3} accessibilityLevel={2}>
           {name}

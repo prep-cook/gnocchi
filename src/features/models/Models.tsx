@@ -67,7 +67,13 @@ function useModelPage() {
   const settings = useModelSettings();
   const data = useModelRows(settings, view.provider, view.query);
   const items = useItems(data);
-  const [dialog, setDialog] = useState<Dialog | null>(null);
+  const [asked, setDialog] = useState<Dialog | null>(null);
+  const start = (row?: ModelRow): DialogStart => ({
+    channel: row?.channel ?? view.provider ?? channels[0],
+    model: row?.id,
+  });
+  // The add form is in the address, so "Go to page" can open it from anywhere.
+  const dialog: Dialog | null = asked ?? (view.isAdding ? { kind: "alias", start: start() } : null);
   const removal = useRuleRemoval(settings.busy, settings.removeRule, settings.holders);
   const rows: { key: string; group: string }[] =
     (view.tab === "rules" ? items.rules : items.models) ?? [];
@@ -76,10 +82,6 @@ function useModelPage() {
     dialog !== null || removal.isOpen,
   );
   const { copy } = useClipboard({ announce: t("models.row.copied") });
-  const start = (row?: ModelRow): DialogStart => ({
-    channel: row?.channel ?? view.provider ?? channels[0],
-    model: row?.id,
-  });
   const remove = (key: string, rule: RuleRow) => {
     const stored = mark(key);
     void removal.ask(rule).then((isRemoved) => isRemoved && stored());
@@ -266,8 +268,11 @@ function ReadErrors({ settings, data, view }: { settings: ModelSettings; data: D
 }
 
 function Dialogs({ page }: { page: Page }) {
-  const { dialog, settings, setDialog } = page;
-  const onClose = () => setDialog(null);
+  const { dialog, settings, setDialog, view } = page;
+  const onClose = () => {
+    setDialog(null);
+    if (view.isAdding) view.setAdding(false);
+  };
   if (dialog?.kind === "alias")
     return (
       <AliasDialog
@@ -312,12 +317,7 @@ export default function Models() {
           onClick: () => setDialog({ kind: "exclude", start: start() }),
         },
       ]}
-      actions={
-        <AddButton
-          label={t("models.page.add")}
-          onClick={() => setDialog({ kind: "alias", start: start() })}
-        />
-      }
+      actions={<AddButton label={t("models.page.add")} onClick={() => view.setAdding(true)} />}
       toolbar={<Filters view={view} search={page.search} />}
       panel={
         open && {
