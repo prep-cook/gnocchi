@@ -110,6 +110,7 @@ export default {
     "app.list.anyStatus": "Any status",
     "app.list.chosen": "{field}: {value}",
     "app.list.clear": "Clear filters",
+    "app.list.add": "Add",
     "app.list.moreActions": "More actions",
     "app.unsaved.title": "Discard unsaved changes?",
     "app.unsaved.description": "Leaving the page drops them.",

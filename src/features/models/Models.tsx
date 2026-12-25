@@ -10,11 +10,10 @@
 //   view, not a tab strip (the side nav switches between Models and Payload rules).
 // - Phones keep the table with two columns (model with its family and status as a second line,
 //   and the row menu) instead of the template's card list: the rows stay one pattern.
-import { useRef, useState, type ReactNode, type RefObject } from "react";
-import { Button } from "@astryxdesign/core/Button";
-import { Icon } from "@astryxdesign/core/Icon";
+import { useRef, useState, type ReactNode } from "react";
 import { Text } from "@astryxdesign/core/Text";
 import { icons } from "../../components/icons.ts";
+import { AddButton } from "../../app/AddButton.tsx";
 import { PageFrame } from "../../app/PageFrame.tsx";
 import { useHashParams } from "../../app/useHashRoute.ts";
 import { ReadError } from "../../components/ReadError.tsx";
@@ -67,6 +66,12 @@ const allowRow = (row: ModelRow, excluded: string[]): RuleRow => ({
   confirmed: row.excludedBy ?? "",
 });
 
+const excludeAction = (onClick: () => void) => ({
+  label: t("models.page.exclude"),
+  icon: icons.exclude,
+  onClick,
+});
+
 export default function Models() {
   const p = useModelParams();
   const settings = useModelSettings();
@@ -92,11 +97,12 @@ export default function Models() {
       title={t("models.page.title")}
       width="full"
       meta={metaLine(p.view, data.models, data.rules)}
+      secondary={[excludeAction(() => setDialog({ kind: "exclude", start: start() }))]}
       actions={
-        <HeaderActions
-          addButton={addButton}
-          onExclude={() => setDialog({ kind: "exclude", start: start() })}
-          onAdd={() => setDialog({ kind: "alias", start: start() })}
+        <AddButton
+          ref={addButton}
+          label={t("models.page.add")}
+          onClick={() => setDialog({ kind: "alias", start: start() })}
         />
       }
       toolbar={
@@ -178,33 +184,6 @@ function ReadErrors({
           retry={data.retry}
         />
       )}
-    </>
-  );
-}
-
-function HeaderActions({
-  addButton,
-  onExclude,
-  onAdd,
-}: {
-  addButton: RefObject<HTMLButtonElement | null>;
-  onExclude: () => void;
-  onAdd: () => void;
-}) {
-  return (
-    <>
-      <Button
-        label={t("models.page.exclude")}
-        icon={<Icon icon={icons.exclude} />}
-        onClick={onExclude}
-      />
-      <Button
-        ref={addButton}
-        label={t("models.page.add")}
-        variant={roles.primaryAction.variant}
-        icon={<Icon icon={icons.add} />}
-        onClick={onAdd}
-      />
     </>
   );
 }

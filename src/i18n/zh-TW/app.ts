@@ -105,6 +105,7 @@ export default {
     "app.list.anyStatus": "任意狀態",
     "app.list.chosen": "{field}：{value}",
     "app.list.clear": "清除篩選",
+    "app.list.add": "新增",
     "app.list.moreActions": "更多操作",
     "app.unsaved.title": "捨棄未儲存的變更？",
     "app.unsaved.description": "離開頁面會遺失這些變更。",

@@ -1,6 +1,7 @@
 // The one frame every page renders in (DESIGN.md "Pages"), after the house style's PageFrame: Astryx Layout with the padding set once on it, so the
 // header and the content share one line and the h1 sits at the same place on every page; the
-// header holds the h1, one supporting line, the page's controls at the end (under the line when
+// header holds the h1, one supporting line, the page's controls at the end (on a phone the
+// primary one stays beside the title and the others go into a menu after it; under the line when
 // they do not fit beside the title), a long list's filter row and the route's tabs, which sit on
 // the header's divider; the body is a column of sections spaced by the section gap, ending with
 // the bottom padding, and stops at the content width.
@@ -24,8 +25,11 @@ import {
   type RefObject,
 } from "react";
 import * as stylex from "@stylexjs/stylex";
+import type { LucideIcon } from "lucide-react";
 import { useAppShellMobile } from "@astryxdesign/core/AppShell";
+import { Button } from "@astryxdesign/core/Button";
 import { useMediaQuery } from "@astryxdesign/core/hooks";
+import { Icon } from "@astryxdesign/core/Icon";
 import {
   HStack,
   Layout,
@@ -35,12 +39,15 @@ import {
   StackItem,
   VStack,
 } from "@astryxdesign/core/Layout";
+import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { ResizeHandle, useResizable } from "@astryxdesign/core/Resizable";
 import { Heading, Text } from "@astryxdesign/core/Text";
 import { t } from "../lib/i18n.ts";
 import { layout } from "../themes/site/layout.ts";
 import { roles } from "../themes/site/roles.ts";
 import { PageHostContext, type PageHost } from "./pageHost.ts";
+import { ShortLabelContext } from "./shortLabel.ts";
+import { twoLineWidth } from "./titleWidth.ts";
 
 const styles = stylex.create({
   // The controls keep the gap they had beside the title; the line sits right under the title.
@@ -50,6 +57,12 @@ const styles = stylex.create({
   },
   fullRow: {
     flexBasis: "100%",
+  },
+  // The title takes what the controls leave and wraps there, only at a space; its one-line width
+  // would push them to a row of their own.
+  titleBeside: {
+    flexBasis: 0,
+    wordBreak: "keep-all",
   },
   // Under the line, at the end, a card gap (`roles.gap.card`) below it. A flex container, so the
   // controls keep their own width for the measurement rather than taking the row's.
@@ -154,12 +167,17 @@ function EndPanel({ panel }: { panel: DetailPanel }) {
   );
 }
 
+/** A header control beside the primary action: a button, or on a phone a row of the menu. */
+type HeaderAction = { label: string; icon?: LucideIcon; href?: string; onClick?: () => void };
+
 type FrameProps = {
   title: string;
   /** The one supporting line under the h1. */
   meta?: ReactNode;
-  /** The page's controls, at most one of them primary. */
+  /** The page's primary action, or its one control that is no plain button. */
   actions?: ReactNode;
+  /** The other controls, before the primary action. */
+  secondary?: readonly HeaderAction[];
   /** DESIGN.md "Roles", content width: a reading page caps its content, a list or dashboard is full. */
   width?: "reading" | "full";
   panel?: DetailPanel;
@@ -191,19 +209,48 @@ type TitleRefs = {
   controls: RefObject<HTMLElement | null>;
 };
 
+/** Measures a part of the heading's text as on one line, however it is wrapped now. */
+const widthIn = (heading: HTMLElement) => (from: number, to: number) => {
+  const text = document.createTreeWalker(heading, NodeFilter.SHOW_TEXT).nextNode();
+  if (!text) return 0;
+  const part = document.createRange();
+  part.setStart(text, from);
+  part.setEnd(text, to);
+  return Array.from(part.getClientRects()).reduce((sum, rect) => sum + rect.width, 0);
+};
+
 /**
- * Whether the page's controls fit beside the h1's text in the title row. Only the title and the
- * controls are measured, never the line under the title, so data arriving cannot move them.
+ * Whether the page's controls fit beside the h1's text in the title row. On a phone the primary
+ * action shows its short label when they do not fit on one line, and the title may then take two.
+ * Only the title and the controls are measured, never the line under the title, so data arriving
+ * cannot move them.
  */
-function useControlsBeside(
+function useControlsFit(
   { row, heading, controls }: TitleRefs,
   hasControls: boolean,
   titleText: string,
+  isPhone: boolean,
 ) {
   const [beside, setBeside] = useState(true);
+  // The title the short label was chosen for: another one is measured with the full label first.
+  const [shortFor, setShortFor] = useState<string>();
+  const isShort = isPhone && shortFor === titleText;
+  const fullWidth = useRef(0);
   useLayoutEffect(() => {
     const measure = () => {
       if (!row.current || !heading.current || !controls.current) return;
+      const gap = parseFloat(getComputedStyle(row.current).columnGap) || 0;
+      const taken = gap + controls.current.getBoundingClientRect().width;
+      if (isPhone) {
+        const text = heading.current.textContent ?? "";
+        const widthOf = widthIn(heading.current);
+        const room = row.current.clientWidth;
+        if (!isShort) fullWidth.current = taken;
+        const isTight = widthOf(0, text.length) + fullWidth.current > room;
+        setShortFor(isTight ? titleText : undefined);
+        setBeside(twoLineWidth(text, widthOf) + taken <= room);
+        return;
+      }
       const text = document.createRange();
       text.selectNodeContents(heading.current);
       const title = text.getBoundingClientRect();
@@ -211,18 +258,24 @@ function useControlsBeside(
       // Its first line's box is the one-line height (a computed line-height may be "normal").
       const firstLine = text.getClientRects()[0];
       const oneLine = !firstLine || title.height < firstLine.height * 1.5;
-      const gap = parseFloat(getComputedStyle(row.current).columnGap) || 0;
-      const need = title.width + gap + controls.current.getBoundingClientRect().width;
-      setBeside(oneLine && need <= row.current.clientWidth);
+      setBeside(oneLine && title.width + taken <= row.current.clientWidth);
     };
     measure();
-    void document.fonts?.ready.then(measure);
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(measure);
-    for (const el of [row.current, heading.current, controls.current]) if (el) observer.observe(el);
-    return () => observer.disconnect();
-  }, [row, heading, controls, hasControls, titleText]);
-  return beside;
+    // Not once the label has changed: this `measure` would take the short label for the full one,
+    // and the two would swap without end.
+    let isOver = false;
+    void document.fonts?.ready.then(() => {
+      if (!isOver) measure();
+    });
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    for (const el of [row.current, heading.current, controls.current])
+      if (el) observer?.observe(el);
+    return () => {
+      isOver = true;
+      observer?.disconnect();
+    };
+  }, [row, heading, controls, hasControls, titleText, isPhone, isShort]);
+  return { beside, isShort };
 }
 
 /** The line under the title, held while a page's meta waits for its data, so nothing moves. */
@@ -238,10 +291,9 @@ function SupportingLine({ meta }: { meta: ReactNode }) {
 
 /**
  * The h1 with the controls at the end of its row, and its line under that row. Controls that do
- * not fit beside the title (a phone with two labelled buttons) take their own row under the line
- * as one group, rather than splitting the title from its line. One wrapping row holds all three
- * and only the controls' placement changes, so they stay mounted (an open menu or confirmation
- * survives the switch).
+ * not fit beside the title take their own row under the line as one group, rather than splitting
+ * the title from its line. One wrapping row holds all three and only the controls' placement
+ * changes, so they stay mounted (an open menu or confirmation survives the switch).
  */
 function TitleRows({
   heading,
@@ -249,6 +301,7 @@ function TitleRows({
   titleText,
   meta,
   controls,
+  isPhone,
 }: {
   heading: RefObject<HTMLHeadingElement | null>;
   /** The h1, holding `heading`. */
@@ -256,13 +309,21 @@ function TitleRows({
   titleText: string;
   meta: ReactNode;
   controls: ReactNode;
+  isPhone: boolean;
 }) {
   const row = useRef<HTMLElement>(null);
   const controlsRef = useRef<HTMLElement>(null);
-  const beside = useControlsBeside({ row, heading, controls: controlsRef }, !!controls, titleText);
+  const { beside, isShort } = useControlsFit(
+    { row, heading, controls: controlsRef },
+    !!controls,
+    titleText,
+    isPhone,
+  );
   return (
     <HStack ref={row} vAlign="start" wrap="wrap" xstyle={styles.titleRows}>
-      <StackItem size="fill">{title}</StackItem>
+      <StackItem size="fill" xstyle={isPhone && beside ? styles.titleBeside : undefined}>
+        {title}
+      </StackItem>
       {controls && (
         <StackItem size="static" xstyle={beside ? undefined : styles.controlsBelow}>
           {/* Measured at its full width beside the title; on its own row it may wrap. */}
@@ -273,7 +334,7 @@ function TitleRows({
             hAlign="end"
             wrap={beside ? "nowrap" : "wrap"}
           >
-            {controls}
+            <ShortLabelContext value={isShort}>{controls}</ShortLabelContext>
           </HStack>
         </StackItem>
       )}
@@ -284,20 +345,64 @@ function TitleRows({
   );
 }
 
+type ControlsProps = Pick<FrameProps, "actions"> & {
+  secondary: readonly HeaderAction[];
+  isPhone: boolean;
+};
+
+/** The secondary controls as buttons before the primary one, or on a phone as a menu after it. */
+function Controls({ actions, secondary, isPhone }: ControlsProps) {
+  if (!isPhone)
+    return (
+      <>
+        {secondary.map(({ icon, ...action }) => (
+          <Button
+            key={action.label}
+            variant="secondary"
+            icon={icon && <Icon icon={icon} />}
+            {...action}
+          />
+        ))}
+        {actions}
+      </>
+    );
+  return (
+    <>
+      {actions}
+      {secondary.length > 0 && (
+        <MoreMenu
+          label={t("app.list.moreActions")}
+          variant="secondary"
+          alignment="end"
+          items={[...secondary]}
+        />
+      )}
+    </>
+  );
+}
+
+type HeaderProps = Pick<FrameProps, "title" | "meta" | "actions" | "secondary" | "toolbar"> & {
+  host: PageHost | null;
+  isPhone: boolean;
+};
+
 /** The title rows, then the filter row and the route's tabs. */
 function FrameHeader({
   title,
   meta,
   actions,
+  secondary = [],
   toolbar,
   host,
-}: Pick<FrameProps, "title" | "meta" | "actions" | "toolbar"> & { host: PageHost | null }) {
+  isPhone,
+}: HeaderProps) {
   const tab = host?.kind === "tab" ? host : null;
   const heading = useRef<HTMLHeadingElement>(null);
-  const controls = (tab?.actions || actions) && (
+  const titleText = tab?.title ?? title;
+  const controls = (tab?.actions || actions || secondary.length > 0) && (
     <>
       {tab?.actions}
-      {actions}
+      <Controls actions={actions} secondary={secondary} isPhone={isPhone} />
     </>
   );
   return (
@@ -307,12 +412,13 @@ function FrameHeader({
           heading={heading}
           title={
             <Heading ref={heading} level={roles.heading.page}>
-              {tab?.title ?? title}
+              {titleText}
             </Heading>
           }
-          titleText={tab?.title ?? title}
+          titleText={titleText}
           meta={meta}
           controls={controls}
+          isPhone={isPhone}
         />
         {toolbar}
         {tab?.tabs}
@@ -335,7 +441,7 @@ export function PageFrame(props: FrameProps) {
         padding={isPhone ? roles.page.phonePadding : roles.page.padding}
         defaultHasDividers
         end={panel && !isMobile ? <EndPanel panel={panel} /> : undefined}
-        header={<FrameHeader {...props} host={host} />}
+        header={<FrameHeader {...props} host={host} isPhone={isPhone} />}
         content={
           <LayoutContent>
             <VStack
