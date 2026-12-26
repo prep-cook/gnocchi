@@ -7,6 +7,7 @@ import {
   matchesQuery,
   modelRows,
   modelStepOf,
+  readAliases,
   readList,
   retarget,
   ruleRows,
@@ -28,6 +29,9 @@ test("readList reads a stored null and a missing key as the empty list", () => {
   assert.deepEqual(readList(config, "excluded-models", "claude"), []);
   assert.deepEqual(readList({ oauth: null }, "model-alias", "claude"), []);
   assert.deepEqual(readList({}, "model-alias", "claude"), []);
+  assert.deepEqual(readAliases(config, "codex"), [{ name: "a", alias: "b" }]);
+  const gemini = { oauth: { "model-alias": { gemini: [{ name: "a", alias: "b" }] } } };
+  assert.deepEqual(readAliases(gemini, "gemini"), []);
 });
 
 test("aliasProblems follows the server: required, same as upstream, taken, all ignoring case", () => {
@@ -116,6 +120,9 @@ test("an alias is offered for the families that have a signed-in account", () =>
   assert.equal(aliasStart({ channel: "claude", model: "m" }, only), "claude");
   assert.equal(aliasStart({ channel: "claude" }, undefined), "claude");
   assert.equal(aliasStart({ channel: "claude" }, new Set()), "claude");
+  // Keys alone serve `gemini`: it takes no alias, whatever signed in.
+  assert.equal(aliasStart({ channel: "gemini" }, new Set(["gemini", "codex"])), "codex");
+  assert.equal(aliasStart({ channel: "gemini" }, undefined), "claude");
 });
 
 test("an API key stored as an account file is not a signed-in account", () => {

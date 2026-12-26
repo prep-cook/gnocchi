@@ -4,6 +4,7 @@ import type { Config } from "../../lib/api/config.ts";
 import { absent } from "../../lib/configPath.ts";
 import type { Entry } from "../../lib/providerGroups.ts";
 import {
+  canExclude,
   coverage,
   excludedPatterns,
   exclusionChanges,
@@ -121,6 +122,30 @@ test("an empty list of the accounts is a condition the server can meet", () => {
   const empty = { ...config(), oauth: { "excluded-models": null } } as unknown as Config;
   const [accounts] = exclusionChanges(empty, "claude", "mine", "allowed");
   assert.deepEqual(accounts, { path: "oauth/excluded-models", before: null, next: null });
+});
+
+test("keys exclude for `gemini` and accounts for `aistudio`, each in its own place", () => {
+  const stored: Config = {
+    oauth: { "excluded-models": { aistudio: ["old"] } },
+    "api-keys": { gemini: [{ "@id": "g", keys: [{ "@id": "k" }] }] },
+  };
+  const paths = (channel: "gemini" | "aistudio") =>
+    exclusionChanges(stored, channel, "flash", "excluded").map((c) => c.path);
+  assert.deepEqual(paths("gemini"), [
+    "api-keys/gemini",
+    "api-keys/interactions",
+    "api-keys/openai-compatibility",
+  ]);
+  assert.deepEqual(paths("aistudio"), [
+    "oauth/excluded-models/aistudio",
+    "api-keys/openai-compatibility",
+  ]);
+  assert.deepEqual(excludedPatterns(stored, "gemini"), []);
+  assert.equal(isExcluded(stored, "aistudio", "old"), true);
+  assert.equal(canExclude(stored, "gemini"), true);
+  assert.equal(canExclude({}, "gemini"), false);
+  assert.equal(canExclude({}, "aistudio"), true);
+  assert.equal(isExcluded({}, "gemini", "flash"), false);
 });
 
 test("a pattern counts as listed only when it is the same text", () => {

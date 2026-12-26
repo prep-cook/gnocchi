@@ -10,9 +10,9 @@ import {
   type Group,
   type Key,
 } from "../../lib/providerGroups.ts";
-import { configPath, readList, wildcard, type Channel } from "./modelConfig.ts";
+import { configPath, hasAccountRules, readList, wildcard, type Channel } from "./modelConfig.ts";
 
-/** The key families that serve each channel's models. AI Studio issues the Gemini API keys. */
+/** The key families that serve each channel's models. */
 export const keyFamiliesOf: Record<Channel, readonly Family[]> = {
   claude: ["claude"],
   codex: ["codex"],
@@ -21,7 +21,8 @@ export const keyFamiliesOf: Record<Channel, readonly Family[]> = {
   xai: ["xai"],
   meta: ["meta"],
   vertex: ["vertex"],
-  aistudio: ["gemini", "interactions"],
+  gemini: ["gemini", "interactions"],
+  aistudio: [],
 };
 
 /** The family without exclusions. */
@@ -64,8 +65,13 @@ function sourcesOf(config: Config, channel: Channel): Source[] {
       }),
     ),
   );
+  if (!hasAccountRules(channel)) return keys;
   return [{ patterns: readList<string>(config, "excluded-models", channel) }, ...keys];
 }
+
+/** Whether there is a list to write an exclusion to: the accounts', or a key group's. */
+export const canExclude = (config: Config, channel: Channel) =>
+  hasAccountRules(channel) || groupsIn(config, channel).some(([, groups]) => groups.length > 0);
 
 /** Every pattern excluded somewhere for the channel, in the order the places list them. */
 export function excludedPatterns(config: Config, channel: Channel): string[] {
@@ -79,8 +85,11 @@ export function excludedPatterns(config: Config, channel: Channel): string[] {
 }
 
 /** True when the accounts and every key already exclude `pattern`, so nothing is left to write. */
-export const isExcluded = (config: Config, channel: Channel, pattern: string) =>
-  sourcesOf(config, channel).every(({ patterns }) => patterns.includes(pattern));
+export function isExcluded(config: Config, channel: Channel, pattern: string) {
+  const sources = sourcesOf(config, channel);
+  // Keys that are all switched off exclude nothing; their group's list may still be written.
+  return sources.length > 0 && sources.every(({ patterns }) => patterns.includes(pattern));
+}
 
 /** Whether the model is hidden from the accounts and every key, from some of them, or none. */
 export function coverage(config: Config, channel: Channel, id: string): "all" | "some" | "none" {
@@ -130,6 +139,22 @@ function unchanged(config: Config, path: string): Part {
   return { path: at, before, next: before };
 }
 
+/** What a write of the channel's exclusions is named by where it does not say itself. */
+export const exclusionPath = (channel: Channel) =>
+  hasAccountRules(channel)
+    ? configPath("excluded-models", channel)
+    : `api-keys/${keyFamiliesOf[channel][0]}`;
+
+/** The accounts' part of the write. */
+function accountsPart(config: Config, channel: Channel, pattern: string, edit: Edit): Part {
+  const path = configPath("excluded-models", channel);
+  const list = readList<string>(config, "excluded-models", channel);
+  const next = edit(list, pattern);
+  return next === list
+    ? unchanged(config, path)
+    : { path, before: storedValue(config, path), next };
+}
+
 /**
  * The writes that exclude `pattern` for the channel, or allow it again, in every place at once. A
  * place that needs no change is written as it is, so the server refuses when it changed meanwhile.
@@ -142,18 +167,14 @@ export function exclusionChanges(
   to: "excluded" | "allowed",
 ): Part[] {
   const edit: Edit = to === "excluded" ? added : removed;
-  const path = configPath("excluded-models", channel);
-  const list = readList<string>(config, "excluded-models", channel);
-  const next = edit(list, pattern);
-  const accounts =
-    next === list ? unchanged(config, path) : { path, before: storedValue(config, path), next };
+  const accounts = hasAccountRules(channel) ? [accountsPart(config, channel, pattern, edit)] : [];
   const keys = groupsIn(config, channel).map(([family, groups]) => {
     const edited = groups.map((group) => editGroup(group, pattern, edit));
     const at = `api-keys/${family}`;
     if (edited.every((group, i) => group === groups[i])) return unchanged(config, at);
     return { path: at, before: storedValue(config, at), next: edited };
   });
-  const parts = [accounts, ...keys];
+  const parts = [...accounts, ...keys];
   if (parts.every((part) => part.next === part.before)) return [];
   // What is said to be excluded also depends on the groups that cannot exclude it.
   return to === "excluded" ? [...parts, unchanged(config, `api-keys/${COMPATIBLE}`)] : parts;

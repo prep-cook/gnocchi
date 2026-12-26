@@ -73,6 +73,9 @@ export default {
     "models.exclude.placeholder": "*-preview",
     "models.exclude.required": "Enter a model or pattern.",
     "models.exclude.duplicate": "That pattern is already excluded.",
+    "models.exclude.noKey": "No API key",
+    "models.exclude.noKeyRule":
+      "This provider has no API key, so there is nothing to exclude from.",
     "models.exclude.submit": "Exclude",
     "models.exclude.added": "{model} excluded.",
     "models.exclude.addedPartly": "{model} partly excluded. Still served by {groups}.",

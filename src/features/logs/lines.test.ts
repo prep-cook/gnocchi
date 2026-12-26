@@ -75,9 +75,33 @@ test("append: an empty page keeps the same tail unless the cursor moved", () => 
   assert.equal(appendPage(tail, page([], "c2")).cursor, "c2");
 });
 
-test("shown: management calls only when asked for; the filter ignores case", () => {
-  const lines = ["GET /admin/v0/logs", "POST /v1/messages", "upstream Error 502"].map((t, i) =>
-    parseLine(t, i),
+/** An access line as the server writes it. */
+const access = (method: string, path: string) =>
+  `[2026-11-08 12:00:01] [--------] [info ] [api.rs:360] 200 |  1ms |  127.0.0.1 | ${method.padEnd(7)} "${path}"`;
+
+test("shown: the dashboard's own requests only when asked for, by the request's path", () => {
+  const own = [
+    access("GET", "/admin/v0/logs"),
+    access("GET", "/management.html"),
+    access("GET", "/assets/index-a1b2.js"),
+    access("GET", "/fonts/figtree.woff2"),
+    access("GET", "/favicon.svg"),
+    access("GET", "/favicon.ico"),
+    "200 | 1.2ms | 127.0.0.1 | GET /admin/v0/credentials",
+  ];
+  const others = [
+    access("POST", "/v1/messages"),
+    access("GET", "/v1/files/assets/a"),
+    access("GET", "/administrator"),
+    "[2026-11-08 12:00:02] [--------] [warn ] upstream https://relay.example.invalid/admin/x refused",
+  ];
+  const lines = [...own, ...others].map(parseLine);
+  assert.deepEqual(texts(shownLines(lines, "", false)), others);
+});
+
+test("shown: everything when asked for; the filter ignores case", () => {
+  const lines = [access("GET", "/admin/v0/logs"), "POST /v1/messages", "upstream Error 502"].map(
+    parseLine,
   );
   assert.deepEqual(texts(shownLines(lines, "", false)), [
     "POST /v1/messages",

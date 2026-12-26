@@ -71,6 +71,8 @@ export default {
     "models.exclude.placeholder": "*-preview",
     "models.exclude.required": "请输入模型或模式。",
     "models.exclude.duplicate": "该模式已被排除。",
+    "models.exclude.noKey": "没有 API 密钥",
+    "models.exclude.noKeyRule": "此供应商没有 API 密钥，没有可排除模型的对象。",
     "models.exclude.submit": "排除",
     "models.exclude.added": "已排除 {model}",
     "models.exclude.addedPartly": "已排除部分来源的 {model}。仍提供此模型：{groups}",

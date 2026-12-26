@@ -16,7 +16,7 @@ export type ClientKeySpec = {
   key: string;
   disabled?: boolean;
   "expires-at"?: string;
-  limit?: { tokens: number; reset?: Reset };
+  limit?: { tokens: number; reset: Reset };
 };
 
 /** Where one key stands: what it used of its limit, and whether the server serves it. */

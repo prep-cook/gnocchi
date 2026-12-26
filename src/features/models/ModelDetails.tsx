@@ -12,11 +12,17 @@ import { label } from "../../lib/credentials.ts";
 import { accountsHref } from "../../lib/accountRows.ts";
 import { t } from "../../lib/i18n.ts";
 import { roles } from "../../themes/site/roles.ts";
-import { isChannel, modelStepOf, stateOf, type Down, type ModelRow } from "./modelConfig.ts";
-import { providerHref } from "./serving.ts";
+import {
+  hasAccountRules,
+  isChannel,
+  modelStepOf,
+  stateOf,
+  type Down,
+  type ModelRow,
+} from "./modelConfig.ts";
 import { detailReasonOf } from "./words.ts";
 
-const nextSteps: Record<Down["to"], { label: () => string; icon: IconProps["icon"] }> = {
+const nextSteps: Record<Required<Down>["to"], { label: () => string; icon: IconProps["icon"] }> = {
   why: { label: () => t("models.details.why"), icon: icons.info },
   connect: { label: () => t("models.details.connect"), icon: icons.signIn },
   addKey: { label: () => t("models.details.addKey"), icon: icons.keys },
@@ -67,14 +73,14 @@ export function ModelDetails({
             icon={<Icon icon={isCopied ? "check" : "copy"} size="sm" />}
             onClick={() => void copy(row.id)}
           />
-          {!groupName && (
+          {isChannel(channel) && hasAccountRules(channel) && (
             <Button
               label={t("models.row.addAlias")}
               icon={<Icon icon={icons.add} size="sm" />}
               onClick={onAlias}
             />
           )}
-          {next && (
+          {next?.to && (
             <Button
               label={nextSteps[next.to].label()}
               icon={<Icon icon={nextSteps[next.to].icon} size="sm" />}
@@ -86,10 +92,7 @@ export function ModelDetails({
       facts={[
         [
           t("models.col.family"),
-          <Link
-            key="family"
-            href={isChannel(channel) ? providerHref(channel) : accountsHref({ provider: channel })}
-          >
+          <Link key="family" href={accountsHref({ provider: channel })}>
             {groupName ?? label(channel)}
           </Link>,
         ],

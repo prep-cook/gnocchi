@@ -69,14 +69,19 @@ test("a write keeps what the form does not hold, and an untouched form changes n
     key: "$secret",
     disabled: true,
     "expires-at": iso(at(20, 8)),
-    limit: { tokens: 9, window: "x" },
+    limit: { tokens: 9, reset: "week" as const, window: "x" },
     note: "kept",
   };
   assert.deepEqual(specOf(stored, draftOf(stored), now), stored);
   const moved = specOf(stored, { ...draftOf(stored), tokens: 10, date: "2027-01-25" }, now);
-  assert.deepEqual(moved.limit, { tokens: 10, window: "x" });
+  assert.deepEqual(moved.limit, { tokens: 10, reset: "week", window: "x" });
   assert.equal(dayOf(moved["expires-at"] ?? ""), "2027-01-25");
   assert.deepEqual(specOf(stored, none, now), { key: "$secret", disabled: true, note: "kept" });
+});
+
+test("a limit that never resets is written with its period, which the server requires", () => {
+  const spec = specOf({ key: "k" }, { ...none, tokens: 500 }, now);
+  assert.deepEqual(spec.limit, { tokens: 500, reset: "never" });
 });
 
 test("a period set back to never is written over the stored one", () => {
@@ -86,7 +91,7 @@ test("a period set back to never is written over the stored one", () => {
 });
 
 test("the switch writes disabled and takes it away again", () => {
-  const spec = { key: "k", limit: { tokens: 1 } };
+  const spec = { key: "k", limit: { tokens: 1, reset: "never" as const } };
   assert.deepEqual(switched(spec, false), { ...spec, disabled: true });
   assert.deepEqual(switched({ ...spec, disabled: true }, true), spec);
 });

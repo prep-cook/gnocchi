@@ -13,8 +13,10 @@ import { absent } from "../../lib/configPath.ts";
 import { list, t } from "../../lib/i18n.ts";
 import { entriesOf } from "../../lib/providerGroups.ts";
 import {
+  canExclude,
   excludedPatterns,
   exclusionChanges,
+  exclusionPath,
   holders,
   isExcluded,
   refusedPart,
@@ -22,7 +24,7 @@ import {
 } from "./exclusions.ts";
 import {
   configPath,
-  readList,
+  readAliases,
   signedIn,
   type Alias,
   type Channel,
@@ -59,7 +61,7 @@ export function useModelSettings() {
   const write = useConfigWrite(action);
   const apply = useConfigChanges(action);
   const data = config.data;
-  const aliases = (channel: Channel) => data && readList<Alias>(data, "model-alias", channel);
+  const aliases = (channel: Channel) => data && readAliases(data, channel);
   const excluded = (channel: Channel) => data && excludedPatterns(data, channel);
   const entries = () => {
     const unnamed = (n: number) => t("providers.group.unnamed", { n });
@@ -76,7 +78,7 @@ export function useModelSettings() {
     return apply(
       () => {
         const changes = exclusionChanges(data, channel, pattern, to);
-        if (!changes.length) throw new ConfigChangedError(configPath("excluded-models", channel));
+        if (!changes.length) throw new ConfigChangedError(exclusionPath(channel));
         return changes.map((change) => ({ ...change, unset: absent }));
       },
       done,
@@ -100,6 +102,7 @@ export function useModelSettings() {
       return write(path, [...stored, alias], done, undefined, true);
     },
     isExcluded: (channel: Channel, pattern: string) => !!data && isExcluded(data, channel, pattern),
+    canExclude: (channel: Channel) => !data || canExclude(data, channel),
     /** The OpenAI-compatible groups an exclusion of `pattern` does not reach. */
     stillServing: (pattern: string) => stillServing(entries(), pattern),
     /** The names of the groups and keys that lose the rule when it is allowed again. */

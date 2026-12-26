@@ -55,7 +55,7 @@ const thousand = async ({ open }) => {
   const total = Number(counted.match(/\/ (\d+)/)[1]);
   // What the card has not drawn is selected and not shown.
   const hidden = total - (await rowsOf(claude).count());
-  await shows(page, `${total - 1} accounts and 1 API key selected, ${hidden} not shown`);
+  await shows(page, `${total - 1} accounts and 1 key group selected, ${hidden} not shown`);
 };
 
 /** The accounts with two models of Claude's first ready one cooling for an hour. */

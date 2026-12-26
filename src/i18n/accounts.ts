@@ -35,7 +35,7 @@ export default {
     "accounts.batch.selected":
       "{what} selected{hidden, plural, =0 {} other {, {hidden, number} not shown}}",
     "accounts.count.accounts": "{count, plural, one {# account} other {# accounts}}",
-    "accounts.count.keys": "{count, plural, one {# API key} other {# API keys}}",
+    "accounts.count.keys": "{count, plural, one {# key group} other {# key groups}}",
     "accounts.count.both": "{first} and {second}",
     "accounts.batch.clear": "Clear selection",
     "accounts.batch.enabled": "{count, plural, one {# account enabled} other {# accounts enabled}}",
@@ -45,13 +45,13 @@ export default {
       "Tokens refreshed for {count, plural, one {# file} other {# files}}",
     "accounts.batch.deleted": "{count, plural, one {# file deleted} other {# files deleted}}",
     "accounts.batch.keysEnabled":
-      "{count, plural, one {# API key enabled} other {# API keys enabled}}",
+      "{count, plural, one {# key group enabled} other {# key groups enabled}}",
     "accounts.batch.keysDisabled":
-      "{count, plural, one {# API key disabled} other {# API keys disabled}}",
+      "{count, plural, one {# key group disabled} other {# key groups disabled}}",
     "accounts.batch.keysDeleted":
-      "{count, plural, one {# API key deleted} other {# API keys deleted}}",
+      "{count, plural, one {# key group deleted} other {# key groups deleted}}",
     "accounts.batch.doneBoth": "{first}, {second}",
-    "accounts.batch.undoKeys": "Undo for API keys",
+    "accounts.batch.undoKeys": "Undo for key groups",
     "accounts.batch.allFailed": "{count, number} failed: {names}",
     "accounts.batch.partial": "{done}. {count} failed: {names}",
     "accounts.batch.failedWhy": "{name} ({why})",
@@ -64,7 +64,7 @@ export default {
     "accounts.confirm.deleteFiles":
       "{count, plural, one {Its file is} other {Their files are}} removed from the server: {files}.{hidden, plural, =0 {} one { # account is not shown in the list.} other { # accounts are not shown in the list.}}",
     "accounts.confirm.deleteKeys":
-      "Removed from the configuration with every key they hold: {names}. This cannot be undone.{hidden, plural, =0 {} one { # API key is not shown in the list.} other { # API keys are not shown in the list.}}",
+      "Removed from the configuration with every key they hold: {names}. This cannot be undone.{hidden, plural, =0 {} one { # key group is not shown in the list.} other { # key groups are not shown in the list.}}",
     "accounts.confirm.moreKeys": "{count, number} more",
     "accounts.confirm.both": "{first} {second}",
     "accounts.confirm.fileWith": "{file} ({names})",

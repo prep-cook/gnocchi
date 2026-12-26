@@ -63,6 +63,7 @@ export default {
     "logs.request.line": "日志内容",
     "logs.request.title": "请求日志",
     "logs.request.what": "请求日志",
+    "logs.request.notKept": "此服务器不保存请求记录",
     "logs.request.download": "下载日志",
     "logs.request.cut": "失败响应仅显示前 {size} kB。",
     "logs.request.failure": "失败响应",

@@ -55,8 +55,8 @@ test("the cases scenario serves every state and does not change", async () => {
     assert.deepEqual(await idsOf("meta"), ["muse-spark"]);
     assert.ok(!providers.includes("meta"));
     assert.deepEqual(keys.meta ?? [], []);
-    // Not listed by any key: AI Studio has keys, but this model is in no key's list, and no provider
-    // with an account has it.
+    // Only AI Studio's catalog has this model: no key lists it, and no provider with an account
+    // has it.
     const lite = "gemini-2.5-flash-lite";
     assert.ok((await idsOf("aistudio")).includes(lite));
     assert.ok(!providers.includes("aistudio"));
@@ -119,6 +119,29 @@ test("the mock has a client key in every state, by default too", async () => {
       new Set(["ready", "limit_reached", "expired", "disabled"]),
     );
     assert.ok(client_keys.some((key) => key.resets_at));
+  } finally {
+    child.kill();
+    await once(child, "exit");
+  }
+});
+
+test("the mock refuses a token limit the server would not store", async () => {
+  const { child, base } = await startMock();
+  try {
+    const { headers } = await reader(base)("config/effective");
+    const put = async (limit) => {
+      const spec = { key: "sk-limit-0123456789", limit };
+      const answer = await fetch(`${base}/admin/v0/config/apply?dry_run=true`, {
+        method: "POST",
+        headers: { Authorization: "Bearer mock", "If-Match": headers.get("etag") },
+        body: JSON.stringify({ ops: [{ op: "put", kind: "client-key", id: "limited", spec }] }),
+      });
+      return [answer.status, (await answer.json()).errors?.[0].pointer];
+    };
+    assert.deepEqual(await put({ tokens: 5, reset: "never" }), [200, undefined]);
+    assert.deepEqual(await put({ tokens: 5 }), [422, "/limit/reset"]);
+    assert.deepEqual(await put({ tokens: 0, reset: "never" }), [422, "/limit/tokens"]);
+    assert.deepEqual(await put({ tokens: 1.5, reset: "never" }), [422, "/limit/tokens"]);
   } finally {
     child.kill();
     await once(child, "exit");
