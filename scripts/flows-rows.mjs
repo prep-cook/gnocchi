@@ -96,6 +96,16 @@ export const rowFlows = Object.fromEntries(
       found.push(...(await measure(page, "accounts with details")));
       assert.deepEqual(found, []);
     },
+    async "a phone's list of models marks the provider of each"({ open }) {
+      const page = await open("models", { phone: true });
+      await measure(page, "models");
+      const unmarked = await page.locator("[role=main] tbody tr").evaluateAll((trs) =>
+        trs
+          .filter((tr) => tr.cells.length > 1 && !tr.querySelector("[role=img][aria-label]"))
+          .map((tr) => tr.textContent),
+      );
+      assert.deepEqual(unmarked, []);
+    },
     async "the client keys' rows have one height at 1440, 390 and 320 px"({ open }) {
       // One key of each state, one of them without a name.
       const page = await open("clients");

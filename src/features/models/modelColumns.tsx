@@ -1,7 +1,7 @@
 import { useEffect, useRef, type MouseEvent } from "react";
 import type { DropdownMenuOption } from "@astryxdesign/core/DropdownMenu";
 import { Icon } from "@astryxdesign/core/Icon";
-import { HStack, VStack } from "@astryxdesign/core/Layout";
+import { HStack, StackItem, VStack } from "@astryxdesign/core/Layout";
 import { Link } from "@astryxdesign/core/Link";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -144,6 +144,7 @@ function menuItems(row: ModelRow, actions: ModelActions): DropdownMenuOption[] {
 
 export function modelColumns(
   isNarrow: boolean,
+  isPhone: boolean,
   openKey: string | undefined,
   actions: ModelActions,
   bind: (key: string) => (el: HTMLButtonElement | null) => void,
@@ -194,7 +195,21 @@ export function modelColumns(
     isNarrow ? layout.columns.menu : layout.columns.modelActions,
   );
   const model = { key: "id", header: t("models.col.model") };
-  if (isNarrow) return [{ ...model, width: proportional(1), renderCell: nameCell }, last];
+  // A phone has no column for the provider, and two providers can serve the same model.
+  const markedCell = (row: ModelItem) => (
+    <HStack gap={2} vAlign="center" width="100%">
+      <Icon
+        icon={providerIcon(row.channel)}
+        size="sm"
+        label={row.groupName ?? label(row.channel)}
+      />
+      <StackItem size="fill">{nameCell(row)}</StackItem>
+    </HStack>
+  );
+  if (isNarrow) {
+    const renderCell = isPhone ? markedCell : nameCell;
+    return [{ ...model, width: proportional(1), renderCell }, last];
+  }
   return [
     { ...model, width: proportional(2), renderCell: nameCell },
     {

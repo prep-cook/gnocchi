@@ -237,12 +237,12 @@ function Tables({ page }: { page: Page }) {
   const limit = page.view.tab === "rules" ? layout.rulesNarrowBelow : layout.modelsNarrowBelow;
   return (
     <VStack ref={ref}>
-      <Rows page={page} isNarrow={isPhone || (width > 0 && width < limit)} />
+      <Rows page={page} isNarrow={isPhone || (width > 0 && width < limit)} isPhone={isPhone} />
     </VStack>
   );
 }
 
-function Rows({ page, isNarrow }: { page: Page; isNarrow: boolean }) {
+function Rows({ page, isNarrow, isPhone }: { page: Page; isNarrow: boolean; isPhone: boolean }) {
   const { view, data, items, actions } = page;
   if (view.tab === "rules")
     return (
@@ -260,7 +260,7 @@ function Rows({ page, isNarrow }: { page: Page; isNarrow: boolean }) {
     <Listing
       page={page}
       rows={items.models}
-      columns={modelColumns(isNarrow, page.open?.key, actions, page.bind)}
+      columns={modelColumns(isNarrow, isPhone, page.open?.key, actions, page.bind)}
       what={t("models.tab.models")}
       lines={1}
       empty={data.failed.length ? undefined : t("models.empty.catalog")}
