@@ -6,7 +6,7 @@ This file decides the commands, numbers, gates and exceptions. Rules live in `AG
 
 | Tier | Command | Runs |
 | --- | --- | --- |
-| Merge gate | `npm ci`; `npm run check`; `npm run package` twice, comparing the two archives | `.github/workflows/ci.yml`, on pull requests and `master` |
+| Merge gate | `npm ci`; `npm run check`; `npm run package` twice, comparing the two archives. In a job of its own: `npm run build`; `node scripts/flows-check.mjs` | `.github/workflows/ci.yml`, on pull requests and `master` |
 | Release | `git push origin v<version>` | `.github/workflows/release.yml`: the merge gate, a GitHub prerelease (alpha versions only) with the archive and its sha256, and an attestation |
 
 Before every release, run the performance harness (`tools/perf/README.md`) and compare its measurements with the baseline below. It is a measurement, not a gate: exit 0 shows that it completed, not that the performance is acceptable.

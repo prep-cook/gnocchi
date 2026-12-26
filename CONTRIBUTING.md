@@ -15,7 +15,7 @@ npm ci
 npm run check
 ```
 
-`npm run check` runs the type, lint, API, translation, style, unused-code, test, build, Astryx and bundle size gates. CI runs it, then `npm run package` twice and compares the two archives. [README.md](README.md) shows how to run the dashboard against the mock server.
+`npm run check` runs the type, lint, API, translation, style, unused-code, test, build, Astryx and bundle size gates. CI runs it, then `npm run package` twice and compares the two archives. A second CI job builds and runs the browser flows, `node scripts/flows-check.mjs`. [README.md](README.md) shows how to run the dashboard against the mock server.
 
 Tests use the mock server or a disposable server with fake credentials. Do not point a test at a real provider, and do not use a real account or key.
 

@@ -9,17 +9,18 @@ import { Spinner } from "@astryxdesign/core/Spinner";
 import { Theme } from "@astryxdesign/core/theme";
 import { ToastViewport } from "@astryxdesign/core/Toast";
 import { passkeysWorkHere } from "../lib/api/passkeys.ts";
-import { setLocale as selectLocale, t, type Locale } from "../lib/i18n.ts";
+import { localeName, setLocale as selectLocale, t, type Locale } from "../lib/i18n.ts";
+import { notify } from "../lib/notify.ts";
 import { hasPasskeys } from "../lib/passkey.ts";
 import { siteTheme } from "../themes/site/index.ts";
 import { ToastBridge } from "./Notices.tsx";
 import {
-  astryxMessages,
   initialLocale,
   initialMode,
   PreferencesContext,
   storeLocale,
   storeMode,
+  switchMessages,
   type ThemeMode,
 } from "./preferences.ts";
 import { loadedSignedIn, loadSignedIn, PageLoadError, preloadSignedIn } from "./chunks.ts";
@@ -122,12 +123,18 @@ export function App({ messages: initialMessages }: { messages: ProviderMessagesB
     },
     setLocale(next: Locale) {
       wantedLocale.current = next;
-      void astryxMessages(next).then((loaded) => {
-        if (wantedLocale.current !== next) return;
-        setMessages((m) => ({ ...m, ...loaded }));
-        setLocale(next);
-        storeLocale(next);
-      });
+      void switchMessages(next).then(
+        (loaded) => {
+          if (wantedLocale.current !== next) return;
+          setMessages((m) => ({ ...m, ...loaded }));
+          setLocale(next);
+          storeLocale(next);
+        },
+        () => {
+          if (wantedLocale.current !== next) return;
+          notify("error", t("app.read.failed", { what: localeName(next) }));
+        },
+      );
     },
   };
 

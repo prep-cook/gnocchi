@@ -92,41 +92,45 @@ export function ErrorLogs({
 }) {
   const files = useErrorLogs(true);
   const columns = columnsOf(isPhone, hrefOf, useDownload());
-  if (files.isError)
-    return (
-      <ReadError
-        error={files.error}
-        what={t("logs.errors.what")}
-        retry={() => void files.refetch()}
-      />
-    );
-  if (!files.data)
-    return (
-      <LoadingTable
-        label={t("app.read.loading", { what: t("logs.errors.what") })}
-        columns={columns}
-        lines={isPhone ? 2 : 1}
-      />
-    );
-  if (!files.data.length)
-    return (
-      <EmptyState
-        icon={<Icon icon={icons.failed} size="lg" />}
-        title={t("logs.errors.empty")}
-        headingLevel={roles.heading.section}
-      />
-    );
-  const shown = filesMatching(files.data, term);
-  if (!shown.length) return <NoMatch title={t("logs.empty.noMatch")} onClear={onClear} />;
+  const kept = files.data?.length;
+  const shown = filesMatching(files.data ?? [], term);
   return (
-    <Table<ErrorLogFile>
-      data={shown}
-      columns={columns}
-      idKey="name"
-      density={roles.table.density}
-      dividers="rows"
-      textOverflow="truncate"
-      hasHover
-    />
+    <>
+      {/* A failed refresh keeps the files it had. */}
+      {files.isError && (
+        <ReadError
+          error={files.error}
+          what={t("logs.errors.what")}
+          retry={() => void files.refetch()}
+        />
+      )}
+      {kept === undefined ? (
+        !files.isError && (
+          <LoadingTable
+            label={t("app.read.loading", { what: t("logs.errors.what") })}
+            columns={columns}
+            lines={isPhone ? 2 : 1}
+          />
+        )
+      ) : !kept ? (
+        <EmptyState
+          icon={<Icon icon={icons.failed} size="lg" />}
+          title={t("logs.errors.empty")}
+          headingLevel={roles.heading.section}
+        />
+      ) : !shown.length ? (
+        <NoMatch title={t("logs.empty.noMatch")} onClear={onClear} />
+      ) : (
+        <Table<ErrorLogFile>
+          data={shown}
+          columns={columns}
+          idKey="name"
+          density={roles.table.density}
+          dividers="rows"
+          textOverflow="truncate"
+          hasHover
+        />
+      )}
+    </>
   );
 }

@@ -57,13 +57,13 @@ const ROUTES = {
     answer: "[role=main] tbody tr",
     measures: ["primaryButton", "headerControl", "rowAction", "skeletonShift"],
   },
-  // The header's one control is the live view Switch, not a button.
+  // Usage draws no card and no button in a row, and its first table is the chart's hidden one.
   activity: {
-    answer: "#activity-traffic",
-    measures: ["cardPadding", "skeletonShift", "tableRow", "rowAction"],
+    answer: "[role=main] .recharts-surface",
+    measures: ["skeletonShift"],
   },
-  // The group list needs no data, so the phone's first view has no skeleton to measure.
-  settings: { answer: "#settings-nav", measures: ["primaryButton"] },
+  // A dialog over a page, outside the main area: its first setting is what is checked in view.
+  settings: { hash: "overview?open=settings", answer: "dialog[open] [data-setting]", measures: [] },
 };
 
 // The values each role must have, per viewport: the library's type and control sizes, the house
@@ -137,7 +137,7 @@ function pairs(flag, values) {
   );
 }
 
-/** Each route's answer selector and required measurements; undefined where none is declared. */
+/** Each route's address, answer selector and required measurements; the last two may be missing. */
 function declarations() {
   const answers = pairs("answer", opt.answer);
   const measures = pairs("measures", opt.measures);
@@ -149,7 +149,7 @@ function declarations() {
           throw new CannotRun(`${route}: unknown measurement "${name}" (${OPTIONAL.join(", ")})`);
       const required = listed && [...ALWAYS, ...listed];
       const answer = answers[route] ?? ROUTES[route]?.answer;
-      return [route, { answer, required }];
+      return [route, { hash: ROUTES[route]?.hash ?? route, answer, required }];
     }),
   );
 }
@@ -222,7 +222,7 @@ async function startServers() {
 }
 
 /** Signs in on `route` in a fresh context and reads the page once it is ready. */
-async function measure(browser, base, route, viewport, answer) {
+async function measure(browser, base, route, viewport, { hash, answer }) {
   const context = await browser.newContext({ viewport, deviceScaleFactor: 1, colorScheme: "dark" });
   try {
     await context.route(/\/admin\/v0\//, async (request) => {
@@ -231,13 +231,15 @@ async function measure(browser, base, route, viewport, answer) {
     });
     const page = await context.newPage();
     await page.addInitScript(installProbe);
-    await page.goto(`${base}/#${route}`, { waitUntil: "load" });
+    await page.goto(`${base}/#${hash}`, { waitUntil: "load" });
     await page.fill("input[type=password]", KEY);
     const from = await page.evaluate(() => performance.now());
     await page.click("form button[type=submit]");
     // Park the pointer, so no chart tooltip under it is measured as a card.
     await page.mouse.move(0, 0);
     await page.waitForFunction(isReady, null, { timeout: 30_000, polling: "raf" });
+    // The main area is ready before a dialog that the address opens over it.
+    if (hash !== route) await page.waitForSelector(answer, { timeout: 30_000 });
     await sleep(1000);
     const result = await page.evaluate(readPage, { from, answer });
     await page.screenshot({
@@ -329,13 +331,7 @@ async function main() {
       for (const viewport of VIEWPORTS) {
         const label = `${viewport.width}x${viewport.height}`;
         report[label] ??= {};
-        report[label][route] = await measure(
-          browser,
-          base,
-          route,
-          viewport,
-          declared[route].answer,
-        );
+        report[label][route] = await measure(browser, base, route, viewport, declared[route]);
         console.log(`${label} ${route} ${JSON.stringify(report[label][route])}`);
       }
       const seconds = (performance.now() - started) / 1000;

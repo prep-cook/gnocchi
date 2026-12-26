@@ -89,8 +89,10 @@ test("a model is down when its own provider does not serve it, whoever else has 
     idsOf: (provider: string) => catalogs[provider],
     aliasesOf: (channel: string) => (channel === "codex" ? [{ name: "gpt", alias: "fast" }] : []),
   };
-  assert.deepEqual(otherProviders(sources.accounts), ["devin"]);
+  // Devin has a catalog of its own on the page, so a model of it has a row.
+  assert.deepEqual(otherProviders(sources.accounts), []);
   const why = downModels(sources);
+  assert.equal(why("devin", "Swe"), undefined);
   assert.equal(why("codex", "gpt"), undefined);
   assert.equal(why("claude", "opus")?.why, "off");
   assert.equal(why("kimi", "k2")?.why, "none");

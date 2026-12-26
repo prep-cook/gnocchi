@@ -64,16 +64,12 @@ export function setLocale(locale: Locale) {
 
 /**
  * Fetches a locale's messages, once; English is always in. Call it before showing the locale:
- * until it resolves, t() falls back to English for that locale. A table that fails to load
- * leaves it on English and is tried again on the next call.
+ * until it resolves, t() falls back to English for that locale. It rejects where the table cannot
+ * be fetched.
  */
 export async function loadLocale(locale: Locale): Promise<void> {
   if (locale === "en" || messages[locale]) return;
-  try {
-    messages[locale] = (await tables[locale]()).default;
-  } catch {
-    return;
-  }
+  messages[locale] = (await tables[locale]()).default;
   // Drop messages compiled from the English fallback while the table was missing.
   compiled.clear();
 }

@@ -1,5 +1,6 @@
 import { ApiError, base, ConnectionError } from "./client.ts";
 import { ConfigChangedError, isUsableSecret } from "./config.ts";
+import { publicRoutes } from "./routes.ts";
 
 /**
  * The model ids this proxy offers a client key, asked the way a tool asks. No upstream call.
@@ -8,7 +9,7 @@ import { ConfigChangedError, isUsableSecret } from "./config.ts";
  */
 export async function listClientModels(clientKey: string, signal?: AbortSignal): Promise<string[]> {
   if (!isUsableSecret(clientKey)) throw new ConfigChangedError("client-key");
-  const route = { method: "GET", path: "/v1/models" } as const;
+  const route = publicRoutes.listClientModels;
   const timeout = AbortSignal.timeout(30_000);
   try {
     const r = await fetch(`${base}${route.path}`, {

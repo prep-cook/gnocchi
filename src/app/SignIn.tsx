@@ -30,6 +30,8 @@ function ServerReachability() {
     queryFn: ({ signal }) => healthz(signal),
     refetchInterval: 10_000,
     refetchIntervalInBackground: false,
+    // Otherwise the query waits while the browser is offline, and the last answer stays on screen.
+    networkMode: "always",
   });
   const host = location.host;
   const [state, label] =

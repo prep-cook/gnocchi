@@ -61,7 +61,7 @@ export function isReady() {
  */
 export function readPage({ from, answer }) {
   const state = globalThis.__measure;
-  const main = document.querySelector("[role=main]");
+  const main = document.querySelector("dialog[open]") ?? document.querySelector("[role=main]");
   const round = (value) => Math.round(value * 10) / 10;
   const style = (selector) => {
     const element = main.querySelector(selector);

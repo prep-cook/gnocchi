@@ -10,6 +10,7 @@ export const channels = [
   "antigravity",
   "kimi",
   "xai",
+  "devin",
   "meta",
   "vertex",
   "gemini",

@@ -1,8 +1,10 @@
 // One provider's card: a heading that folds it, then its accounts and key groups in one table.
 import {
   memo,
+  useEffect,
   useLayoutEffect,
   useMemo,
+  useRef,
   useState,
   type ComponentProps,
   type ReactNode,
@@ -193,6 +195,28 @@ function useTicks(selected: ReadonlySet<string>, listed: string[]) {
   return ticks;
 }
 
+/**
+ * "Show more" pressed by keyboard: the button moves down or leaves, so the name of the first row it
+ * drew takes the focus. A pointer moves no focus. Returns the ref of the rows' box and the press.
+ */
+function useFocusMore(rows: DrawnItem[]) {
+  const box = useRef<HTMLElement>(null);
+  const before = useRef<ReadonlySet<string>>(null);
+  useEffect(() => {
+    const had = before.current;
+    const first = had && rows.find((item) => !had.has(item.id));
+    if (!first) return;
+    before.current = null;
+    const links = box.current?.querySelectorAll<HTMLElement>("a[data-row]") ?? [];
+    // By comparison: an account's key holds a NUL, which no selector can name.
+    [...links].find((link) => link.dataset.row === first.id)?.focus();
+  }, [rows]);
+  const press = (isKeyboard: boolean) => {
+    if (isKeyboard) before.current = new Set(rows.map((item) => item.id));
+  };
+  return [box, press] as const;
+}
+
 function Rows({
   id,
   items,
@@ -208,6 +232,7 @@ function Rows({
   const listed = items.map((item) => item.id);
   const { selection, boxed, unboxed } = useCardSelection(listed, selected, setSelected);
   const ticks = useTicks(selected, listed);
+  const [box, pressMore] = useFocusMore(painted);
   const rest = items.length - drawn.length;
   const hasAccounts = items.some(({ row }) => row);
   // They follow no tick: the checkboxes of a phone that selects several read the selection.
@@ -221,6 +246,7 @@ function Rows({
   );
   return (
     <VStack
+      ref={box}
       paddingBlockStart={3}
       gap={2}
       onFocusCapture={(event) => {
@@ -247,7 +273,11 @@ function Rows({
               : t("accounts.list.more", { count: rest })
           }
           variant="ghost"
-          onClick={() => page.showMore(id)}
+          onClick={(event) => {
+            // A click that Enter or Space made has no count of pointer presses.
+            pressMore(event.detail === 0);
+            page.showMore(id);
+          }}
         />
       )}
     </VStack>
