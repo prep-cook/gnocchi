@@ -14,16 +14,16 @@ async function mixedOff({ open }) {
   const team = keyRow(claude, "team");
   await row.getByRole("checkbox").check();
   await team.getByRole("checkbox").check();
-  await shows(page, "1 account and 1 API key selected");
+  await shows(page, "1 account and 1 key group selected");
   const refresh = bar(page).getByRole("button", { name: "Refresh" });
   assert.ok(await refresh.isEnabled(), "refresh acts on the account");
   const sent = writes(page);
   await bar(page).getByRole("button", { name: "Disable" }).click();
-  await shows(page, "1 account disabled, 1 API key disabled");
+  await shows(page, "1 account disabled, 1 key group disabled");
   await row.filter({ hasText: "Disabled" }).waitFor();
   await team.filter({ hasText: "Disabled" }).waitFor();
   assert.equal(configWrites(sent).length, 1, sent.map((w) => w.line).join(", "));
-  await page.getByRole("button", { name: "Undo for API keys", exact: true }).click();
+  await page.getByRole("button", { name: "Undo for key groups", exact: true }).click();
   await shows(page, "Change undone.");
   await team.filter({ hasText: "Disabled" }).waitFor({ state: "detached" });
   await row.filter({ hasText: "Disabled" }).waitFor();
@@ -35,14 +35,14 @@ async function keysDeleted({ open }) {
   const relay = keyRow(card(page, "Codex"), "relay");
   await team.getByRole("checkbox").check();
   await relay.getByRole("checkbox").check();
-  await shows(page, "2 API keys selected");
+  await shows(page, "2 key groups selected");
   assert.ok(
     await bar(page).getByRole("button", { name: "Refresh" }).isDisabled(),
     "refresh without an account",
   );
   await bar(page).getByRole("button", { name: "Delete" }).click();
   const question = dialog(page);
-  await question.getByRole("heading", { name: "Delete 2 API keys?" }).waitFor();
+  await question.getByRole("heading", { name: "Delete 2 key groups?" }).waitFor();
   const text = await question.innerText();
   for (const name of ["team", "relay"]) assert.ok(text.includes(name), `${name} not in "${text}"`);
   const sent = writes(page);

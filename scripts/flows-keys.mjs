@@ -65,6 +65,19 @@ export const keyFlows = {
     await anew.waitFor({ state: "detached" });
   },
 
+  async "a client key's limit is saved with the period the form starts with"({ open }) {
+    const page = await open("clients");
+    await rows(page).first().waitFor();
+    await page.getByRole("button", { name: "Add key" }).click();
+    const sent = writes(page);
+    await dialog(page).getByRole("textbox", { name: "Name" }).fill("flow forever");
+    await typeLimit(page, "3000");
+    await dialog(page).getByRole("button", { name: "Add and copy" }).click();
+    await gone(page);
+    await rows(page).filter({ hasText: "flow forever" }).getByText("0 of 3K tokens").waitFor();
+    assert.deepEqual(operation(sent, 0).spec.limit, { tokens: 3000, reset: "never" });
+  },
+
   async "a client key is switched off and on again"({ open }) {
     const page = await open("clients");
     const row = rows(page).first();

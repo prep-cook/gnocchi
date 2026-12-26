@@ -59,9 +59,7 @@ export function specOf(spec: ClientKeySpec, draft: LimitDraft, now = Date.now())
   const expires = expiryOf(draft, spec["expires-at"], now);
   if (expires) next["expires-at"] = expires;
   if (draft.tokens === null) return next;
-  // "never" is what an absent period means, so it is written only over another.
-  const period = draft.reset !== "never" || spec.limit?.reset;
-  next.limit = { ...spec.limit, tokens: draft.tokens, ...(period && { reset: draft.reset }) };
+  next.limit = { ...spec.limit, tokens: draft.tokens, reset: draft.reset };
   return next;
 }
 

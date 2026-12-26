@@ -15,7 +15,7 @@ import { StateText } from "../../components/Titled.tsx";
 import { label } from "../../lib/credentials.ts";
 import { t } from "../../lib/i18n.ts";
 import { layout } from "../../themes/site/layout.ts";
-import { stateOf, type ModelRow } from "./modelConfig.ts";
+import { hasAccountRules, isChannel, stateOf, type Channel, type ModelRow } from "./modelConfig.ts";
 import { reasonOf } from "./words.ts";
 
 type ModelItem = ModelRow & { group: string };
@@ -26,6 +26,7 @@ export type ModelActions = {
   onAlias: (row: ModelRow) => void;
   onExclude: (row: ModelRow) => void;
   onAllow: (row: ModelRow) => void;
+  canExclude: (channel: Channel) => boolean;
 };
 
 /** A provider with its mark, as both tables write it; a group goes by its own name. */
@@ -87,22 +88,21 @@ function actionsOf(row: ModelRow, actions: ModelActions) {
     icon: "copy" as const,
     onClick: () => actions.onCopy(row.id),
   };
-  // Aliases and exclusions are rules of the signed-in families; a group sets its own list.
-  if (row.groupName) return { copy };
+  // Aliases and exclusions are rules of the families; a group sets its own list.
+  const { channel } = row;
+  if (!isChannel(channel)) return { copy };
+  const canExclude = actions.canExclude(channel) && (!row.excludedBy || row.isPartial);
   return {
     copy,
-    alias: {
-      label: t("models.row.addAlias"),
-      icon: icons.add,
-      onClick: () => actions.onAlias(row),
-    },
+    alias: hasAccountRules(channel)
+      ? { label: t("models.row.addAlias"), icon: icons.add, onClick: () => actions.onAlias(row) }
+      : undefined,
     allow: row.excludedBy
       ? { label: t("models.row.allow"), icon: icons.ready, onClick: () => actions.onAllow(row) }
       : undefined,
-    exclude:
-      !row.excludedBy || row.isPartial
-        ? { label: t("models.row.exclude"), icon: icons.off, onClick: () => actions.onExclude(row) }
-        : undefined,
+    exclude: canExclude
+      ? { label: t("models.row.exclude"), icon: icons.off, onClick: () => actions.onExclude(row) }
+      : undefined,
   };
 }
 
@@ -137,9 +137,9 @@ function ModelButtons({
 
 function menuItems(row: ModelRow, actions: ModelActions): DropdownMenuOption[] {
   const { copy, alias, allow, exclude } = actionsOf(row, actions);
-  if (!alias) return [copy];
+  const first = alias ? [copy, alias] : [copy];
   const rest = [allow, exclude].filter((action) => action !== undefined);
-  return [copy, alias, { type: "divider" }, ...rest];
+  return rest.length ? [...first, { type: "divider" }, ...rest] : first;
 }
 
 export function modelColumns(

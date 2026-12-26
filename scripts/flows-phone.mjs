@@ -66,7 +66,7 @@ export const phoneFlows = {
     const team = keyRow(card(page, "Claude"), "team");
     await team.getByRole("checkbox", { name: "team" }).check();
     picked.push({ name: "team", row: team });
-    await shows(page, "2 accounts and 1 API key selected");
+    await shows(page, "2 accounts and 1 key group selected");
     assert.equal(await page.locator("[role=main]").getByRole("switch").count(), 0);
     const bar = page.getByRole("toolbar", { name: "Actions on the selection" });
     const box = await bar.boundingBox();

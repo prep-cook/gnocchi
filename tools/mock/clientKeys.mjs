@@ -18,9 +18,9 @@ export function checkClientKey(spec, others) {
       "another client key entry holds the value at the pointer",
     );
   const invalid = (pointer, detail) => refusal(422, "invalid_config", pointer, detail);
-  if (limit && !(Number.isInteger(limit.tokens) && limit.tokens >= 0))
-    throw invalid("/limit/tokens", "tokens must be a whole number, zero or more");
-  if (limit?.reset !== undefined && !PERIODS.includes(limit.reset))
+  if (limit && !(Number.isInteger(limit.tokens) && limit.tokens > 0))
+    throw invalid("/limit/tokens", "tokens must be a positive integer");
+  if (limit && !PERIODS.includes(limit.reset))
     throw invalid("/limit/reset", "reset must be never, day, week or month");
   if (expires !== undefined && Number.isNaN(Date.parse(expires)))
     throw invalid("/expires-at", "expires-at must be a time");

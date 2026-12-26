@@ -26,7 +26,10 @@ export type ModelDefinition = {
   };
 };
 
-/** The model catalog of one channel (claude, codex, antigravity, kimi, xai, meta, vertex, aistudio). */
+/**
+ * The model catalog of one channel (claude, codex, antigravity, kimi, xai, meta, vertex, gemini,
+ * aistudio).
+ */
 export const listModelDefinitions = (channel: string, signal?: AbortSignal) =>
   request<{ channel: string; models: ModelDefinition[] }>(routes.listModelDefinitions, {
     query: { channel },

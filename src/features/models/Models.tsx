@@ -96,6 +96,7 @@ function useModelPage() {
     void removal.ask(rule).then((isRemoved) => isRemoved && stored());
   };
   const actions: ModelActions = {
+    canExclude: settings.canExclude,
     onOpen: (row) => view.setOpen(row.key),
     onCopy: (id) => void copy(id),
     onAlias: (row) => setDialog({ kind: "alias", start: start(row) }),
@@ -320,6 +321,7 @@ function Dialogs({ page }: { page: Page }) {
     return (
       <ExcludeDialog
         start={dialog.start}
+        canExclude={settings.canExclude}
         isExcluded={settings.isExcluded}
         busy={settings.busy}
         exclude={async (channel, pattern) => {

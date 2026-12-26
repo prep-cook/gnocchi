@@ -2,6 +2,7 @@
 // the request's log with its download.
 import type { ReactNode } from "react";
 import { Button } from "@astryxdesign/core/Button";
+import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { useClipboard } from "@astryxdesign/core/hooks";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Link } from "@astryxdesign/core/Link";
@@ -11,6 +12,7 @@ import { Details } from "../../components/Details.tsx";
 import { icons } from "../../components/icons.ts";
 import { StateText } from "../../components/Titled.tsx";
 import { accountsHref, rowId } from "../../lib/accountRows.ts";
+import { ApiError } from "../../lib/api/client.ts";
 import { credName, provider } from "../../lib/credentials.ts";
 import { nameOfId } from "../../lib/clientKeys.ts";
 import { saveBlob } from "../../lib/download.ts";
@@ -26,6 +28,15 @@ import { clock, count, Level, resultOf, seconds } from "./words.tsx";
 
 function Record({ id }: { id: string }) {
   const log = useRequestLog(id);
+  // Not a failed read: there is nothing to retry. An ID no record has is `not_found`, an error.
+  if (log.error instanceof ApiError && log.error.code === "records_not_kept")
+    return (
+      <EmptyState
+        icon={<Icon icon={icons.logs} size="lg" />}
+        title={t("logs.request.notKept")}
+        headingLevel={roles.heading.section}
+      />
+    );
   return (
     <LogText
       title={t("logs.request.title")}

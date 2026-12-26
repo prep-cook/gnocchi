@@ -63,6 +63,7 @@ export default {
     "logs.request.line": "日誌內容",
     "logs.request.title": "請求日誌",
     "logs.request.what": "請求日誌",
+    "logs.request.notKept": "此伺服器不保存請求紀錄",
     "logs.request.download": "下載日誌",
     "logs.request.cut": "失敗回應只顯示前 {size} kB。",
     "logs.request.failure": "失敗回應",

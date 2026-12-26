@@ -12,10 +12,17 @@ export const channels = [
   "xai",
   "meta",
   "vertex",
+  "gemini",
   "aistudio",
 ] as const;
 export type Channel = (typeof channels)[number];
 export const isChannel = (value: unknown): value is Channel => channels.includes(value as Channel);
+/**
+ * API keys serve the `gemini` catalog, so it has no aliases or exclusions of signed-in accounts;
+ * those are kept for `aistudio`, which only a connected AI Studio account serves.
+ */
+export const hasAccountRules = (channel: Channel) => channel !== "gemini";
+export const aliasChannels = channels.filter(hasAccountRules);
 
 /** The provider filter's value for an OpenAI-compatible group, apart from the families' own. */
 export const groupFilter = (name: string) => `group:${name}`;
@@ -36,6 +43,10 @@ export function readList<T>(config: Config, section: Section, channel: Channel):
   return (node ?? []) as T[];
 }
 
+/** A channel's stored aliases; one without accounts has none. */
+export const readAliases = (config: Config, channel: Channel): Alias[] =>
+  hasAccountRules(channel) ? readList<Alias>(config, "model-alias", channel) : [];
+
 /**
  * The families whose alias rules can work: the server applies them to signed-in accounts only,
  * not to API key groups or to API keys stored as account files. Undefined while the accounts are
@@ -45,13 +56,14 @@ export const signedIn = (accounts: Credential[] | undefined): ReadonlySet<string
   accounts && new Set(accounts.filter((a) => a.account_type !== "api_key").map(provider));
 
 /** The family the alias form opens on: the one asked for, unless nothing asked and it cannot work. */
-export const aliasStart = (
+export function aliasStart(
   asked: { channel: Channel; model?: string },
   usable: ReadonlySet<string> | undefined,
-): Channel =>
-  asked.model || !usable || usable.has(asked.channel)
-    ? asked.channel
-    : (channels.find((channel) => usable.has(channel)) ?? asked.channel);
+): Channel {
+  const own = hasAccountRules(asked.channel) ? asked.channel : aliasChannels[0];
+  if (asked.model || !usable || usable.has(own)) return own;
+  return aliasChannels.find((channel) => usable.has(channel)) ?? own;
+}
 
 /**
  * Whether the alias form may save: not while the accounts load, since the rule might not work, and
@@ -128,12 +140,13 @@ function excludedBy(patterns: string[], id: string) {
  * Why nothing can serve a model: an account or key needs a person, the accounts come back by
  * themselves, all are switched off, the provider has none, or it has keys but the model is not in
  * the list the operator gave them. `href` leads to where that is put right: to
- * see why, to connect an account or to add a key.
+ * see why, to connect an account or to add a key. Neither is given where the dashboard has no
+ * such page.
  */
 export type Down = {
   why: "act" | "wait" | "off" | "none" | "unlisted";
-  to: "why" | "connect" | "addKey";
-  href: string;
+  to?: "why" | "connect" | "addKey";
+  href?: string;
 };
 
 export interface ModelRow extends Record<string, unknown> {

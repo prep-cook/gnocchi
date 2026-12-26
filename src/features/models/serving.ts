@@ -7,10 +7,6 @@ import { keyStepOf, stepOf } from "../../lib/triage.ts";
 import { keyFamiliesOf } from "./exclusions.ts";
 import { channels, isChannel, type Alias, type Channel, type Down } from "./modelConfig.ts";
 
-/** The provider's accounts; nobody signs in to AI Studio, which issues the Gemini API keys. */
-export const providerHref = (channel: Channel) =>
-  accountsHref({ provider: channel === "aistudio" ? "gemini" : channel });
-
 /** Whether some of the keys can serve, or nothing says that they cannot. */
 export const mayServe = (entries: Entry[]) => countKeys(entries).ready !== 0;
 
@@ -75,8 +71,9 @@ export function downOf(channel: Channel, accounts: Row[], entries: Entry[]): Dow
     const part = parts.find(({ step }) => step === why);
     if (part) return { why, to: "why", href: part.href };
   }
-  // Nobody signs in to AI Studio: it issues the Gemini API keys.
-  return channel === "aistudio"
+  // Keys alone serve `gemini`; an AI Studio account connects to the server by itself.
+  if (channel === "aistudio") return { why: "none" };
+  return channel === "gemini"
     ? { why: "none", to: "addKey", href: "#accounts?open=connect&connect=gemini" }
     : { why: "none", to: "connect", href: "#accounts?open=connect" };
 }
@@ -155,9 +152,21 @@ export function servedNames(sources: Sources) {
   return (id: string) => served.has(normal(id));
 }
 
-/** Tells why nothing can serve a model of a channel; none is called down while that is unknown. */
+/** What the accounts and keys of `channel` serve; undefined while its catalog is needed and unread. */
+function servedBy(channel: Channel, { accounts, entries, ...sources }: Sources) {
+  return servedNames({
+    ...sources,
+    accounts: accounts.filter((row) => row.provider === channel),
+    entries: keysOf(channel, entries),
+  });
+}
+
+/**
+ * Tells why no account or key of a channel serves a model, also when another provider serves the
+ * same ID; none is called down while that is unknown.
+ */
 export function downModels(sources: Sources) {
-  const isServed = servedNames(sources);
+  const served = new Map(channels.map((channel) => [channel, servedBy(channel, sources)]));
   return (channel: Channel, id: string): Down | undefined =>
-    isServed && !isServed(id) ? whyDown(channel, id, sources) : undefined;
+    served.get(channel)?.(id) === false ? whyDown(channel, id, sources) : undefined;
 }

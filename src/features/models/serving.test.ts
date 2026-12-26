@@ -58,20 +58,24 @@ test("the link goes to the accounts or keys that say why, else to where one is a
   });
   assert.equal(downOf("claude", accounts("claude", off), [])?.href, "#accounts?provider=claude");
   assert.equal(downOf("meta", [], [])?.href, "#accounts?open=connect");
-  assert.equal(downOf("aistudio", [], [])?.href, "#accounts?open=connect&connect=gemini");
+  assert.equal(downOf("gemini", [], [])?.href, "#accounts?open=connect&connect=gemini");
+  // Nobody signs in to AI Studio on a page of the dashboard.
+  assert.deepEqual(downOf("aistudio", [], []), { why: "none" });
 });
 
 test("keys that serve or that no usage report tells of keep a provider from being down", () => {
   const serves = entries({ claude: [oneKey] }, usageOf("claude", 9, 0));
   assert.equal(downOf("claude", [], serves), undefined);
   assert.equal(downOf("claude", [], entries({ claude: [oneKey] })), undefined);
-  // AI Studio's models are served by the Gemini keys.
-  assert.equal(downOf("aistudio", [], entries({ gemini: [oneKey] })), undefined);
+  // Gemini and Interactions keys serve `gemini`; only an account serves `aistudio`.
+  assert.equal(downOf("gemini", [], entries({ gemini: [oneKey] })), undefined);
+  assert.equal(downOf("gemini", [], entries({ interactions: [oneKey] })), undefined);
+  assert.equal(downOf("aistudio", [], entries({ gemini: [oneKey] }))?.why, "none");
   const switchedOff = entries({ claude: [{ ...oneKey, disabled: true }] });
   assert.equal(downOf("claude", [], switchedOff)?.why, "off");
 });
 
-test("a model is down only when no other source that may serve lists its ID", () => {
+test("a model is down when its own provider does not serve it, whoever else has its ID", () => {
   const catalogs: Record<string, string[]> = {
     ...{ claude: ["opus", "shared"], codex: ["gpt"], devin: ["Swe"] },
     ...{ antigravity: [], kimi: ["swe", "k2", "fast"], xai: [], meta: ["muse"] },
@@ -89,13 +93,14 @@ test("a model is down only when no other source that may serve lists its ID", ()
   assert.equal(why("codex", "gpt"), undefined);
   assert.equal(why("claude", "opus")?.why, "off");
   assert.equal(why("kimi", "k2")?.why, "none");
-  // Served by a devin account, a codex alias and an OpenAI-compatible group, whatever the case.
-  assert.equal(why("kimi", "swe"), undefined);
-  assert.equal(why("kimi", "fast"), undefined);
-  assert.equal(why("meta", "muse"), undefined);
-  // What a provider serves is not known without its list, so nothing is called down.
-  const unread = { ...sources, idsOf: (p: string) => (p === "devin" ? undefined : catalogs[p]) };
-  assert.equal(downModels(unread)("claude", "opus"), undefined);
+  assert.equal(why("codex", "Fast"), undefined);
+  // A devin account, a codex alias and an OpenAI-compatible group serve these IDs.
+  assert.equal(why("kimi", "swe")?.why, "none");
+  assert.equal(why("kimi", "fast")?.why, "none");
+  assert.equal(why("meta", "muse")?.why, "none");
+  // What a provider serves is not known without its list, so nothing of it is called down.
+  const unread = { ...sources, idsOf: (p: string) => (p === "codex" ? undefined : catalogs[p]) };
+  assert.equal(downModels(unread)("codex", "gpt"), undefined);
   // One that is down cannot serve, whatever its list says.
   const noClaude = { ...sources, idsOf: (p: string) => (p === "claude" ? undefined : catalogs[p]) };
   assert.equal(downModels(noClaude)("kimi", "k2")?.why, "none");
@@ -145,6 +150,19 @@ test("a source that would serve a model the working key leaves out says why it d
   };
   assert.equal(claudeWhy("claude-haiku-4-5", [sonnetOnly, haikuOff])?.why, "off");
   assert.equal(claudeWhy("claude-sonnet-4-5", [isOff], off)?.why, "off");
+});
+
+test("a Gemini key serves the models of its own catalog, not those of AI Studio", () => {
+  const catalogs: Record<string, string[]> = { gemini: ["flash"], aistudio: ["flash", "carbon"] };
+  const sources = {
+    accounts: [],
+    entries: entries({ gemini: [oneKey] }),
+    idsOf: (provider: string) => catalogs[provider],
+    aliasesOf: () => [],
+  };
+  assert.deepEqual(wholeCatalogs([], sources.entries), ["gemini"]);
+  assert.equal(downModels(sources)("gemini", "flash"), undefined);
+  assert.equal(downModels(sources)("aistudio", "flash")?.why, "none");
 });
 
 test("only the catalogs of providers that serve all of theirs are needed", () => {

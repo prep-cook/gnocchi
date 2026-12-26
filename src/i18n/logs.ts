@@ -64,6 +64,7 @@ export default {
     "logs.request.line": "Log line",
     "logs.request.title": "Request log",
     "logs.request.what": "the request log",
+    "logs.request.notKept": "This server keeps no request records",
     "logs.request.download": "Download log",
     "logs.request.cut": "Only the first {size} kB of the failure text are shown.",
     "logs.request.failure": "Failure response",

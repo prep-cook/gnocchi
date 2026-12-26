@@ -65,9 +65,15 @@ export function appendPage(prev: Tail | undefined, page: LogPage): Tail {
   };
 }
 
-// The dashboard's own reads (this tail among them) go through the Management API.
-const isManagementCall = (line: LogLine) =>
-  line.text.includes("/management/") || line.text.includes("/admin/");
+// The method and path of an access line: `… | GET     "/admin/v0/logs"`. The query is never logged.
+const REQUEST = /\| (?:GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS) +"?(\/[^" ]*)/;
+
+// The dashboard's own requests: the Management API (this tail among them) and the page's files, of
+// which a browser also asks for `favicon.ico` unprompted.
+const OWN_PATH = /^\/(?:(?:admin|assets|fonts)(?:\/|$)|management\.html$|favicon\.(?:svg|ico)$)/;
+
+/** By the path the line's request asked for; a line of no request is never one of these. */
+const isManagementCall = (line: LogLine) => OWN_PATH.test(REQUEST.exec(line.text)?.[1] ?? "");
 
 /** The level filter: every line, warnings and worse, or errors and worse (logrus levels). */
 export type LevelFilter = "" | "warn" | "error";

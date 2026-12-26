@@ -41,9 +41,9 @@ test("switching reaches only the key groups that are not in that state yet", () 
 test("the count names each kind that is selected", () => {
   assert.equal(countText(3, 0), "3 accounts");
   assert.equal(countText(1, 0), "1 account");
-  assert.equal(countText(0, 2), "2 API keys");
-  assert.equal(countText(0, 1), "1 API key");
-  assert.equal(countText(3, 2), "3 accounts and 2 API keys");
+  assert.equal(countText(0, 2), "2 key groups");
+  assert.equal(countText(0, 1), "1 key group");
+  assert.equal(countText(3, 2), "3 accounts and 2 key groups");
 });
 
 test("one change per family switches its picked groups and leaves the others", () => {

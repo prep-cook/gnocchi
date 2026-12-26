@@ -7,6 +7,7 @@ import { providerIcon } from "../../components/ProviderIcon.tsx";
 import { label } from "../../lib/credentials.ts";
 import { t } from "../../lib/i18n.ts";
 import {
+  aliasChannels,
   aliasProblems,
   aliasStart,
   channels,
@@ -33,30 +34,38 @@ const aliasMessage = (code: AliasProblems["alias"]) => {
 /** The provider a rule is written to: aliases and exclusions are kept per provider. */
 function ProviderField({
   value,
+  options,
   onChange,
-  usable,
+  blocked,
 }: {
   value: Channel;
+  options: readonly Channel[];
   onChange: (channel: Channel) => void;
-  /** The providers a rule would work for; every provider when undefined. */
-  usable?: ReadonlySet<string>;
+  /** The providers a rule would not work for, and why: at the option and at the field. */
+  blocked: { has: (channel: Channel) => boolean; option: string; field: string };
 }) {
-  const unusable = (id: Channel) => !!usable && !usable.has(id);
   return (
     <Selector
       label={t("models.col.family")}
       value={value}
-      options={channels.map((id) => ({
+      options={options.map((id) => ({
         value: id,
         label: label(id),
         icon: providerIcon(id),
-        ...(unusable(id) && { disabled: true, description: t("models.add.noAccount") }),
+        ...(blocked.has(id) && { disabled: true, description: blocked.option }),
       }))}
-      status={unusable(value) ? problem(t("models.add.noAccountAlias")) : undefined}
+      status={blocked.has(value) ? problem(blocked.field) : undefined}
       onChange={(next) => isChannel(next) && onChange(next)}
     />
   );
 }
+
+/** An alias works only where an account is signed in; anywhere while that is unknown. */
+const withoutAccount = (usable: ReadonlySet<string> | undefined) => ({
+  has: (channel: Channel) => !!usable && !usable.has(channel),
+  option: t("models.add.noAccount"),
+  field: t("models.add.noAccountAlias"),
+});
 
 /** The add-alias form. Mounted only while open, so every opening starts from `start`. */
 export function AliasDialog({
@@ -104,11 +113,12 @@ export function AliasDialog({
       <FormLayout>
         <ProviderField
           value={channel}
+          options={aliasChannels}
           onChange={(next) => {
             setTarget((was) => retarget(was, channel, { channel: next }));
             setProblems({});
           }}
-          usable={usable}
+          blocked={withoutAccount(usable)}
         />
         <TextInput
           label={t("models.col.model")}
@@ -139,12 +149,15 @@ export function AliasDialog({
 /** The exclusion form: a model ID or a `*` pattern. Mounted only while open. */
 export function ExcludeDialog({
   start,
+  canExclude,
   isExcluded,
   busy,
   exclude,
   onClose,
 }: {
   start: DialogStart;
+  /** False for a provider that has no list to write. */
+  canExclude: (channel: Channel) => boolean;
   /** True when nothing is left to exclude. */
   isExcluded: (channel: Channel, pattern: string) => boolean;
   busy: boolean;
@@ -156,6 +169,7 @@ export function ExcludeDialog({
   const [draft, setDraft] = useState(start.model ?? "");
   const [error, setError] = useState("");
   const submit = async () => {
+    if (!canExclude(channel)) return;
     // `**` matches what `*` does, and marks a key's list: see exclusions.ts.
     const pattern = draft.trim().replace(/\*+/g, "*");
     if (!pattern) return setError(t("models.exclude.required"));
@@ -173,9 +187,15 @@ export function ExcludeDialog({
       <FormLayout>
         <ProviderField
           value={channel}
+          options={channels}
           onChange={(next) => {
             setChannel(next);
             setError("");
+          }}
+          blocked={{
+            has: (id) => !canExclude(id),
+            option: t("models.exclude.noKey"),
+            field: t("models.exclude.noKeyRule"),
           }}
         />
         <TextInput

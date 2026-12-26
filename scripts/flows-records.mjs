@@ -105,6 +105,21 @@ export const recordFlows = {
       .waitFor();
   },
 
+  async "a server without request records says so; an unknown request is an error"({ open }) {
+    const page = await open("activity?view=logs&tab=app");
+    const answers = (code) =>
+      page.route("**/admin/v0/logs/requests/*", (route) => route.fulfill(refusal(404, code, code)));
+    await answers("records_not_kept");
+    await page.goto(new URL("#activity/flowgone?view=logs&tab=app", page.url()).href);
+    await page.getByRole("heading", { name: "This server keeps no request records" }).waitFor();
+    assert.equal(await page.getByRole("button", { name: "Retry" }).count(), 0);
+
+    await answers("not_found");
+    await page.goto(new URL("#activity/flowother?view=logs&tab=app", page.url()).href);
+    await shows(page, "Could not load the request log");
+    await page.getByRole("button", { name: "Retry" }).waitFor();
+  },
+
   async "an error log opens beside the list, with its text and its download"({ open }) {
     const page = await open("activity?view=logs&tab=errors");
     const link = rows(page).first().getByRole("link");
