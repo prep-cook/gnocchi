@@ -1,5 +1,5 @@
 // One provider's card: a heading that folds it, then its accounts and key groups in one table.
-import type { ComponentProps, ReactNode } from "react";
+import { memo, useMemo, type ComponentProps, type ReactNode } from "react";
 import * as stylex from "@stylexjs/stylex";
 import { colorVars, radiusVars } from "@astryxdesign/core/theme/tokens.stylex";
 import { Button } from "@astryxdesign/core/Button";
@@ -8,13 +8,7 @@ import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { Icon } from "@astryxdesign/core/Icon";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { Section } from "@astryxdesign/core/Section";
-import {
-  pixel,
-  Table,
-  useTableSelection,
-  type TableColumn,
-  type TablePlugin,
-} from "@astryxdesign/core/Table";
+import { pixel, Table, useTableSelection, type TablePlugin } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { providerName } from "../../../components/keyFamilies.ts";
 import { providerIcon } from "../../../components/ProviderIcon.tsx";
@@ -27,12 +21,14 @@ import {
   type ProviderCard,
 } from "../../../features/accounts";
 import type { Row } from "../../../lib/accountRows.ts";
-import { t } from "../../../lib/i18n.ts";
+import { t, type Locale } from "../../../lib/i18n.ts";
 import { layout } from "../../../themes/site/layout.ts";
 import { roles } from "../../../themes/site/roles.ts";
 import type { Shape } from "./cells.tsx";
+import { usePreferences } from "../../preferences.ts";
 import { columnsOf, styles as columnStyles } from "./columns.tsx";
-import type { AccountsState } from "./useAccountsPage.ts";
+import type { DrawnItem } from "./useAccountsPage.ts";
+import type { CardsPage } from "./useCardsPage.ts";
 
 const styles = stylex.create({
   // The provider's mark on a tile.
@@ -45,17 +41,32 @@ const styles = stylex.create({
   },
   // A Card takes its border out of its padding; a flush one with the inset inside must do the same.
   inset: { margin: "calc(-1 * var(--border-width))" },
+  // The browser lays out and paints a card once it comes near the window. Its rows stay in the page
+  // for the keyboard, a screen reader and the browser's own search.
+  offscreen: (height: number) => ({
+    contentVisibility: "auto",
+    // Counted without the border, unlike the height.
+    containIntrinsicBlockSize: `calc(${height}px - 2 * var(--border-width))`,
+  }),
 });
 
 export const CardFrame = ({
   isNarrow,
+  height,
   children,
   ...props
 }: {
   isNarrow: boolean;
+  /** About how tall it is; with it the browser leaves the card out while it is far from the window. */
+  height?: number;
   children: ReactNode;
 } & Pick<ComponentProps<typeof Card>, "ref" | "role" | "aria-label">) => (
-  <Card padding={0} variant={isNarrow ? "transparent" : "default"} {...props}>
+  <Card
+    padding={0}
+    variant={isNarrow ? "transparent" : "default"}
+    xstyle={height ? styles.offscreen(height) : undefined}
+    {...props}
+  >
     {/* The table reaches the card's edges through this inset, as through the card's own. */}
     <Section
       padding={isNarrow ? 0 : 2}
@@ -126,11 +137,14 @@ function Summary({ card }: { card: ProviderCard }) {
 }
 
 /** The checkboxes of a wide card: the header's speaks for every listed account, drawn or not. */
-function useCardSelection(listed: Row[], page: AccountsState) {
-  const { selected, setSelected } = page.selection;
+function useCardSelection(
+  listed: Row[],
+  selected: ReadonlySet<string>,
+  setSelected: CardsPage["setSelected"],
+) {
   const header = headerState(listed, selected);
   const set = (rows: Row[], isOn: boolean) => setSelected((now) => tick(now, rows, isOn));
-  const selection = useTableSelection<Item>({
+  const selection = useTableSelection<DrawnItem>({
     getIsItemSelected: ({ row }) => !!row && selected.has(row.key),
     getIsItemSelectable: ({ row }) => !!row,
     getRowLabel: ({ row }) => row?.name ?? "",
@@ -139,25 +153,23 @@ function useCardSelection(listed: Row[], page: AccountsState) {
     getIsAllSelected: () => header === true,
     getIsIndeterminate: () => header === "indeterminate",
   });
-  // Puts the checkbox column on the line of the card's mark.
-  const onTile = (box: ReactNode, place: "onTile" | "onTileHeader") => (
-    <HStack hAlign="center" xstyle={columnStyles[place]}>
-      {box}
-    </HStack>
-  );
-  const boxed: TablePlugin<Item> = {
-    transformColumns: ([first, ...others]) => {
-      const cell = first?.renderCell;
-      if (!first || !cell) return others;
-      const column: TableColumn<Item> = {
-        ...first,
-        width: pixel(layout.columns.cardSelect),
-        header: onTile(first.header, "onTileHeader"),
-        renderCell: (item: Item) => onTile(cell(item), "onTile"),
-      };
-      return [column, ...others];
-    },
-  };
+  // Puts the checkbox column on the line of the card's mark. The column is made once: a new one would
+  // draw every row again.
+  const boxed = useMemo((): TablePlugin<DrawnItem> => {
+    const [box] = selection.transformColumns!([]);
+    const onTile = (content: ReactNode, place: "onTile" | "onTileHeader") => (
+      <HStack hAlign="center" xstyle={columnStyles[place]}>
+        {content}
+      </HStack>
+    );
+    const column = {
+      ...box,
+      width: pixel(layout.columns.cardSelect),
+      header: onTile(box.header, "onTileHeader"),
+      renderCell: (item: DrawnItem) => onTile(box.renderCell?.(item), "onTile"),
+    };
+    return { transformColumns: ([, ...others]) => [column, ...others] };
+  }, [selection]);
   return { selection, boxed };
 }
 
@@ -165,14 +177,28 @@ function Rows({
   id,
   items,
   drawn,
+  painted,
+  selected,
   page,
   shape,
   name,
-}: Omit<Props, "card" | "isOpen" | "onOpenChange"> & { id: string; name: string }) {
+  locale,
+}: Omit<Props, "card" | "isOpen"> & { id: string; name: string; locale: Locale }) {
+  const { setSelected } = page;
   const listed = items.flatMap((item) => (item.row ? [item.row] : []));
-  const { selection, boxed } = useCardSelection(listed, page);
+  const { selection, boxed } = useCardSelection(listed, selected, setSelected);
   const rest = items.length - drawn.length;
-  const hasBoxes = !shape.isNarrow && listed.length > 0;
+  const hasAccounts = listed.length > 0;
+  const hasBoxes = !shape.isNarrow && hasAccounts;
+  const boxes =
+    shape.isPicking && hasAccounts ? { listed, name, selected, setSelected } : undefined;
+  const settled = useMemo(
+    () => columnsOf({ page, shape, hasOnlyKeys: !hasAccounts, hasBoxes: hasAccounts }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- locale changes what t() returns
+    [page, shape, hasAccounts, locale],
+  );
+  // While a phone selects several, the columns hold the checkboxes and follow each press.
+  const columns = boxes ? columnsOf({ page, shape, boxes }) : settled;
   return (
     <VStack
       paddingBlockStart={3}
@@ -182,9 +208,9 @@ function Rows({
         if (link) page.touch(id, link.dataset.row ?? "");
       }}
     >
-      <Table<Item>
-        data={drawn}
-        columns={columnsOf({ page, shape, listed, name, hasOnlyKeys: !listed.length })}
+      <Table<DrawnItem>
+        data={painted}
+        columns={columns}
         // Without boxes the selection keeps its wrapper: the table is not drawn anew where the card
         // narrows, and the focused link stays.
         plugins={
@@ -218,21 +244,46 @@ type Props = {
   card: ProviderCard;
   items: Item[];
   /** The ones of `items` that the card draws. */
-  drawn: Item[];
-  page: AccountsState;
+  drawn: DrawnItem[];
+  /** Those of `drawn` that stand already: on the first paint, the ones in view. */
+  painted: DrawnItem[];
+  selected: ReadonlySet<string>;
+  page: CardsPage;
   shape: Shape;
   isOpen: boolean;
-  onOpenChange: (isOpen: boolean) => void;
 };
 
-export function ProviderSection({ card, isOpen, onOpenChange, ...rows }: Props) {
-  const { shape } = rows;
+/** About how tall a wide card is with all of its drawn rows. */
+export function heightOf({ items, drawn, isOpen }: Pick<Props, "items" | "drawn" | "isOpen">) {
+  const { folded, open, row, button } = layout.cardHeights;
+  if (!isOpen) return folded;
+  return open + row * drawn.length + (items.length > drawn.length ? button : 0);
+}
+
+/** Drawn again only where one of its own properties changed: a press in one card leaves the others. */
+export const ProviderSection = memo(function ProviderSection(props: Props) {
+  const { card, isOpen, ...rows } = props;
+  const { shape, page } = rows;
   const name = providerName(card.id);
+  const { locale } = usePreferences();
   return (
-    <CardFrame isNarrow={shape.isNarrow} role="group" aria-label={name}>
+    <CardFrame
+      isNarrow={shape.isNarrow}
+      // The browser would keep the heights of wide rows for the taller ones beside the details.
+      height={shape.isNarrow || shape.isCompact ? undefined : heightOf(props)}
+      role="group"
+      aria-label={name}
+    >
       <Collapsible
         isOpen={isOpen}
-        onOpenChange={onOpenChange}
+        onOpenChange={(open) =>
+          page.setFolded((now) => {
+            const next = new Set(now);
+            if (open) next.delete(card.id);
+            else next.add(card.id);
+            return next;
+          })
+        }
         trigger={
           <CardHeading
             isNarrow={shape.isNarrow}
@@ -242,8 +293,8 @@ export function ProviderSection({ card, isOpen, onOpenChange, ...rows }: Props) 
           />
         }
       >
-        <Rows id={card.id} name={name} {...rows} />
+        <Rows id={card.id} name={name} locale={locale} {...rows} />
       </Collapsible>
     </CardFrame>
   );
-}
+});

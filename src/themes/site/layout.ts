@@ -84,6 +84,10 @@ export const layout = {
   cardTightBelow: 1136,
   cardCompactBelow: 966,
   cardNarrowBelow: 540,
+  // What a wide card's height adds up to, as px numbers: folded, or its heading and header, its rows
+  // and the button under them. They stand for a card that the browser has not laid out yet, so an
+  // error only moves the scrollbar.
+  cardHeights: { folded: 56, open: 116, row: 53, button: 40 },
   // The widths below which a table draws a phone's rows: its columns and its actions no longer fit.
   modelsNarrowBelow: 600,
   rulesNarrowBelow: 560,

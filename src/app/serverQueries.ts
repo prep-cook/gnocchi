@@ -1,6 +1,6 @@
 // The server reads several pages share, under one key factory, so a page that writes one
 // refreshes it for every other page, and a page switch shows the cached answer while it rereads.
-import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, usePrefetchQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ConfigChangedError,
   readConfig,
@@ -41,8 +41,12 @@ const polling = (poll = false) =>
       }
     : {};
 
-export const useConfig = () =>
-  useQuery({ queryKey: serverKeys.config, queryFn: ({ signal }) => readConfig(signal) });
+const configQuery = queryOptions({
+  queryKey: serverKeys.config,
+  queryFn: ({ signal }) => readConfig(signal),
+});
+
+export const useConfig = () => useQuery(configQuery);
 
 export const useClientKeys = () =>
   useQuery({
@@ -87,12 +91,20 @@ export const credentialsQuery = queryOptions({
 export const useCredentials = ({ poll }: { poll?: boolean } = {}) =>
   useQuery({ ...credentialsQuery, ...polling(poll) });
 
+const apiKeyUsageQuery = queryOptions({
+  queryKey: serverKeys.apiKeyUsage,
+  queryFn: ({ signal }) => apiKeyUsage(signal),
+});
+
 export const useApiKeyUsage = ({ poll }: { poll?: boolean } = {}) =>
-  useQuery({
-    queryKey: serverKeys.apiKeyUsage,
-    queryFn: ({ signal }) => apiKeyUsage(signal),
-    ...polling(poll),
-  });
+  useQuery({ ...apiKeyUsageQuery, ...polling(poll) });
+
+/** The reads of the side bar's count, sent before the shell is drawn and not after. */
+export function useEarlyReads() {
+  usePrefetchQuery(credentialsQuery);
+  usePrefetchQuery(configQuery);
+  usePrefetchQuery(apiKeyUsageQuery);
+}
 
 /** Whether a switch of the server's config is off; see `isSwitchOff`. */
 export const useIsOff = (path: string) => isSwitchOff(useConfig().data, path);

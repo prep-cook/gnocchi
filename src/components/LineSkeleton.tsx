@@ -42,11 +42,22 @@ export function LineSkeleton({
   index?: number;
 }) {
   const line = <BoneLine width={width} index={index} />;
+  if (role === "heading")
+    return (
+      <VStack gap={0} aria-hidden>
+        <Heading level={roles.heading.section}>{line}</Heading>
+      </VStack>
+    );
+  // A block itself, with no wrapper to make it one: a table draws many of these.
+  if (role === "supporting")
+    return (
+      <Text type={roles.textType.supporting} display="block" aria-hidden>
+        {line}
+      </Text>
+    );
   return (
-    <VStack gap={0} aria-hidden>
-      {role === "heading" && <Heading level={roles.heading.section}>{line}</Heading>}
-      {role === "body" && <Text type={roles.textType.body}>{line}</Text>}
-      {role === "supporting" && <Text type={roles.textType.supporting}>{line}</Text>}
-    </VStack>
+    <Text type={roles.textType.body} display="block" aria-hidden>
+      {line}
+    </Text>
   );
 }

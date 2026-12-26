@@ -1,6 +1,6 @@
 // Accounts: every account and API key group on one page, a collapsible card per provider, after the
 // Astryx `table-collapsible` template.
-import { useRef, type Ref } from "react";
+import { useMemo, useRef, type Ref } from "react";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { useMediaQuery } from "@astryxdesign/core/hooks";
@@ -9,8 +9,9 @@ import { VStack } from "@astryxdesign/core/Layout";
 import { icons } from "../../components/icons.ts";
 import { NoMatch } from "../../components/Narrowed.tsx";
 import { ReadError } from "../../components/ReadError.tsx";
+import { useIsPainted } from "../../components/useIsPainted.ts";
 import { useWidth } from "../../components/useWidth.ts";
-import { Filters, useListActions, SelectionBar } from "../../features/accounts";
+import { Filters, paintedOf, useListActions, SelectionBar } from "../../features/accounts";
 import { GroupDialogs } from "../../features/providers";
 import { t } from "../../lib/i18n.ts";
 import { layout } from "../../themes/site/layout.ts";
@@ -18,11 +19,12 @@ import { roles } from "../../themes/site/roles.ts";
 import { AddButton } from "../AddButton.tsx";
 import { useConnectAccount } from "../connectEntry.ts";
 import { PageFrame } from "../PageFrame.tsx";
-import type { Shape } from "./accounts/cells.tsx";
+import { Clock, type Shape } from "./accounts/cells.tsx";
 import { LoadingCards } from "./accounts/LoadingCards.tsx";
 import { panelOf } from "./accounts/panelOf.tsx";
-import { ProviderSection } from "./accounts/ProviderSection.tsx";
+import { heightOf, ProviderSection } from "./accounts/ProviderSection.tsx";
 import { useAccountsPage, type AccountsState } from "./accounts/useAccountsPage.ts";
+import { useCardsPage, type CardsPage } from "./accounts/useCardsPage.ts";
 
 /** A phone selects several after its menu says so, until it is done. */
 function usePicking(page: AccountsState, isNarrow: boolean) {
@@ -67,7 +69,7 @@ function Actions({
   return <AddButton ref={addRef} label={t("accounts.page.add")} onClick={() => connect()} />;
 }
 
-type ViewProps = { page: AccountsState; shape: Shape };
+type ViewProps = { page: AccountsState; forCards: CardsPage; shape: Shape };
 
 function ReadErrors({ page }: { page: AccountsState }) {
   const { config, usage } = page.groups.keys;
@@ -101,44 +103,61 @@ function Nothing({ page }: { page: AccountsState }) {
   return <NoMatch title={t("accounts.empty.noMatch")} onClear={page.clearView} />;
 }
 
-function Cards({ page, shape }: ViewProps) {
-  if (page.isLoading) return <LoadingCards page={page} shape={shape} />;
-  if (!page.listed.length) return <Nothing page={page} />;
-  return page.listed.map(({ card, items, drawn }) => (
+/** The rows each card has drawn by now: first those in view and the open one, then the others. */
+function usePainted({ listed, folded }: AccountsState) {
+  if (useIsPainted()) return listed.map(({ drawn }) => drawn);
+  const cards = listed.map((c) => ({ ...c, isOpen: !folded.has(c.card.id) }));
+  return cards.map(({ drawn, isOpen }, i) => {
+    const above = cards.slice(0, i).reduce((sum, c) => sum + heightOf(c), 0);
+    const inView = Math.ceil((window.innerHeight - above) / layout.cardHeights.row);
+    return paintedOf(drawn, isOpen ? inView : 0);
+  });
+}
+
+const NONE: ReadonlySet<string> = new Set();
+
+function ListedCards({ page, forCards, shape }: ViewProps) {
+  const painted = usePainted(page);
+  const { selected } = page.selection;
+  return page.listed.map(({ card, items, drawn }, i) => (
     <ProviderSection
       key={card.id}
       card={card}
       items={items}
       drawn={drawn}
-      page={page}
+      painted={painted[i]}
+      // A card without a selected row does not follow the selection.
+      selected={items.some(({ row }) => row && selected.has(row.key)) ? selected : NONE}
+      page={forCards}
       shape={shape}
       isOpen={!page.folded.has(card.id)}
-      onOpenChange={(isOpen) =>
-        page.setFolded((now) => {
-          const next = new Set(now);
-          if (isOpen) next.delete(card.id);
-          else next.add(card.id);
-          return next;
-        })
-      }
     />
   ));
+}
+
+function Cards(props: ViewProps) {
+  const { page, forCards, shape } = props;
+  if (page.isLoading) return <LoadingCards page={forCards} shape={shape} />;
+  if (!page.listed.length) return <Nothing page={page} />;
+  return <ListedCards {...props} />;
 }
 
 export default function AccountsPage() {
   const addRef = useRef<HTMLButtonElement>(null);
   const page = useAccountsPage(() => addRef.current?.focus());
+  const forCards = useCardsPage(page);
   const [cardsRef, width] = useWidth();
   const isBelow = (limit: number) => width > 0 && width < limit;
   const isPhone = useMediaQuery(layout.phone);
   const isNarrow = isPhone || isBelow(layout.cardNarrowBelow);
   const picking = usePicking(page, isNarrow);
-  const shape: Shape = {
-    isNarrow,
-    isTight: !isNarrow && isBelow(layout.cardTightBelow),
-    isCompact: !isNarrow && isBelow(layout.cardCompactBelow),
-    isPicking: picking.isPicking,
-  };
+  const { isPicking } = picking;
+  const isTight = !isNarrow && isBelow(layout.cardTightBelow);
+  const isCompact = !isNarrow && isBelow(layout.cardCompactBelow);
+  const shape = useMemo(
+    (): Shape => ({ isNarrow, isTight, isCompact, isPicking }),
+    [isNarrow, isTight, isCompact, isPicking],
+  );
   const { selection, groups } = page;
   const select = {
     label: t("accounts.list.selectMany"),
@@ -161,17 +180,19 @@ export default function AccountsPage() {
           <Filters
             view={page.view}
             setView={page.setView}
-            providers={page.cards.map(({ card }) => card.id)}
+            providers={page.providers}
             count={page.count}
             onClear={page.clearView}
           />
         )
       }
-      panel={panelOf(page)}
+      panel={panelOf(page, forCards)}
     >
       <ReadErrors page={page} />
       <VStack gap={roles.gap.card} ref={cardsRef}>
-        <Cards page={page} shape={shape} />
+        <Clock value={page.now}>
+          <Cards page={page} forCards={forCards} shape={shape} />
+        </Clock>
       </VStack>
       {selection.selected.size > 0 && (
         <SelectionBar
@@ -186,7 +207,7 @@ export default function AccountsPage() {
         />
       )}
       {list.field}
-      {page.writes.dialog}
+      {page.dialog}
       <GroupDialogs isBusy={groups.isBusy} writes={groups.writes} />
     </PageFrame>
   );

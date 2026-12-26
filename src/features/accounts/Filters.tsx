@@ -1,11 +1,13 @@
 // The search over the list, and the filters in the order of what they narrow: the card, the type
 // and the state.
+import { memo } from "react";
 import * as stylex from "@stylexjs/stylex";
 import { useMediaQuery } from "@astryxdesign/core/hooks";
 import type { IconProps } from "@astryxdesign/core/Icon";
 import { HStack, StackItem } from "@astryxdesign/core/Layout";
 import { Selector } from "@astryxdesign/core/Selector";
 import { TextInput } from "@astryxdesign/core/TextInput";
+import { usePreferences } from "../../app/preferences.ts";
 import { icons } from "../../components/icons.ts";
 import { providerName } from "../../components/keyFamilies.ts";
 import { ResultCount } from "../../components/Narrowed.tsx";
@@ -61,7 +63,8 @@ function Choice({
   );
 }
 
-export function Filters({
+/** Drawn again only where the filters change: its lists are long to build. */
+export const Filters = memo(function Filters({
   view,
   setView,
   providers,
@@ -76,6 +79,8 @@ export function Filters({
   onClear: () => void;
 }) {
   const isPhone = useMediaQuery(layout.phone);
+  // Heard here, as its properties do not change with the language.
+  usePreferences();
   return (
     <HStack gap={2} vAlign="center" wrap="wrap">
       {/* On a phone the search has a line of its own over the filters. */}
@@ -128,4 +133,4 @@ export function Filters({
       <ResultCount count={count} onClear={onClear} />
     </HStack>
   );
-}
+});

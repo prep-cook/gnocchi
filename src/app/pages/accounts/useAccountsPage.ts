@@ -1,6 +1,6 @@
 // What the accounts page reads and keeps. The search, the filters and the open row are in the hash;
 // the selection is the page's, and the folded cards the browser's.
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   asPicked,
   cardsOf,
@@ -16,12 +16,11 @@ import {
   useHeldDraft,
   useNow,
   useWrites,
-  type AccountProps,
   type Item,
   type Picked,
 } from "../../../features/accounts";
 import { accountsHref, type ListView, type Row } from "../../../lib/accountRows.ts";
-import { entryId } from "../../../lib/providerGroups.ts";
+import { entryId, type Entry } from "../../../lib/providerGroups.ts";
 import { initialFolded, storeFolded } from "../../preferences.ts";
 import { parseHash } from "../../routes.ts";
 import { useAccountRows } from "../../useAccountRows.ts";
@@ -47,7 +46,10 @@ function useSelection(rows: Row[]) {
     setSelected,
     /** Every account, the selected ones naming the documents they were selected with. */
     asPicked: asPicked(rows, picked),
-    repick: (accounts: Parameters<typeof unpick>[1]) => setPicked((p) => unpick(p, accounts)),
+    repick: useCallback(
+      (accounts: Parameters<typeof unpick>[1]) => setPicked((p) => unpick(p, accounts)),
+      [],
+    ),
   };
 }
 
@@ -56,10 +58,15 @@ function useAccountWrites(
   selection: ReturnType<typeof useSelection>,
   beforeDelete: (keys: string[]) => void,
 ) {
-  return useWrites(selection.repick, (keys) => {
-    selection.setSelecting(false);
-    beforeDelete(keys);
-  });
+  const { repick, setSelecting } = selection;
+  const before = useCallback(
+    (keys: string[]) => {
+      setSelecting(false);
+      beforeDelete(keys);
+    },
+    [setSelecting, beforeDelete],
+  );
+  return useWrites(repick, before);
 }
 
 /** The folded cards. Choosing a provider unfolds its card once. */
@@ -109,7 +116,7 @@ function useFocusAfterDelete(fallback: () => void) {
     addEventListener("close", move, true);
     return () => removeEventListener("close", move, true);
   });
-  return (ids: string[]) => {
+  return useCallback((ids: string[]) => {
     const rows = rowLinks()
       // A folded card keeps its rows in the page.
       .filter((link) => ids.includes(link.dataset.row ?? "") || link.checkVisibility())
@@ -121,7 +128,7 @@ function useFocusAfterDelete(fallback: () => void) {
         ? undefined
         : (rows.slice(first).find(stays) ?? rows.slice(0, first).reverse().find(stays));
     pending.current = { ids, near };
-  };
+  }, []);
 }
 
 /** The key groups, and the writes their rows and details start. */
@@ -165,19 +172,64 @@ function useDrawn(open: { card: string; id: string } | undefined) {
   const [touched, setTouched] = useState<Record<string, string>>({});
   const [seen, setSeen] = useState("");
   const openId = open?.id ?? "";
-  const touch = (card: string, id: string) =>
-    setTouched((now) => (now[card] === id ? now : { ...now, [card]: id }));
+  const touch = useCallback(
+    (card: string, id: string) =>
+      setTouched((now) => (now[card] === id ? now : { ...now, [card]: id })),
+    [],
+  );
   if (openId !== seen) {
     setSeen(openId);
     if (open) touch(open.card, open.id);
   }
   return {
-    of: (card: string, items: Item[]) =>
-      drawnOf(items, limitOf(presses[card] ?? 0), [openId, touched[card] ?? ""]),
-    showMore: (card: string) => setPresses((now) => ({ ...now, [card]: (now[card] ?? 0) + 1 })),
+    of: useCallback(
+      (card: string, items: Item[]) =>
+        drawnOf(items, limitOf(presses[card] ?? 0), [openId, touched[card] ?? ""]),
+      [presses, touched, openId],
+    ),
+    showMore: useCallback(
+      (card: string) => setPresses((now) => ({ ...now, [card]: (now[card] ?? 0) + 1 })),
+      [],
+    ),
     touch,
   };
 }
+
+/** The cards with the rows that the search and the filters of the address leave them. */
+function useItems(rows: Row[], entries: Entry[], params: ListView) {
+  const { q = "", provider = "" } = params;
+  const type = typeFilterOf(params.type);
+  const state = stateFilterOf(params.state);
+  const all = useMemo(
+    () =>
+      cardsOf(rows, entries).map((card) => ({
+        card,
+        items: itemsOf(
+          rows.filter((r) => r.provider === card.id),
+          entries.filter((e) => e.family === card.id),
+          { q, type, state },
+        ),
+      })),
+    [rows, entries, q, type, state],
+  );
+  const isListed = all.some(({ card }) => card.id === provider);
+  const listed = isListed ? provider : "";
+  const view = useMemo(() => ({ q, provider: listed, type, state }), [q, listed, type, state]);
+  return { all, view };
+}
+
+/**
+ * A row as its card draws it. The table draws a row again where one of these fields changed, so
+ * what a row shows of the page stands here and not in its cells.
+ */
+export type DrawnItem = Item & {
+  href: string;
+  isOpen: boolean;
+  /** What tells it from an account of the card with the same name. */
+  apart?: string;
+  /** Milliseconds until an account's quota may be checked again. */
+  wait: number;
+};
 
 /** `fallback` takes the focus where a deletion leaves no row to take it. */
 export function useAccountsPage(fallback: () => void) {
@@ -189,15 +241,9 @@ export function useAccountsPage(fallback: () => void) {
   const groups = useGroups(focusAfterDelete);
   const { entries } = groups;
   const selection = useSelection(rows);
-  const writes = useAccountWrites(selection, focusAfterDelete);
+  const { writes, dialog } = useAccountWrites(selection, focusAfterDelete);
   const [folded, setFolded] = useFolded(params.provider ?? "");
-  const all = cardsOf(rows, entries);
-  const view = {
-    q: params.q ?? "",
-    provider: all.find((card) => card.id === params.provider)?.id ?? "",
-    type: typeFilterOf(params.type),
-    state: stateFilterOf(params.state),
-  };
+  const { all, view } = useItems(rows, entries, params);
   const open = rows.find((r) => r.id === openId);
   const openEntry = open ? undefined : entries.find((e) => entryId(e) === openId);
   const held = useHeldDraft(open);
@@ -211,14 +257,17 @@ export function useAccountsPage(fallback: () => void) {
       ? { card: open.provider, id: open.key }
       : openEntry && { card: openEntry.family, id: openId },
   );
-  const cards = all.map((card) => {
-    const items = itemsOf(
-      rows.filter((r) => r.provider === card.id),
-      entries.filter((e) => e.family === card.id),
-      view,
-    );
-    return { card, items, drawn: drawnIn(card.id, items) };
-  });
+  const apart = useMemo(() => tellApart(rows), [rows]);
+  const cards = useMemo(() => {
+    const asDrawn = (item: Item): DrawnItem => ({
+      ...item,
+      href: accountsHref({ ...view, open: item.open }),
+      isOpen: item.open === openId,
+      apart: item.row && apart.get(item.row.key),
+      wait: item.row ? quota.wait(item.row.account, now) : 0,
+    });
+    return all.map((c) => ({ ...c, drawn: drawnIn(c.card.id, c.items).map(asDrawn) }));
+  }, [all, view, drawnIn, openId, apart, quota, now]);
   const listed = cards.filter(
     (c) => c.items.length && (!view.provider || c.card.id === view.provider),
   );
@@ -232,30 +281,33 @@ export function useAccountsPage(fallback: () => void) {
   const shown = listed
     .filter((c) => !folded.has(c.card.id))
     .flatMap((c) => c.drawn.flatMap((i) => (i.row ? [i.row] : [])));
-  const apart = tellApart(rows);
-  const hrefOf = (id: string) => accountsHref({ ...view, open: id });
-  const go = (id: string) => {
-    location.hash = hrefOf(id);
-  };
   // It may run once an answer is in, so it keeps the filters that the address holds by then.
   const close = () => {
     location.hash = accountsHref({ ...parseHash(location.hash).params, open: "" });
   };
+  // A poll may take the rows before the write's answer comes, so this knows the deleted accounts by
+  // the rows of the render it was made in.
   const onDeleted = (keys: string[]) => {
     selection.setSelected((s) => new Set([...s].filter((k) => !keys.includes(k))));
     // The answer may come once another page or row is open: that one stays.
     const at = parseHash(location.hash);
-    if (at.route.id !== "accounts" || !open || at.params.open !== open.id) return;
-    if (keys.includes(open.key)) close();
+    const isGone = rows.some((r) => r.id === at.params.open && keys.includes(r.key));
+    if (at.route.id === "accounts" && isGone) close();
   };
   return {
-    ...{ credentials, quota, rows, groups, selection, writes, now, view },
+    ...{ credentials, quota, rows, groups, selection, writes, dialog, now, view },
     ...{ openId, open, openEntry, held, cards, listed, count, shown, folded, setFolded },
-    ...{ apart, showMore, touch, hrefOf, go, close, onDeleted },
+    ...{ showMore, touch, close, onDeleted },
     isLoading,
-    setView: (changes: Omit<ListView, "open">) => setParams(changes, "replace"),
-    clearView: () => setParams({ q: "", provider: "", type: "", state: "" }, "replace"),
-    propsOf: (row: Row): AccountProps => ({ row, rows, shown, quota, writes, now, onDeleted }),
+    providers: useMemo(() => cards.map(({ card }) => card.id), [cards]),
+    setView: useCallback(
+      (changes: Omit<ListView, "open">) => setParams(changes, "replace"),
+      [setParams],
+    ),
+    clearView: useCallback(
+      () => setParams({ q: "", provider: "", type: "", state: "" }, "replace"),
+      [setParams],
+    ),
   };
 }
 

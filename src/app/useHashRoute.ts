@@ -114,26 +114,27 @@ export function useHashRoute() {
  */
 type HashMode = "push" | "replace";
 
+function setHashParams(changes: Record<string, string | undefined>, mode: HashMode) {
+  const next = new URLSearchParams(params);
+  for (const [key, value] of Object.entries(changes))
+    if (value) next.set(key, value);
+    else next.delete(key);
+  const search = next.toString();
+  const to = `#${parsed.path || place.route.id}${search ? `?${search}` : ""}`;
+  if (to === location.hash) return;
+  // A pushed entry carries its position, so sync() counts it as this app's own step.
+  if (mode === "push") history.pushState({ ...history.state, index: index + 1 }, "", here(to));
+  else history.replaceState(history.state, "", here(to));
+  sync();
+}
+
 /**
  * The query after the route (`#accounts?provider=codex`) and a setter that merges changes into
  * it; an empty or undefined value removes the key.
  */
 export function useHashParams() {
   const current = useSyncExternalStore(subscribe, () => params);
-  const set = (changes: Record<string, string | undefined>, mode: HashMode) => {
-    const next = new URLSearchParams(params);
-    for (const [key, value] of Object.entries(changes))
-      if (value) next.set(key, value);
-      else next.delete(key);
-    const search = next.toString();
-    const to = `#${parsed.path || place.route.id}${search ? `?${search}` : ""}`;
-    if (to === location.hash) return;
-    // A pushed entry carries its position, so sync() counts it as this app's own step.
-    if (mode === "push") history.pushState({ ...history.state, index: index + 1 }, "", here(to));
-    else history.replaceState(history.state, "", here(to));
-    sync();
-  };
-  return [current, set] as const;
+  return [current, setHashParams] as const;
 }
 
 /**
