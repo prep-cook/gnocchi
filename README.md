@@ -7,28 +7,37 @@
 
 **The dashboard of [cooker](https://github.com/prep-cook/cooker): accounts, keys, models and usage in the browser.**
 
-**[Live demo](https://prep-cook.github.io/gnocchi/demo/)** / **[Releases](https://github.com/prep-cook/gnocchi/releases)** / **[Development](docs/DEVELOPMENT.md)**
+**[Live demo](https://prep-cook.github.io/gnocchi/demo/)** / **[cooker](https://github.com/prep-cook/cooker)** / **[Releases](https://github.com/prep-cook/gnocchi/releases)** / **[Development](docs/DEVELOPMENT.md)**
 
 English / [繁體中文](README.zh-TW.md) / [简体中文](README.zh-CN.md)
 
-[Features](#features) / [Try the demo](#try-the-demo) / [Use it](#use-it) / [Develop](#develop)
+[With cooker](#with-cooker) / [Features](#features) / [Try the demo](#try-the-demo) / [Use it](#use-it) / [Develop](#develop)
 
 </div>
 
 > **Alpha.** Only alpha versions are published. Pages and behaviour can change between them.
 
-![Overview page with usable accounts, requests and failures](docs/img/overview.webp)
+![Overview page with a card per provider and a list of accounts that need handling](docs/img/overview.webp)
+
+## With cooker
+
+[cooker](https://github.com/prep-cook/cooker) is an AI gateway: coding tools send it requests, and it sends each one to an account or API key that can serve the model. gnocchi is the part you see. It reads and changes cooker through the management API under `/admin/v0`, and every cooker image includes it.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/together-dark.webp">
+  <img src="docs/img/together.webp" alt="Coding tools send requests to cooker, cooker sends them to the providers, and gnocchi manages cooker in the browser">
+</picture>
 
 ## Features
 
 ### Accounts
 
-- See every provider with its usable accounts, and what each account has left. Filter by provider, type and state.
-- Sign in to an account in three steps, or add an API key.
-- Test an API key, and use the models the provider lists for it.
+- See accounts and API keys together, grouped by provider, with their state, the quota left and their requests. Filter them by provider, type and state.
+- Sign in to an account in three steps, or add an API key and test it before saving.
+- Select several accounts to check, refresh, switch on or off, download or delete them together.
 - Find what needs a person on one page, with the provider's reply and the action that fixes it.
 
-![Claude accounts with their state, remaining quota and requests](docs/img/accounts.webp)
+![Accounts and API keys grouped by provider, with state, quota left and requests](docs/img/accounts.webp)
 
 ### Clients and models
 
@@ -41,6 +50,8 @@ English / [繁體中文](README.zh-TW.md) / [简体中文](README.zh-CN.md)
 
 - Compare requests and failures over time and by provider.
 - Follow live requests, see why one failed, and read the application and error logs.
+
+![Usage page with a chart of requests and failures](docs/img/usage.webp)
 
 ### Settings, languages and phones
 
@@ -58,7 +69,7 @@ The [demo](https://prep-cook.github.io/gnocchi/demo/) runs in your browser with 
 
 ## Use it
 
-cooker includes the dashboard, so there is nothing to install. Start cooker, open `http://127.0.0.1:8317/management.html` and sign in with the management key. See cooker's [getting started guide](https://github.com/prep-cook/cooker/blob/master/docs/GETTING-STARTED.md).
+There is nothing to install beside cooker. [Install cooker](https://github.com/prep-cook/cooker#install), open `http://127.0.0.1:8317/management.html` and sign in with the management key, which is the value of `CK_MANAGEMENT_PASSWORD`. cooker's [getting started guide](https://github.com/prep-cook/cooker/blob/master/docs/GETTING-STARTED.md) goes on from there.
 
 ## Develop
 
