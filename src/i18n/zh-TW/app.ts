@@ -44,6 +44,7 @@ export default {
     "app.nav.usage": "用量",
     "app.nav.logs": "日誌",
     "app.nav.signOut": "登出",
+    "app.nav.github": "在 GitHub 查看 gnocchi",
     "app.connection.lost": "連線已中斷",
     "app.theme.toLight": "切換到淺色模式",
     "app.theme.toDark": "切換到深色模式",

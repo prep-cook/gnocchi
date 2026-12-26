@@ -105,7 +105,7 @@ There are six hash routes. A second page of a route is a view (`?view=`), and a 
 - Header: `SideNavHeading` with the brand mark (`BrandIcon`) and "gnocchi", linking to the first page.
 - Body: Search, which opens "Go to page" and shows its keys except on a touch device, then one `SideNavSection` per entry of `navSections`; no group collapses. The current page uses Astryx's own selected item.
 - Collapsed rail: headings hide and every page becomes one icon with its name as a tooltip. The width and the collapsed state persist through `resizable.autoSaveId`.
-- Footer: Settings and Sign out, then the icon row (`footerIcons`) with the language menu and the colour-mode toggle: 28 px, and 32 px in the phone's bar, as its menu button.
+- Footer: Settings and Sign out, then the icon row (`footerIcons`) with the language menu, the colour-mode toggle and the link to the project on GitHub: 28 px, and 32 px in the phone's bar, as its menu button.
 - "Go to page" (`CommandPalette`) opens with Ctrl/Cmd+K or Search on every page and lists the pages, then the dialogs and add forms. From two characters on it also finds settings by name, models by ID and accounts by name, at most 8 of each, after the pages, and opens the setting's field or the details. It reads the cached lists and requests nothing before a search. Its foot names the keys.
 - A server that cannot be reached is a banner at the top of the page (`src/app/ServerUnreachable.tsx`). Once a request gets no answer, `/healthz` is asked every 10 s; the banner stands while that fails too, and the page reads again when it answers.
 - Phones (below Astryx `md`): AppShell's own phone bar and drawer.

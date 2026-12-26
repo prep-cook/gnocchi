@@ -23,6 +23,9 @@ function glyphOf(mark: Mark): IconType {
   return glyph;
 }
 
+/** GitHub's mark, for links to the project. */
+export const githubIcon = glyphOf("github");
+
 /** The icon component for a provider id, for a slot that takes one (menu items, options). */
 export function providerIcon(provider: string): IconType {
   const mark = markOf(provider);
