@@ -23,11 +23,6 @@ English / [繁體中文](README.zh-TW.md) / [简体中文](README.zh-CN.md)
 
 [cooker](https://github.com/prep-cook/cooker) is an AI gateway: coding tools send it requests, and it sends each one to an account or API key that can serve the model. gnocchi is the part you see. It reads and changes cooker through the management API under `/admin/v0`, and every cooker image includes it.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/img/together-dark.webp">
-  <img src="docs/img/together.webp" alt="Coding tools send requests to cooker, cooker sends them to the providers, and gnocchi manages cooker in the browser">
-</picture>
-
 ## Features
 
 ### Accounts
