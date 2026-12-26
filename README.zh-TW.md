@@ -23,11 +23,6 @@
 
 [cooker](https://github.com/prep-cook/cooker) 是一套 AI 閘道：程式設計工具會將請求傳送給它，它再將每筆請求交給能提供該模型服務的帳號或 API 金鑰。gnocchi 就是你看到的介面。它透過 `/admin/v0` 下的管理 API 讀取及變更 cooker，而每個 cooker 映像檔都包含 gnocchi。
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/img/together-dark.webp">
-  <img src="docs/img/together.webp" alt="程式設計工具將請求傳送給 cooker，cooker 將請求轉送給供應商，gnocchi 則在瀏覽器中管理 cooker">
-</picture>
-
 ## 功能
 
 ### 帳號
