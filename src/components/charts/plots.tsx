@@ -5,16 +5,7 @@
  * and must not replay.
  */
 import type { ReactNode } from "react";
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  LabelList,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Card } from "@astryxdesign/core/Card";
 import { useMediaQuery } from "@astryxdesign/core/hooks";
 import { VStack } from "@astryxdesign/core/Layout";
@@ -30,7 +21,7 @@ const axis = { tick, axisLine: false, tickLine: false } as const;
 
 const count = (n: number) => new Intl.NumberFormat(currentLocale()).format(n);
 
-/** A number in the room over a narrow bar: 1.2K. */
+/** A number on the narrow axis: 1.2K. */
 const short = (n: number) =>
   new Intl.NumberFormat(currentLocale(), { notation: "compact", maximumFractionDigits: 1 }).format(
     n,
@@ -101,21 +92,37 @@ export function TrafficPlot({
   );
 }
 
-type SparkBar = { time: string; total: number; failed: number; served: number };
+type SparkBar = { time: string; tick: string; total: number; failed: number; served: number };
 
-/** The requests of one source as bars without axes or grid: each its number, and its failed part. */
+/** The requests of one source as bars on small axes, the failed part on each bar. */
 export function SparkPlot({ traffic, height }: { traffic: Traffic; height: number }) {
   // A finger's tap opens the card the bars are in, so only a pointer gets the tooltip.
   const isTouch = useMediaQuery(layout.touch);
   const bars: SparkBar[] = traffic.times.map((time, i) => {
     const total = traffic.total[i] ?? 0;
     const failed = traffic.failed[i] ?? 0;
-    return { time, total, failed, served: total - failed };
+    // A bucket reads "14:50-15:00".
+    return { time, tick: time.split("-")[0], total, failed, served: total - failed };
   });
   return (
     <ResponsiveContainer width="100%" height={height}>
       {/* No tab stop: the bars are part of the card's one link. */}
       <BarChart data={bars} margin={chartGeometry.sparkMargin} accessibilityLayer={false}>
+        <CartesianGrid vertical={false} stroke={grid} />
+        <XAxis
+          dataKey="tick"
+          interval="preserveStartEnd"
+          minTickGap={minTickGap}
+          height={chartGeometry.sparkTimes}
+          {...axis}
+        />
+        <YAxis
+          width="auto"
+          tickCount={chartGeometry.fewTicks}
+          allowDecimals={false}
+          tickFormatter={short}
+          {...axis}
+        />
         {!isTouch && (
           <Tooltip
             {...hover}
@@ -138,18 +145,6 @@ export function SparkPlot({ traffic, height }: { traffic: Traffic; height: numbe
         )}
         <Bar dataKey="served" stackId="bucket" fill={series.total} isAnimationActive={false} />
         <Bar dataKey="failed" stackId="bucket" fill={series.failed} isAnimationActive={false} />
-        {/* The numbers hang on a clear bar over the stack; a bar without a height has no label. */}
-        <XAxis dataKey="time" hide />
-        <XAxis xAxisId="numbers" dataKey="time" hide />
-        <Bar
-          dataKey="total"
-          xAxisId="numbers"
-          fill="transparent"
-          minPointSize={1}
-          isAnimationActive={false}
-        >
-          <LabelList dataKey="total" position="top" formatter={(n) => short(Number(n))} {...tick} />
-        </Bar>
       </BarChart>
     </ResponsiveContainer>
   );

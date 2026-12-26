@@ -6,7 +6,6 @@ import {
   failures,
   isCounted,
   keysOf,
-  merged,
   periodMinutes,
   reportOf,
   totalTraffic,
@@ -145,22 +144,4 @@ test("the period is what the buckets cover, and none without a history", () => {
   assert.equal(periodMinutes(buckets(0)), 0);
   assert.equal(periodMinutes(null), 0);
   assert.equal(periodMinutes(undefined), 0);
-});
-
-test("merged buckets are counted back from the last one", () => {
-  const five = {
-    times: ["10:00-10:10", "10:10-10:20", "10:20-10:30", "10:30-10:40", "10:40-10:50"],
-    total: [1, 2, 3, 4, 5],
-    failed: [0, 1, 0, 1, 0],
-  };
-  assert.deepEqual(merged(five, 2), {
-    times: ["10:00-10:10", "10:10-10:30", "10:30-10:50"],
-    total: [1, 5, 9],
-    failed: [0, 1, 1],
-  });
-  assert.deepEqual(merged({ times: [], total: [], failed: [] }, 2), {
-    times: [],
-    total: [],
-    failed: [],
-  });
 });

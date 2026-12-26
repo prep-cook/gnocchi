@@ -206,16 +206,18 @@ export const recordFlows = {
     });
     const claude = page.getByRole("link", { name: /^Claude, .*60 requests, 20 failed/ });
     const tile = page.locator(".astryx-clickable-card").filter({ has: claude });
-    for (const figure of ["60", "20 · 33.3%"])
+    for (const figure of ["60 requests", "20 failed"])
       await tile.getByText(figure, { exact: true }).waitFor();
 
     const bars = tile.locator(".recharts-surface");
     await bars.waitFor();
-    assert.deepEqual(await bars.locator("text").allTextContents(), ["20", "0", "0", "0", "40"]);
+    // The scale is in the requests of the highest bar.
+    const scale = bars.locator("text").filter({ hasText: /^\d+$/ });
+    assert.deepEqual(await scale.allTextContents(), ["0", "20", "40"]);
     const { width: plot } = await bars.boundingBox();
     for (const [x, requests] of [
-      [4, 20],
-      [plot - 8, 40],
+      [plot * 0.15, 20],
+      [plot - 4, 40],
     ]) {
       await bars.hover({ position: { x, y: 40 } });
       await tile.getByText(/^\d\d:\d\d-\d\d:\d\d$/).waitFor();
@@ -229,7 +231,7 @@ export const recordFlows = {
     assert.ok(Math.abs(lost.y + lost.height - served.y) < 1, JSON.stringify([served, lost]));
 
     // The line on what comes back is whole at each width.
-    const lines = page.locator(".astryx-clickable-card").getByText(/^1 more usable$|^Quota resets$/);
+    const lines = page.locator(".astryx-clickable-card").getByText(/^1 more usable in |^Quota resets in /);
     for (const width of [1440, 1024, 390]) {
       await page.setViewportSize({ width, height: 900 });
       await page.waitForTimeout(150);
@@ -263,8 +265,7 @@ export const recordFlows = {
     const main = page.getByRole("main");
     await main.locator(".recharts-surface").first().waitFor();
     const tile = main.locator(".astryx-clickable-card").filter({ has: kimi });
-    // Requests and failures.
-    await tile.getByText("0", { exact: true }).nth(1).waitFor();
+    await tile.getByText("0 requests", { exact: true }).waitFor();
     assert.equal(await tile.locator(".recharts-surface").count(), 0);
     assert.equal(await main.locator(".recharts-wrapper [tabindex='0']").count(), 0);
   },
