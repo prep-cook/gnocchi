@@ -23,7 +23,7 @@ export default {
     "providers.delete.action": "Delete",
     "providers.delete.deleted": "Group deleted.",
     "providers.panel.models": "Models",
-    "providers.panel.keyFailing": "Failing",
+    "providers.panel.keyFailing": "High failure rate",
     "providers.panel.keyNumber": "Key {n, number}",
     "providers.panel.otherKeys": "Show the other {count, number}",
     "providers.panel.viewRequests": "View requests",

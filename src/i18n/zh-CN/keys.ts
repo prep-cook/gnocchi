@@ -31,7 +31,7 @@ export default {
     "keys.limit.used": "{used} / {limit} Token",
     "keys.limit.percent": "{used}%",
 
-    "keys.reset.on": "{date}重置",
+    "keys.reset.on": "{date} 重置",
 
     "keys.expiry.never": "永不过期",
     "keys.expiry.today": "今天到期",
@@ -54,8 +54,8 @@ export default {
     "keys.toggle.on": "已启用密钥",
     "keys.toggle.off": "已停用密钥",
 
-    "keys.empty.title": "还没有客户端密钥",
-    "keys.empty.description": "工具要用这把密钥连接 cooker。",
+    "keys.empty.title": "暂无客户端密钥",
+    "keys.empty.description": "工具使用此密钥连接到 cooker。",
 
     "keys.search.field": "搜索客户端密钥",
     "keys.search.noMatch": "没有匹配的密钥",
@@ -65,7 +65,7 @@ export default {
     "keys.add.field": "密钥",
     "keys.add.regenerate": "重新生成",
     "keys.add.required": "请输入密钥。",
-    "keys.add.duplicate": "列表里已经有这个密钥。",
+    "keys.add.duplicate": "此密钥已存在。",
     "keys.name.holdsKey": "名称不能包含密钥。",
     "keys.add.submit": "添加并复制",
     "keys.add.copied": "已添加并复制密钥",

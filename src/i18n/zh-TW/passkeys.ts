@@ -1,13 +1,13 @@
 export default {
   "zh-TW": {
     "passkeys.row.title": "使用通行密鑰登入",
-    "passkeys.row.purpose": "用指紋、臉部或裝置 PIN 碼登入，不必輸入管理金鑰。",
+    "passkeys.row.purpose": "使用指紋、臉部或裝置 PIN 碼登入，無須輸入管理金鑰。",
     "passkeys.row.full": "伺服器最多儲存 {max, number} 個通行密鑰。請先刪除一個再新增。",
     "passkeys.row.added": "{when}新增",
-    "passkeys.row.elsewhere": "屬於 {host}，在這裡無法使用。",
+    "passkeys.row.elsewhere": "屬於 {host}，無法在此使用。",
     "passkeys.list.what": "通行密鑰",
     "passkeys.off.address":
-      "以通行密鑰網址開啟本頁時才能使用。該網址必須是 HTTPS 和主機名稱，不能是 IP 位址；目前開啟的是 {origin}。",
+      "以通行密鑰網址開啟本頁時才能使用。該網址必須使用 HTTPS 和主機名稱，不能是 IP 位址。目前網址為 {origin}。",
     "passkeys.off.proxy":
       "本頁已用通行密鑰網址開啟，但伺服器無法確認。請到「網路」的「受信任的代理」加入反向代理。",
     "passkeys.off.browser": "此瀏覽器無法使用通行密鑰。",
@@ -18,11 +18,12 @@ export default {
     "passkeys.add.nameLength": "請輸入 1 到 {max, number} 個字元的名稱。",
     "passkeys.add.nameHoldsKey": "名稱不能包含管理金鑰。",
     "passkeys.add.guess": "{system} 上的 {browser}",
-    "passkeys.add.done": "已新增通行密鑰「{name}」。",
+    "passkeys.add.done": "已新增通行密鑰「{name}」",
     "passkeys.delete.button": "刪除",
     "passkeys.delete.of": "刪除「{name}」",
     "passkeys.delete.title": "刪除通行密鑰「{name}」？",
-    "passkeys.delete.description": "刪除後無法再用它登入，所有瀏覽器都會登出，包括這一個。",
+    "passkeys.delete.description":
+      "刪除後無法再用它登入，所有瀏覽器都會登出，包括目前使用的瀏覽器。",
     "passkeys.delete.unsaved": "設定中未儲存的變更會消失。",
     "passkeys.delete.done": "已刪除通行密鑰，因此所有瀏覽器都已登出。請重新登入。",
     "passkeys.delete.unconfirmed":

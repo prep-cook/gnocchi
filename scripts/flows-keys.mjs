@@ -53,9 +53,9 @@ export const keyFlows = {
 
     // When the count starts anew: in the tooltip of the used tokens, and in the edit dialog.
     await row.getByText("0 of 2K tokens").hover();
-    await page.getByRole("tooltip").filter({ hasText: "Starts anew on ", visible: true }).waitFor();
+    await page.getByRole("tooltip").filter({ hasText: "Resets on ", visible: true }).waitFor();
     await row.getByRole("button", { name: /^Edit: flow limit/ }).click();
-    const anew = dialog(page).getByText(/^Starts anew on /);
+    const anew = dialog(page).getByText(/^Resets on /);
     await anew.waitFor();
     // A key without a limit has no count to start anew.
     await dialog(page)
@@ -81,7 +81,7 @@ export const keyFlows = {
   async "a client key is switched off and on again"({ open }) {
     const page = await open("clients");
     const row = rows(page).first();
-    const toggle = row.getByRole("switch", { name: /^Use / });
+    const toggle = row.getByRole("switch", { name: /^Enable / });
     const sent = writes(page);
     await toggle.click();
     await row.getByText("Off", { exact: true }).waitFor();
@@ -100,7 +100,7 @@ export const keyFlows = {
 
   async "the only client key is turned off first, and revoked as a second step"({ open }) {
     const page = await open("clients");
-    await shows(page, "No client key yet");
+    await shows(page, "No client keys");
     await page.getByRole("button", { name: "Add key" }).click();
     await dialog(page).getByRole("button", { name: "Add and copy" }).click();
     await gone(page);
@@ -124,13 +124,13 @@ export const keyFlows = {
     assert.equal(await dialog(page).getByRole("button", { name: "Turn off" }).count(), 0);
     await dialog(page).getByRole("button", { name: "Revoke", exact: true }).click();
     await gone(page);
-    await shows(page, "No client key yet");
+    await shows(page, "No client keys");
     assert.equal(await models(), 200);
   },
 
   async "a key that became the only one while the question was open stays until warned"({ open }) {
     const page = await open("clients");
-    await shows(page, "No client key yet");
+    await shows(page, "No client keys");
     const sent = writes(page);
     for (const name of ["kept", "elsewhere"]) {
       await page.getByRole("button", { name: "Add key" }).click();

@@ -13,11 +13,11 @@ export default {
     "attention.reason.failing": "Every key fails",
     "attention.reason.noKeys": "No keys",
     "attention.reason.noModels": "No models",
-    "attention.note.reply": "Deal with the reply below first, then reset the cooldown.",
+    "attention.note.reply": "Address the reply below before resetting the cooldown.",
     "attention.note.noReply":
       "Check the account on the provider’s website first, then reset the cooldown.",
     "attention.note.failing": "Replace the key, or check the balance on the provider’s website.",
-    "attention.note.unused": "No request can use this group.",
+    "attention.note.unused": "No request can use this key group.",
     "attention.fix.signIn": "Sign in again",
     "attention.fix.enable": "Enable",
     "attention.fix.disable": "Disable",

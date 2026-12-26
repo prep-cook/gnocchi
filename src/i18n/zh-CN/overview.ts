@@ -29,9 +29,9 @@ export default {
     "overview.start.connect": "连接账号",
     "overview.start.connectLine": "登录供应商账号，或添加其 API 密钥。",
     "overview.start.key": "创建客户端密钥",
-    "overview.start.keyLine": "工具用这个密钥访问代理。",
+    "overview.start.keyLine": "工具使用此密钥访问代理。",
     "overview.start.keyAction": "创建密钥",
     "overview.start.tool": "设置工具",
-    "overview.start.toolLine": "让编辑器或命令行工具访问代理。",
+    "overview.start.toolLine": "将编辑器或命令行工具设为使用代理。",
   },
 };

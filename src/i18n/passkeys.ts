@@ -31,7 +31,7 @@ export default {
     "passkeys.delete.unconfirmed":
       "Every browser was signed out, but the server could not confirm that the passkey is deleted. Sign in with the management key and check the list.",
     "passkeys.error.exists": "This device already has a passkey for this address.",
-    "passkeys.error.limit": "The server holds as many passkeys as it can. Delete one first.",
+    "passkeys.error.limit": "The server has reached its passkey limit. Delete one first.",
     "passkeys.error.refused":
       "The server did not accept the new passkey, or it took longer than 5 minutes. Try again.",
     "passkeys.error.disabled": "Passkeys are turned off on this server.",

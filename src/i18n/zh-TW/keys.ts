@@ -31,7 +31,7 @@ export default {
     "keys.limit.used": "{used} / {limit} Token",
     "keys.limit.percent": "{used}%",
 
-    "keys.reset.on": "{date}重設",
+    "keys.reset.on": "{date} 重設",
 
     "keys.expiry.never": "永不過期",
     "keys.expiry.today": "今天到期",
@@ -54,8 +54,8 @@ export default {
     "keys.toggle.on": "已啟用金鑰",
     "keys.toggle.off": "已停用金鑰",
 
-    "keys.empty.title": "還沒有用戶端金鑰",
-    "keys.empty.description": "工具要用這把金鑰連到 cooker。",
+    "keys.empty.title": "尚無用戶端金鑰",
+    "keys.empty.description": "工具使用此金鑰連線至 cooker。",
 
     "keys.search.field": "搜尋用戶端金鑰",
     "keys.search.noMatch": "沒有符合的金鑰",
@@ -65,7 +65,7 @@ export default {
     "keys.add.field": "金鑰",
     "keys.add.regenerate": "重新產生",
     "keys.add.required": "請輸入金鑰。",
-    "keys.add.duplicate": "清單裡已經有這把金鑰。",
+    "keys.add.duplicate": "此金鑰已存在。",
     "keys.name.holdsKey": "名稱不能包含金鑰。",
     "keys.add.submit": "新增並複製",
     "keys.add.copied": "已新增並複製金鑰",

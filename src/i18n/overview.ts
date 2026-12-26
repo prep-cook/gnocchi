@@ -9,7 +9,7 @@ export default {
     "overview.providers.note":
       "Usable counts include API key groups. Quota counts only the accounts that report a limit.",
     "overview.providers.notePeriod":
-      "Usable counts include API key groups. Quota counts only the accounts that report a limit. Requests and failures are of the last {minutes, number} minutes.",
+      "Usable counts include API key groups. Quota counts only the accounts that report a limit. Requests and failures are from the last {minutes, number} minutes.",
     "overview.tile.label": "{name}, {usable}, {quota}, {next}, {requests}",
     "overview.tile.usableUnknown": "{total, number} in all, usable count unknown",
     "overview.tile.quota": "{left, number}% quota left on average",
@@ -25,7 +25,7 @@ export default {
     "overview.needs.all": "View all ({n, number})",
     "overview.needs.none": "Nothing needs handling",
     "overview.soon.title": "Back soon",
-    "overview.soon.none": "No account is waiting to come back",
+    "overview.soon.none": "No accounts are awaiting recovery",
     "overview.start.heading": "Get started",
     "overview.start.connect": "Connect account",
     "overview.start.connectLine": "Sign in to a provider, or add its API key.",
@@ -33,6 +33,6 @@ export default {
     "overview.start.keyLine": "Tools use this key to reach the proxy.",
     "overview.start.keyAction": "Create key",
     "overview.start.tool": "Set up a tool",
-    "overview.start.toolLine": "Point an editor or a command-line tool at the proxy.",
+    "overview.start.toolLine": "Configure an editor or command-line tool to use the proxy.",
   },
 };

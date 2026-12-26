@@ -19,7 +19,7 @@ export default {
     "logs.own.hide": "隐藏管理页的请求",
     "logs.clear.button": "清除日志",
     "logs.clear.title": "清除日志？",
-    "logs.clear.description": "服务器上的应用程序日志会全部删除，不能恢复。",
+    "logs.clear.description": "服务器上的应用程序日志会全部删除，无法恢复。",
     "logs.clear.action": "清除",
     "logs.clear.cancel": "取消",
     "logs.clear.done": "日志已清除。",
@@ -48,7 +48,7 @@ export default {
     "logs.empty.noMatch": "没有匹配的结果",
     "logs.live.line": "{result}，{time}，{latency}",
     "logs.live.waiting": "正在等待请求",
-    "logs.live.waitingDescription": "工具发出请求后会立刻出现在这里。",
+    "logs.live.waitingDescription": "工具的请求会在几秒内显示在此处。",
     "logs.live.off": "实时请求已关闭",
     "logs.live.offDescription":
       "开始后会从服务器的用量队列取走记录，其他读取者看不到这些记录。记录在这个标签页保留一小时。",

@@ -6,12 +6,12 @@ export default {
     "payload.page.search": "搜索规则",
     "payload.page.searchHint": "搜索模型或字段",
 
-    "payload.action.default": "缺少时补上",
+    "payload.action.default": "缺少时添加",
     "payload.action.override": "始终设置",
     "payload.action.filter": "移除",
-    "payload.effect.default": "请求没有这个字段时才加上。",
-    "payload.effect.override": "不管请求原本写什么，都换成这个值。",
-    "payload.effect.filter": "发送前去掉这个字段。",
+    "payload.effect.default": "请求没有此字段时才添加。",
+    "payload.effect.override": "无论请求是否有此字段，一律设为此值。",
+    "payload.effect.filter": "发送请求前移除此字段。",
 
     "payload.col.rule": "规则",
     "payload.col.model": "适用模型",
@@ -26,8 +26,8 @@ export default {
     "payload.row.remove": "移除规则",
     "payload.row.removeOf": "移除 {model} 的规则",
 
-    "payload.empty.title": "还没有规则",
-    "payload.empty.description": "请求会原样发送给提供商。",
+    "payload.empty.title": "暂无规则",
+    "payload.empty.description": "请求会原样发送给供应商。",
     "payload.empty.noMatch": "没有匹配的规则",
     "payload.empty.clear": "清除搜索",
 
@@ -38,12 +38,12 @@ export default {
     "payload.add.path": "字段",
     "payload.add.pathExample": "reasoning.effort",
     "payload.add.pathRequired": "请输入字段。",
-    "payload.add.pathRepeated": "上面已经有这个字段。",
+    "payload.add.pathRepeated": "此字段已列出。",
     "payload.add.value": "值",
     "payload.add.valueExample": "medium",
-    "payload.add.valueHint": "数字、true、false 和 JSON 会原样发送，其他都当作文字。",
-    "payload.add.addField": "再加一个字段",
-    "payload.add.removeField": "去掉第 {number} 个字段",
+    "payload.add.valueHint": "数字、true、false 和 JSON 会保留类型，其他值则以文本发送。",
+    "payload.add.addField": "添加字段",
+    "payload.add.removeField": "移除第 {number} 个字段",
     "payload.add.submit": "添加",
     "payload.add.added": "已添加规则",
 
@@ -51,7 +51,7 @@ export default {
     "payload.panel.content": "内容",
 
     "payload.remove.title": "移除这条规则？",
-    "payload.remove.description": "之后发往 {models} 的请求不会再被它改动。",
+    "payload.remove.description": "移除后，发往 {models} 的请求不再应用此规则。",
     "payload.remove.action": "移除",
     "payload.remove.removed": "已移除规则",
   },

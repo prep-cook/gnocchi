@@ -24,7 +24,7 @@ export default {
     "models.row.available": "Available",
     "models.row.excluded": "Excluded",
     "models.row.partlyExcluded": "Partly excluded",
-    "models.step.down": "Not usable now",
+    "models.step.down": "Unavailable",
     "models.step.unlisted": "Not listed by any key",
     "models.step.unconnected": "Provider not connected",
     "models.down.off": "All accounts and keys disabled",
@@ -69,7 +69,7 @@ export default {
     "models.add.added": "Alias {alias} added.",
     "models.exclude.title": "Exclude model",
     "models.exclude.hint":
-      "* matches any text. Models that match are hidden from the list and can no longer be used.",
+      "* matches any text. This provider no longer serves the models that match.",
     "models.exclude.placeholder": "*-preview",
     "models.exclude.required": "Enter a model or pattern.",
     "models.exclude.duplicate": "That pattern is already excluded.",

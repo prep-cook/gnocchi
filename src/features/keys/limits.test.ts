@@ -49,7 +49,7 @@ test("an expiry reads as days left, today, or the day once it has passed", () =>
 });
 
 test("a reset is said as its date, and a count that never starts anew says nothing", () => {
-  assert.equal(resetWords(iso(at(16))), "Starts anew on Jan 16, 2027");
+  assert.equal(resetWords(iso(at(16))), "Resets on Jan 16, 2027");
   assert.equal(resetWords(null), undefined);
   assert.equal(resetWords(undefined), undefined);
 });
