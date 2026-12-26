@@ -23,6 +23,7 @@ import {
   VStack,
 } from "@astryxdesign/core/Layout";
 import { ResizeHandle, useResizable } from "@astryxdesign/core/Resizable";
+import { Spinner } from "@astryxdesign/core/Spinner";
 import { Heading } from "@astryxdesign/core/Text";
 import { ActionMenu } from "../components/ActionMenu.tsx";
 import { useHasPanelRoom } from "../components/useHasPanelRoom.ts";
@@ -37,6 +38,11 @@ const styles = stylex.create({
   // the scrolling content leaves room for the focus ring of what comes first there.
   content: {
     paddingBlockStart: "var(--spacing-1)",
+  },
+  // The scrollbar's place is kept, so that one that comes or goes does not change the width the
+  // tables go by.
+  gutter: {
+    scrollbarGutter: "stable",
   },
   // The page beside its panel: the frame inside scrolls, so it takes exactly the height there is.
   page: {
@@ -127,7 +133,15 @@ function EndPanel({ panel }: { panel: DetailPanel }) {
 }
 
 /** A control beside the primary action: a button, or where the row is short a row of the menu. */
-type HeaderAction = { label: string; icon?: LucideIcon; href?: string; onClick?: () => void };
+type HeaderAction = {
+  label: string;
+  icon?: LucideIcon;
+  href?: string;
+  onClick?: () => void;
+  isDisabled?: boolean;
+  /** It runs: its button turns, or the menu's. */
+  isBusy?: boolean;
+};
 
 type FrameProps = {
   title: string;
@@ -192,12 +206,28 @@ function FrameHeader({ title, start, actions, secondary = [], toolbar, isPhone }
 /** The secondary controls, before the primary one: buttons, or the rows of one menu. */
 function Secondary({ actions, isMenu }: { actions: readonly HeaderAction[]; isMenu: boolean }) {
   if (!actions.length) return null;
-  if (isMenu) return <ActionMenu label={t("app.list.moreActions")} items={[...actions]} />;
-  return actions.map(({ icon, ...action }) => (
+  if (isMenu) {
+    const running = actions.find((action) => action.isBusy);
+    return (
+      <ActionMenu
+        label={t("app.list.moreActions")}
+        icon={running && <Spinner size="sm" aria-label={running.label} />}
+        items={actions.map(({ label, icon, href, onClick, isDisabled }) => ({
+          label,
+          icon,
+          href,
+          onClick,
+          isDisabled,
+        }))}
+      />
+    );
+  }
+  return actions.map(({ icon, isBusy, ...action }) => (
     <Button
       key={action.label}
       variant="secondary"
       icon={icon && <Icon icon={icon} />}
+      isLoading={isBusy}
       {...action}
     />
   ));
@@ -219,7 +249,7 @@ export function PageFrame(props: FrameProps) {
               padding={isPhone ? roles.page.phonePadding : roles.page.padding}
               header={<FrameHeader {...props} isPhone={isPhone} />}
               content={
-                <LayoutContent xstyle={styles.content}>
+                <LayoutContent xstyle={[styles.content, !isPhone && styles.gutter]}>
                   <VStack gap={roles.gap.section} paddingBlockEnd={roles.page.bottomPadding}>
                     {children}
                   </VStack>

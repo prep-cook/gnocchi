@@ -1,7 +1,12 @@
 // What can be done to one API key group, and its state as words.
+import type { ReactNode } from "react";
+import { Button } from "@astryxdesign/core/Button";
 import type { DropdownMenuOption } from "@astryxdesign/core/DropdownMenu";
+import { Icon } from "@astryxdesign/core/Icon";
+import { HStack } from "@astryxdesign/core/Layout";
 import { ActionMenu } from "../../components/ActionMenu.tsx";
 import type { GroupAction } from "../../app/useGroupWrites.ts";
+import { RowAction, RowActions } from "../../components/RowActions.tsx";
 import { icons } from "../../components/icons.ts";
 import { stepState } from "../../components/stepState.ts";
 import { StateText } from "../../components/Titled.tsx";
@@ -26,39 +31,72 @@ export function KeyState({ entry }: { entry: Entry }) {
   return <StateText state={stepState[keyStepOf(show)]}>{words[show]()}</StateText>;
 }
 
-/** The row has its own switch, and the details their own button to edit. */
-export function GroupMenu({
-  entry: { family, group, name },
-  isBusy,
-  press,
-  showDetails,
-}: {
+type GroupProps = {
   entry: Entry;
   isBusy: boolean;
   press: (action: GroupAction) => void;
-  /** Absent in the details, whose menu holds only the delete. */
-  showDetails?: () => void;
-}) {
+};
+
+function actionsOf({ entry: { family, group }, isBusy, press }: GroupProps) {
   const act = (kind: GroupAction["kind"]) => ({
     isDisabled: isBusy,
     // A listed group has its id: `entryId` throws on one without.
     onClick: () => press({ kind, family, id: group["@id"] }),
   });
-  const remove = { label: t("providers.group.delete"), icon: icons.delete, ...act("delete") };
-  const items: DropdownMenuOption[] = showDetails
-    ? [
-        { label: t("accounts.actions.details"), icon: icons.info, onClick: showDetails },
-        { label: t("providers.group.edit"), icon: icons.edit, ...act("edit") },
-        { type: "divider" },
-        remove,
-      ]
-    : [remove];
+  return {
+    edit: { label: t("providers.group.edit"), icon: icons.edit, ...act("edit") },
+    remove: { label: t("providers.group.delete"), icon: icons.delete, ...act("delete") },
+  };
+}
+
+/** The row has its own switch; the delete stands under the accounts' delete. */
+export function GroupRowActions(props: GroupProps) {
+  const { edit, remove } = actionsOf(props);
+  const { name } = props.entry;
+  return (
+    <RowActions
+      places={[
+        null,
+        null,
+        null,
+        <RowAction {...edit} name={name} />,
+        <RowAction {...remove} name={name} />,
+      ]}
+    />
+  );
+}
+
+/** The row's menu, where the card has no room for its actions. */
+export function GroupMenu({ showDetails, ...props }: GroupProps & { showDetails: () => void }) {
+  const { edit, remove } = actionsOf(props);
+  const items: DropdownMenuOption[] = [
+    { label: t("accounts.actions.details"), icon: icons.info, onClick: showDetails },
+    edit,
+    { type: "divider" },
+    remove,
+  ];
   return (
     <ActionMenu
-      label={t("providers.group.actions", { name })}
-      size={showDetails ? roles.rowAction.size : "md"}
-      variant={showDetails ? roles.rowAction.variant : "secondary"}
+      label={t("providers.group.actions", { name: props.entry.name })}
+      size={roles.rowAction.size}
+      variant={roles.rowAction.variant}
       items={items}
     />
+  );
+}
+
+/** The details' buttons to edit and, last, to delete; the switch goes between them. */
+export function GroupButtons({ children, ...props }: GroupProps & { children?: ReactNode }) {
+  const { edit, remove } = actionsOf(props);
+  const button = ({ icon, ...action }: typeof edit) => (
+    <Button {...action} icon={<Icon icon={icon} size="sm" />} />
+  );
+  return (
+    // The row centres the switch, which is shorter than the buttons beside it.
+    <HStack gap={2} vAlign="center" wrap="wrap">
+      {button(edit)}
+      {children}
+      {button(remove)}
+    </HStack>
   );
 }

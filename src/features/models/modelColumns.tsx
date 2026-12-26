@@ -9,9 +9,11 @@ import { ActionMenu } from "../../components/ActionMenu.tsx";
 import { actionsColumn } from "../../components/actionsColumn.tsx";
 import { icons } from "../../components/icons.ts";
 import { providerIcon } from "../../components/ProviderIcon.tsx";
+import { RowAction, RowActions } from "../../components/RowActions.tsx";
 import { StateText } from "../../components/Titled.tsx";
 import { label } from "../../lib/credentials.ts";
 import { t } from "../../lib/i18n.ts";
+import { layout } from "../../themes/site/layout.ts";
 import { stateOf, type ModelRow } from "./modelConfig.ts";
 import { reasonOf } from "./words.ts";
 
@@ -77,25 +79,65 @@ export function useFocusBack(openKey: string | undefined) {
   }, [openKey]);
 }
 
-function menuItems(row: ModelRow, actions: ModelActions): DropdownMenuOption[] {
-  const copyId: DropdownMenuOption = {
+function actionsOf(row: ModelRow, actions: ModelActions) {
+  const copy = {
     label: t("models.row.copyId"),
-    icon: "copy",
+    icon: "copy" as const,
     onClick: () => actions.onCopy(row.id),
   };
   // Aliases and exclusions are rules of the signed-in families; a group sets its own list.
-  if (row.groupName) return [copyId];
-  return [
-    copyId,
-    { label: t("models.row.addAlias"), icon: icons.add, onClick: () => actions.onAlias(row) },
-    { type: "divider" },
-    ...(row.excludedBy
-      ? [{ label: t("models.row.allow"), icon: icons.ready, onClick: () => actions.onAllow(row) }]
-      : []),
-    ...(!row.excludedBy || row.isPartial
-      ? [{ label: t("models.row.exclude"), icon: icons.off, onClick: () => actions.onExclude(row) }]
-      : []),
-  ];
+  if (row.groupName) return { copy };
+  return {
+    copy,
+    alias: {
+      label: t("models.row.addAlias"),
+      icon: icons.add,
+      onClick: () => actions.onAlias(row),
+    },
+    allow: row.excludedBy
+      ? { label: t("models.row.allow"), icon: icons.ready, onClick: () => actions.onAllow(row) }
+      : undefined,
+    exclude:
+      !row.excludedBy || row.isPartial
+        ? { label: t("models.row.exclude"), icon: icons.off, onClick: () => actions.onExclude(row) }
+        : undefined,
+  };
+}
+
+type Bind = (key: string) => (el: HTMLButtonElement | null) => void;
+
+/** The row's actions in the open; `bind` takes the button that allows or excludes, or the copy. */
+function ModelButtons({
+  row,
+  actions,
+  bind,
+}: {
+  row: ModelRow;
+  actions: ModelActions;
+  bind: Bind;
+}) {
+  const { copy, alias, allow, exclude } = actionsOf(row, actions);
+  const last = exclude ?? allow;
+  const place = (action: typeof copy | typeof alias | undefined, ref?: ReturnType<Bind>) =>
+    action && <RowAction {...action} name={row.id} ref={ref} />;
+  return (
+    <RowActions
+      places={[
+        // Only a model that is partly excluded has both.
+        exclude && place(allow),
+        place(copy, last ? undefined : bind(row.key)),
+        place(alias),
+        place(last, bind(row.key)),
+      ]}
+    />
+  );
+}
+
+function menuItems(row: ModelRow, actions: ModelActions): DropdownMenuOption[] {
+  const { copy, alias, allow, exclude } = actionsOf(row, actions);
+  if (!alias) return [copy];
+  const rest = [allow, exclude].filter((action) => action !== undefined);
+  return [copy, alias, { type: "divider" }, ...rest];
 }
 
 export function modelColumns(
@@ -130,16 +172,23 @@ export function modelColumns(
       </VStack>
     );
   };
-  const menu = actionsColumn<ModelItem>(t("models.col.actions"), (row) => (
-    <ActionMenu
-      ref={bind(row.key)}
-      label={t("models.row.menu", { model: row.id })}
-      size="sm"
-      items={menuItems(row, actions)}
-    />
-  ));
+  const last = actionsColumn<ModelItem>(
+    t("models.col.actions"),
+    (row) =>
+      isNarrow ? (
+        <ActionMenu
+          ref={bind(row.key)}
+          label={t("models.row.menu", { model: row.id })}
+          size="sm"
+          items={menuItems(row, actions)}
+        />
+      ) : (
+        <ModelButtons row={row} actions={actions} bind={bind} />
+      ),
+    isNarrow ? layout.columns.menu : layout.columns.modelActions,
+  );
   const model = { key: "id", header: t("models.col.model") };
-  if (isNarrow) return [{ ...model, width: proportional(1), renderCell: nameCell }, menu];
+  if (isNarrow) return [{ ...model, width: proportional(1), renderCell: nameCell }, last];
   return [
     { ...model, width: proportional(2), renderCell: nameCell },
     {
@@ -148,6 +197,6 @@ export function modelColumns(
       width: proportional(1),
       renderCell: providerCell,
     },
-    menu,
+    last,
   ];
 }

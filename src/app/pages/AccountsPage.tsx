@@ -10,7 +10,7 @@ import { icons } from "../../components/icons.ts";
 import { NoMatch } from "../../components/Narrowed.tsx";
 import { ReadError } from "../../components/ReadError.tsx";
 import { useWidth } from "../../components/useWidth.ts";
-import { Filters, ListMenu, SelectionBar } from "../../features/accounts";
+import { Filters, useListActions, SelectionBar } from "../../features/accounts";
 import { GroupDialogs } from "../../features/providers";
 import { t } from "../../lib/i18n.ts";
 import { layout } from "../../themes/site/layout.ts";
@@ -55,32 +55,17 @@ function foldAll(page: AccountsState) {
 }
 
 function Actions({
-  page,
   shape,
   picking,
   addRef,
-}: ViewProps & { picking: Picking; addRef: Ref<HTMLButtonElement> }) {
+}: {
+  shape: Shape;
+  picking: Picking;
+  addRef: Ref<HTMLButtonElement>;
+}) {
   const connect = useConnectAccount();
-  const select = {
-    label: t("accounts.list.selectMany"),
-    icon: icons.ready,
-    onClick: picking.start,
-  };
-  return (
-    <>
-      <ListMenu
-        rows={page.rows}
-        quota={page.quota}
-        writes={page.writes}
-        extra={[foldAll(page), ...(shape.isNarrow && !shape.isPicking ? [select] : [])]}
-      />
-      {shape.isPicking ? (
-        <Button label={t("accounts.list.done")} onClick={picking.done} />
-      ) : (
-        <AddButton ref={addRef} label={t("accounts.page.add")} onClick={() => connect()} />
-      )}
-    </>
-  );
+  if (shape.isPicking) return <Button label={t("accounts.list.done")} onClick={picking.done} />;
+  return <AddButton ref={addRef} label={t("accounts.page.add")} onClick={() => connect()} />;
 }
 
 type ViewProps = { page: AccountsState; shape: Shape };
@@ -153,13 +138,26 @@ export default function AccountsPage() {
     isNarrow,
     isTight: !isNarrow && isBelow(layout.cardTightBelow),
     isCompact: !isNarrow && isBelow(layout.cardCompactBelow),
+    hasMenu: isNarrow || isBelow(layout.cardMenuBelow),
     isPicking: picking.isPicking,
   };
   const { selection, groups } = page;
+  const select = {
+    label: t("accounts.list.selectMany"),
+    icon: icons.ready,
+    onClick: picking.start,
+  };
+  const list = useListActions({
+    rows: page.rows,
+    quota: page.quota,
+    writes: page.writes,
+    extra: [foldAll(page), ...(shape.isNarrow && !shape.isPicking ? [select] : [])],
+  });
   return (
     <PageFrame
       title={t("app.nav.accounts")}
-      actions={<Actions page={page} shape={shape} picking={picking} addRef={addRef} />}
+      secondary={list.actions}
+      actions={<Actions shape={shape} picking={picking} addRef={addRef} />}
       toolbar={
         (page.cards.length > 0 || page.isLoading) && (
           <Filters
@@ -179,6 +177,7 @@ export default function AccountsPage() {
       </VStack>
       {selection.selected.size > 0 && (
         <SelectionBar
+          isNarrow={shape.isNarrow}
           rows={selection.asPicked}
           shown={page.shown}
           selected={selection.selected}
@@ -188,6 +187,7 @@ export default function AccountsPage() {
           onClear={picking.stop}
         />
       )}
+      {list.field}
       {page.writes.dialog}
       <GroupDialogs isBusy={groups.isBusy} writes={groups.writes} />
     </PageFrame>

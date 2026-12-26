@@ -1,11 +1,10 @@
-// The header's controls: the application log's "⋯" menu, with clearing behind a question, and
-// pause for the two tabs that update by themselves.
+// The header's controls: the application log's own requests and clearing, the latter behind a
+// question, and pause for the two tabs that update by themselves.
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
-import { ActionMenu } from "../../components/ActionMenu.tsx";
 import { useAction } from "../../app/useAction.ts";
 import { useAvailable } from "../../app/useAvailable.ts";
 import { icons } from "../../components/icons.ts";
@@ -14,7 +13,7 @@ import { routes } from "../../lib/api/routes.ts";
 import { t } from "../../lib/i18n.ts";
 import { logKeys } from "./queries.ts";
 
-export function LogMenu({ showsOwn, onToggleOwn }: { showsOwn: boolean; onToggleOwn: () => void }) {
+export function useLogActions(showsOwn: boolean, onToggleOwn: () => void) {
   const client = useQueryClient();
   const action = useAction("logs");
   const isAvailable = useAvailable();
@@ -26,25 +25,21 @@ export function LogMenu({ showsOwn, onToggleOwn }: { showsOwn: boolean; onToggle
     void client.invalidateQueries({ queryKey: logKeys.requests });
     void client.invalidateQueries({ queryKey: logKeys.errors });
   };
-  return (
+  const actions = [
+    {
+      label: showsOwn ? t("logs.own.hide") : t("logs.own.show"),
+      icon: showsOwn ? icons.hide : icons.show,
+      onClick: onToggleOwn,
+    },
+    {
+      label: t("logs.clear.button"),
+      icon: icons.delete,
+      isDisabled: !canClear,
+      onClick: () => setAsking(true),
+    },
+  ];
+  const dialog = (
     <>
-      <ActionMenu
-        label={t("app.list.moreActions")}
-        items={[
-          {
-            label: showsOwn ? t("logs.own.hide") : t("logs.own.show"),
-            icon: icons.show,
-            onClick: onToggleOwn,
-          },
-          { type: "divider" },
-          {
-            label: t("logs.clear.button"),
-            icon: icons.delete,
-            isDisabled: !canClear,
-            onClick: () => setAsking(true),
-          },
-        ]}
-      />
       {isAsking && (
         <AlertDialog
           isOpen
@@ -61,6 +56,7 @@ export function LogMenu({ showsOwn, onToggleOwn }: { showsOwn: boolean; onToggle
       )}
     </>
   );
+  return { actions, dialog };
 }
 
 export function PauseButton({ isPaused, onToggle }: { isPaused: boolean; onToggle: () => void }) {

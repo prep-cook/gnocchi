@@ -1,20 +1,17 @@
 // The open API key group: its state, what can be done, and what it holds.
-import { Button } from "@astryxdesign/core/Button";
-import { Icon } from "@astryxdesign/core/Icon";
-import { HStack, VStack } from "@astryxdesign/core/Layout";
+import { VStack } from "@astryxdesign/core/Layout";
 import { Link } from "@astryxdesign/core/Link";
 import { Switch } from "@astryxdesign/core/Switch";
 import { Text } from "@astryxdesign/core/Text";
 import type { GroupAction } from "../../app/useGroupWrites.ts";
 import { Details } from "../../components/Details.tsx";
-import { icons } from "../../components/icons.ts";
 import { PanelBlock } from "../../components/PanelBlock.tsx";
 import { recentMinutes, sum } from "../../lib/credentials.ts";
 import { t } from "../../lib/i18n.ts";
 import { logsHref } from "../../lib/logsHref.ts";
 import { entryId, type Entry } from "../../lib/providerGroups.ts";
 import { roles } from "../../themes/site/roles.ts";
-import { GroupMenu, KeyState } from "./GroupMenu.tsx";
+import { GroupButtons, KeyState } from "./GroupMenu.tsx";
 import { KeyDetailsKeys } from "./KeyDetailsKeys.tsx";
 
 /** What the group holds: its keys and its models. */
@@ -63,15 +60,7 @@ export function KeyDetails({
       title={name}
       state={<KeyState entry={entry} />}
       actions={
-        // The row centres the switch, which is shorter than the buttons beside it.
-        <HStack gap={2} vAlign="center">
-          <Button
-            label={t("providers.group.edit")}
-            icon={<Icon icon={icons.edit} size="sm" />}
-            isDisabled={isBusy || !id}
-            onClick={() => id && press({ kind: "edit", family, id })}
-          />
-          <GroupMenu entry={entry} isBusy={isBusy} press={press} />
+        <GroupButtons entry={entry} isBusy={isBusy || !id} press={press}>
           {/* The server switches off no other family's groups. */}
           {family === "openai-compatibility" && (
             <Switch
@@ -82,7 +71,7 @@ export function KeyDetails({
               onChange={() => id && press({ kind: "toggle", family, id })}
             />
           )}
-        </HStack>
+        </GroupButtons>
       }
       facts={[
         [t("providers.table.endpoint"), group["base-url"] || t("providers.group.defaultEndpoint")],

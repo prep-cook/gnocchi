@@ -75,6 +75,7 @@ export default {
     "app.dialog.close": "關閉",
     "app.list.add": "新增",
     "app.list.moreActions": "更多操作",
+    "app.row.action": "{name}：{action}",
     "app.unsaved.title": "捨棄未儲存的變更？",
     "app.unsaved.description": "離開後，未儲存的變更會消失。",
     "app.unsaved.discard": "捨棄變更",

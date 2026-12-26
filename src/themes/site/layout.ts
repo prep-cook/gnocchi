@@ -34,20 +34,26 @@ export const layout = {
   rowMark: "var(--spacing-5)",
   // Table columns, as px numbers: the Table takes no other unit for a fixed width.
   columns: {
-    // The row menu's button plus the inset the last column takes from the page's padding.
+    // One button plus the inset the last column takes from the page's padding.
     menu: 72,
-    // A provider's card: the least a name or a quota bar takes, the type, the state with its button
-    // beside it or under it, the switch and the row menu, the last with the cell's own inset.
+    // A model's four places, and the same inset.
+    modelActions: 156,
+    // A provider's card: the least a name takes, the type, the state with its button
+    // beside it or under it, the switch, and the row's five places or its menu, the last two with
+    // the cell's own inset.
     cardFluid: 140,
-    type: 128,
-    state: 272,
-    stateStacked: 176,
-    switch: 64,
+    // A bar with its percent, beside the name's larger share of the free width.
+    cardQuota: 130,
+    type: 112,
+    state: 288,
+    stateStacked: 184,
+    switch: 56,
+    cardActions: 168,
     cardMenu: 60,
     // The percent, or the word that there is no quota, on a phone.
     percentNarrow: 60,
     // The same with the insets of a computer's rows.
-    percentCompact: 88,
+    percentCompact: 76,
     // The checkbox column of a card, so a name starts where the card's title does.
     cardSelect: 48,
     // The type as its icon alone.
@@ -65,8 +71,8 @@ export const layout = {
     percent: 40,
     // The attention mark, a gap and 100.0%.
     rate: 120,
-    // Copy, set up and the menu, with the last column's inset.
-    actions: 280,
+    // Copy, set up and three icons, with the last column's inset.
+    actions: 328,
     actionsNarrow: 224,
     // "Output tokens", with the last column's inset.
     tokens: 136,
@@ -74,12 +80,18 @@ export const layout = {
     // A day and a time, in Chinese the longest.
     date: 192,
   },
-  // The widths of the cards below which their tables give way, each at least the sum of the columns before it:
-  // first the requests and the word of the type, then the quota bar and the place beside the state,
-  // then the table for a phone's rows. The first comes earlier, so that names stay readable.
-  cardTightBelow: 1060,
-  cardCompactBelow: 772,
-  cardNarrowBelow: 624,
+  // The widths of the cards below which their tables give way, each above the sum of the columns it
+  // then has, with room for the names and for the quota bar at its share (4 of 11): first the
+  // requests and the word of the type, then the quota bar and the place beside the state, then the
+  // actions in the open, then the table for a phone's rows.
+  cardTightBelow: 1136,
+  cardCompactBelow: 966,
+  cardMenuBelow: 750,
+  cardNarrowBelow: 616,
+  // The widths below which a table draws a phone's rows: its columns and its actions no longer fit.
+  modelsNarrowBelow: 600,
+  rulesNarrowBelow: 560,
+  keysNarrowBelow: 600,
   // The width of the logs below which every tab draws a phone's rows.
   logNarrowBelow: 720,
   // The tile a provider's mark sits on in its card's heading.

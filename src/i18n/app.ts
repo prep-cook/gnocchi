@@ -97,6 +97,7 @@ export default {
     "app.dialog.close": "Close",
     "app.list.add": "Add",
     "app.list.moreActions": "More actions",
+    "app.row.action": "{action}: {name}",
     "app.unsaved.title": "Discard unsaved changes?",
     "app.unsaved.description": "Leaving drops them.",
     "app.unsaved.discard": "Discard changes",

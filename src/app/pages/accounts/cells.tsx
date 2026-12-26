@@ -13,8 +13,14 @@ import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { AccountState } from "../../../components/AccountState.tsx";
 import { resetLine } from "../../../components/accountWords.ts";
 import { quotaWhy } from "../../../components/QuotaWindow.tsx";
-import { AccountMenu, askCooldownReset, rowButtonOf, type Item } from "../../../features/accounts";
-import { GroupMenu, KeyState } from "../../../features/providers";
+import {
+  AccountMenu,
+  AccountRowActions,
+  askCooldownReset,
+  rowButtonOf,
+  type Item,
+} from "../../../features/accounts";
+import { GroupMenu, GroupRowActions, KeyState } from "../../../features/providers";
 import type { Row } from "../../../lib/accountRows.ts";
 import { routes } from "../../../lib/api/routes.ts";
 import { sum } from "../../../lib/credentials.ts";
@@ -35,8 +41,10 @@ export type Shape = {
   isNarrow: boolean;
   /** The cards are too narrow for the requests and the word of the type. */
   isTight: boolean;
-  /** Too narrow as well for the quota bar and for a button beside the state. */
+  /** Too narrow as well for the quota bar, a button beside the state and actions in the open. */
   isCompact: boolean;
+  /** Too narrow for the row's actions in the open. */
+  hasMenu: boolean;
   /** A phone is selecting several, so its rows have checkboxes and no controls. */
   isPicking: boolean;
 };
@@ -132,7 +140,7 @@ export function Left({ item, page, isNarrow }: CellProps & { isNarrow: boolean }
     );
   const reset = resetLine(item.row.view, page.now);
   const name = t("accounts.table.leftOf", { name: item.row.name });
-  return dated(
+  const bar = (
     <HStack gap={3} vAlign="center">
       <StackItem size="fill">
         <ProgressBar
@@ -143,15 +151,20 @@ export function Left({ item, page, isNarrow }: CellProps & { isNarrow: boolean }
           isDisabled={!!age}
         />
       </StackItem>
-      {reset && (
-        <Text type={roles.textType.supporting} color="secondary">
-          {reset}
-        </Text>
-      )}
       <VStack width={layout.columns.percent} hAlign="end">
         {percent}
       </VStack>
-    </HStack>,
+    </HStack>
+  );
+  if (!reset) return dated(bar);
+  // The reset stands under the bar and the percent, so that every bar has one length.
+  return dated(
+    <VStack gap={0.5}>
+      {bar}
+      <HStack hAlign="end">
+        <Quiet>{reset}</Quiet>
+      </HStack>
+    </VStack>,
   );
 }
 
@@ -222,17 +235,22 @@ export function OnOff({ item, page }: CellProps) {
   );
 }
 
+/** A row's actions in the open, or where the card has no room for them in its menu. */
 export function RowMenu({ item, page, shape }: CellProps & { shape: Shape }) {
   const showDetails = () => page.go(item.open);
-  if (item.entry)
-    return (
-      <GroupMenu
-        entry={item.entry}
-        isBusy={page.groups.isBusy}
-        press={page.groups.writes.press}
-        showDetails={showDetails}
-      />
+  if (item.entry) {
+    const group = {
+      entry: item.entry,
+      isBusy: page.groups.isBusy,
+      press: page.groups.writes.press,
+    };
+    return shape.hasMenu ? (
+      <GroupMenu {...group} showDetails={showDetails} />
+    ) : (
+      <GroupRowActions {...group} />
     );
+  }
+  if (!shape.hasMenu) return <AccountRowActions {...page.propsOf(item.row)} />;
   const button = shape.isNarrow ? "name" : "row";
   return <AccountMenu {...page.propsOf(item.row)} place={{ button, showDetails }} />;
 }

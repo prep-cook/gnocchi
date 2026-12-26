@@ -3,7 +3,7 @@
 // narrows the list.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMediaQuery } from "@astryxdesign/core/hooks";
-import { HStack, VStack } from "@astryxdesign/core/Layout";
+import { VStack } from "@astryxdesign/core/Layout";
 import { PageFrame } from "../../app/PageFrame.tsx";
 import { useConfig, useCredentials, useIsOff } from "../../app/serverQueries.ts";
 import { useHashParams, useHashRoute } from "../../app/useHashRoute.ts";
@@ -17,7 +17,7 @@ import { accountOfFilter, logFilterOf, logsHref, type LogTab } from "../../lib/l
 import { entriesOf, entryId } from "../../lib/providerGroups.ts";
 import { layout } from "../../themes/site/layout.ts";
 import { roles } from "../../themes/site/roles.ts";
-import { LogMenu, PauseButton } from "./Actions.tsx";
+import { useLogActions, PauseButton } from "./Actions.tsx";
 import { AppLog } from "./AppLog.tsx";
 import { ErrorFileDetails } from "./ErrorFile.tsx";
 import { ErrorLogs } from "./ErrorLogs.tsx";
@@ -232,6 +232,7 @@ export default function Logs() {
   useFocusBack(arg);
   const canPause = tab === "app" ? !records.isFileOff : records.live.isStarted;
   const count = useCount(route, records, filters.term);
+  const log = useLogActions(filters.showsOwn, filters.toggleOwn);
   const clear = () => {
     filters.setTerm("");
     setParams({ filter: undefined }, "replace");
@@ -243,16 +244,9 @@ export default function Logs() {
   return (
     <PageFrame
       title={t("logs.page.title")}
+      secondary={tab === "app" ? log.actions : undefined}
       actions={
-        tab !== "errors" && (
-          // One group, so on a phone the menu does not wrap away from pause.
-          <HStack gap={2} vAlign="center">
-            {tab === "app" && (
-              <LogMenu showsOwn={filters.showsOwn} onToggleOwn={filters.toggleOwn} />
-            )}
-            {canPause && <PauseButton isPaused={isPaused} onToggle={() => setPaused((p) => !p)} />}
-          </HStack>
-        )
+        canPause && <PauseButton isPaused={isPaused} onToggle={() => setPaused((p) => !p)} />
       }
       toolbar={
         <Filters
@@ -278,6 +272,7 @@ export default function Logs() {
         onStart={start}
         onClear={count === undefined ? undefined : clear}
       />
+      {log.dialog}
     </PageFrame>
   );
 }

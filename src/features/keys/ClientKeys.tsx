@@ -20,6 +20,7 @@ import { ReadError } from "../../components/ReadError.tsx";
 import type { ClientKey } from "../../lib/api/clientKeys.ts";
 import { keyName, keysMatching } from "../../lib/clientKeys.ts";
 import { t } from "../../lib/i18n.ts";
+import { useWidth } from "../../components/useWidth.ts";
 import { layout } from "../../themes/site/layout.ts";
 import { roles } from "../../themes/site/roles.ts";
 import { AddKeyDialog } from "./AddKeyDialog.tsx";
@@ -54,12 +55,12 @@ function KeyCell({ resource, shown }: { resource: ClientKey; shown: ReactNode })
 
 /** The table's columns; keys stay masked until a row's menu shows one. */
 function useKeyColumns(
+  isNarrow: boolean,
   onRename: (asked: Renamed) => void,
   onRevoke: (asked: Asked) => void,
 ): TableColumn<ClientKey>[] {
   const [, setParams] = useHashParams();
   const [shown, setShown] = useState<Record<string, Revealed | undefined>>({});
-  const isNarrow = useMediaQuery(layout.phone);
   const held = () => Object.values(shown).flatMap((revealed) => (revealed ? [revealed.key] : []));
   const fullOf = (resource: ClientKey) =>
     shown[resource.id]?.rev === resource.rev ? shown[resource.id]?.key : undefined;
@@ -155,7 +156,10 @@ export default function ClientKeys() {
   const [revoking, setRevoking] = useState<Asked | null>(null);
   // Not in the address: a pasted key would land in the browser's history.
   const [search, setSearch] = useState("");
-  const columns = useKeyColumns(setRenaming, setRevoking);
+  // The rows are a phone's also where the side nav leaves the table no more room.
+  const [listRef, width] = useWidth();
+  const isNarrow = useMediaQuery(layout.phone) || (width > 0 && width < layout.keysNarrowBelow);
+  const columns = useKeyColumns(isNarrow, setRenaming, setRevoking);
 
   return (
     <PageFrame
@@ -190,13 +194,15 @@ export default function ClientKeys() {
           retry={() => void query.refetch()}
         />
       )}
-      <KeyList
-        keys={keys}
-        columns={columns}
-        search={search}
-        isPending={query.isPending}
-        onClear={() => setSearch("")}
-      />
+      <VStack ref={listRef}>
+        <KeyList
+          keys={keys}
+          columns={columns}
+          search={search}
+          isPending={query.isPending}
+          onClear={() => setSearch("")}
+        />
+      </VStack>
       {open === "add" && <AddKeyDialog onClose={() => setParams({ open: undefined }, "push")} />}
       {renaming && <RenameKeyDialog {...renaming} onClose={() => setRenaming(null)} />}
       {revoking && <RevokeKeyDialog {...revoking} onClose={() => setRevoking(null)} />}

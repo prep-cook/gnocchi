@@ -1,5 +1,5 @@
 // The rules as a table: one row per rule (models, action in words, fields, remove). A
-// phone keeps the model with one line under it, and Remove.
+// phone, or a place as narrow, keeps the model with one line under it, and Remove.
 import { useEffect, useRef, type MouseEvent } from "react";
 import { useAppShellMobile } from "@astryxdesign/core/AppShell";
 import { Icon } from "@astryxdesign/core/Icon";
@@ -11,6 +11,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { actionsColumn } from "../../components/actionsColumn.tsx";
 import { icons } from "../../components/icons.ts";
 import { LoadingTable } from "../../components/loadingRows.tsx";
+import { useWidth } from "../../components/useWidth.ts";
 import { t } from "../../lib/i18n.ts";
 import { layout } from "../../themes/site/layout.ts";
 import { roles } from "../../themes/site/roles.ts";
@@ -140,26 +141,30 @@ function useFocusBack(openKey: string | undefined) {
 }
 
 export function RuleTable(props: Props) {
-  const isMobile = useAppShellMobile().isMobile;
+  const isPhone = useAppShellMobile().isMobile;
+  const [ref, width] = useWidth();
+  const isMobile = isPhone || (width > 0 && width < layout.rulesNarrowBelow);
   useFocusBack(props.openKey);
   const columns = columnsOf(isMobile, props);
-  if (!props.rows)
-    return (
-      <LoadingTable
-        label={t("app.read.loading", { what: t("payload.page.what") })}
-        columns={columns}
-        lines={isMobile ? 2 : 1}
-      />
-    );
   return (
-    <Table<RuleRow>
-      data={props.rows}
-      columns={columns}
-      idKey="key"
-      density={roles.table.density}
-      dividers="rows"
-      textOverflow="truncate"
-      hasHover
-    />
+    <VStack ref={ref}>
+      {props.rows ? (
+        <Table<RuleRow>
+          data={props.rows}
+          columns={columns}
+          idKey="key"
+          density={roles.table.density}
+          dividers="rows"
+          textOverflow="truncate"
+          hasHover
+        />
+      ) : (
+        <LoadingTable
+          label={t("app.read.loading", { what: t("payload.page.what") })}
+          columns={columns}
+          lines={isMobile ? 2 : 1}
+        />
+      )}
+    </VStack>
   );
 }

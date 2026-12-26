@@ -37,6 +37,7 @@ import { AliasDialog, ExcludeDialog, type DialogStart } from "./RuleDialog.tsx";
 import { useModelRows } from "./useModelRows.ts";
 import { useModelSettings, type ModelSettings } from "./useModelSettings.ts";
 import { useModelView } from "./useModelView.ts";
+import { useWidth } from "../../components/useWidth.ts";
 import { useRowFocus } from "./useRowFocus.ts";
 import { useRuleRemoval } from "./useRuleRemoval.tsx";
 import { groupOf, stepName } from "./words.ts";
@@ -228,9 +229,20 @@ function Listing<T extends Record<string, unknown> & { key: string; group: strin
   );
 }
 
+/** The rows, drawn as a phone's also where the side nav or the details leave them no more room. */
 function Tables({ page }: { page: Page }) {
+  const [ref, width] = useWidth();
+  const isPhone = useMediaQuery(layout.phone);
+  const limit = page.view.tab === "rules" ? layout.rulesNarrowBelow : layout.modelsNarrowBelow;
+  return (
+    <VStack ref={ref}>
+      <Rows page={page} isNarrow={isPhone || (width > 0 && width < limit)} />
+    </VStack>
+  );
+}
+
+function Rows({ page, isNarrow }: { page: Page; isNarrow: boolean }) {
   const { view, data, items, actions } = page;
-  const isNarrow = useMediaQuery(layout.phone);
   if (view.tab === "rules")
     return (
       <Listing

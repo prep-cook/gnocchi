@@ -90,8 +90,7 @@ export const configFlows = {
     await gone(page);
     await until(async () => (await rows(page).count()) === before + 1, "the new key's row");
     const added = rows(page).last();
-    await added.getByRole("button", { name: /^Actions for / }).click();
-    await page.getByRole("menuitem", { name: "Revoke" }).click();
+    await added.getByRole("button", { name: /^Revoke: / }).click();
     const sent = writes(page);
     await dialog(page)
       .getByRole("heading", { name: /^Revoke …/ })
@@ -118,8 +117,7 @@ export const configFlows = {
     const row = rows(page).filter({ hasText: "flow laptop" });
     // The masked key stands under the name.
     await row.filter({ hasText: "…" }).waitFor();
-    await row.getByRole("button", { name: /^Actions for flow laptop/ }).click();
-    await page.getByRole("menuitem", { name: "Rename" }).click();
+    await row.getByRole("button", { name: /^Rename: flow laptop/ }).click();
     sent.length = 0;
     await name.fill("flow desktop");
     await dialog(page).getByRole("button", { name: "Save" }).click();

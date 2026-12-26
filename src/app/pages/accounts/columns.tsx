@@ -1,5 +1,5 @@
 // The columns of a card's table. Three lines run down every card: the provider's mark and the
-// checkboxes, its name and the rows' names, its chevron and the rows' menus.
+// checkboxes, its name and the rows' names, its chevron and the rows' last buttons.
 import type { ReactNode } from "react";
 import * as stylex from "@stylexjs/stylex";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
@@ -38,7 +38,7 @@ export const styles = stylex.create({
   onTileHeader: { position: "relative", insetInlineStart: "var(--spacing-2)" },
   // The names start under the card's name, inside the first cell's own inset.
   underName: { position: "relative", insetInlineStart: "calc(-1 * var(--spacing-4))" },
-  // The row menu's button ends where the header's chevron does.
+  // A row's last button ends where the header's chevron does.
   underChevron: {
     position: "relative",
     insetInlineStart: "calc(var(--spacing-2) + var(--border-width))",
@@ -118,15 +118,21 @@ function switchColumn({ page, shape }: ColumnsProps): TableColumn<Item> {
   };
 }
 
-function menuColumn({ page, shape }: ColumnsProps): TableColumn<Item> {
+function actionsWidth({ isNarrow, hasMenu }: Shape) {
+  if (isNarrow) return layout.columns.cardMenuNarrow;
+  return hasMenu ? layout.columns.cardMenu : layout.columns.cardActions;
+}
+
+function actionColumn({ page, shape }: ColumnsProps): TableColumn<Item> {
   const under = shape.isNarrow ? styles.underChevronNarrow : styles.underChevron;
+  const align = shape.hasMenu ? "center" : "end";
   return {
     key: "actions",
     header: hidden(t("accounts.columns.actions")),
-    width: pixel(shape.isNarrow ? layout.columns.cardMenuNarrow : layout.columns.cardMenu),
-    align: "center",
+    width: pixel(actionsWidth(shape)),
+    align,
     renderCell: (item) => (
-      <HStack hAlign="center" xstyle={under}>
+      <HStack hAlign={align} xstyle={under}>
         <RowMenu item={item} page={page} shape={shape} />
       </HStack>
     ),
@@ -156,7 +162,7 @@ function narrowColumns(props: ColumnsProps): TableColumn<Item>[] {
       renderCell: (item) => <Left item={item} page={page} isNarrow />,
     },
   ];
-  return shape.isPicking ? columns : [...columns, switchColumn(props), menuColumn(props)];
+  return shape.isPicking ? columns : [...columns, switchColumn(props), actionColumn(props)];
 }
 
 /** The type as an icon and a word, or where the card is tight as the icon alone. */
@@ -219,7 +225,8 @@ function StateWithButton({ item, page, isStacked }: CellProps & { isStacked: boo
   );
 }
 
-const fluid = proportional(1, { minWidth: layout.columns.cardFluid });
+const fluid = (share: number, minWidth: number = layout.columns.cardFluid) =>
+  proportional(share, { minWidth });
 
 /** A card of key groups alone has no quota anywhere: its column says what the groups hold. */
 function leftHeader({ shape, hasOnlyKeys }: ColumnsProps) {
@@ -233,7 +240,8 @@ function wideColumns(props: ColumnsProps): TableColumn<Item>[] {
   const name: TableColumn<Item> = {
     key: "name",
     header: <HStack xstyle={styles.underName}>{t("accounts.columns.account")}</HStack>,
-    width: fluid,
+    // Of the free width, the name takes more than the quota bar.
+    width: fluid(shape.isCompact ? 1 : 7),
     renderCell: (item) => (
       <HStack vAlign="center" xstyle={styles.underName}>
         <StackItem size="fill">
@@ -251,7 +259,9 @@ function wideColumns(props: ColumnsProps): TableColumn<Item>[] {
   const left: TableColumn<Item> = {
     key: "left",
     header: leftHeader(props),
-    width: shape.isCompact ? pixel(layout.columns.percentCompact) : fluid,
+    width: shape.isCompact
+      ? pixel(layout.columns.percentCompact)
+      : fluid(4, layout.columns.cardQuota),
     align: hasOnlyKeys && !shape.isCompact ? "start" : "end",
     renderCell: (item) => <Left item={item} page={page} isNarrow={shape.isCompact} />,
   };
@@ -262,7 +272,7 @@ function wideColumns(props: ColumnsProps): TableColumn<Item>[] {
     align: "end",
     renderCell: (item) => <Requests item={item} />,
   };
-  const controls = [switchColumn(props), menuColumn(props)];
+  const controls = [switchColumn(props), actionColumn(props)];
   return [
     name,
     typeColumn(props),

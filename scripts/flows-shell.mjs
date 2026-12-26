@@ -72,6 +72,8 @@ export const shellFlows = {
 
   async "a row menu opens with the keyboard, and gives the focus back when it closes"({ open }) {
     const page = await open("clients");
+    // Narrow enough that a row keeps its actions in a menu.
+    await page.setViewportSize({ width: 390, height: 900 });
     const closed = () => page.locator("[popover]").count();
     const more = page.getByRole("button", { name: /^Actions for/ }).last();
     await more.focus();
@@ -111,7 +113,7 @@ export const shellFlows = {
     await page.unroute("**/admin/v0/**", down);
     // The banner's own check asks every 10 s.
     await banner.waitFor({ state: "detached", timeout: 15_000 });
-    await page.getByRole("button", { name: /^Actions for …/ }).first().waitFor();
+    await page.getByRole("button", { name: /^Revoke: …/ }).first().waitFor();
   },
 
   async "no table is wider than its place, also beside the details"({ open }) {
@@ -124,21 +126,65 @@ export const shellFlows = {
           .filter((e) => e.scrollWidth > e.clientWidth && e.parentElement.clientWidth > 1)
           .map((e) => `${e.scrollWidth} in ${e.clientWidth}`);
       });
-    const sweep = async (page, what) => {
-      await page.locator("table").first().waitFor();
+    // With `details`, they stay open at every width: beside the page, or as a phone's sheet.
+    const sweep = async (page, what, details) => {
+      await page.locator("table").first().waitFor({ timeout: 15_000 });
       for (const width of [1440, 1280, 1100, 1024, 900, 768, 390, 320]) {
         await page.setViewportSize({ width, height: 900 });
+        // The details first: once they stand where this width puts them, the page is drawn for it.
+        if (details)
+          await (width >= 1024
+            ? page.getByRole("button", { name: "Close details" })
+            : page.getByRole("dialog", { name: details })
+          ).waitFor();
         assert.deepEqual(await wide(page), [], `${what} at ${width} px`);
       }
     };
     const hashes = ["accounts", "clients", "models", "activity", "activity?view=logs&tab=app"];
     await Promise.all(hashes.map(async (hash) => sweep(await open(hash), hash)));
-    const page = await open("accounts");
-    await page.locator("a[data-row]").first().click();
-    await page.getByRole("button", { name: "Close details" }).waitFor();
-    await sweep(page, "accounts with details");
+    const details = [
+      ["accounts", "a[data-row]", /^Details of /],
+      ["models", "a[data-model]", /./],
+      ["models?view=payload", "a[data-rule]", /./],
+    ];
+    for (const [hash, link, name] of details) {
+      const page = await open(hash);
+      await page.locator(link).first().click();
+      await page.getByRole("button", { name: "Close details" }).waitFor();
+      await sweep(page, `${hash} with details`, name);
+    }
     const live = await open("activity?view=logs");
     await live.getByRole("button", { name: "Start" }).click();
     await sweep(live, "live requests");
+  },
+
+  async "on a computer no page and no details has a menu button"({ open }) {
+    // The "⋯" buttons, by the names their menus go by.
+    const menus = (page) =>
+      page
+        .getByRole("button", { name: /^(More actions|More batch actions|Actions for )/ })
+        .count();
+    for (const hash of [
+      "accounts",
+      "clients",
+      "models",
+      "models?view=rules",
+      "activity",
+      "activity?view=logs&tab=app",
+    ]) {
+      const page = await open(hash);
+      await page.locator("table").first().waitFor();
+      assert.equal(await menus(page), 0, hash);
+    }
+    for (const filter of ["", "?q=openrouter"]) {
+      const page = await open(`accounts${filter}`);
+      await page.locator("a[data-row]").first().click();
+      const panel = page.locator('[aria-label^="Details of"]').filter({
+        has: page.getByRole("button", { name: "Close details" }),
+      });
+      await panel.getByRole("button", { name: /^Delete/ }).waitFor();
+      // The rows behind it have less room, and keep their menus.
+      assert.equal(await menus(panel), 0, `details ${filter}`);
+    }
   },
 };

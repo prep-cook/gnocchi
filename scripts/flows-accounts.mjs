@@ -10,7 +10,8 @@ export const rowsOf = (scope) => scope.locator("tbody tr");
 export const accountRows = (scope) =>
   rowsOf(scope).filter({ has: scope.page().getByRole("checkbox") });
 export const email = async (row) => (await row.getByRole("link").first().innerText()).trim();
-const actionsOf = (row) => row.getByRole("button", { name: /^Actions for / });
+// A row's buttons are named "Delete: name".
+const actionOf = (row, action) => row.getByRole("button", { name: new RegExp(`^${action}: `) });
 const bar = (page) => page.getByRole("toolbar", { name: "Actions on the selected accounts" });
 const hashOf = (page) => new URL(page.url()).hash;
 /** The name of the first account of a card, and its row, however a poll or a write moves it. */
@@ -78,13 +79,11 @@ async function focusKept({ open }) {
 }
 
 export const accountFlows = {
-  async "a cooling model shows in the row, in the details and in the row's menu"({ open }) {
+  async "a cooling model shows in the row and in the details, and can be reset from the row"({ open }) {
     const page = await open("accounts", { prepare: (p) => accounts(p, cooling) });
     const row = rowsOf(card(page, "Claude")).filter({ hasText: "Ready · 2 cooling" });
     await row.waitFor();
-    await actionsOf(row).click();
-    await page.getByRole("menuitem", { name: "Reset cooldown" }).waitFor();
-    await page.keyboard.press("Escape");
+    await actionOf(row, "Reset cooldown").waitFor();
     await row.getByRole("link").first().click();
     const whole = page.getByText("Ready · 2 models cooling", { exact: true });
     await whole.filter({ visible: true }).waitFor();
@@ -108,8 +107,7 @@ export const accountFlows = {
         ? route.fulfill(refusal(500, "internal", "The list cannot be read."))
         : route.fallback(),
     );
-    await bar(page).getByRole("button", { name: "More batch actions" }).click();
-    await page.getByRole("menuitem", { name: "Delete" }).click();
+    await bar(page).getByRole("button", { name: "Delete" }).click();
     const release = await hold(page, "/admin/v0/credentials**");
     await dialog(page).getByRole("button", { name: "Delete" }).click();
     // A filter that the address gets while the server works stays.
@@ -147,8 +145,7 @@ export const accountFlows = {
     // A folded card keeps its selection, which the bar and the delete question count as not shown.
     await card(page, "Claude").getByRole("button", { name: /^Claude / }).click();
     await shows(page, "2 selected, 1 not shown");
-    await bar(page).getByRole("button", { name: "More batch actions" }).click();
-    await page.getByRole("menuitem", { name: "Delete" }).click();
+    await bar(page).getByRole("button", { name: "Delete" }).click();
     await shows(page, "1 account is not shown in the list.");
     await dialog(page).getByRole("button", { name: "Cancel" }).click();
     await page.locator("dialog[open]").waitFor({ state: "detached" });
@@ -184,8 +181,7 @@ export const accountFlows = {
     await header.uncheck();
     await shows(page, "1 selected, 1 not shown");
     await header.check();
-    await bar(page).getByRole("button", { name: "More batch actions" }).click();
-    await page.getByRole("menuitem", { name: "Delete" }).click();
+    await bar(page).getByRole("button", { name: "Delete" }).click();
     const question = dialog(page);
     await question.getByRole("heading", { name: "Delete 2 accounts?" }).waitFor();
     const text = await question.innerText();
@@ -291,8 +287,7 @@ export const accountFlows = {
     const { row } = await firstOf(claude);
     const sent = writes(page);
     const ask = async () => {
-      await actionsOf(row).click();
-      await page.getByRole("menuitem", { name: "Delete" }).click();
+      await actionOf(row, "Delete").click();
       await dialog(page).getByRole("heading", { name: "Delete 1 account?" }).waitFor();
     };
     await ask();
@@ -327,8 +322,9 @@ export const accountFlows = {
     await dialog(page).getByRole("heading", { name: /^Edit .* key group$/ }).waitFor();
     await dialog(page).getByRole("button", { name: "Cancel" }).click();
     await page.locator("dialog[open]").waitFor({ state: "detached" });
-    await actionsOf(rowsOf(compat).filter({ hasText: "openrouter" })).click();
-    await page.getByRole("menuitem", { name: "Delete" }).click();
+    // Beside the open details the row has its menu; closed, the delete stands in the row.
+    await page.getByRole("button", { name: "Close details" }).click();
+    await actionOf(rowsOf(compat).filter({ hasText: "openrouter" }), "Delete").click();
     await dialog(page).getByRole("heading", { name: /openrouter/ }).waitFor();
     await dialog(page).getByRole("button", { name: "Cancel" }).click();
     await page.locator("dialog[open]").waitFor({ state: "detached" });
@@ -382,14 +378,11 @@ export const accountFlows = {
     assert.deepEqual([...new Set(lefts)], [lefts[0]]);
   },
 
-  async "the page menu folds every card, and the folding is remembered"({ open }) {
+  async "the page folds every card, and the folding is remembered"({ open }) {
     const page = await open("accounts");
     const opened = page.locator('[role=main] [role=group] > * button[aria-expanded="true"]');
     await card(page, "Claude").waitFor();
-    const menu = async (item) => {
-      await page.getByRole("button", { name: "More actions" }).click();
-      await page.getByRole("menuitem", { name: item }).click();
-    };
+    const menu = (item) => page.getByRole("button", { name: item }).click();
     await menu("Collapse all");
     await until(async () => (await opened.count()) === 0, "every card folded");
     await page.reload();

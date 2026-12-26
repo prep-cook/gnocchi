@@ -41,9 +41,11 @@ type Props = {
   onDeleted: (keys: string[]) => void;
   /** After the selection was cleared by its button. */
   onClear: () => void;
+  /** A phone, or cards as narrow as one: switching off has a button, the rest a menu. */
+  isNarrow: boolean;
 };
 
-/** What can be done with the selection: switching off has a button of its own, the rest a menu. */
+/** What can be done with the selection beside switching it off, delete last. */
 function useActions({ rows, shown, selected, writes, onDeleted }: Props) {
   const isAvailable = useAvailable();
   const files = reach(rows, selected);
@@ -77,7 +79,7 @@ function useActions({ rows, shown, selected, writes, onDeleted }: Props) {
 }
 
 export function SelectionBar(props: Props) {
-  const { rows, shown, selected, setSelected, writes, onClear } = props;
+  const { rows, shown, selected, setSelected, writes, onClear, isNarrow } = props;
   const { items, canDisable } = useActions(props);
   const running = items.find((i) => writes.isBusy(i.busy, selected));
   return (
@@ -107,17 +109,31 @@ export function SelectionBar(props: Props) {
               isDisabled={!canDisable}
               onClick={() => writes.setStatus(rows, selected, true)}
             />
-            <ActionMenu
-              alignment="start"
-              label={t("accounts.batch.more")}
-              icon={running ? <Spinner size="sm" aria-label={running.label} /> : undefined}
-              items={items.map(({ label, icon, isDisabled, onClick }) => ({
-                label,
-                icon,
-                isDisabled,
-                onClick,
-              }))}
-            />
+            {isNarrow ? (
+              <ActionMenu
+                alignment="start"
+                label={t("accounts.batch.more")}
+                icon={running ? <Spinner size="sm" aria-label={running.label} /> : undefined}
+                items={items.map(({ label, icon, isDisabled, onClick }) => ({
+                  label,
+                  icon,
+                  isDisabled,
+                  onClick,
+                }))}
+              />
+            ) : (
+              items.map(({ label, icon, busy, isDisabled, onClick }) => (
+                <Button
+                  key={busy}
+                  label={label}
+                  variant="ghost"
+                  icon={<Icon icon={icon} size="sm" />}
+                  isLoading={writes.isBusy(busy, selected)}
+                  isDisabled={isDisabled}
+                  onClick={onClick}
+                />
+              ))
+            )}
           </>
         }
       />

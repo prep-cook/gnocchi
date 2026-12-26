@@ -6,7 +6,6 @@ import { HStack, StackItem, VStack } from "@astryxdesign/core/Layout";
 import { Link } from "@astryxdesign/core/Link";
 import { Switch } from "@astryxdesign/core/Switch";
 import { Text } from "@astryxdesign/core/Text";
-import { useConnectAccount } from "../../app/connectEntry.ts";
 import { AccountState } from "../../components/AccountState.tsx";
 import { nextOf } from "../../components/accountWords.ts";
 import { Details } from "../../components/Details.tsx";
@@ -22,15 +21,15 @@ import {
   sum,
   upstreamMessage,
 } from "../../lib/credentials.ts";
-import { icons } from "../../components/icons.ts";
 import { t } from "../../lib/i18n.ts";
 import { accountFilter, logsHref } from "../../lib/logsHref.ts";
 import { quotaErrorText } from "../../lib/quota.ts";
 import { canConnect } from "../../lib/signInProviders.ts";
+import { stepOf } from "../../lib/triage.ts";
 import { ago, roughSpan } from "../../lib/time.ts";
 import { roles } from "../../themes/site/roles.ts";
 import { AccountFields, type HeldDraft } from "./AccountFields.tsx";
-import { AccountMenu, quotaCheck, type AccountProps } from "./AccountMenu.tsx";
+import { useAccountActions, type AccountProps, type Action } from "./AccountMenu.tsx";
 
 /** Every window the provider reported, or why there is none. */
 function Quota({ row, quota, now }: AccountProps) {
@@ -90,30 +89,25 @@ function accountFacts({ account }: AccountProps["row"], now: number) {
 }
 
 function Actions(props: AccountProps) {
-  const { row, rows, writes, quota } = props;
+  const { row, rows, writes } = props;
   const isAvailable = useAvailable();
-  const connect = useConnectAccount();
+  const { quota, signIn, refresh, cooldown, download, remove } = useAccountActions(props);
   const only = new Set([row.key]);
   const isOn = !row.account.disabled;
-  const { icon, ...check } = quotaCheck(props);
+  const state = row.view.state.state;
+  const canSignIn = canConnect(row.provider) && (state === "signIn" || stepOf(row.view) === "act");
+  const button = ({ icon, isBusy, ...action }: Action) => (
+    <Button
+      key={action.label}
+      {...action}
+      icon={<Icon icon={icon} size="sm" />}
+      isLoading={isBusy}
+    />
+  );
   return (
     // The row centres the switch, which is shorter than the buttons beside it.
-    <HStack gap={2} vAlign="center">
-      {row.view.state.state === "signIn" && canConnect(row.provider) ? (
-        <Button
-          label={t("accounts.actions.signIn")}
-          icon={<Icon icon={icons.signIn} size="sm" />}
-          variant="secondary"
-          onClick={() => connect(row.provider)}
-        />
-      ) : (
-        <Button
-          {...check}
-          icon={<Icon icon={icon} size="sm" />}
-          isLoading={quota.pending(row.account) === "checking"}
-        />
-      )}
-      <AccountMenu {...props} place="details" />
+    <HStack gap={2} vAlign="center" wrap="wrap">
+      {canSignIn && button(signIn)}
       <Switch
         label={t("accounts.actions.enable")}
         value={isOn}
@@ -121,6 +115,8 @@ function Actions(props: AccountProps) {
         isDisabled={!isAvailable(routes.batchCredentials)}
         onChange={(on) => writes.setStatus(rows, only, !on)}
       />
+      {!(canSignIn && state === "signIn") && button(quota)}
+      {[refresh, cooldown, download, remove].map(button)}
     </HStack>
   );
 }
