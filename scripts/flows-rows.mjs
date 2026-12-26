@@ -47,14 +47,14 @@ const uneven = () => {
 const rows = "[role=main] :is(table tbody tr, ul li, ol li)";
 
 async function measure(page, where) {
+  // Loaded data only: a skeleton's rows say nothing of the rows to come.
+  await page.waitForFunction(() => !document.querySelector("[role=main] .astryx-skeleton"));
+  await page.waitForLoadState("networkidle");
   await page
     .locator(rows)
     .first()
     .waitFor()
     .catch(() => assert.fail(`${where}: no rows`));
-  // Loaded data only: a skeleton's rows say nothing of the rows to come.
-  await page.waitForFunction(() => !document.querySelector("[role=main] .astryx-skeleton"));
-  await page.waitForLoadState("networkidle");
   return (await page.evaluate(uneven)).map((heights) => `${where}: ${heights}`);
 }
 

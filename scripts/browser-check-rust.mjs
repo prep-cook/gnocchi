@@ -92,7 +92,7 @@ try {
   await match("POST", "/credentials/batch", "delete", () => offered(panel, "Delete"));
   await match("PATCH", "/credentials/-", "editing fields", () => {
     browser("find", "label", "Note", "fill", "unsaved");
-    return evaluate(`![...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Save').getAttribute('aria-disabled')!=='true'`);
+    return evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Save').getAttribute('aria-disabled')!=='true'`);
   });
   console.log(`PASS credential actions match server capabilities (${summary.join(", ")})`);
   // The note is dropped, so leaving the panel asks nothing.
