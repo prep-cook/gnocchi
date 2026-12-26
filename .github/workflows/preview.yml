@@ -64,6 +64,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       NUMBER: ${{ github.event.number }}
+      AUTHOR: ${{ github.event.pull_request.user.login }}
       FOLDER: ${{ github.event_name == 'push' && 'demo' || format('pr-{0}', github.event.number) }}
       HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
@@ -111,7 +112,7 @@ jobs:
             sleep $((attempt * 3))
           done
           exit 1
-      - name: Wait for the page, then link it in the pull request
+      - name: Wait for the page
         if: steps.folder.outputs.state == 'open'
         run: |
           url="https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/$FOLDER/"
@@ -120,13 +121,26 @@ jobs:
             if [ "$attempt" = 60 ]; then echo "$url does not show $HEAD_SHA"; exit 1; fi
             sleep 5
           done
-          if [ -z "$NUMBER" ]; then exit 0; fi
-          body="<!-- preview -->
-          [Preview]($url) of $HEAD_SHA, with made-up data. After signing out, the key is \`mock\`."
+      # One comment, kept up to date: a new one for every push would bury the discussion.
+      - name: Tell the author in the pull request
+        if: github.event_name == 'pull_request' && steps.folder.outputs.state != ''
+        env:
+          STATE: ${{ steps.folder.outputs.state }}
+        run: |
+          site="https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}"
+          if [ "$STATE" = open ]; then
+            body="<!-- preview -->
+          @$AUTHOR, the preview of this pull request is ready: **$site/$FOLDER/**
+
+          It shows $HEAD_SHA with made-up data, and every push updates it. After signing out, the key is \`mock\`."
+          else
+            body="<!-- preview -->
+          The preview was removed when this pull request closed. The current dashboard is at $site/demo/"
+          fi
           comment=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$NUMBER/comments" \
             --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- preview -->"))) | .id' | sed -n 1p)
           if [ -n "$comment" ]; then
             gh api --silent --method PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$comment" -f body="$body"
-          else
+          elif [ "$STATE" = open ]; then
             gh api --silent --method POST "repos/$GITHUB_REPOSITORY/issues/$NUMBER/comments" -f body="$body"
           fi
