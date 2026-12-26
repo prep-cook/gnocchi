@@ -185,6 +185,54 @@ export const recordFlows = {
     await page.getByRole("heading", { name: "openrouter" }).waitFor();
   },
 
+  async "an Overview card says its requests, and a bar under the pointer its own"({ open }) {
+    let busy;
+    const page = await open("overview", {
+      prepare: async (p) => {
+        await answer(p, "/admin/v0/usage/upstream-keys", (body) => ({ ...body, upstream_keys: [] }));
+        // One Claude account with two served and one failed request in every bucket, the rest idle.
+        await accounts(p, (list) =>
+          list.map((a) => {
+            if (a.provider !== "claude") return a;
+            busy ??= a.id;
+            const of = a.id === busy ? { success: 2, failed: 1 } : { success: 0, failed: 0 };
+            return { ...a, recent_requests: a.recent_requests.map((b) => ({ ...b, ...of })) };
+          }),
+        );
+      },
+    });
+    const claude = page.getByRole("link", { name: /^Claude, .*60 requests, 20 failed/ });
+    const tile = page.locator(".astryx-clickable-card").filter({ has: claude });
+    for (const figure of ["60 requests", "20 failed"])
+      await tile.getByText(figure, { exact: true }).waitFor();
+
+    const bars = tile.locator(".recharts-surface");
+    await bars.hover();
+    await tile.getByText(/^\d\d:\d\d-\d\d:\d\d$/).waitFor();
+    await tile.getByText("Requests 3", { exact: true }).waitFor();
+    await tile.getByText("Failed 1", { exact: true }).waitFor();
+    // The served part and the failed part of the bars.
+    assert.equal(await tile.locator(".recharts-bar").count(), 2);
+
+    // The line on what comes back is whole at each width.
+    const lines = page.locator(".astryx-clickable-card").getByText(/^1 more usable in |^Quota resets in /);
+    for (const width of [1440, 1024, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.waitForTimeout(150);
+      await lines.first().waitFor();
+      const cut = await lines.evaluateAll((all) =>
+        all
+          .filter((e) => e.scrollWidth > e.clientWidth || e.scrollHeight > e.clientHeight + 1)
+          .map((e) => e.textContent),
+      );
+      assert.deepEqual(cut, [], `cut at ${width} px`);
+    }
+
+    // A click on the bars is a click on the tile.
+    await bars.click();
+    await page.waitForURL((url) => url.hash === "#accounts?provider=claude");
+  },
+
   async "an Overview chart is no tab stop, and a history without requests reads 0"({ open }) {
     const page = await open("overview", {
       prepare: (p) =>
@@ -199,8 +247,10 @@ export const recordFlows = {
     const kimi = page.getByRole("link", { name: /^Kimi, / });
     await kimi.waitFor();
     const main = page.getByRole("main");
-    assert.equal(await main.getByRole("img", { name: "0 requests" }).innerText(), "0");
     await main.locator(".recharts-surface").first().waitFor();
+    const tile = main.locator(".astryx-clickable-card").filter({ has: kimi });
+    await tile.getByText("0 requests", { exact: true }).waitFor();
+    assert.equal(await tile.locator(".recharts-surface").count(), 0);
     assert.equal(await main.locator(".recharts-wrapper [tabindex='0']").count(), 0);
   },
 

@@ -50,14 +50,19 @@ test("the mean quota leaves out what is unread, stale or switched off", () => {
   assert.equal(leftOf(rowsOf({ name: "unread" })), null);
 });
 
-test("next is the soonest recovery, and only without one the soonest reset", () => {
+test("next is the soonest recovery with how many cool; without one, the soonest reset", () => {
   const resets = [
     { name: "a", used: 10, reset: 1 },
     { name: "b", used: 90, reset: 5 },
     { name: "off", used: 90, reset: 0.5, disabled: true },
   ];
   assert.deepEqual(nextOf(rowsOf(...resets), now), { at: Date.parse(after(1)), isRecovery: false });
-  assert.deepEqual(nextOf(rowsOf(...resets, { name: "w", back: 3 }), now), {
+  const waiting = [
+    { name: "v", back: 5 },
+    { name: "w", back: 3 },
+    { name: "back", back: -1 },
+  ];
+  assert.deepEqual(nextOf(rowsOf(...resets, ...waiting), now), {
     at: Date.parse(after(3)),
     isRecovery: true,
   });
@@ -106,7 +111,39 @@ test("a compatible group named like a native provider keeps its requests", () =>
   const entries = entriesOf(config, usage, String).flatMap(([, list]) => list);
   const reads = { rows: [], usage, entries, now, usageAt: now };
   assert.deepEqual(
-    providersOf([...cards], reads).map((p) => p.requests),
+    providersOf([...cards], reads).map((p) => p.requests?.buckets.total),
     [[2], [5]],
+  );
+});
+
+test("the requests of keys last read before the period are unknown, not 0", () => {
+  const history = (time: string) => [{ time, success: 1, failed: 0 }];
+  const rows = rowsOf({ name: "a" }).map((r) => ({
+    ...r,
+    account: { ...r.account, recent_requests: history("04:00-04:10") },
+  }));
+  const usage = {
+    codex: { key: { success: 1, failed: 0, recent_requests: history("00:00-00:10") } },
+  };
+  const card = { id: "codex", total: 1, ready: 1, unknown: 0, act: 0, wait: 0 };
+  const reads = { rows, usage, entries: [], now, usageAt: now - 4 * 3_600_000 };
+  assert.equal(providersOf([card], reads)[0].requests, null);
+});
+
+test("a card adds up the period's requests and failures, of accounts and keys together", () => {
+  const history = (...counts: [number, number][]) =>
+    counts.map(([success, failed], i) => ({ time: `00:${i}0-00:${i + 1}0`, success, failed }));
+  const rows = rowsOf({ name: "a" }).map((r) => ({
+    ...r,
+    account: { ...r.account, recent_requests: history([3, 1], [0, 0]) },
+  }));
+  const usage = {
+    claude: { key: { success: 5, failed: 2, recent_requests: history([1, 0], [4, 2]) } },
+  };
+  const card = { id: "claude", total: 2, ready: 2, unknown: 0, act: 0, wait: 0 };
+  const [{ requests }] = providersOf([card], { rows, usage, entries: [], now, usageAt: now });
+  assert.deepEqual(
+    [requests?.minutes, requests?.total, requests?.failed, requests?.buckets.failed],
+    [20, 11, 3, [1, 2]],
   );
 });
