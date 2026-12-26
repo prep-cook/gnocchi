@@ -1,6 +1,6 @@
 // The flows of flows-check.mjs on a client key's limits and its switch.
 import assert from "node:assert/strict";
-import { dialog, rows, shows, until, writes } from "./flows-kit.mjs";
+import { configure, dialog, rows, shows, until, writes } from "./flows-kit.mjs";
 
 const gone = (page) => page.locator("dialog[open]").waitFor({ state: "detached" });
 const field = (page, label) => dialog(page).getByLabel(label, { exact: true });
@@ -98,6 +98,63 @@ export const keyFlows = {
     }
   },
 
+  async "the only client key is turned off first, and revoked as a second step"({ open }) {
+    const page = await open("clients");
+    await shows(page, "No client key yet");
+    await page.getByRole("button", { name: "Add key" }).click();
+    await dialog(page).getByRole("button", { name: "Add and copy" }).click();
+    await gone(page);
+    // The first key lets other computers in only after a restart.
+    await shows(page, "Some changes apply after a server restart.");
+
+    // As a client without a key: what the dialog warns of is what the server does for it.
+    const models = () => page.evaluate(async () => (await fetch("/v1/models")).status);
+    const row = rows(page).first();
+    await row.getByRole("button", { name: /^Revoke: / }).click();
+    await shows(page, /This is the only key/);
+    const sent = writes(page);
+    await dialog(page).getByRole("button", { name: "Turn off", exact: true }).click();
+    await gone(page);
+    await row.getByText("Off", { exact: true }).waitFor();
+    assert.equal(operation(sent, 0).spec.disabled, true);
+    assert.equal(await models(), 401);
+
+    await row.getByRole("button", { name: /^Revoke: / }).click();
+    await shows(page, /This is the only key/);
+    assert.equal(await dialog(page).getByRole("button", { name: "Turn off" }).count(), 0);
+    await dialog(page).getByRole("button", { name: "Revoke", exact: true }).click();
+    await gone(page);
+    await shows(page, "No client key yet");
+    assert.equal(await models(), 200);
+  },
+
+  async "a key that became the only one while the question was open stays until warned"({ open }) {
+    const page = await open("clients");
+    await shows(page, "No client key yet");
+    const sent = writes(page);
+    for (const name of ["kept", "elsewhere"]) {
+      await page.getByRole("button", { name: "Add key" }).click();
+      await dialog(page).getByRole("textbox", { name: "Name" }).fill(name);
+      await dialog(page).getByRole("button", { name: "Add and copy" }).click();
+      await gone(page);
+      await rows(page).filter({ hasText: name }).waitFor();
+    }
+    const other = operation(sent, 1).id;
+    // The page's poll of the usage would read the keys again and learn of the write below.
+    await page.route("**/admin/v0/usage/client-keys", (route) => route.abort());
+    const row = rows(page).filter({ hasText: "kept" });
+    await row.getByRole("button", { name: /^Revoke: / }).click();
+    await dialog(page).getByRole("button", { name: "Revoke", exact: true }).waitFor();
+    assert.equal(await page.getByText(/This is the only key/).count(), 0);
+    await configure(page, [{ op: "delete", kind: "client-key", id: other }]);
+
+    sent.length = 0;
+    await dialog(page).getByRole("button", { name: "Revoke", exact: true }).click();
+    await shows(page, /This is the only key/);
+    assert.deepEqual(sent, []);
+    await dialog(page).getByRole("button", { name: "Turn off", exact: true }).waitFor();
+  },
+
   async "a refused value of a client key is shown at its field"({ open }) {
     const page = await open("clients");
     await rows(page).first().waitFor();
@@ -137,3 +194,9 @@ export const keyFlows = {
     assert.ok(at.y > limit.y && at.y < next.y, "the refusal is not under the token limit");
   },
 };
+
+for (const name of [
+  "the only client key is turned off first, and revoked as a second step",
+  "a key that became the only one while the question was open stays until warned",
+])
+  keyFlows[name].mock = ["--accounts", "0", "--keyless"];

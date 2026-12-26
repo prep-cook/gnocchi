@@ -30,6 +30,18 @@ test("a provider with its own address needs the key alone and stores no hidden f
   });
 });
 
+test("a Codex or xAI key is asked for its address, which the server cannot do without", () => {
+  for (const family of ["codex", "xai"] as const) {
+    const form: KeyForm = { ...filled, family };
+    assert.deepEqual(errorsOf({ ...form, baseUrl: "" }), { baseUrl: "required" });
+    assert.deepEqual(errorsOf(form), {});
+    assert.deepEqual(newGroup(draftOf(form)), {
+      "base-url": "https://a.example/v1",
+      keys: [{ "api-key": "sk-1" }],
+    });
+  }
+});
+
 test("an OpenAI-compatible provider needs every field", () => {
   assert.deepEqual(errorsOf(emptyForm), {
     name: true,

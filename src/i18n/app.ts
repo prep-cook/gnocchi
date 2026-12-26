@@ -165,6 +165,7 @@ export default {
     "app.action.draftKept":
       "This setting changed on the server, so nothing was written. Your change is kept: check the server's value and save again.",
     "app.clientKey.spaces": "Enter a key without spaces.",
+    "app.restart.pending": "Some changes apply after a server restart.",
     "app.settingOff.description": "Turn it on under Logs in Settings to see data here.",
     "app.settingOff.open": "Open Settings",
     "app.serverError.tooLarge": "The request is larger than the server accepts.",

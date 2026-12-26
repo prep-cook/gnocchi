@@ -78,6 +78,10 @@ export default {
     "keys.revoke.title": "撤销 {key}？",
     "keys.revoke.description": "使用这把密钥的工具会立即无法连接。",
     "keys.revoke.action": "撤销",
+    "keys.revoke.turnOff": "停用",
+    "keys.revoke.last":
+      "这是唯一的密钥：撤销后，能访问服务器的任何人都能使用它；停用则拒绝所有请求。",
+    "keys.revoke.lastOff": "这是唯一的密钥：撤销后，能访问服务器的任何人都能使用它。",
     "keys.revoke.revoked": "已撤销密钥",
   },
 };

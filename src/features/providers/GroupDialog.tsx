@@ -16,6 +16,7 @@ import { joinHan } from "../../lib/words.ts";
 import {
   applyDraft,
   draftErrors,
+  needsAddress,
   draftOf,
   hiddenFields,
   MAX_WEIGHT,
@@ -56,6 +57,7 @@ type Form = {
 
 function EndpointFields({ form, isNew }: { form: Form; isNew: boolean }) {
   const { compat, draft, errors, change, submit } = form;
+  const isAddressRequired = compat || needsAddress(form.family);
   return (
     <>
       <TextInput
@@ -70,10 +72,12 @@ function EndpointFields({ form, isNew }: { form: Form; isNew: boolean }) {
       />
       <TextInput
         label={t("providers.add.baseUrl")}
-        isRequired={compat}
-        isOptional={!compat}
+        isRequired={isAddressRequired}
+        isOptional={!isAddressRequired}
         type="url"
-        placeholder={compat ? t("providers.add.urlPlaceholder") : t("providers.add.urlDefault")}
+        placeholder={
+          isAddressRequired ? t("providers.add.urlPlaceholder") : t("providers.add.urlDefault")
+        }
         value={draft.baseUrl}
         onChange={(baseUrl) => change({ baseUrl })}
         onEnter={submit}
@@ -244,7 +248,7 @@ function EditFields({ form }: { form: Form }) {
 }
 
 /** The draft and its errors. A refused save brings another `stored`; the draft then builds on it. */
-function useGroupDraft(compat: boolean, stored: Group | undefined) {
+function useGroupDraft(family: Family, stored: Group | undefined) {
   const [base, setBase] = useState(stored);
   const [draft, setDraft] = useState<GroupDraft>(() =>
     stored
@@ -252,13 +256,17 @@ function useGroupDraft(compat: boolean, stored: Group | undefined) {
       : { name: "", baseUrl: "", prefix: "", models: "", keys: [newKeyDraft()] },
   );
   const [errors, setErrors] = useState<DraftErrors>({});
+  // An OpenAI-compatible group has no default endpoint and no catalog, so it names both.
+  const compat = family === "openai-compatibility";
+  const check = (next: GroupDraft) =>
+    draftErrors(next, compat, stored, compat || needsAddress(family));
   if (base && stored && stored !== base) {
     const next = rebaseDraft(base, stored, draft);
     setBase(stored);
     setDraft(next);
-    setErrors(draftErrors(next, compat, stored));
+    setErrors(check(next));
   }
-  return { draft, setDraft, errors, setErrors };
+  return { compat, draft, setDraft, errors, setErrors, check };
 }
 
 /**
@@ -280,12 +288,10 @@ export function GroupDialog({
   save: (change: (group: Group) => Group) => Promise<boolean>;
   onClose: () => void;
 }) {
-  // An OpenAI-compatible group has no default endpoint and no catalog, so it names both.
-  const compat = family === "openai-compatibility";
-  const { draft, setDraft, errors, setErrors } = useGroupDraft(compat, stored);
+  const { compat, draft, setDraft, errors, setErrors, check } = useGroupDraft(family, stored);
   const submit = async () => {
     if (busy) return;
-    const found = draftErrors(draft, compat, stored);
+    const found = check(draft);
     setErrors(found);
     if (Object.keys(found).length) return;
     if (

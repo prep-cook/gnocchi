@@ -27,6 +27,31 @@ const typeKey = (page, key) =>
     .fill(key);
 
 export const passkeyFlows = {
+  async "a passkey is deleted at an address where passkeys do not work"({ base, visit }) {
+    const page = await visit();
+    await addAuthenticator(page);
+    await page.goto(`${base.replace("127.0.0.1", "localhost")}/${ACCESS}`);
+    await signIn(page, KEY);
+    await dialog(page).getByRole("button", { name: "Add a passkey", exact: true }).click();
+    await dialog(page).getByRole("textbox", { name: "Name", exact: true }).fill("Lost phone");
+    await typeKey(page, KEY);
+    await dialog(page).getByRole("button", { name: "Add", exact: true }).click();
+    await shows(page, "Passkey Lost phone added.");
+
+    // The same server under its IP address, at which no passkey works.
+    await page.goto(`${base}/${ACCESS}`);
+    await signIn(page, KEY);
+    // Once the row says why, it has settled on what it offers.
+    await shows(page, /Passkeys work only when/);
+    const remove = dialog(page).getByRole("button", { name: "Delete Lost phone" });
+    await remove.waitFor();
+    assert.equal(await page.getByRole("button", { name: "Add a passkey" }).count(), 0);
+    await remove.click();
+    await typeKey(page, KEY);
+    await dialog(page).getByRole("button", { name: "Delete", exact: true }).click();
+    await shows(page, /Passkey deleted, so every browser was signed out/);
+  },
+
   async "a passkey is added, signs in, and signs every browser out when it is deleted"({
     base,
     visit,

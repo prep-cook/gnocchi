@@ -1,8 +1,21 @@
 import { matchesWords } from "./search.ts";
 
+const hex = (bytes: Uint8Array) =>
+  Array.from(bytes, (n) => n.toString(16).padStart(2, "0")).join("");
+
 /** A random client key: "sk-" and 48 hex characters. */
-export const newKey = () =>
-  `sk-${Array.from(crypto.getRandomValues(new Uint8Array(24)), (n) => n.toString(16).padStart(2, "0")).join("")}`;
+export const newKey = () => `sk-${hex(crypto.getRandomValues(new Uint8Array(24)))}`;
+
+/**
+ * A random version 4 UUID. `crypto.randomUUID` exists only in a secure context, and the dashboard
+ * is also opened over plain HTTP.
+ */
+export function newId() {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  return hex(bytes).replace(/^(.{8})(.{4})(.{4})(.{4})/, "$1-$2-$3-$4-");
+}
 export const mask = (k: string) => (k.length > 10 ? `${k.slice(0, 3)}…${k.slice(-4)}` : "••••");
 
 /** What a client key is called: the operator's name, when it has one, and the server's masked key. */

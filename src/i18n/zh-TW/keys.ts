@@ -78,6 +78,10 @@ export default {
     "keys.revoke.title": "撤銷 {key}？",
     "keys.revoke.description": "使用這把金鑰的工具會立刻無法連線。",
     "keys.revoke.action": "撤銷",
+    "keys.revoke.turnOff": "停用",
+    "keys.revoke.last":
+      "這是唯一的金鑰：撤銷後，能連到伺服器的任何人都能使用它；停用則拒絕所有要求。",
+    "keys.revoke.lastOff": "這是唯一的金鑰：撤銷後，能連到伺服器的任何人都能使用它。",
     "keys.revoke.revoked": "已撤銷金鑰",
   },
 };

@@ -150,10 +150,18 @@ export const configFlows = {
 
   async "the tool wizard goes from a tool to a working connection"({ open }) {
     const page = await open("clients");
-    await page.getByRole("button", { name: "Set up a tool" }).first().click();
-    await dialog(page).getByText("Codex CLI", { exact: true }).click();
-    await dialog(page).getByRole("button", { name: "Continue" }).click();
+    const choose = async (tool) => {
+      await page.getByRole("button", { name: "Set up a tool" }).first().click();
+      await dialog(page).getByText(tool, { exact: true }).click();
+      await dialog(page).getByRole("button", { name: "Continue" }).click();
+    };
+    await choose("Claude Code");
+    await dialog(page).getByRole("combobox", { name: "Model" }).waitFor();
+    await page.keyboard.press("Escape");
+    await gone(page);
+    await choose("Codex CLI");
     await dialog(page).getByRole("button", { name: "Copy settings" }).waitFor();
+    await dialog(page).getByRole("combobox", { name: "Model" }).waitFor();
     await dialog(page).getByText(new URL(page.url()).host).first().waitFor();
     await dialog(page).getByRole("button", { name: "Continue" }).click();
     await shows(page, "Connection works");

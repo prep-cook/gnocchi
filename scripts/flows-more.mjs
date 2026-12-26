@@ -121,6 +121,32 @@ export const moreFlows = {
     assert.equal(held("setting", "management").spec["secret-key"], "$secret");
   },
 
+  async "an import that needs a restart says so before and after"({ open }) {
+    const page = await open("overview");
+    await advanced(page);
+    const file = await page.evaluate(async () => {
+      const headers = { "X-Ck-Dashboard": "1" };
+      const exported = await (await fetch("/admin/v0/config/export", { headers })).json();
+      exported.resources.find((r) => r.kind === "setting" && r.id === "server").spec.port = 9000;
+      return JSON.stringify(exported);
+    });
+    await dialog(page).getByRole("button", { name: "Import" }).click();
+    await dialog(page)
+      .locator('input[type="file"]')
+      .setInputFiles({
+        name: "config.json",
+        mimeType: "application/json",
+        buffer: Buffer.from(file),
+      });
+    const restart = "Some changes apply after a server restart.";
+    await dialog(page).getByText(restart).first().waitFor();
+    await dialog(page).getByRole("button", { name: "Import", exact: true }).click();
+    await shows(page, "Configuration imported.");
+    await dialog(page).getByRole("button", { name: "Close", exact: true }).click();
+    await gone(page);
+    await shows(page, restart);
+  },
+
   async "a failed request's text is shown, and gone once the page is left"({ open }) {
     const page = await open("overview");
     await configure(page, [

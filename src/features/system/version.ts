@@ -6,6 +6,9 @@ const parts = (version: string) => {
   return /^\d+(\.\d+)*$/.test(value) ? value.split(".").map(Number) : null;
 };
 
+/** The update check finds stable releases only, so for an alpha it has nothing to compare with. */
+export const isAlpha = (server: string) => /-alpha\b/.test(server);
+
 /**
  * How the latest release tag relates to the version this server reports. "unknown" when either
  * side is missing or not a dotted number, such as a pre-release or a development build.
