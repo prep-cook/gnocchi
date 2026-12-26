@@ -117,17 +117,17 @@ function ModelButtons({
   bind: Bind;
 }) {
   const { copy, alias, allow, exclude } = actionsOf(row, actions);
-  const last = exclude ?? allow;
+  const writer = exclude ?? allow;
   const place = (action: typeof copy | typeof alias | undefined, ref?: ReturnType<Bind>) =>
     action && <RowAction {...action} name={row.id} ref={ref} />;
   return (
     <RowActions
       places={[
         // Only a model that is partly excluded has both.
-        exclude && place(allow),
-        place(copy, last ? undefined : bind(row.key)),
+        place(allow, exclude ? undefined : bind(row.key)),
+        place(copy, writer ? undefined : bind(row.key)),
         place(alias),
-        place(last, bind(row.key)),
+        place(exclude, bind(row.key)),
       ]}
     />
   );

@@ -348,8 +348,7 @@ try {
     await page.evaluate(() => (location.hash = "#accounts?provider=claude"));
     await main.getByText("held@example.invalid").first().waitFor({ timeout: 15_000 });
     await page.evaluate(() => (location.hash = "#accounts"));
-    await main.getByRole("button", { name: "More actions" }).click();
-    await page.getByRole("menuitem", { name: "Check all quotas" }).click();
+    await main.getByRole("button", { name: "Check all quotas" }).click();
     for (let i = 0; i < 50 && !reads; i++) await page.waitForTimeout(100);
     assert.equal(reads, 1, "the old read is in flight");
     await connectDialog();

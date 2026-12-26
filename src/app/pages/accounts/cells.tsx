@@ -198,7 +198,7 @@ export function RowButton({ row, page }: { row: Row; page: AccountsState }) {
         icon={<Icon icon={icons.resetCooldown} size="sm" />}
         size={roles.rowAction.size}
         isLoading={page.writes.isBusy("cooldown", new Set([row.key]))}
-        isDisabled={!isAvailable(routes.resetCooldown)}
+        isDisabled={page.writes.busy || !isAvailable(routes.resetCooldown)}
         onClick={() => askCooldownReset(page.propsOf(row))}
       />
     );
@@ -224,7 +224,7 @@ export function OnOff({ item, page }: CellProps) {
           ? writes.isBusy("enable", only) || writes.isBusy("disable", only)
           : groups.writes.toggling === id
       }
-      isDisabled={row ? !isAvailable(routes.batchCredentials) : groups.isBusy || !id}
+      isDisabled={row ? writes.busy || !isAvailable(routes.batchCredentials) : groups.isBusy || !id}
       onChange={(on) => {
         if (row) writes.setStatus(rows, only, !on);
         else if (id) groups.writes.press({ kind: "toggle", family: entry.family, id });

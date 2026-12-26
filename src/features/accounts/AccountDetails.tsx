@@ -9,6 +9,8 @@ import { Text } from "@astryxdesign/core/Text";
 import { AccountState } from "../../components/AccountState.tsx";
 import { nextOf } from "../../components/accountWords.ts";
 import { Details } from "../../components/Details.tsx";
+import { useConnectAccount } from "../../app/connectEntry.ts";
+import { icons } from "../../components/icons.ts";
 import { useAvailable } from "../../app/useAvailable.ts";
 import { PanelBlock } from "../../components/PanelBlock.tsx";
 import { quotaWhy, QuotaWindow } from "../../components/QuotaWindow.tsx";
@@ -91,28 +93,32 @@ function accountFacts({ account }: AccountProps["row"], now: number) {
 function Actions(props: AccountProps) {
   const { row, rows, writes } = props;
   const isAvailable = useAvailable();
-  const { quota, signIn, refresh, cooldown, download, remove } = useAccountActions(props);
+  const connect = useConnectAccount();
+  const { quota, refresh, cooldown, download, remove } = useAccountActions(props);
   const only = new Set([row.key]);
   const isOn = !row.account.disabled;
   const state = row.view.state.state;
-  const canSignIn = canConnect(row.provider) && (state === "signIn" || stepOf(row.view) === "act");
-  const button = ({ icon, isBusy, ...action }: Action) => (
-    <Button
-      key={action.label}
-      {...action}
-      icon={<Icon icon={icon} size="sm" />}
-      isLoading={isBusy}
-    />
+  const { provider } = row;
+  const canSignIn = canConnect(provider) && (state === "signIn" || stepOf(row.view) === "act");
+  // By place, not by label: the quota check's words change while its button keeps the focus.
+  const button = ({ icon, isBusy, ...action }: Action, at?: number) => (
+    <Button key={at} {...action} icon={<Icon icon={icon} size="sm" />} isLoading={isBusy} />
   );
   return (
     // The row centres the switch, which is shorter than the buttons beside it.
     <HStack gap={2} vAlign="center" wrap="wrap">
-      {canSignIn && button(signIn)}
+      {canSignIn && (
+        <Button
+          label={t("accounts.actions.signIn")}
+          icon={<Icon icon={icons.signIn} size="sm" />}
+          onClick={() => connect(provider)}
+        />
+      )}
       <Switch
         label={t("accounts.actions.enable")}
         value={isOn}
         isLoading={writes.isBusy(isOn ? "disable" : "enable", only)}
-        isDisabled={!isAvailable(routes.batchCredentials)}
+        isDisabled={writes.busy || !isAvailable(routes.batchCredentials)}
         onChange={(on) => writes.setStatus(rows, only, !on)}
       />
       {!(canSignIn && state === "signIn") && button(quota)}

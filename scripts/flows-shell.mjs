@@ -97,6 +97,30 @@ export const shellFlows = {
     const settings = await open("overview?open=settings&section=access");
     await dialog(settings).waitFor();
     await until(async () => (await layers(settings)) <= 3, "at most three over the settings");
+
+    // A row's tooltip does not stay behind once the pointer has left its button.
+    const rows = await open("accounts");
+    await rows.locator("a[data-row]").first().waitFor();
+    const icons = rows.locator('[role=main] tbody button[aria-label*=": "]:not([aria-disabled])');
+    const tooltip = rows.getByRole("tooltip").filter({ visible: true });
+    // The filters' own popovers come with the cards.
+    await rows.getByRole("combobox").first().waitFor();
+    await rows.waitForTimeout(500);
+    const before = await layers(rows);
+    for (let i = 0; i < 8; i++) {
+      await icons.nth(i).hover();
+      await tooltip.first().waitFor();
+      await rows.mouse.move(0, 0);
+    }
+    await until(async () => (await layers(rows)) <= before, "no tooltip left behind");
+    // One taken down comes back, for the pointer and for the keyboard.
+    await icons.first().hover();
+    await tooltip.first().waitFor();
+    await rows.mouse.move(0, 0);
+    await tooltip.waitFor({ state: "detached" });
+    await icons.first().focus();
+    await rows.keyboard.press("Tab");
+    await tooltip.first().waitFor();
   },
 
   async "a banner says that the server is gone, and leaves when it answers"({ open }) {
@@ -164,16 +188,17 @@ export const shellFlows = {
       page
         .getByRole("button", { name: /^(More actions|More batch actions|Actions for )/ })
         .count();
-    for (const hash of [
-      "accounts",
-      "clients",
-      "models",
-      "models?view=rules",
-      "activity",
-      "activity?view=logs&tab=app",
+    // Each with what only a row that has its data holds: a loading table has no buttons yet.
+    for (const [hash, real] of [
+      ["accounts", "a[data-row]"],
+      ["clients", "tbody button"],
+      ["models", "a[data-model]"],
+      ["models?tab=rules", "tbody button"],
+      ["activity", "tbody tr"],
+      ["activity?view=logs&tab=app", "a[data-log]"],
     ]) {
       const page = await open(hash);
-      await page.locator("table").first().waitFor();
+      await page.locator(`[role=main] ${real}`).first().waitFor();
       assert.equal(await menus(page), 0, hash);
       await page.setViewportSize({ width: 1024, height: 900 });
       await page.waitForTimeout(150);

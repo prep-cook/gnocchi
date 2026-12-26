@@ -83,7 +83,12 @@ export const accountFlows = {
     const page = await open("accounts", { prepare: (p) => accounts(p, cooling) });
     const row = rowsOf(card(page, "Claude")).filter({ hasText: "Ready · 2 cooling" });
     await row.waitFor();
-    await actionOf(row, "Reset cooldown").waitFor();
+    const sent = writes(page);
+    await actionOf(row, "Reset cooldown").click();
+    await dialog(page).getByRole("button", { name: "Reset cooldown" }).click();
+    await until(() => sent.some((w) => w.line.endsWith("/cooldown/reset")), "the reset request");
+    await page.locator("dialog[open]").waitFor({ state: "detached" });
+    // The mock has no such models cooling, so the rows stay as the flow made them.
     await row.getByRole("link").first().click();
     const whole = page.getByText("Ready · 2 models cooling", { exact: true });
     await whole.filter({ visible: true }).waitFor();
@@ -302,6 +307,42 @@ export const accountFlows = {
     assert.equal(sent.length, 1, sent.map((w) => w.line).join(", "));
   },
 
+  async "a row's actions wait while another write runs"({ open }) {
+    const page = await open("accounts");
+    const claude = card(page, "Claude");
+    await accountRows(claude).first().waitFor();
+    const { row } = await firstOf(claude);
+    const other = rowsOf(claude).filter({
+      hasText: await email(accountRows(claude).nth(1)),
+    });
+    const release = await hold(page, "/admin/v0/credentials/**");
+    const remove = actionOf(other, "Delete");
+    const waits = async () => (await remove.getAttribute("aria-disabled")) === "true";
+    await actionOf(row, "Refresh token").click();
+    await until(waits, "Delete to wait");
+    release();
+    await until(async () => !(await waits()), "Delete to be ready again");
+  },
+
+  async "a deleted row hands the focus to the next one"({ open }) {
+    const page = await open("accounts");
+    const claude = card(page, "Claude");
+    await accountRows(claude).first().waitFor();
+    const { row } = await firstOf(claude);
+    const next = claude.getByRole("link", { name: await email(accountRows(claude).nth(1)) });
+    await actionOf(row, "Delete").focus();
+    await page.keyboard.press("Enter");
+    const confirm = dialog(page).getByRole("button", { name: "Delete" });
+    await confirm.waitFor();
+    const release = await hold(page, "/admin/v0/credentials/**");
+    await confirm.focus();
+    await page.keyboard.press("Enter");
+    await page.locator("dialog[open]").waitFor({ state: "detached" });
+    release();
+    await row.waitFor({ state: "detached" });
+    await until(() => next.evaluate((e) => e === document.activeElement), "the next name focused");
+  },
+
   async "a key group opens its details, its form and its delete question"({ open }) {
     const page = await open("accounts?q=openrouter");
     await page.getByText("1 result", { exact: true }).first().waitFor();
@@ -336,6 +377,16 @@ export const accountFlows = {
     assert.deepEqual(
       [check.op, check.kind, check.id, check.revisions.length],
       ["check", "provider", "openrouter", 1],
+    );
+    // A phone's row keeps the delete in its menu, and the focus goes to a row that stays.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await compat.getByRole("button", { name: /openrouter/ }).click();
+    await page.getByRole("menuitem", { name: "Delete" }).click();
+    await dialog(page).getByRole("button", { name: "Delete" }).click();
+    await compat.getByRole("link", { name: "openrouter" }).waitFor({ state: "detached" });
+    await until(
+      () => page.evaluate(() => !!document.activeElement?.matches("a[data-row]")),
+      "a row's name focused",
     );
   },
 

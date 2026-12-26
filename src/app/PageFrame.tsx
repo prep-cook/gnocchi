@@ -222,9 +222,10 @@ function Secondary({ actions, isMenu }: { actions: readonly HeaderAction[]; isMe
       />
     );
   }
-  return actions.map(({ icon, isBusy, ...action }) => (
+  return actions.map(({ icon, isBusy, ...action }, at) => (
     <Button
-      key={action.label}
+      // By place: a label that changes keeps its button, and the focus on it.
+      key={at}
       variant="secondary"
       icon={icon && <Icon icon={icon} />}
       isLoading={isBusy}

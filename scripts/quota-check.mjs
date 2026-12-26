@@ -56,8 +56,7 @@ const rowErrors = async () => {
 const checkAll = async (calls) => {
   const before = await evaluate("window.quotaFixture.calls");
   await go("accounts");
-  await main.getByRole("button", { name: "More actions" }).click();
-  await page.getByRole("menuitem", { name: "Check all quotas" }).click();
+  await main.getByRole("button", { name: "Check all quotas" }).click();
   await page.waitForFunction((n) => window.quotaFixture.calls >= n, before + calls);
   // The answer is read after the request is counted.
   await page.waitForTimeout(300);
@@ -67,16 +66,12 @@ const signIn = async () => {
   await connect(page, "quota-test-only");
   await main.waitFor();
   await go("accounts");
-  await main.getByRole("link", { name: /^Claude: / }).waitFor();
+  await row("claude-setup.json").waitFor();
 };
 const toolbar = () => page.getByRole("toolbar", { name: "Actions on the selected accounts" });
 // A batch that reaches unselected accounts, and every delete, asks first.
 const batch = async (name, confirm) => {
-  if (name === "Disable") await toolbar().getByRole("button", { name, exact: true }).click();
-  else {
-    await toolbar().getByRole("button", { name: "More batch actions" }).click();
-    await page.getByRole("menuitem", { name, exact: true }).click();
-  }
+  await toolbar().getByRole("button", { name, exact: true }).click();
   if (confirm) await page.getByRole("alertdialog").getByRole("button", { name: confirm, exact: true }).click();
 };
 const failures = [];

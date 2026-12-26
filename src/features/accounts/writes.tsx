@@ -267,6 +267,8 @@ export function useWrites(repick: (accounts: Credential[]) => void) {
     /** The account as the list shows it now. */
     current: (id: string) => c.current().find((a) => a.id === id),
     ask: c.ask,
+    /** A write runs and would drop another: what starts one waits for it. */
+    busy: action.busy,
     /** The button `id` started the write under way, for one of `keys` when they are given. */
     isBusy: (id: string, keys?: ReadonlySet<string>) => action.busy && isFor(underWay, id, keys),
     setStatus: (rows: Row[], selected: ReadonlySet<string>, disabled: boolean) =>

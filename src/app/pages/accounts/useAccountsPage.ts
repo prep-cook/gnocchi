@@ -59,15 +59,53 @@ function useFolded(provider: string) {
   return [folded, setFolded] as const;
 }
 
+const rowLinks = () => [...document.querySelectorAll<HTMLElement>("[role=main] a[data-row]")];
+/** By comparison: an account's key holds a NUL, which no selector can name. */
+const linkOf = (id: string) => rowLinks().find((link) => link.dataset.row === id);
+
+/**
+ * Focus after a deletion: told which rows go while they still stand, and once they have gone with
+ * the focus, it moves to the next row's name, else the previous one's, else to `fallback`.
+ */
+function useFocusAfterDelete(fallback: () => void) {
+  const pending = useRef<{ ids: string[]; near?: string }>(null);
+  useEffect(() => {
+    const going = pending.current;
+    if (!going || going.ids.some(linkOf)) return;
+    const at = document.activeElement;
+    // A closing dialog still holds the focus; a move made on purpose stays.
+    if (at?.closest("dialog")) return;
+    pending.current = null;
+    // A closed dialog whose button is gone hands the focus to what held it, around the rows.
+    if (at && at !== document.body && !rowLinks().some((link) => at.contains(link))) return;
+    const near = going.near === undefined ? undefined : linkOf(going.near);
+    if (near) near.focus();
+    else fallback();
+  });
+  return (ids: string[]) => {
+    const rows = rowLinks().map((link) => link.dataset.row ?? "");
+    const first = rows.findIndex((id) => ids.includes(id));
+    const stays = (id: string) => !ids.includes(id);
+    const near =
+      first < 0
+        ? undefined
+        : (rows.slice(first).find(stays) ?? rows.slice(0, first).reverse().find(stays));
+    pending.current = { ids, near };
+  };
+}
+
 /** The key groups, and the writes their rows and details start. */
-function useGroups(afterDelete: () => void) {
+function useGroups(beforeDelete: (ids: string[]) => void) {
   const keys = useKeyEntries();
   const action = useAction("providers");
   const writes = useGroupWrites(
     action,
     (family, index) =>
       keys.entries?.find((e) => e.family === family && e.index === index)?.name ?? "",
-    afterDelete,
+    (family, id) => {
+      const entry = keys.entries?.find((e) => e.family === family && e.group["@id"] === id);
+      if (entry) beforeDelete([entryId(entry)]);
+    },
   );
   return { keys, entries: keys.entries ?? [], writes, isBusy: action.busy };
 }
@@ -111,13 +149,14 @@ function useDrawn(open: { card: string; id: string } | undefined) {
   };
 }
 
-/** `afterDelete` moves focus somewhere that still exists once a deleted group's row is gone. */
-export function useAccountsPage(afterDelete: () => void) {
+/** `fallback` takes the focus where a deletion leaves no row to take it. */
+export function useAccountsPage(fallback: () => void) {
   const [params, setParams] = useHashParams();
   const openId = params.open ?? "";
   const now = useNow(!!openId);
   const { credentials, quota, rows } = useAccountRows(now);
-  const groups = useGroups(afterDelete);
+  const focusAfterDelete = useFocusAfterDelete(fallback);
+  const groups = useGroups(focusAfterDelete);
   const { entries } = groups;
   const selection = useSelection(rows);
   const writes = useWrites(selection.repick);
@@ -173,6 +212,7 @@ export function useAccountsPage(afterDelete: () => void) {
     location.hash = accountsHref({ ...parseHash(location.hash).params, open: "" });
   };
   const onDeleted = (keys: string[]) => {
+    focusAfterDelete(keys);
     selection.setSelected((s) => new Set([...s].filter((k) => !keys.includes(k))));
     // The answer may come once another page or row is open: that one stays.
     const at = parseHash(location.hash);

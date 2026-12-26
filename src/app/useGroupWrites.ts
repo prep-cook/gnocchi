@@ -55,13 +55,13 @@ export function useAddGroup(action: Action) {
 /**
  * The page's group writes replace `api-keys/<family>` with a server-checked precondition,
  * retaining each existing group's and nested key's `@id`.
- * `focusAfter` moves focus somewhere that still exists once the control that had it is gone. A
+ * `beforeDelete` hears of a group about to be deleted while its row still stands. A
  * press while a write is pending is rejected before it touches any state.
  */
 export function useGroupWrites(
   action: Action,
   nameOf: (family: Family, index: number) => string,
-  focusAfter: () => void,
+  beforeDelete: (family: Family, id: string) => void,
 ) {
   const replace = useReplace(action);
   const config = useConfig().data;
@@ -119,8 +119,8 @@ export function useGroupWrites(
     confirmDelete: async () => {
       if (!deleting || action.busy) return;
       const next = groupsIn(deleting).filter((g) => g["@id"] !== deleting.id);
+      beforeDelete(deleting.family, deleting.id);
       const ok = await replace(deleting, next, t("providers.delete.deleted"));
-      if (ok) focusAfter();
       setDeleting(null);
       return ok;
     },

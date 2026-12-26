@@ -13,12 +13,15 @@ import { routes } from "../../lib/api/routes.ts";
 import { t } from "../../lib/i18n.ts";
 import { logKeys } from "./queries.ts";
 
-export function useLogActions(showsOwn: boolean, onToggleOwn: () => void) {
+/** `isShown` says that the application log, whose actions these are, is the open tab. */
+export function useLogActions(isShown: boolean, showsOwn: boolean, onToggleOwn: () => void) {
   const client = useQueryClient();
   const action = useAction("logs");
   const isAvailable = useAvailable();
   const canClear = isAvailable(routes.clearLogs) && isAvailable(routes.readLogs);
   const [isAsking, setAsking] = useState(false);
+  // The question leaves with its tab, as a step back through the history does.
+  if (isAsking && !isShown) setAsking(false);
   const clear = async () => {
     await clearLogs();
     void client.resetQueries({ queryKey: logKeys.tail });

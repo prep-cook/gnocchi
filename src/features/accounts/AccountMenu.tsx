@@ -4,7 +4,6 @@ import type { IconProps } from "@astryxdesign/core/Icon";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { ActionMenu } from "../../components/ActionMenu.tsx";
 import { RowAction, RowActions } from "../../components/RowActions.tsx";
-import { useConnectAccount } from "../../app/connectEntry.ts";
 import type { useQuota } from "../../app/QuotaProvider.tsx";
 import { icons } from "../../components/icons.ts";
 import { useAvailable } from "../../app/useAvailable.ts";
@@ -14,7 +13,6 @@ import { routes } from "../../lib/api/routes.ts";
 import { resetCooldown } from "../../lib/api/routing.ts";
 import { saveBlob } from "../../lib/download.ts";
 import { t } from "../../lib/i18n.ts";
-import { canConnect } from "../../lib/signInProviders.ts";
 import { span } from "../../lib/time.ts";
 import { stepOf } from "../../lib/triage.ts";
 import { roles } from "../../themes/site/roles.ts";
@@ -101,7 +99,6 @@ export function askCooldownReset(props: AccountProps) {
 export function useAccountActions(props: AccountProps) {
   const { row, rows, shown, writes, onDeleted } = props;
   const isAvailable = useAvailable();
-  const connect = useConnectAccount();
   const a = row.account;
   const only = new Set([row.key]);
   const busy = (id: string) => writes.isBusy(id, only);
@@ -109,31 +106,25 @@ export function useAccountActions(props: AccountProps) {
     ...quotaCheck(props),
     isBusy: props.quota.pending(a) === "checking",
   };
-  const signIn: Action = {
-    label: t("accounts.actions.signIn"),
-    icon: icons.signIn,
-    isBusy: false,
-    onClick: () => connect(canConnect(row.provider) ? row.provider : undefined),
-  };
   const refresh: Action = {
     label: t("accounts.actions.refresh"),
     icon: icons.refresh,
     isBusy: busy("refresh"),
-    isDisabled: !isAvailable(routes.refreshCredential),
+    isDisabled: writes.busy || !isAvailable(routes.refreshCredential),
     onClick: send(props, "refresh", () => refreshCredential(a.id), t("accounts.done.refreshed")),
   };
   const cooldown: Action = {
     label: t("accounts.actions.resetCooldown"),
     icon: icons.resetCooldown,
     isBusy: busy("cooldown"),
-    isDisabled: !isAvailable(routes.resetCooldown),
+    isDisabled: writes.busy || !isAvailable(routes.resetCooldown),
     onClick: () => askCooldownReset(props),
   };
   const download: Action = {
     label: t("accounts.actions.download"),
     icon: icons.download,
     isBusy: busy("download"),
-    isDisabled: a.runtime_only,
+    isDisabled: writes.busy || a.runtime_only,
     onClick: () =>
       void writes.run("download", only, async () =>
         saveBlob(await downloadCredential(a.id), a.name),
@@ -143,10 +134,10 @@ export function useAccountActions(props: AccountProps) {
     label: t("accounts.actions.delete"),
     icon: icons.delete,
     isBusy: busy("delete"),
-    isDisabled: a.runtime_only || !isAvailable(routes.batchCredentials),
+    isDisabled: writes.busy || a.runtime_only || !isAvailable(routes.batchCredentials),
     onClick: () => writes.remove(reach(rows, only), only, shown, onDeleted),
   };
-  return { quota, signIn, refresh, cooldown, download, remove };
+  return { quota, refresh, cooldown, download, remove };
 }
 
 /** Cooling models leave the account ready, with no button beside its state. */

@@ -107,7 +107,7 @@ export function AccountFields(props: Props) {
         <Button
           label={t("accounts.fields.save")}
           isLoading={writes.isBusy("fields", new Set([row.key]))}
-          isDisabled={!isDirty || !isAvailable(routes.updateCredential)}
+          isDisabled={writes.busy || !isDirty || !isAvailable(routes.updateCredential)}
           onClick={() => void save()}
         />
       </HStack>

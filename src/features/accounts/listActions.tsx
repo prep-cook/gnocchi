@@ -53,7 +53,7 @@ export function useListActions({
       label: upload,
       icon: icons.upload,
       isBusy: isUploading,
-      isDisabled: isUploading || !isAvailable(routes.uploadCredentials),
+      isDisabled: writes.busy || !isAvailable(routes.uploadCredentials),
       onClick: () => input.current?.click(),
     },
     ...extra,

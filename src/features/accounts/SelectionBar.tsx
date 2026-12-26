@@ -75,7 +75,10 @@ function useActions({ rows, shown, selected, writes, onDeleted }: Props) {
       onClick: () => writes.remove(files, selected, shown, onDeleted),
     },
   ];
-  return { items, canDisable: canSwitch(true) };
+  return {
+    items: items.map((i) => ({ ...i, isDisabled: writes.busy || i.isDisabled })),
+    canDisable: canSwitch(true),
+  };
 }
 
 export function SelectionBar(props: Props) {
@@ -106,7 +109,7 @@ export function SelectionBar(props: Props) {
               variant="ghost"
               icon={<Icon icon={icons.enable} size="sm" />}
               isLoading={writes.isBusy("disable", selected)}
-              isDisabled={!canDisable}
+              isDisabled={writes.busy || !canDisable}
               onClick={() => writes.setStatus(rows, selected, true)}
             />
             {isNarrow ? (
