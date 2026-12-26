@@ -27,7 +27,7 @@ type KeyFieldProps = {
   inputRef?: RefObject<HTMLInputElement | null>;
   /**
    * The management key being typed to sign in, inside a form a password manager can save, or a
-   * new key being made up.
+   * key typed in a dialog, which none is asked to save.
    */
   kind: "sign-in" | "new";
   /** The input's name attribute, for a password manager. */

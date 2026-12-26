@@ -9,8 +9,8 @@ import { StateText, type State } from "./Titled.tsx";
 
 type LineProps = { state: State; line: string; hint: string; isOneLine: boolean };
 
-/** Apart from the clock, whose tick changes the words of few accounts. */
-const StateLine = memo(function StateLine({ state, line, hint, isOneLine }: LineProps) {
+/** Apart from the clock, whose tick changes the words of few rows. */
+export const StateLine = memo(function StateLine({ state, line, hint, isOneLine }: LineProps) {
   return (
     <Tooltip content={hint} isEnabled={!!hint} hasHoverIndication={false}>
       <StateText state={state} isOneLine={isOneLine}>

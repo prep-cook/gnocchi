@@ -5,8 +5,9 @@
     "src/**/*.test.{ts,tsx}",
     "tools/*.mjs",
     "tools/mock/server.mjs",
-    // Named in vite.demo.config.ts only: the demo's entry, and what stands in for Node's modules.
-    "tools/demo/{start,node}.mjs",
+    // Named in vite.demo.config.ts only: the demo's entry, and what stands in for Node's modules
+    // and for the browser's passkey calls.
+    "tools/demo/{start,node,passkey}.mjs",
     "tools/perf/run.mjs",
     "tools/perf/adapters/*.mjs",
     // The source `astryx theme build` compiles into site.*, which the app imports.

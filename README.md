@@ -29,14 +29,14 @@ English / [繁體中文](README.zh-TW.md) / [简体中文](README.zh-CN.md)
 
 - See accounts and API keys together, grouped by provider, with their state, the quota left and their requests. Filter them by provider, type and state.
 - Sign in to an account in three steps, or add an API key and test it before saving.
-- Select several accounts to check, refresh, switch on or off, download or delete them together.
+- Select several accounts and API keys to switch them on or off or delete them together; accounts can also be checked, refreshed or downloaded.
 - Find what needs a person on one page, with the provider's reply and the action that fixes it.
 
 ![Accounts and API keys grouped by provider, with state, quota left and requests](docs/img/accounts.webp)
 
 ### Clients and models
 
-- Add and name client keys, and copy ready settings for a coding tool.
+- Add, name and limit client keys, switch them off and on, and copy ready settings for a coding tool.
 - Name a model with an alias, exclude a model, or change request fields with rules.
 
 ![Models grouped by whether they can be used](docs/img/models.webp)
@@ -52,6 +52,7 @@ English / [繁體中文](README.zh-TW.md) / [简体中文](README.zh-CN.md)
 
 - Go to a page, setting, model or account from one search (Ctrl/Cmd+K).
 - Search all settings, and review the changes before saving them.
+- Sign in with a passkey in place of the management key.
 - Undo a saved alias, exclusion, payload rule or setting from its notice.
 - Export the configuration without its secrets, and import such a file.
 - Use a light or dark theme, on a computer or a phone.

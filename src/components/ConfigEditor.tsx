@@ -22,7 +22,7 @@ import {
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
-import { serverKeys } from "../app/serverQueries.ts";
+import { rereadConfig } from "../app/serverQueries.ts";
 import { undoOffer } from "../app/undo.ts";
 import { failureNotice, type Action } from "../app/useAction.ts";
 import { useUnsavedChanges } from "../app/useHashRoute.ts";
@@ -304,7 +304,7 @@ function useSave(
     let offer: NoticeAction | undefined;
     const reread = () =>
       Promise.all([
-        queryClient.invalidateQueries({ queryKey: serverKeys.config }),
+        rereadConfig(queryClient),
         queryClient.invalidateQueries({ queryKey: ["config-editor"] }),
       ]);
     await action.run(async () => {
@@ -326,7 +326,7 @@ function useSave(
         if (failure) then.onRejected(failure.draft);
       } finally {
         if (mounted.current) setSaving(false);
-        await queryClient.invalidateQueries({ queryKey: serverKeys.config });
+        await rereadConfig(queryClient);
       }
     });
     if (!saved || !mounted.current) return;

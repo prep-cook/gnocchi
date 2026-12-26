@@ -30,14 +30,14 @@ export const typeFilterOf = (value?: string): TypeFilter | "" =>
 
 export type Filter = { q?: string; type?: TypeFilter | ""; state?: StateFilter | "" };
 
-const keyOrder: KeyStep[] = ["act", "partly", "serving", "unknown", "off"];
+const keyOrder: KeyStep[] = ["act", "wait", "partly", "serving", "unknown", "off"];
 const keyStep = (e: Entry) => keyStepOf(showOf(e));
 const compareKeys = (a: Entry, b: Entry) =>
   keyOrder.indexOf(keyStep(a)) - keyOrder.indexOf(keyStep(b)) || a.name.localeCompare(b.name);
 
-/** Every key, some keys or some requests fail, or the group cannot serve. */
+/** Every key, some keys or some requests fail, or the group cannot serve, now or at all. */
 const isFailing = (e: Entry) =>
-  keyStep(e) === "act" || keyStep(e) === "partly" || showOf(e) === "errors";
+  ["act", "wait", "partly"].includes(keyStep(e)) || showOf(e) === "errors";
 const isHeldBack = (row: Row) => isIn(row, "act") || isIn(row, "wait");
 
 /** A key group serves as an account does; one that no report speaks of is in no state. */
@@ -96,9 +96,9 @@ export function drawnOf(items: Item[], limit: number, held: string[]): Item[] {
 export const paintedOf = <T extends { isOpen: boolean }>(drawn: T[], inView: number) =>
   drawn.filter((item, at) => at < inView || item.isOpen);
 
-/** A card's header checkbox, which speaks for every account the card lists, drawn or not. */
-export function headerState(listed: Row[], selected: ReadonlySet<string>) {
-  const ticked = listed.filter((r) => selected.has(r.key)).length;
+/** A card's header checkbox, which speaks for every row the card lists, drawn or not. */
+export function headerState(listed: string[], selected: ReadonlySet<string>) {
+  const ticked = listed.filter((id) => selected.has(id)).length;
   if (!ticked) return false;
   return ticked === listed.length ? true : ("indeterminate" as const);
 }

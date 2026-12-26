@@ -1,12 +1,13 @@
 import type { Config } from "../../lib/api/config.ts";
 import { absent, storedValue } from "../../lib/configPath.ts";
 import type { MessageKey } from "../../lib/i18n.ts";
+import { isPasskeyOrigin } from "../../lib/passkeyOrigin.ts";
 import { strategies } from "../../lib/routing.ts";
 
 /** The cards of each group of settings, by task, not by config section. */
 export const cards = {
   routing: ["accounts", "retry", "cooldown"],
-  access: ["management"],
+  access: ["management", "passkeys"],
   network: ["listen", "https", "proxies"],
   requests: ["connection"],
   logs: ["appLog", "records"],
@@ -29,7 +30,7 @@ export type Setting = Base &
   (
     | { kind: "switch"; fallback: boolean }
     | { kind: "number"; fallback: number; min?: number; max?: number; units?: Unit }
-    | { kind: "text"; fallback: string; format?: "duration" | "proxy" }
+    | { kind: "text"; fallback: string; format?: "duration" | "proxy" | "origin" }
     | { kind: "list"; fallback: string[] }
     | { kind: "choice"; fallback: string; options: readonly string[] }
   );
@@ -99,6 +100,13 @@ export const settings: readonly Setting[] = [
   { path: "management/allow-remote", card: "management", kind: "switch", fallback: false },
   { path: "management/allowed-hosts", card: "management", kind: "list", fallback: [] },
   { path: "management/disable-control-panel", card: "management", kind: "switch", fallback: false },
+  {
+    path: "management/passkey-origin",
+    card: "passkeys",
+    kind: "text",
+    fallback: "",
+    format: "origin",
+  },
   { path: "server/host", card: "listen", kind: "text", fallback: "", restart: true },
   {
     path: "server/port",
@@ -199,6 +207,7 @@ function isDuration(value: string) {
 const formats = {
   duration: isDuration,
   proxy: isProxy,
+  origin: (value: string) => value === "" || isPasskeyOrigin(value),
 };
 
 /** Whether the server accepts a drafted value; the control says why when it does not. */

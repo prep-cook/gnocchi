@@ -6,12 +6,13 @@ import { useClipboard } from "@astryxdesign/core/hooks";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Link } from "@astryxdesign/core/Link";
 import { VStack } from "@astryxdesign/core/Layout";
-import { useCredentials } from "../../app/serverQueries.ts";
+import { useClientKeys, useCredentials } from "../../app/serverQueries.ts";
 import { Details } from "../../components/Details.tsx";
 import { icons } from "../../components/icons.ts";
 import { StateText } from "../../components/Titled.tsx";
 import { accountsHref, rowId } from "../../lib/accountRows.ts";
 import { credName, provider } from "../../lib/credentials.ts";
+import { nameOfId } from "../../lib/clientKeys.ts";
 import { saveBlob } from "../../lib/download.ts";
 import { t } from "../../lib/i18n.ts";
 import { notify } from "../../lib/notify.ts";
@@ -66,9 +67,17 @@ const about = (id: string) => ({
   record: id ? <Record key={id} id={id} /> : undefined,
 });
 
+/** What the client key of a request is called; null without one, or until the keys are read. */
+function useClientName(id: string) {
+  const keys = useClientKeys().data?.resources;
+  if (!id || !keys) return null;
+  return nameOfId(keys, id) ?? t("logs.request.deletedKey");
+}
+
 export function LiveDetails({ request, onClose }: { request: LiveRequest; onClose: () => void }) {
   const accounts = useCredentials().data?.credentials;
   const account = request.auth && accounts?.find((a) => a.auth_index === request.auth);
+  const client = useClientName(request.clientKey);
   const [state, result] = resultOf(request);
   const latency = seconds(request.latency);
   const facts: [string, ReactNode][] = [];
@@ -83,6 +92,7 @@ export function LiveDetails({ request, onClose }: { request: LiveRequest; onClos
         {credName(account)}
       </Link>,
     ]);
+  if (client) facts.push([t("logs.request.client"), client]);
   facts.push([
     t("logs.columns.latency"),
     request.ttft && !request.failed

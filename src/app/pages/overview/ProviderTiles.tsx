@@ -104,8 +104,8 @@ function TileBody(props: {
   bars: ReactNode;
 }) {
   return (
-    // The bars stand on the tile's foot, level across a row where a name wraps.
-    <VStack gap={2} height="100%" vAlign="between">
+    // The figures beside the bars, in halves, so the bars of every tile start on one line.
+    <Grid columns={2} gap={4}>
       <VStack gap={2}>
         <HStack gap={2} vAlign="center">
           {props.icon}
@@ -127,7 +127,7 @@ function TileBody(props: {
         {props.counts}
         {props.bars}
       </VStack>
-    </VStack>
+    </Grid>
   );
 }
 
@@ -177,7 +177,7 @@ function LoadingTile({ index }: { index: number }) {
   );
 }
 
-/** As many as two rows of the widest page. */
+/** Three rows of the widest page. */
 const loading = [0, 1, 2, 3, 4, 5];
 
 /** `providers` null: still on their way. */
@@ -193,7 +193,7 @@ export function ProviderTiles({ providers, now }: { providers: Provider[] | null
   return (
     <Section icon={icons.accounts} title={t("overview.providers.title")}>
       <VStack gap={roles.gap.heading} {...busy}>
-        <Grid columns={{ minWidth: layout.tileMin, max: 3, repeat: "fill" }} gap={4}>
+        <Grid columns={{ minWidth: layout.tileMin, max: 2, repeat: "fill" }} gap={4}>
           {providers
             ? providers.map((p) => <Tile key={p.id} provider={p} now={now} />)
             : loading.map((i) => <LoadingTile key={i} index={i} />)}

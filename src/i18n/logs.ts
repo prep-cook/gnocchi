@@ -70,6 +70,8 @@ export default {
     "logs.request.copyId": "Copy ID",
     "logs.request.copyFailed": "Could not copy the ID.",
     "logs.request.account": "Account",
+    "logs.request.client": "Client key",
+    "logs.request.deletedKey": "Deleted key",
     "logs.request.tokens": "Tokens",
     "logs.request.state": "{result}, {time}",
     "logs.request.firstToken": "{latency}, replying after {first}",

@@ -8,6 +8,7 @@ import attention from "./attention.ts";
 import providers from "./providers.ts";
 import keys from "./keys.ts";
 import models from "./models.ts";
+import passkeys from "./passkeys.ts";
 import payload from "./payload.ts";
 import usage from "./usage.ts";
 import logs from "./logs.ts";
@@ -24,6 +25,7 @@ export default {
   ...providers["zh-CN"],
   ...keys["zh-CN"],
   ...models["zh-CN"],
+  ...passkeys["zh-CN"],
   ...payload["zh-CN"],
   ...usage["zh-CN"],
   ...logs["zh-CN"],

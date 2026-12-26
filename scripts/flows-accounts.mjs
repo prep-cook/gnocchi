@@ -3,16 +3,20 @@
 import assert from "node:assert/strict";
 import { accounts, dialog, hold, many, refusal, shows, until, writes } from "./flows-kit.mjs";
 
-/** A provider's card, its rows and the rows that are accounts, which have a checkbox. */
+/** A provider's card, its rows and the rows that are accounts, not key groups. */
 export const card = (page, name) =>
   page.locator("[role=main]").getByRole("group", { name, exact: true });
 export const rowsOf = (scope) => scope.locator("tbody tr");
 export const accountRows = (scope) =>
-  rowsOf(scope).filter({ has: scope.page().getByRole("checkbox") });
+  // A key group's row is named `family:id`, which no account of the mock is.
+  rowsOf(scope).filter({ has: scope.page().locator('a[data-row]:not([data-row*=":"])') });
 export const email = async (row) => (await row.getByRole("link").first().innerText()).trim();
+/** The row of the key group `name` in a card. */
+export const keyRow = (scope, name) =>
+  rowsOf(scope).filter({ has: scope.page().getByRole("link", { name, exact: true }) });
 // A row's buttons are named "Delete: name".
 const actionOf = (row, action) => row.getByRole("button", { name: new RegExp(`^${action}: `) });
-const bar = (page) => page.getByRole("toolbar", { name: "Actions on the selected accounts" });
+export const bar = (page) => page.getByRole("toolbar", { name: "Actions on the selection" });
 const hashOf = (page) => new URL(page.url()).hash;
 /** Waits for the rows of every card: those below the window follow the first paint. */
 const allDrawn = (page) =>
@@ -28,7 +32,7 @@ const allDrawn = (page) =>
     "the rows of every card",
   );
 /** The name of the first account of a card, and its row, however a poll or a write moves it. */
-async function firstOf(scope, text) {
+export async function firstOf(scope, text) {
   const found = accountRows(scope);
   const name = await email(text ? found.filter({ hasText: text }).first() : found.first());
   return { name, row: rowsOf(scope).filter({ hasText: name }) };
@@ -44,14 +48,14 @@ const thousand = async ({ open }) => {
   assert.ok(drawn < 100, `${drawn} rows drawn`);
   await claude.getByRole("button", { name: /^Show 50 more of / }).click();
   await until(async () => (await rowsOf(claude).count()) === 60, "50 more rows");
-  // The header's checkbox takes the accounts the card has not drawn too.
+  // The header's checkbox takes the rows the card has not drawn too.
   await claude.getByRole("checkbox", { name: "Select all rows" }).check();
   const counted = await claude.getByText(/^\d+ \/ \d+ usable$/).innerText();
-  // Less the one key group of the card.
-  const total = Number(counted.match(/\/ (\d+)/)[1]) - 1;
+  // The card counts its one key group with the accounts.
+  const total = Number(counted.match(/\/ (\d+)/)[1]);
   // What the card has not drawn is selected and not shown.
-  const hidden = total - (await accountRows(claude).count());
-  await shows(page, `${total} selected, ${hidden} not shown`);
+  const hidden = total - (await rowsOf(claude).count());
+  await shows(page, `${total - 1} accounts and 1 API key selected, ${hidden} not shown`);
 };
 
 /** The accounts with two models of Claude's first ready one cooling for an hour. */
@@ -181,10 +185,10 @@ export const accountFlows = {
       await firstOf(card(page, "Codex"), "Ready"),
     ];
     for (const { row } of picked) await row.getByRole("checkbox").check();
-    await shows(page, "2 selected");
+    await shows(page, "2 accounts selected");
     // A folded card keeps its selection, which the bar and the delete question count as not shown.
     await card(page, "Claude").getByRole("button", { name: /^Claude / }).click();
-    await shows(page, "2 selected, 1 not shown");
+    await shows(page, "2 accounts selected, 1 not shown");
     await bar(page).getByRole("button", { name: "Delete" }).click();
     await shows(page, "1 account is not shown in the list.");
     await dialog(page).getByRole("button", { name: "Cancel" }).click();
@@ -213,14 +217,14 @@ export const accountFlows = {
     };
     await find(names[0], 1);
     await header.check();
-    await shows(page, "1 selected");
+    await shows(page, "1 account selected");
     await find(names[1], 1);
     assert.equal(await header.isChecked(), false, "ticked for an account that is not shown");
-    await shows(page, "1 selected, 1 not shown");
+    await shows(page, "1 account selected, 1 not shown");
     await header.check();
-    await shows(page, "2 selected, 1 not shown");
+    await shows(page, "2 accounts selected, 1 not shown");
     await header.uncheck();
-    await shows(page, "1 selected, 1 not shown");
+    await shows(page, "1 account selected, 1 not shown");
     await header.check();
     await bar(page).getByRole("button", { name: "Delete" }).click();
     const question = dialog(page);
@@ -230,7 +234,7 @@ export const accountFlows = {
     assert.ok(text.includes("1 account is not shown in the list."), text);
     await question.getByRole("button", { name: "Cancel" }).click();
     await find("", total);
-    await page.getByText("2 selected", { exact: true }).first().waitFor();
+    await page.getByText("2 accounts selected", { exact: true }).first().waitFor();
   },
 
   async "the state filter is in the address, and an empty result clears it with the search"({
@@ -481,15 +485,15 @@ export const accountFlows = {
     });
     const other = card(page, "Codex");
     // The link unfolds the card it names, and no other provider is listed.
-    const boxes = rowsOf(card(page, "Claude")).getByRole("checkbox");
-    await boxes.first().waitFor();
+    const listed = accountRows(card(page, "Claude"));
+    await listed.first().waitFor();
     assert.equal(await other.count(), 0);
     const pick = async (filter, option) => {
       await page.getByRole("combobox", { name: filter }).click();
       await page.getByRole("option", { name: option, exact: true }).click();
     };
     await pick("Type", "API key");
-    await until(async () => (await boxes.count()) === 0, "the key groups alone");
+    await until(async () => (await listed.count()) === 0, "the key groups alone");
     assert.ok((await rowsOf(card(page, "Claude")).count()) > 0, "no key group");
     assert.equal(hashOf(page), "#accounts?provider=claude&type=key");
     await pick("Provider", "All providers");
@@ -501,7 +505,7 @@ export const accountFlows = {
     const left = await rowsOf(other).count();
     await page.getByText(new RegExp(`^${left} results?$`)).first().waitFor();
     await page.getByRole("button", { name: "Clear", exact: true }).click();
-    await boxes.first().waitFor();
+    await listed.first().waitFor();
     assert.equal(hashOf(page), "#accounts");
   },
 

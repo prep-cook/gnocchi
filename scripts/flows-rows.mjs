@@ -96,5 +96,27 @@ export const rowFlows = Object.fromEntries(
       found.push(...(await measure(page, "accounts with details")));
       assert.deepEqual(found, []);
     },
+    async "the client keys' rows have one height at 1440, 390 and 320 px"({ open }) {
+      // One key of each state, one of them without a name.
+      const page = await open("clients");
+      const found = [];
+      for (const width of [1440, 390, 320]) {
+        await page.setViewportSize({ width, height: 900 });
+        // The page takes a moment to be drawn for the new width.
+        await page.waitForTimeout(200);
+        found.push(...(await measure(page, `clients at ${width} px`)));
+        for (const text of ["Limit reached", "100%"]) {
+          const box = await page.locator("[role=main]").getByText(text).first().boundingBox();
+          assert.ok(box.height < 30, `"${text}" wraps at ${width} px`);
+        }
+        if (width === 1440)
+          for (const text of ["Copy", "Set up a tool"]) {
+            const word = page.locator("[role=main] tbody").getByText(text, { exact: true }).first();
+            const isCut = await word.evaluate((e) => e.scrollWidth > e.clientWidth);
+            assert.ok(!isCut, `"${text}" is cut`);
+          }
+      }
+      assert.deepEqual(found, []);
+    },
   }).map(([name, flow]) => [name, Object.assign(flow, { mock: cases })]),
 );

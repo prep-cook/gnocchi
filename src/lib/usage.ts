@@ -4,7 +4,7 @@ import type { Data } from "./json.ts";
 export const SHOWN_BYTES = 200_000;
 
 /**
- * Usage records also carry client keys and IPs: keep display fields only. A failed answer's body is
+ * Usage records also carry IPs and the like: keep display fields only. A failed answer's body is
  * one, for the open Logs page's memory and nowhere else.
  */
 export type UsageEvent = {
@@ -16,6 +16,8 @@ export type UsageEvent = {
   model: string;
   provider: string;
   auth: string;
+  /** The resource id of the client key that asked, which a record holds in place of the key. */
+  clientKey: string;
   id: string;
   input: number;
   output: number;
@@ -27,6 +29,7 @@ type UsageRecord = Data & {
   model?: string;
   provider?: string;
   auth_index?: string;
+  api_key?: string;
   request_id?: string;
 };
 
@@ -50,6 +53,7 @@ export function cleanEvent(raw: UsageRecord): UsageEvent {
     model: String(raw.alias || raw.model || "unknown"),
     provider: String(raw.provider || "unknown"),
     auth: String(raw.auth_index || ""),
+    clientKey: String(raw.api_key || ""),
     id: String(raw.request_id || ""),
     input: Number((raw.tokens as Data | undefined)?.input_tokens) || 0,
     output: Number((raw.tokens as Data | undefined)?.output_tokens) || 0,

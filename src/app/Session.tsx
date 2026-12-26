@@ -13,10 +13,11 @@ import { useQueryClient } from "@tanstack/react-query";
 import { t } from "../lib/i18n.ts";
 import { notify } from "../lib/notify.ts";
 import type { ServerBuild, SessionHooks } from "../lib/api/client.ts";
-import { onForgotten } from "../lib/keyStore.ts";
+import { forget, onForgotten } from "../lib/keyStore.ts";
 import {
   cancelSignIns,
   closeSession,
+  openPasskeySession,
   openSession,
   rejectSession,
   restoreRefusal,
@@ -37,8 +38,19 @@ type SessionState = {
 type Session = SessionState & {
   /** Sign in with a typed key; `remember` keeps the session for 30 days instead of 7. */
   signIn: (secret: string, remember: boolean) => Promise<void>;
+  /**
+   * Sign in with a passkey instead; aborting `signal` takes the browser's prompt back. `finishing`
+   * runs when the passkey goes to the server, which may open a session from then on.
+   */
+  signInWithPasskey: (
+    remember: boolean,
+    signal: AbortSignal,
+    finishing: () => void,
+  ) => Promise<void>;
   /** Revoke the session, then sign out every tab; on failure say so and stay signed in. */
   signOut: () => Promise<void>;
+  /** The server has ended every session, as an action here asked it to: sign out every tab. */
+  sessionsEnded: () => void;
   /**
    * Run `work` when the operator signs out, while the session is still live, so a page can end what
    * it started on the server; the session is revoked after the promise `work` returns settles. An
@@ -120,9 +132,28 @@ function useSignOut(leaving: ReadonlySet<() => unknown>, endSession: () => void)
   }, [leaving, endSession]);
 }
 
+/** The two ways in; `entered` runs once the server has accepted either. */
+function useSignIns(hooks: SessionHooks, entered: () => void) {
+  const signIn = useCallback(
+    async (secret: string, remember: boolean) => {
+      await openSession(secret, remember, hooks);
+      entered();
+    },
+    [hooks, entered],
+  );
+  const signInWithPasskey = useCallback(
+    async (remember: boolean, signal: AbortSignal, finishing: () => void) => {
+      await openPasskeySession(remember, hooks, signal, finishing);
+      entered();
+    },
+    [hooks, entered],
+  );
+  return { signIn, signInWithPasskey };
+}
+
 /**
  * The one session of this tab. The browser's HttpOnly session cookie, shared by every tab,
- * authenticates its requests; the key itself is sent once, at sign-in, and never kept.
+ * authenticates its requests; the key itself is sent at sign-in, and never kept.
  */
 export function SessionProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
@@ -142,6 +173,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   useFollowSignOut(signedIn, endSession);
 
   const signOut = useSignOut(leaving, endSession);
+  const sessionsEnded = useCallback(() => {
+    endSession();
+    forget();
+  }, [endSession]);
 
   const beforeSignOut = useCallback(
     (work: () => unknown) => {
@@ -168,13 +203,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setState((s) => ({ ...s, signedIn: true, restoring: false }));
   }, []);
 
-  const signIn = useCallback(
-    async (secret: string, remember: boolean) => {
-      await openSession(secret, remember, hooks);
-      entered();
-    },
-    [hooks, entered],
-  );
+  const { signIn, signInWithPasskey } = useSignIns(hooks, entered);
 
   useRestore(
     useCallback(
@@ -192,8 +221,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   );
 
   const value = useMemo(
-    () => ({ ...state, signIn, signOut, beforeSignOut }),
-    [state, signIn, signOut, beforeSignOut],
+    () => ({ ...state, signIn, signInWithPasskey, signOut, sessionsEnded, beforeSignOut }),
+    [state, signIn, signInWithPasskey, signOut, sessionsEnded, beforeSignOut],
   );
   return <SessionContext value={value}>{children}</SessionContext>;
 }

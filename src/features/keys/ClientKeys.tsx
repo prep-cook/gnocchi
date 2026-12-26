@@ -1,108 +1,34 @@
 // Client keys: one flat table, one row a key, under the page's title, its add button and a search.
-import { useState } from "react";
-import * as stylex from "@stylexjs/stylex";
+import { useEffect, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { useMediaQuery } from "@astryxdesign/core/hooks";
 import { Icon } from "@astryxdesign/core/Icon";
 import { HStack, StackItem, VStack } from "@astryxdesign/core/Layout";
-import { Table, pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
-import { Text } from "@astryxdesign/core/Text";
+import { Table, type TableColumn } from "@astryxdesign/core/Table";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { AddButton } from "../../app/AddButton.tsx";
 import { PageFrame } from "../../app/PageFrame.tsx";
-import { useClientKeys } from "../../app/serverQueries.ts";
+import { serverKeys, useClientKeys, useClientKeyUsage } from "../../app/serverQueries.ts";
 import { useHashParams } from "../../app/useHashRoute.ts";
 import { icons } from "../../components/icons.ts";
 import { LoadingTable } from "../../components/loadingRows.tsx";
 import { ResultCount } from "../../components/Narrowed.tsx";
 import { ReadError } from "../../components/ReadError.tsx";
-import type { ClientKey } from "../../lib/api/clientKeys.ts";
-import { keyName, keysMatching } from "../../lib/clientKeys.ts";
+import type { ClientKey, ClientKeyUsage } from "../../lib/api/clientKeys.ts";
+import { keysMatching } from "../../lib/clientKeys.ts";
 import { t } from "../../lib/i18n.ts";
 import { useWidth } from "../../components/useWidth.ts";
 import { layout } from "../../themes/site/layout.ts";
 import { roles } from "../../themes/site/roles.ts";
 import { AddKeyDialog } from "./AddKeyDialog.tsx";
-import { KeyActions, type Revealed } from "./KeyActions.tsx";
-import { RenameKeyDialog } from "./RenameKeyDialog.tsx";
+import { useKeyColumns, type Asked, type Edited, type Rows } from "./columns.tsx";
+import { EditKeyDialog } from "./EditKeyDialog.tsx";
+import type { Shape } from "./KeyActions.tsx";
+import { isBehind, resetWords } from "./limits.ts";
 import { RevokeKeyDialog } from "./RevokeKeyDialog.tsx";
-
-const styles = stylex.create({
-  // The name is what gives way.
-  fixed: { flexShrink: 0 },
-});
-
-type Asked = { resource: ClientKey; name: string };
-/** A rename also gets the keys the table shows in full. */
-type Renamed = Asked & { held: string[] };
-
-/** The masked key beside the name, or alone; a key shown in full stands under the name. */
-function KeyCell({ resource, full }: { resource: ClientKey; full: string | undefined }) {
-  const name = resource.description?.trim();
-  const key = (
-    <Text
-      type={roles.textType.identifier}
-      color={name ? "secondary" : undefined}
-      wordBreak={full ? "break-word" : undefined}
-    >
-      {full ?? resource.masked_key}
-    </Text>
-  );
-  if (!name) return key;
-  const named = <Text maxLines={1}>{name}</Text>;
-  return full ? (
-    <VStack gap={1}>
-      {named}
-      {key}
-    </VStack>
-  ) : (
-    <HStack gap={2} vAlign="center">
-      {named}
-      <HStack xstyle={styles.fixed}>{key}</HStack>
-    </HStack>
-  );
-}
-
-/** The table's columns; keys stay masked until a row's menu shows one. */
-function useKeyColumns(
-  isNarrow: boolean,
-  onRename: (asked: Renamed) => void,
-  onRevoke: (asked: Asked) => void,
-): TableColumn<ClientKey>[] {
-  const [, setParams] = useHashParams();
-  const [shown, setShown] = useState<Record<string, Revealed | undefined>>({});
-  const held = () => Object.values(shown).flatMap((revealed) => (revealed ? [revealed.key] : []));
-  const fullOf = (resource: ClientKey) =>
-    shown[resource.id]?.rev === resource.rev ? shown[resource.id]?.key : undefined;
-  return [
-    {
-      key: "key",
-      header: t("keys.table.key"),
-      width: proportional(1, { minWidth: layout.columns.word }),
-      renderCell: (resource) => <KeyCell resource={resource} full={fullOf(resource)} />,
-    },
-    {
-      key: "actions",
-      header: <VisuallyHidden>{t("keys.table.actions")}</VisuallyHidden>,
-      width: pixel(isNarrow ? layout.columns.actionsNarrow : layout.columns.actions),
-      align: "end",
-      renderCell: (resource) => (
-        <KeyActions
-          resource={resource}
-          name={keyName(resource)}
-          isShown={fullOf(resource) !== undefined}
-          isNarrow={isNarrow}
-          onShow={(value) => setShown((was) => ({ ...was, [resource.id]: value }))}
-          onSetUp={() => setParams({ open: "use", key: resource.id }, "push")}
-          onRename={() => onRename({ resource, name: keyName(resource), held: held() })}
-          onRevoke={() => onRevoke({ resource, name: keyName(resource) })}
-        />
-      ),
-    },
-  ];
-}
+import { useKeySwitch } from "./useKeySwitch.ts";
 
 /** The keys the search leaves, or why there is no row: on their way, none yet, none found. */
 function KeyList({
@@ -110,12 +36,14 @@ function KeyList({
   columns,
   search,
   isPending,
+  lines,
   onClear,
 }: {
   keys: ClientKey[] | undefined;
   columns: TableColumn<ClientKey>[];
   search: string;
   isPending: boolean;
+  lines: 1 | 2;
   onClear: () => void;
 }) {
   if (isPending)
@@ -123,6 +51,7 @@ function KeyList({
       <LoadingTable
         label={t("app.read.loading", { what: t("keys.page.what") })}
         columns={columns}
+        lines={lines}
       />
     );
   if (!keys) return null;
@@ -157,19 +86,86 @@ function KeyList({
   );
 }
 
-export default function ClientKeys() {
+/** How the table is drawn: it also narrows beside the side nav. */
+function useShape() {
+  const [ref, width] = useWidth();
+  const isPhone = useMediaQuery(layout.phone);
+  const isBelow = (limit: number) => width > 0 && width < limit;
+  const shape: Shape =
+    isPhone || isBelow(layout.keysNarrowBelow)
+      ? "narrow"
+      : isBelow(layout.keysTightBelow)
+        ? "tight"
+        : "wide";
+  return [ref, shape] as const;
+}
+
+/**
+ * Only the usage is polled. When a report shows that the keys the page holds are behind, they are
+ * read again, once for that report.
+ */
+function useCatchUp(
+  keys: ClientKey[] | undefined,
+  reports: ClientKeyUsage[] | undefined,
+  readAt: number,
+) {
+  const queryClient = useQueryClient();
+  const asked = useRef<ClientKeyUsage[]>(undefined);
+  useEffect(() => {
+    if (!keys || !reports || asked.current === reports || !isBehind(keys, reports, readAt)) return;
+    asked.current = reports;
+    // The keys alone, and a read that a write has under way is left to finish.
+    void queryClient.invalidateQueries(
+      { queryKey: serverKeys.clientKeys, exact: true },
+      { cancelRefetch: false },
+    );
+  }, [keys, reports, readAt, queryClient]);
+}
+
+/** The keys and where each stands, read apart; the rows wait for both. */
+function useKeyRows() {
   const query = useClientKeys();
-  const keys = query.data?.resources;
+  const usage = useClientKeyUsage();
+  useCatchUp(query.data?.resources, usage.data, usage.dataUpdatedAt);
+  return {
+    query,
+    usage,
+    keys: query.data?.resources,
+    reports: new Map(usage.data?.map((report) => [report.id, report])),
+    now: Math.max(query.dataUpdatedAt, usage.dataUpdatedAt),
+    isPending: query.isPending || usage.isPending,
+  };
+}
+
+/** What a row opens: its edit form, or the question before it is revoked. */
+function useRowDialogs(reports: Rows["reports"]) {
+  const [editing, setEditing] = useState<Edited | null>(null);
+  const [revoking, setRevoking] = useState<Asked | null>(null);
+  const dialogs = (
+    <>
+      {editing && (
+        <EditKeyDialog
+          {...editing}
+          nextReset={resetWords(reports.get(editing.resource.id)?.resets_at)}
+          onClose={() => setEditing(null)}
+        />
+      )}
+      {revoking && <RevokeKeyDialog {...revoking} onClose={() => setRevoking(null)} />}
+    </>
+  );
+  return { dialogs, onEdit: setEditing, onRevoke: setRevoking };
+}
+
+export default function ClientKeys() {
+  const { query, usage, keys, reports, now, isPending } = useKeyRows();
   // In the address, so "Go to page" can open it from anywhere.
   const [{ open }, setParams] = useHashParams();
-  const [renaming, setRenaming] = useState<Renamed | null>(null);
-  const [revoking, setRevoking] = useState<Asked | null>(null);
   // Not in the address: a pasted key would land in the browser's history.
   const [search, setSearch] = useState("");
-  // The rows are a phone's also where the side nav leaves the table no more room.
-  const [listRef, width] = useWidth();
-  const isNarrow = useMediaQuery(layout.phone) || (width > 0 && width < layout.keysNarrowBelow);
-  const columns = useKeyColumns(isNarrow, setRenaming, setRevoking);
+  const [listRef, shape] = useShape();
+  const { dialogs, onEdit, onRevoke } = useRowDialogs(reports);
+  const keySwitch = useKeySwitch();
+  const columns = useKeyColumns({ shape, reports, now, keySwitch, onEdit, onRevoke });
 
   return (
     <PageFrame
@@ -204,18 +200,25 @@ export default function ClientKeys() {
           retry={() => void query.refetch()}
         />
       )}
+      {usage.isError && (
+        <ReadError
+          error={usage.error}
+          what={t("keys.page.usageRead")}
+          retry={() => void usage.refetch()}
+        />
+      )}
       <VStack ref={listRef}>
         <KeyList
           keys={keys}
           columns={columns}
           search={search}
-          isPending={query.isPending}
+          isPending={isPending}
+          lines={shape === "wide" ? 1 : 2}
           onClear={() => setSearch("")}
         />
       </VStack>
       {open === "add" && <AddKeyDialog onClose={() => setParams({ open: undefined }, "push")} />}
-      {renaming && <RenameKeyDialog {...renaming} onClose={() => setRenaming(null)} />}
-      {revoking && <RevokeKeyDialog {...revoking} onClose={() => setRevoking(null)} />}
+      {dialogs}
     </PageFrame>
   );
 }

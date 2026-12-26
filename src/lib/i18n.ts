@@ -8,6 +8,7 @@ import keys from "../i18n/keys.ts";
 import logs from "../i18n/logs.ts";
 import models from "../i18n/models.ts";
 import overview from "../i18n/overview.ts";
+import passkeys from "../i18n/passkeys.ts";
 import payload from "../i18n/payload.ts";
 import providers from "../i18n/providers.ts";
 import system from "../i18n/system.ts";
@@ -26,6 +27,7 @@ const areas = [
   providers,
   keys,
   models,
+  passkeys,
   payload,
   usage,
   logs,

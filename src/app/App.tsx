@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { Center } from "@astryxdesign/core/Center";
 import {
   InternationalizationProvider,
@@ -8,7 +8,9 @@ import {
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Theme } from "@astryxdesign/core/theme";
 import { ToastViewport } from "@astryxdesign/core/Toast";
+import { passkeysWorkHere } from "../lib/api/passkeys.ts";
 import { setLocale as selectLocale, t, type Locale } from "../lib/i18n.ts";
+import { hasPasskeys } from "../lib/passkey.ts";
 import { siteTheme } from "../themes/site/index.ts";
 import { ToastBridge } from "./Notices.tsx";
 import {
@@ -71,6 +73,23 @@ function SignedIn() {
   return shell ? <shell.default /> : <RestoreWait />;
 }
 
+/** How long the sign-in form waits to learn whether it offers passkeys; then it does without. */
+const OFFER_LIMIT = 2_000;
+
+/** The sign-in form, once it is known how tall it is: with the passkey button or without. */
+function SignedOut() {
+  const offer = useQuery({
+    queryKey: ["sign-in", "passkeys"],
+    // Never fails: a failed read that is tried again would take the form away with what is typed.
+    queryFn: ({ signal }) => {
+      const limited = AbortSignal.any([signal, AbortSignal.timeout(OFFER_LIMIT)]);
+      return passkeysWorkHere(limited).catch(() => false);
+    },
+    enabled: hasPasskeys(),
+  });
+  return offer.isLoading ? <RestoreWait /> : <SignIn offersPasskeys={offer.data === true} />;
+}
+
 /** Shell or sign-in; neither shows while the session cookie is checked, so the wrong one never flashes. */
 function Gate() {
   const { signedIn, restoring } = useSession();
@@ -80,7 +99,7 @@ function Gate() {
       <SignedIn />
     </QueryBoundary>
   ) : (
-    <SignIn />
+    <SignedOut />
   );
 }
 

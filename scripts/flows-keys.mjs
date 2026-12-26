@@ -1,0 +1,126 @@
+// The flows of flows-check.mjs on a client key's limits and its switch.
+import assert from "node:assert/strict";
+import { dialog, rows, shows, until, writes } from "./flows-kit.mjs";
+
+const gone = (page) => page.locator("dialog[open]").waitFor({ state: "detached" });
+const field = (page, label) => dialog(page).getByLabel(label, { exact: true });
+/** The first operation of the `i`-th write. */
+const operation = (sent, i) => JSON.parse(sent[i].body).ops[0];
+
+async function choose(page, selector, option) {
+  await dialog(page).getByRole("combobox", { name: selector }).click();
+  await page.getByRole("option", { name: option, exact: true }).click();
+}
+
+/** Types a token limit and leaves the field, which takes the number. */
+async function typeLimit(page, tokens) {
+  // Focus swaps in the text without separators, so select it as a person does, and then type.
+  await field(page, "Token limit").focus();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.type(tokens);
+  await field(page, "Token limit").press("Tab");
+}
+
+export const keyFlows = {
+  async "a client key's limit is set while it is added, and changed after"({ open }) {
+    const page = await open("clients");
+    await rows(page).first().waitFor();
+    await page.getByRole("button", { name: "Add key" }).click();
+    const sent = writes(page);
+    await dialog(page).getByRole("textbox", { name: "Name" }).fill("flow limit");
+    await typeLimit(page, "5000000");
+    await choose(page, "Resets", "Monthly");
+    await choose(page, "Expires", "in 30 days");
+    await dialog(page).getByRole("button", { name: "Add and copy" }).click();
+    await gone(page);
+    const row = rows(page).filter({ hasText: "flow limit" });
+    await row.getByText("0 of 5M tokens").waitFor();
+    await row.getByText("in 30 days").waitFor();
+    const added = operation(sent, 0).spec;
+    assert.deepEqual(added.limit, { tokens: 5_000_000, reset: "month" });
+    assert.ok(Date.parse(added["expires-at"]) > Date.now());
+
+    await row.getByRole("button", { name: /^Edit: flow limit/ }).click();
+    await typeLimit(page, "2000");
+    sent.length = 0;
+    await dialog(page).getByRole("button", { name: "Save" }).click();
+    await gone(page);
+    await row.getByText("0 of 2K tokens").waitFor();
+    const changed = operation(sent, 0);
+    assert.deepEqual(changed.spec.limit, { tokens: 2000, reset: "month" });
+    assert.equal(changed.spec["expires-at"], added["expires-at"]);
+    assert.ok(changed.if_rev > 0);
+
+    // When the count starts anew: in the tooltip of the used tokens, and in the edit dialog.
+    await row.getByText("0 of 2K tokens").hover();
+    await page.getByRole("tooltip").filter({ hasText: "Starts anew on ", visible: true }).waitFor();
+    await row.getByRole("button", { name: /^Edit: flow limit/ }).click();
+    const anew = dialog(page).getByText(/^Starts anew on /);
+    await anew.waitFor();
+    // A key without a limit has no count to start anew.
+    await dialog(page)
+      .getByRole("button", { name: /clear/i })
+      .first()
+      .click();
+    await anew.waitFor({ state: "detached" });
+  },
+
+  async "a client key is switched off and on again"({ open }) {
+    const page = await open("clients");
+    const row = rows(page).first();
+    const toggle = row.getByRole("switch", { name: /^Use / });
+    const sent = writes(page);
+    await toggle.click();
+    await row.getByText("Off", { exact: true }).waitFor();
+    assert.equal(operation(sent, 0).spec.disabled, true);
+    await toggle.click();
+    await row.getByText("Usable", { exact: true }).waitFor();
+    await until(() => sent.length === 2, "the second write");
+    assert.equal("disabled" in operation(sent, 1).spec, false);
+    // The switch writes the whole spec, so the limit and the expiry have to be in it.
+    for (const i of [0, 1]) {
+      const { spec } = operation(sent, i);
+      assert.deepEqual(spec.limit, { tokens: 5_000_000, reset: "month" });
+      assert.ok(spec["expires-at"], "the expiry was dropped");
+    }
+  },
+
+  async "a refused value of a client key is shown at its field"({ open }) {
+    const page = await open("clients");
+    await rows(page).first().waitFor();
+    const add = async (name) => {
+      await page.getByRole("button", { name: "Add key" }).click();
+      await dialog(page).getByRole("textbox", { name: "Name" }).fill(name);
+      await dialog(page).getByRole("textbox", { name: "Key" }).fill("sk-flow-taken-0123456789");
+      await dialog(page).getByRole("button", { name: "Add and copy" }).click();
+    };
+    await add("first");
+    await gone(page);
+    await add("second");
+    await shows(page, "This key is already in the list.");
+    assert.equal(await page.locator("dialog[open]").count(), 1);
+
+    const refused = { code: "invalid_config", detail: "too many tokens", pointer: "/limit/tokens" };
+    await page.route("**/admin/v0/config/apply", (route) =>
+      route.fulfill({
+        status: 422,
+        contentType: "application/json",
+        body: JSON.stringify({ errors: [refused] }),
+      }),
+    );
+    await dialog(page).getByRole("textbox", { name: "Key" }).fill("sk-flow-other-0123456789");
+    await typeLimit(page, "5");
+    await dialog(page).getByRole("button", { name: "Add and copy" }).click();
+    // The visible message, not its copy in the screen reader's live region.
+    const message = dialog(page)
+      .getByText(/too many tokens/)
+      .and(page.locator(':not([role="alert"], [role="alert"] *)'));
+    await message.waitFor();
+    // Under its own field, before the next one.
+    const [at, limit, next] = await Promise.all(
+      [message, field(page, "Token limit"), dialog(page).getByRole("combobox", { name: "Resets" })]
+        .map((locator) => locator.boundingBox()),
+    );
+    assert.ok(at.y > limit.y && at.y < next.y, "the refusal is not under the token limit");
+  },
+};

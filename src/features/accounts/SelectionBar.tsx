@@ -1,4 +1,5 @@
-// Over the end of the list while accounts are selected. Every action acts on whole files.
+// Over the end of the list while accounts or key groups are selected. Every action on accounts acts
+// on whole files.
 import type { Dispatch, SetStateAction } from "react";
 import * as stylex from "@stylexjs/stylex";
 import { Button } from "@astryxdesign/core/Button";
@@ -12,6 +13,9 @@ import { useAvailable } from "../../app/useAvailable.ts";
 import type { Row } from "../../lib/accountRows.ts";
 import { routes } from "../../lib/api/routes.ts";
 import { t } from "../../lib/i18n.ts";
+import { entryId, type Entry } from "../../lib/providerGroups.ts";
+import { countText } from "./batch.ts";
+import { keysToSwitch, type Shown } from "./keys.ts";
 import { notShown, reach, toSwitch } from "./rows.ts";
 import type { Writes } from "./writes.tsx";
 
@@ -32,12 +36,18 @@ const styles = stylex.create({
 type Props = {
   /** Every account, the selected ones naming the documents they were selected with. */
   rows: Row[];
-  /** The accounts drawn now; the bar says how many selected ones are not. */
-  shown: Row[];
+  /** Every key group. */
+  entries: Entry[];
+  /** What showed each selected key group when it was selected. */
+  pickedKeys: Shown;
+  /** The ids of the rows drawn now; the bar says how many selected ones are not. */
+  shown: string[];
   selected: Set<string>;
   setSelected: Dispatch<SetStateAction<Set<string>>>;
   writes: Writes;
-  /** After a delete: unticks the deleted accounts and closes the details of one of them. */
+  /** A key group's own switch, edit or delete is under way: no second config write beside it. */
+  isBlocked: boolean;
+  /** After a delete: unticks the deleted rows and closes the details of one of them. */
   onDeleted: (keys: string[]) => void;
   /** After the selection was cleared by its button. */
   onClear: () => void;
@@ -46,44 +56,51 @@ type Props = {
 };
 
 /** What can be done with the selection beside switching it off, delete last. */
-function useActions({ rows, shown, selected, writes, onDeleted }: Props) {
+function useActions(props: Props, groups: Entry[]) {
+  const { rows, shown, selected, pickedKeys, writes, isBlocked, onDeleted } = props;
+  const picked = { groups, shown: pickedKeys };
   const isAvailable = useAvailable();
   const files = reach(rows, selected);
   const canSwitch = (disabled: boolean) =>
-    isAvailable(routes.batchCredentials) && toSwitch(files, selected, disabled).length > 0;
+    (isAvailable(routes.batchCredentials) && toSwitch(files, selected, disabled).length > 0) ||
+    keysToSwitch(groups, disabled).length > 0;
+  const hasDeletable =
+    isAvailable(routes.batchCredentials) && files.some((g) => !g[0].account.runtime_only);
   const items = [
     {
       label: t("accounts.actions.enable"),
       icon: icons.enable,
       busy: "enable",
       isDisabled: !canSwitch(false),
-      onClick: () => writes.setStatus(rows, selected, false),
+      onClick: () => writes.setStatus(rows, selected, false, picked),
     },
     {
       label: t("accounts.actions.refresh"),
       icon: icons.refresh,
       busy: "refresh",
-      isDisabled: !isAvailable(routes.refreshCredential),
+      isDisabled: !isAvailable(routes.refreshCredential) || !files.length,
       onClick: () => void writes.refresh(files, selected),
     },
     {
       label: t("accounts.actions.delete"),
       icon: icons.delete,
       busy: "delete",
-      isDisabled:
-        !isAvailable(routes.batchCredentials) || files.every((g) => g[0].account.runtime_only),
-      onClick: () => writes.remove(files, selected, shown, onDeleted),
+      isDisabled: !hasDeletable && !groups.length,
+      onClick: () => writes.remove(files, selected, shown, onDeleted, picked),
     },
   ];
+  const busy = writes.busy || isBlocked;
   return {
-    items: items.map((i) => ({ ...i, isDisabled: writes.busy || i.isDisabled })),
-    canDisable: canSwitch(true),
+    items: items.map((i) => ({ ...i, isDisabled: busy || i.isDisabled })),
+    canDisable: !busy && canSwitch(true),
   };
 }
 
 export function SelectionBar(props: Props) {
-  const { rows, shown, selected, setSelected, writes, onClear, isNarrow } = props;
-  const { items, canDisable } = useActions(props);
+  const { rows, entries, shown, selected, setSelected, writes, onClear, isNarrow } = props;
+  const { pickedKeys } = props;
+  const groups = entries.filter((e) => selected.has(entryId(e)));
+  const { items, canDisable } = useActions(props, groups);
   const running = items.find((i) => writes.isBusy(i.busy, selected));
   return (
     <Card padding={0} variant="transparent" xstyle={styles.floating}>
@@ -99,7 +116,10 @@ export function SelectionBar(props: Props) {
           },
         }}
         renderSelectionLabel={(count) =>
-          t("accounts.batch.selected", { count, hidden: notShown(selected, shown) })
+          t("accounts.batch.selected", {
+            what: countText(count - groups.length, groups.length),
+            hidden: notShown(selected, shown),
+          })
         }
         clearLabel={t("accounts.batch.clear")}
         startContent={
@@ -109,8 +129,8 @@ export function SelectionBar(props: Props) {
               variant="ghost"
               icon={<Icon icon={icons.enable} size="sm" />}
               isLoading={writes.isBusy("disable", selected)}
-              isDisabled={writes.busy || !canDisable}
-              onClick={() => writes.setStatus(rows, selected, true)}
+              isDisabled={!canDisable}
+              onClick={() => writes.setStatus(rows, selected, true, { groups, shown: pickedKeys })}
             />
             {isNarrow ? (
               <ActionMenu

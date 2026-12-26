@@ -1,5 +1,4 @@
 [
-  { "method": "GET", "path": "/admin", "reason": "The dashboard names the version it was built for in each /admin/v0 request and reads the refusal; it does not ask first." },
   { "method": "PUT", "path": "/admin/v0/config/resources/{kind}/{id}", "reason": "Dashboard editors use atomic apply operations with resource revision preconditions." },
   { "method": "PATCH", "path": "/admin/v0/config/resources/{kind}/{id}", "reason": "Dashboard editors use atomic apply operations with resource revision preconditions." },
   { "method": "DELETE", "path": "/admin/v0/config/resources/{kind}/{id}", "reason": "Dashboard editors use atomic apply operations with resource revision preconditions." },

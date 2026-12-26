@@ -102,6 +102,7 @@ test("a compatible group named like a native provider keeps its requests", () =>
   const of = (success: number) => ({
     success,
     failed: 0,
+    cooldowns: [],
     recent_requests: [{ time: "00:00-00:10", success, failed: 0 }],
   });
   const usage = { claude: { native: of(2), relay: of(5) } };
@@ -123,7 +124,9 @@ test("requests are unknown, not 0, where a read they need is older than the peri
     account: { ...r.account, recent_requests: history("04:00-04:10") },
   }));
   const usage = {
-    claude: { key: { success: 1, failed: 0, recent_requests: history("00:00-00:10") } },
+    claude: {
+      key: { success: 1, failed: 0, recent_requests: history("00:00-00:10"), cooldowns: [] },
+    },
   };
   const old = now - 4 * 3_600_000;
   const card = { id: "claude", total: 2, ready: 1, unknown: 0, act: 0, wait: 0 };
@@ -149,7 +152,9 @@ test("a card adds up the period's requests and failures, of accounts and keys to
     account: { ...r.account, recent_requests: history([3, 1], [0, 0]) },
   }));
   const usage = {
-    claude: { key: { success: 5, failed: 2, recent_requests: history([1, 0], [4, 2]) } },
+    claude: {
+      key: { success: 5, failed: 2, recent_requests: history([1, 0], [4, 2]), cooldowns: [] },
+    },
   };
   const card = { id: "claude", total: 2, ready: 2, unknown: 0, act: 0, wait: 0 };
   const [{ requests }] = providersOf([card], { rows, usage, entries: [], now, usageAt: now });

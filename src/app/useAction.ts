@@ -19,6 +19,15 @@ export function failureNotice(error: unknown): { level: NoticeLevel; message: st
   return { level: "error", message: errorText(error) };
 }
 
+/** A failure that left something written, with what its toast offers to do about that. */
+export class OfferedError extends Error {
+  readonly offer: NoticeAction;
+  constructor(message: string, offer: NoticeAction, options?: ErrorOptions) {
+    super(message, options);
+    this.offer = offer;
+  }
+}
+
 /** A page's name, its directory in src/features. */
 type Page =
   | "accounts"
@@ -28,6 +37,7 @@ type Page =
   | "keys"
   | "logs"
   | "models"
+  | "passkeys"
   | "payload"
   | "providers"
   | "use";
@@ -66,7 +76,8 @@ export function createAction(setBusy: (busy: boolean) => void, page: Page): RunA
     } catch (error) {
       const notice = failureNotice(error);
       if (notice) {
-        const id = notify(notice.level, notice.message);
+        const offer = error instanceof OfferedError ? error.offer : undefined;
+        const id = notify(notice.level, notice.message, offer);
         if (isConflict(error)) conflicts.set(page, [...(conflicts.get(page) ?? []), id]);
       }
       return false;
@@ -94,5 +105,9 @@ export type Action = {
 export function useAction(page: Page): Action {
   const [busy, setBusy] = useState(false);
   const [run] = useState(() => createAction(setBusy, page));
-  return { busy, run, saved: (message, offer) => notifySaved(page, message, offer) };
+  // As `run`, one function for the page's life, so that what holds it is not made anew.
+  const [saved] = useState(
+    (): Action["saved"] => (message, offer) => notifySaved(page, message, offer),
+  );
+  return { busy, run, saved };
 }

@@ -84,18 +84,18 @@ export const isFor = (write: UnderWay, id: string, keys?: ReadonlySet<string>) =
 const fileOf = (r: Row) =>
   r.account.runtime_only ? `\u0000${r.key}` : r.account.path || r.account.name;
 
-/** The selection with `rows` added or taken out; what the list does not show stays as it is. */
-export function tick(selected: ReadonlySet<string>, rows: Row[], isOn: boolean): Set<string> {
+/** The selection with `ids` added or taken out; what the list does not show stays as it is. */
+export function tick(selected: ReadonlySet<string>, ids: string[], isOn: boolean): Set<string> {
   const next = new Set(selected);
-  for (const { key } of rows)
+  for (const key of ids)
     if (isOn) next.add(key);
     else next.delete(key);
   return next;
 }
 
-/** How many of `keys` are not among the rows shown. */
-export const notShown = (keys: ReadonlySet<string>, shown: Row[]) =>
-  keys.size - shown.filter((r) => keys.has(r.key)).length;
+/** How many of `keys` are not among the ids of the rows shown. */
+export const notShown = (keys: ReadonlySet<string>, shown: string[]) =>
+  keys.size - shown.filter((id) => keys.has(id)).length;
 
 /** Every file that holds a selected account, as all of that file's accounts. */
 export function reach(rows: Row[], selected: ReadonlySet<string>): Row[][] {
@@ -131,7 +131,8 @@ export function onePerFile(rows: Row[], selected: ReadonlySet<string>): Credenti
   return [...named.values()].map((r) => r.account);
 }
 
-const NAMED = 5;
+/** How many a delete's question names of each kind. */
+export const NAMED = 5;
 
 /**
  * The files of a delete as its question names them: up to 5 accounts, and how many `more` go. The
@@ -152,23 +153,33 @@ export function namedFiles(files: Row[][], selected: ReadonlySet<string>) {
 /** The document hash of each selected account as it was when it was selected, by row key. */
 export type Picked = ReadonlyMap<string, string | undefined>;
 
-/** `picked` for the current selection: a new account gets the hash that its row shows now. */
-export function pickHashes(picked: Picked, rows: Row[], selected: ReadonlySet<string>): Picked {
+/** `picked` for the current selection: what is newly selected gets what `shown` says of it now. */
+export function pickShown<T>(
+  picked: ReadonlyMap<string, T>,
+  selected: ReadonlySet<string>,
+  shown: () => ReadonlyMap<string, T>,
+): ReadonlyMap<string, T | undefined> {
   if (picked.size === selected.size && [...selected].every((key) => picked.has(key))) return picked;
-  const shown = new Map(rows.map((r) => [r.key, r.account.document_hash]));
+  const now = shown();
   return new Map(
-    [...selected].map((key) => [key, picked.has(key) ? picked.get(key) : shown.get(key)]),
+    [...selected].map((key) => [key, picked.has(key) ? picked.get(key) : now.get(key)]),
   );
 }
 
+export const pickHashes = (picked: Picked, rows: Row[], selected: ReadonlySet<string>): Picked =>
+  pickShown(picked, selected, () => new Map(rows.map((r) => [r.key, r.account.document_hash])));
+
 /**
- * `picked` without `accounts`: their next hashes are those the list shows. For accounts that this
- * page wrote itself, or that a refusal has just shown anew.
+ * `picked` without `keys`: what is selected of them is picked anew from what the list shows. For
+ * what this page wrote itself, or what a refusal has just shown anew.
  */
-export function unpick(picked: Picked, accounts: Credential[]): Picked {
-  const keys = new Set(accounts.map(rowKey));
-  return new Map([...picked].filter(([key]) => !keys.has(key)));
+export function dropPicked<T>(picked: ReadonlyMap<string, T>, keys: Iterable<string>) {
+  const gone = new Set(keys);
+  return new Map([...picked].filter(([key]) => !gone.has(key)));
 }
+
+export const unpick = (picked: Picked, accounts: Credential[]): Picked =>
+  dropPicked(picked, accounts.map(rowKey));
 
 /** `rows` with the selected accounts naming the documents they were selected with. */
 export const asPicked = (rows: Row[], picked: Picked): Row[] =>
@@ -223,9 +234,14 @@ export function redraft(
   return { account, values: values as FieldValues };
 }
 
-export function pruneSelection(rows: Row[], selected: Set<string>): Set<string> {
+/** `others`: the ids of what else can be selected, the key groups. */
+export function pruneSelection(
+  rows: Row[],
+  selected: Set<string>,
+  others: string[] = [],
+): Set<string> {
   if (!selected.size) return selected;
-  const keys = new Set(rows.map((r) => r.key));
+  const keys = new Set([...rows.map((r) => r.key), ...others]);
   const kept = new Set([...selected].filter((key) => keys.has(key)));
   return kept.size === selected.size ? selected : kept;
 }

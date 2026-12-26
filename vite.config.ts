@@ -5,7 +5,11 @@ import { manifestPlugin } from "./tools/manifest-plugin.ts";
 import { noticesPlugin } from "./tools/notices-plugin.ts";
 
 // Development only: point the proxy at another backend with CK_BACKEND=http://127.0.0.1:8318.
-const backend = process.env.CK_BACKEND || "http://127.0.0.1:8317";
+// The server sees the host name the page is open at, which decides whether passkeys work there.
+const backend = {
+  target: process.env.CK_BACKEND || "http://127.0.0.1:8317",
+  changeOrigin: false,
+};
 
 export default defineConfig({
   base: "./",

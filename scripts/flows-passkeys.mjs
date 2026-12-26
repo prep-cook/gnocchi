@@ -1,0 +1,76 @@
+// The flow of flows-check.mjs for passkeys, with Chrome's virtual authenticator in the place of a
+// finger. A passkey belongs to a host name, so the page is opened at localhost, not at 127.0.0.1.
+import assert from "node:assert/strict";
+import { dialog, KEY, shows, until, writes } from "./flows-kit.mjs";
+import { signIn } from "./sign-in.mjs";
+
+/** Gives the page's browser a device that holds passkeys and says yes at once. */
+async function addAuthenticator(page) {
+  const devtools = await page.context().newCDPSession(page);
+  await devtools.send("WebAuthn.enable");
+  await devtools.send("WebAuthn.addVirtualAuthenticator", {
+    options: {
+      protocol: "ctap2",
+      transport: "internal",
+      hasResidentKey: true,
+      hasUserVerification: true,
+      isUserVerified: true,
+      automaticPresenceSimulation: true,
+    },
+  });
+}
+
+const ACCESS = "#overview?open=settings&section=access";
+const typeKey = (page, key) =>
+  dialog(page)
+    .getByRole("textbox", { name: /Management key/ })
+    .fill(key);
+
+export const passkeyFlows = {
+  async "a passkey is added, signs in, and signs every browser out when it is deleted"({
+    base,
+    visit,
+  }) {
+    const page = await visit();
+    await addAuthenticator(page);
+    await page.goto(`${base.replace("127.0.0.1", "localhost")}/${ACCESS}`);
+    const sent = writes(page);
+    await signIn(page, KEY);
+
+    const add = dialog(page).getByRole("button", { name: "Add a passkey", exact: true });
+    await add.click();
+    const name = dialog(page).getByRole("textbox", { name: "Name", exact: true });
+    assert.match(await name.inputValue(), /^Chrome on /);
+    await name.fill("Test laptop");
+    await typeKey(page, "wrong");
+    await dialog(page).getByRole("button", { name: "Add", exact: true }).click();
+    await shows(page, "Wrong key.");
+    await typeKey(page, KEY);
+    await dialog(page).getByRole("button", { name: "Add", exact: true }).click();
+    await shows(page, "Passkey Test laptop added.");
+    const remove = dialog(page).getByRole("button", { name: "Delete Test laptop" });
+    await remove.waitFor();
+    const hasFocus = () => add.evaluate((button) => button === document.activeElement);
+    await until(hasFocus, "the focus to return to the button");
+
+    await dialog(page).getByRole("button", { name: "Close", exact: true }).click();
+    await page.getByRole("button", { name: "Sign out", exact: true }).click();
+    const withPasskey = page.getByRole("button", { name: "Sign in with a passkey" });
+    await withPasskey.waitFor();
+    sent.length = 0;
+    await withPasskey.click();
+    await page.getByRole("button", { name: "Settings" }).waitFor();
+    assert.deepEqual(
+      sent.map((s) => s.line),
+      ["POST /admin/v0/session/passkey/options", "POST /admin/v0/session/passkey/finish"],
+    );
+
+    await page.evaluate((hash) => (location.hash = hash), ACCESS);
+    await remove.click();
+    await shows(page, /every browser is signed out, including this one/);
+    await typeKey(page, KEY);
+    await dialog(page).getByRole("button", { name: "Delete", exact: true }).click();
+    await shows(page, /Passkey deleted, so every browser was signed out/);
+    await withPasskey.waitFor();
+  },
+};

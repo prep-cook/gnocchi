@@ -1,13 +1,19 @@
 // The server reads several pages share, under one key factory, so a page that writes one
 // refreshes it for every other page, and a page switch shows the cached answer while it rereads.
-import { queryOptions, usePrefetchQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  queryOptions,
+  usePrefetchQuery,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from "@tanstack/react-query";
 import {
   ConfigChangedError,
   readConfig,
   replaceConfigValues,
   type ConfigChange,
 } from "../lib/api/config.ts";
-import { listClientKeys } from "../lib/api/clientKeys.ts";
+import { clientKeyUsage, listClientKeys } from "../lib/api/clientKeys.ts";
 import { listCredentials, type Credential, type CredentialList } from "../lib/api/credentials.ts";
 import { apiKeyUsage } from "../lib/api/observability.ts";
 import { reconcile } from "../lib/compare.ts";
@@ -20,6 +26,8 @@ import type { Action } from "./useAction.ts";
 export const serverKeys = {
   config: ["server", "config"] as const,
   clientKeys: ["server", "client-keys"] as const,
+  // Under the keys' own, so that a write of a key rereads where it stands too.
+  clientKeyUsage: ["server", "client-keys", "usage"] as const,
   credentials: ["server", "credentials"] as const,
   apiKeyUsage: ["server", "api-key-usage"] as const,
 };
@@ -54,6 +62,21 @@ export const useClientKeys = () =>
     queryFn: ({ signal }) => listClientKeys(signal),
   });
 
+/**
+ * Rereads what a write of the configuration can make stale, and resolves once it is read: the
+ * configuration, and where the write can have touched them the client keys it holds, whose usage is
+ * read under their own key.
+ */
+export const rereadConfig = (queryClient: QueryClient, withClientKeys = true) =>
+  Promise.all([
+    queryClient.invalidateQueries({ queryKey: serverKeys.config }),
+    ...(withClientKeys ? [queryClient.invalidateQueries({ queryKey: serverKeys.clientKeys })] : []),
+  ]);
+
+/** The client keys are in the config's `access` section. */
+const touchesClientKeys = ({ path }: ConfigChange) =>
+  path === "access" || path.startsWith("access/");
+
 export function useClientKeyWrite(action: Action) {
   const queryClient = useQueryClient();
   return (work: () => Promise<unknown>, success?: string) =>
@@ -61,10 +84,7 @@ export function useClientKeyWrite(action: Action) {
       try {
         await work();
       } finally {
-        await Promise.all([
-          queryClient.invalidateQueries({ queryKey: serverKeys.clientKeys }),
-          queryClient.invalidateQueries({ queryKey: serverKeys.config }),
-        ]);
+        await rereadConfig(queryClient);
       }
     }, success);
 }
@@ -91,6 +111,13 @@ export const credentialsQuery = queryOptions({
 export const useCredentials = ({ poll }: { poll?: boolean } = {}) =>
   useQuery({ ...credentialsQuery, ...polling(poll) });
 
+export const useClientKeyUsage = () =>
+  useQuery({
+    queryKey: serverKeys.clientKeyUsage,
+    queryFn: ({ signal }) => clientKeyUsage(signal),
+    ...polling(true),
+  });
+
 const apiKeyUsageQuery = queryOptions({
   queryKey: serverKeys.apiKeyUsage,
   queryFn: ({ signal }) => apiKeyUsage(signal),
@@ -116,25 +143,29 @@ export const keptDraft = (error: unknown) =>
     : error;
 
 /**
- * Apply `changes` in one atomic write, then reread the config either way so a refused write leaves
+ * Apply `changes` in one atomic write, then reread either way so a refused write leaves
  * the page showing the server copy. They are made inside the action, so a change that finds its
  * target gone fails as a refused write. `reworded` turns a failure into the one to report; with
- * `isUndoable` the success toast offers to undo the write (see `undoOffer`).
+ * `isUndoable` the success toast offers to undo the write (see `undoOffer`). `stored` hears of
+ * the revision that the write stored, before the reread.
  */
 export function useConfigChanges(action: Action) {
   const queryClient = useQueryClient();
-  const reread = () => queryClient.invalidateQueries({ queryKey: serverKeys.config });
   return async (
     changes: () => readonly ConfigChange[],
     success?: string,
     reworded: (error: unknown) => unknown = (error) => error,
     isUndoable = false,
+    stored?: (revision: number) => void,
   ) => {
     let offer: NoticeAction | undefined;
+    let list: readonly ConfigChange[] = [];
+    const reread = () => rereadConfig(queryClient, list.some(touchesClientKeys));
     const ok = await action.run(async () => {
       try {
-        const list = changes();
+        list = changes();
         const receipt = await replaceConfigValues(list);
+        stored?.(receipt.revision);
         if (isUndoable) offer = await undoOffer(receipt, list, reread);
       } catch (error) {
         throw reworded(error);

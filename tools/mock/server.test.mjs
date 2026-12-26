@@ -125,11 +125,11 @@ async function assertResourceRevisions(apply, get) {
 
 async function assertClientResources(read, apply, get) {
   const clients = (await get("/admin/v0/config/resources/client-key")).resources;
-  assert.equal(clients.length, 2);
+  assert.equal(clients.length, 6);
   assert.ok(clients.every((resource) => resource.spec.key === "$secret" && resource.rev > 0));
   assert.deepEqual(
     (await read()).access["api-keys"],
-    clients.map(({ id }) => ({ "@id": id, key: "$secret" })),
+    clients.map(({ id, spec }) => ({ "@id": id, ...spec })),
   );
   assert.deepEqual(await get(`/admin/v0/config/resources/client-key/${clients[0].id}`), clients[0]);
   await get("/admin/v0/config/resources/client-key/missing", 404);

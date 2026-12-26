@@ -21,3 +21,13 @@ export function keyProblem(key: string): "required" | "spaces" | null {
   if (!key || key === "$secret") return "required";
   return /\s/.test(key) ? "spaces" : null;
 }
+
+/** Whether `name`, which lists and logs show in full, holds the value of one of `keys`. */
+export const holdsKey = (name: string, keys: readonly string[]) =>
+  keys.some((key) => name.includes(key));
+
+/** What the key with resource id `id` is called: its name, else its masked key. */
+export const nameOfId = (keys: readonly (Named & { id: string })[], id: string) => {
+  const key = keys.find((entry) => entry.id === id);
+  return key && (key.description?.trim() || key.masked_key);
+};

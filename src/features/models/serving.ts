@@ -50,8 +50,11 @@ const keysOf = (channel: Channel, entries: Entry[]) =>
   entries.filter((e) => keyFamiliesOf[channel].includes(e.family) && e.keys.length > 0);
 
 /** What a group that cannot serve asks for; one whose every key is switched off counts as off. */
-export const stepOfKeys = (entry: Entry) =>
-  ["off", "serving"].includes(keyStepOf(showOf(entry))) ? "off" : "act";
+export function stepOfKeys(entry: Entry) {
+  const step = keyStepOf(showOf(entry));
+  if (step === "wait") return step;
+  return step === "off" || step === "serving" ? "off" : "act";
+}
 
 /**
  * Why no account or key of the provider can serve now, as Overview counts them, and the page that

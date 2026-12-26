@@ -28,6 +28,8 @@ export default {
     "providers.panel.otherKeys": "Show the other {count, number}",
     "providers.panel.viewRequests": "View requests",
     "providers.status.disabled": "Disabled",
+    "providers.status.keysCooling":
+      "Ready · {count, plural, one {# key cooling} other {# keys cooling}}",
     "providers.status.failing": "All keys fail",
     "providers.status.noKeys": "No keys",
     "providers.status.serving": "Ready",

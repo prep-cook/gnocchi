@@ -1,5 +1,12 @@
 // One provider's card: a heading that folds it, then its accounts and key groups in one table.
-import { memo, useMemo, type ComponentProps, type ReactNode } from "react";
+import {
+  memo,
+  useLayoutEffect,
+  useMemo,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from "react";
 import * as stylex from "@stylexjs/stylex";
 import { colorVars, radiusVars } from "@astryxdesign/core/theme/tokens.stylex";
 import { Button } from "@astryxdesign/core/Button";
@@ -20,13 +27,13 @@ import {
   type Item,
   type ProviderCard,
 } from "../../../features/accounts";
-import type { Row } from "../../../lib/accountRows.ts";
 import { t, type Locale } from "../../../lib/i18n.ts";
 import { layout } from "../../../themes/site/layout.ts";
 import { roles } from "../../../themes/site/roles.ts";
 import type { Shape } from "./cells.tsx";
 import { usePreferences } from "../../preferences.ts";
 import { columnsOf, styles as columnStyles } from "./columns.tsx";
+import { createTicks } from "./ticks.ts";
 import type { DrawnItem } from "./useAccountsPage.ts";
 import type { CardsPage } from "./useCardsPage.ts";
 
@@ -136,19 +143,19 @@ function Summary({ card }: { card: ProviderCard }) {
   );
 }
 
-/** The checkboxes of a wide card: the header's speaks for every listed account, drawn or not. */
+/** The checkboxes of a wide card: the header's speaks for every listed row, drawn or not. */
 function useCardSelection(
-  listed: Row[],
+  listed: string[],
   selected: ReadonlySet<string>,
   setSelected: CardsPage["setSelected"],
 ) {
   const header = headerState(listed, selected);
-  const set = (rows: Row[], isOn: boolean) => setSelected((now) => tick(now, rows, isOn));
+  const set = (ids: string[], isOn: boolean) => setSelected((now) => tick(now, ids, isOn));
   const selection = useTableSelection<DrawnItem>({
-    getIsItemSelected: ({ row }) => !!row && selected.has(row.key),
-    getIsItemSelectable: ({ row }) => !!row,
-    getRowLabel: ({ row }) => row?.name ?? "",
-    onSelectItem: ({ item, isSelected }) => item.row && set([item.row], isSelected),
+    getIsItemSelected: ({ id }) => selected.has(id),
+    getIsItemSelectable: () => true,
+    getRowLabel: ({ row, entry }) => (row ? row.name : entry.name),
+    onSelectItem: ({ item, isSelected }) => set([item.id], isSelected),
     onSelectAll: ({ isAllSelected }) => set(listed, isAllSelected),
     getIsAllSelected: () => header === true,
     getIsIndeterminate: () => header === "indeterminate",
@@ -170,7 +177,20 @@ function useCardSelection(
     };
     return { transformColumns: ([, ...others]) => [column, ...others] };
   }, [selection]);
-  return { selection, boxed };
+  // Without boxes the selection keeps its wrapper: the table is not drawn anew where the card
+  // narrows, and the focused link stays. One object, as a new one would draw every row again.
+  const unboxed = useMemo(
+    () => ({ transformTableContext: selection.transformTableContext }),
+    [selection],
+  );
+  return { selection, boxed, unboxed };
+}
+
+/** The selection as the checkboxes of a phone's rows read it. */
+function useTicks(selected: ReadonlySet<string>, listed: string[]) {
+  const [ticks] = useState(() => createTicks({ selected, listed }));
+  useLayoutEffect(() => ticks.set({ selected, listed }));
+  return ticks;
 }
 
 function Rows({
@@ -185,20 +205,20 @@ function Rows({
   locale,
 }: Omit<Props, "card" | "isOpen"> & { id: string; name: string; locale: Locale }) {
   const { setSelected } = page;
-  const listed = items.flatMap((item) => (item.row ? [item.row] : []));
-  const { selection, boxed } = useCardSelection(listed, selected, setSelected);
+  const listed = items.map((item) => item.id);
+  const { selection, boxed, unboxed } = useCardSelection(listed, selected, setSelected);
+  const ticks = useTicks(selected, listed);
   const rest = items.length - drawn.length;
-  const hasAccounts = listed.length > 0;
-  const hasBoxes = !shape.isNarrow && hasAccounts;
-  const boxes =
-    shape.isPicking && hasAccounts ? { listed, name, selected, setSelected } : undefined;
-  const settled = useMemo(
-    () => columnsOf({ page, shape, hasOnlyKeys: !hasAccounts, hasBoxes: hasAccounts }),
+  const hasAccounts = items.some(({ row }) => row);
+  // They follow no tick: the checkboxes of a phone that selects several read the selection.
+  const columns = useMemo(
+    () => {
+      const boxes = shape.isPicking ? { ticks, name, setSelected } : undefined;
+      return columnsOf({ page, shape, hasOnlyKeys: !hasAccounts, boxes });
+    },
     // eslint-disable-next-line react-hooks/exhaustive-deps -- locale changes what t() returns
-    [page, shape, hasAccounts, locale],
+    [page, shape, hasAccounts, ticks, name, setSelected, locale],
   );
-  // While a phone selects several, the columns hold the checkboxes and follow each press.
-  const columns = boxes ? columnsOf({ page, shape, boxes }) : settled;
   return (
     <VStack
       paddingBlockStart={3}
@@ -211,13 +231,7 @@ function Rows({
       <Table<DrawnItem>
         data={painted}
         columns={columns}
-        // Without boxes the selection keeps its wrapper: the table is not drawn anew where the card
-        // narrows, and the focused link stays.
-        plugins={
-          hasBoxes
-            ? { selection, boxed }
-            : { selection: { transformTableContext: selection.transformTableContext } }
-        }
+        plugins={shape.isNarrow ? { selection: unboxed } : { selection, boxed }}
         idKey="id"
         rowCount={items.length}
         density={shape.isNarrow ? roles.table.density : "spacious"}

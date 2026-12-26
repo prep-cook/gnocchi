@@ -76,9 +76,17 @@ export const changesSecret = (changes: readonly ConfigChange[]) =>
     return differsInSecret(before, next, parts[parts.length - 1], inHeaders);
   });
 
-async function undo({ before, revision }: ConfigWrite, reread: () => Promise<unknown>) {
+/** `restored` hears of the revision that the restore stored. */
+type Restored = (revision: number) => void;
+
+async function undo(
+  { before, revision }: ConfigWrite,
+  reread: () => Promise<unknown>,
+  restored?: Restored,
+) {
   try {
-    await restoreRevision(before, revision);
+    const receipt = await restoreRevision(before, revision);
+    restored?.(receipt.revision);
     notify("success", t("app.undo.done"));
   } catch (error) {
     if (error instanceof ApiError && error.status === 412) notify("error", t("app.undo.changed"));
@@ -100,6 +108,7 @@ export async function undoOffer(
   receipt: ConfigWrite,
   changes: readonly ConfigChange[],
   reread: () => Promise<unknown>,
+  restored?: Restored,
 ): Promise<NoticeAction | undefined> {
   const { written, before, revision } = receipt;
   if (!written || before < 1 || changesSecret(changes)) return undefined;
@@ -108,6 +117,6 @@ export async function undoOffer(
     () => false,
   );
   return isPossible
-    ? { label: t("app.undo.label"), run: () => void undo(receipt, reread) }
+    ? { label: t("app.undo.label"), run: () => void undo(receipt, reread, restored) }
     : undefined;
 }

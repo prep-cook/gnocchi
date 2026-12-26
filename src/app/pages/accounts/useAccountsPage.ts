@@ -8,7 +8,9 @@ import {
   itemsOf,
   limitOf,
   pickHashes,
+  pickShown,
   pruneSelection,
+  shownAfter,
   stateFilterOf,
   tellApart,
   typeFilterOf,
@@ -18,6 +20,7 @@ import {
   useWrites,
   type Item,
   type Picked,
+  type Shown,
 } from "../../../features/accounts";
 import { accountsHref, type ListView, type Row } from "../../../lib/accountRows.ts";
 import { entryId, type Entry } from "../../../lib/providerGroups.ts";
@@ -29,14 +32,37 @@ import { useGroupWrites } from "../../useGroupWrites.ts";
 import { useHashParams } from "../../useHashRoute.ts";
 import { useKeyEntries } from "../../useKeyEntries.ts";
 
-function useSelection(rows: Row[]) {
+/** What showed each selected key group; the page's own writes and refusals move it on. */
+function useKeyPicks() {
+  const [picked, setPicked] = useState<Shown>(() => new Map());
+  const wrote = useCallback(
+    (ids: string[], revision?: number) => setPicked((p) => shownAfter(p, ids, revision)),
+    [],
+  );
+  return { picked, setPicked, wrote };
+}
+
+/** The selection holds the keys of accounts and the ids of key groups. */
+function useSelection(
+  rows: Row[],
+  { entries, keys: read }: ReturnType<typeof useGroups>,
+  keys: ReturnType<typeof useKeyPicks>,
+) {
+  const revision = read.config.data?.["@revision"];
   const [picked, setPicked] = useState<Picked>(() => new Map());
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
-  const present = pruneSelection(rows, selected);
+  const present = pruneSelection(rows, selected, entries.map(entryId));
   if (present !== selected) setSelected(present);
   // A batch names each document as it was when the account was selected, whatever a later poll shows.
   const hashes = pickHashes(picked, rows, present);
   if (hashes !== picked) setPicked(hashes);
+  // A batch likewise refuses a key group that was written after the revision it was selected at.
+  const pickedKeys = pickShown(
+    keys.picked,
+    present,
+    () => new Map(entries.map((e) => [entryId(e), revision])),
+  );
+  if (pickedKeys !== keys.picked) keys.setPicked(pickedKeys);
   // Whether a phone's menu has said to select several.
   const [isSelecting, setSelecting] = useState(false);
   return {
@@ -44,6 +70,8 @@ function useSelection(rows: Row[]) {
     setSelecting,
     selected,
     setSelected,
+    pickedKeys,
+    wroteKeys: keys.wrote,
     /** Every account, the selected ones naming the documents they were selected with. */
     asPicked: asPicked(rows, picked),
     repick: useCallback(
@@ -53,12 +81,12 @@ function useSelection(rows: Row[]) {
   };
 }
 
-/** Selecting ends with the accounts it selected; a selection that stays keeps it on by itself. */
+/** Selecting ends with the rows it selected; a selection that stays keeps it on by itself. */
 function useAccountWrites(
   selection: ReturnType<typeof useSelection>,
   beforeDelete: (keys: string[]) => void,
 ) {
-  const { repick, setSelecting } = selection;
+  const { repick, wroteKeys, setSelecting } = selection;
   const before = useCallback(
     (keys: string[]) => {
       setSelecting(false);
@@ -66,7 +94,7 @@ function useAccountWrites(
     },
     [setSelecting, beforeDelete],
   );
-  return useWrites(repick, before);
+  return useWrites(repick, before, wroteKeys);
 }
 
 /** The folded cards. Choosing a provider unfolds its card once. */
@@ -131,9 +159,16 @@ function useFocusAfterDelete(fallback: () => void) {
   }, []);
 }
 
-/** The key groups, and the writes their rows and details start. */
-function useGroups(beforeDelete: (ids: string[]) => void) {
-  const keys = useKeyEntries();
+/**
+ * The key groups, and the writes their rows and details start; `onWritten` hears of those that one
+ * of these writes changed, with the revision it stored.
+ */
+function useGroups(
+  now: number,
+  beforeDelete: (ids: string[]) => void,
+  onWritten: (ids: string[], revision: number) => void,
+) {
+  const keys = useKeyEntries(now);
   const action = useAction("providers");
   const writes = useGroupWrites(
     action,
@@ -143,6 +178,7 @@ function useGroups(beforeDelete: (ids: string[]) => void) {
       const entry = keys.entries?.find((e) => e.family === family && e.group["@id"] === id);
       if (entry) beforeDelete([entryId(entry)]);
     },
+    (family, id, revision) => onWritten([`${family}:${id}`], revision),
   );
   return { keys, entries: keys.entries ?? [], writes, isBusy: action.busy };
 }
@@ -238,9 +274,10 @@ export function useAccountsPage(fallback: () => void) {
   const now = useNow(!!openId);
   const { credentials, quota, rows } = useAccountRows(now);
   const focusAfterDelete = useFocusAfterDelete(fallback);
-  const groups = useGroups(focusAfterDelete);
+  const keyPicks = useKeyPicks();
+  const groups = useGroups(now, focusAfterDelete, keyPicks.wrote);
   const { entries } = groups;
-  const selection = useSelection(rows);
+  const selection = useSelection(rows, groups, keyPicks);
   const { writes, dialog } = useAccountWrites(selection, focusAfterDelete);
   const [folded, setFolded] = useFolded(params.provider ?? "");
   const { all, view } = useItems(rows, entries, params);
@@ -277,21 +314,22 @@ export function useAccountsPage(fallback: () => void) {
     !isLoading && Object.values(view).some(Boolean)
       ? listed.reduce((sum, c) => sum + c.items.length, 0)
       : undefined;
-  // The accounts on screen: not those of a folded card or past a card's cut.
+  // The rows on screen: not those of a folded card or past a card's cut.
   const shown = listed
     .filter((c) => !folded.has(c.card.id))
-    .flatMap((c) => c.drawn.flatMap((i) => (i.row ? [i.row] : [])));
+    .flatMap((c) => c.drawn.map((i) => i.id));
   // It may run once an answer is in, so it keeps the filters that the address holds by then.
   const close = () => {
     location.hash = accountsHref({ ...parseHash(location.hash).params, open: "" });
   };
   // A poll may take the rows before the write's answer comes, so this knows the deleted accounts by
-  // the rows of the render it was made in.
+  // the rows of the render it was made in. A key group is named by its id.
   const onDeleted = (keys: string[]) => {
     selection.setSelected((s) => new Set([...s].filter((k) => !keys.includes(k))));
     // The answer may come once another page or row is open: that one stays.
     const at = parseHash(location.hash);
-    const isGone = rows.some((r) => r.id === at.params.open && keys.includes(r.key));
+    const { open = "" } = at.params;
+    const isGone = keys.includes(open) || rows.some((r) => r.id === open && keys.includes(r.key));
     if (at.route.id === "accounts" && isGone) close();
   };
   return {

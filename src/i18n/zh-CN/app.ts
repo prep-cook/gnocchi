@@ -17,6 +17,10 @@ export default {
     "app.signIn.helpTitle": "管理密钥在哪里？",
     "app.signIn.connect": "登录",
     "app.signIn.connecting": "正在登录…",
+    "app.signIn.or": "或",
+    "app.signIn.passkey": "使用通行密钥登录",
+    "app.signIn.passkeyRefused": "这里不接受此通行密钥，请改用管理密钥登录。",
+    "app.signIn.passkeyFailed": "无法使用通行密钥登录，请重试或改用管理密钥。",
     "app.signIn.remember": "在这台设备上记住我",
     "app.signIn.rememberDays": "30 天内不用再输入。",
     "app.signIn.apiOff":

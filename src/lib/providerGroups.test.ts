@@ -12,6 +12,7 @@ import {
   keyTraffic,
   showOf,
   storedGroups,
+  waitsOf,
   type Entry,
 } from "./providerGroups.ts";
 
@@ -35,9 +36,16 @@ test("the usage report's provider names lead back to the family of their keys", 
 });
 
 const usage: ApiKeyUsage = {
-  claude: { "auth-a": { success: 1, failed: 0, recent_requests: [bucket(2, 1), bucket(0, 0)] } },
+  claude: {
+    "auth-a": {
+      success: 1,
+      failed: 0,
+      cooldowns: [],
+      recent_requests: [bucket(2, 1), bucket(0, 0)],
+    },
+  },
   openrouter: {
-    "auth-b": { success: 5, failed: 0, recent_requests: [bucket(9, 0)] },
+    "auth-b": { success: 5, failed: 0, cooldowns: [], recent_requests: [bucket(9, 0)] },
   },
 };
 
@@ -96,7 +104,7 @@ test("keyTraffic uses auth_index with masked keys, under the family or compatibi
 test("keyTraffic reads Interactions keys under the server's provider name", () => {
   const reported: ApiKeyUsage = {
     "gemini-interactions": {
-      "auth-i": { success: 2, failed: 0, recent_requests: [bucket(2, 0)] },
+      "auth-i": { success: 2, failed: 0, cooldowns: [], recent_requests: [bucket(2, 0)] },
     },
   };
   assert.deepEqual(keyTraffic(reported, "interactions", {}, { auth_index: "auth-i" })?.total, [2]);
@@ -178,6 +186,23 @@ test("a group that cannot serve does not say that it serves", () => {
   assert.equal(showOf(entry("claude", {}, traffic(2, 2))), "failing");
 });
 
+test("a group is all failing only where no key of it waits", () => {
+  const one = entry("claude", {}, traffic(2, 2), null);
+  one.keys[1].wait = { provider: "claude", authIndex: "b", until: 1, models: [] };
+  assert.equal(showOf(one), "cooling");
+});
+
+test("a key that is switched off does not count as one that serves", () => {
+  const one = entry("claude", {}, traffic(2, 2), null, null);
+  one.keys[2].key["excluded-models"] = ["*"];
+  one.keys[1].wait = { provider: "claude", authIndex: "b", until: 1, models: [] };
+  assert.equal(showOf(one), "cooling");
+  one.keys.splice(1, 1);
+  assert.equal(showOf(one), "failing");
+  one.keys.shift();
+  assert.equal(showOf(one), "disabled");
+});
+
 test("countKeys counts keys that can serve and keys that are failing", () => {
   const off = entry("claude", {}, null);
   off.keys[0].key["excluded-models"] = ["*"];
@@ -217,8 +242,62 @@ test("without a usage report a group set up to serve is unknown, never serving",
   assert.deepEqual(countKeys(unread.slice(1)), { total: 2, ready: 0, failing: 0 });
   const recent_requests = [{ time: "", success: 0, failed: 2 }];
   // A report kept from before a failed read counts, and so does one without this group's keys.
-  const kept = listed({ claude: { bad: { success: 0, failed: 2, recent_requests } } });
+  const kept = listed({
+    claude: { bad: { success: 0, failed: 2, cooldowns: [], recent_requests } },
+  });
   assert.deepEqual(kept.map(showOf), ["someFailing", "noKeys", "disabled", "noModels"]);
   assert.deepEqual(countKeys(kept), { total: 4, ready: 1, failing: 1 });
   assert.equal(showOf(listed({})[0]), "ready");
+});
+
+const cooling = (scope: "credential" | "model", minute: number, model?: string) => ({
+  scope,
+  model_key: model,
+  reason: "quota" as const,
+  retry_at: new Date(minute * 60_000).toISOString(),
+  remaining_seconds: 60,
+});
+
+/** A Claude group of two keys, the report naming what holds each back. */
+const cooled = (...held: ReturnType<typeof cooling>[][]) => cooledAt(0, ...held);
+
+function cooledAt(now: number, ...held: ReturnType<typeof cooling>[][]) {
+  const report = (cooldowns: ReturnType<typeof cooling>[]) => ({
+    success: 0,
+    failed: 0,
+    recent_requests: [],
+    cooldowns,
+  });
+  const keys = [{ auth_index: "k0" }, { auth_index: "k1" }];
+  const claude = Object.fromEntries(keys.map((k, i) => [k.auth_index, report(held[i] ?? [])]));
+  const config = { "api-keys": { claude: [{ "@id": "team", keys }] } };
+  // The clock stands before every wait above ends.
+  return entriesOf(config, { claude }, String, now)[0][1][0];
+}
+
+test("a key waits until it is back as a whole, and a model on it for itself", () => {
+  assert.deepEqual(waitsOf(cooled()), []);
+  const [wait] = waitsOf(cooled([cooling("credential", 9), cooling("model", 2, "m")]));
+  assert.equal(wait.provider, "claude");
+  assert.equal(wait.authIndex, "k0");
+  assert.equal(wait.until, 9 * 60_000);
+  assert.deepEqual(wait.models, [{ model: "m", until: 2 * 60_000 }]);
+  assert.equal(waitsOf(cooled([cooling("model", 2, "m")]))[0].until, undefined);
+});
+
+test("a group cools once every key waits, and until then serves", () => {
+  const whole = [cooling("credential", 9)];
+  assert.equal(showOf(cooled(whole, whole)), "cooling");
+  assert.equal(showOf(cooled(whole)), "ready");
+  assert.equal(showOf(cooled([cooling("model", 2, "m")])), "ready");
+  assert.deepEqual(countKeys([cooled(whole)]), { total: 2, ready: 1, failing: 0 });
+});
+
+test("a wait that is over by the page's clock is none, though the report still lists it", () => {
+  const held = [cooling("credential", 9), cooling("model", 2, "m")];
+  const [modelOver] = waitsOf(cooledAt(2 * 60_000, held));
+  assert.deepEqual([modelOver.until, modelOver.models], [9 * 60_000, []]);
+  assert.deepEqual(waitsOf(cooledAt(9 * 60_000, held)), []);
+  const whole = [cooling("credential", 9)];
+  assert.equal(showOf(cooledAt(9 * 60_000, whole, whole)), "ready");
 });

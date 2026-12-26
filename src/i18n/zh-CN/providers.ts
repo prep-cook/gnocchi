@@ -28,6 +28,7 @@ export default {
     "providers.panel.otherKeys": "显示其余 {count, number} 个",
     "providers.panel.viewRequests": "查看请求",
     "providers.status.disabled": "已停用",
+    "providers.status.keysCooling": "可用 · {count, number} 个密钥冷却中",
     "providers.status.failing": "全部密钥失败",
     "providers.status.noKeys": "没有密钥",
     "providers.status.serving": "可用",

@@ -111,6 +111,20 @@ test("server errors keep status and message; 401 signs out", async () => {
   assert.equal(server.sent.at(-1)!.url.pathname, "/proxy/admin/v0/logs/errors/a%20b");
 });
 
+test("a 401 to a key typed again or to a passkey does not end the session", async () => {
+  signIn();
+  const before = rejected;
+  const refuse = (code: string) => {
+    server.answer = () => Response.json({ errors: [{ code }] }, { status: 401 });
+  };
+  refuse("unauthorized");
+  await assert.rejects(request(routes.startPasskey, { body: { label: "a" }, key: "typed" }));
+  assert.equal(server.sent.at(-1)!.headers.Authorization, "Bearer typed");
+  refuse("passkey_refused");
+  await assert.rejects(request(routes.finishPasskey, { body: {} }));
+  assert.equal(rejected, before);
+});
+
 test("an empty 404, 501 or 405 marks the route not implemented until the next sign-in", async () => {
   signIn();
   server.answer = () => Response.json({ errors: [{ code: "not_found" }] }, { status: 404 });

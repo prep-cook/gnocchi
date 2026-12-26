@@ -27,10 +27,9 @@ export function panelOf(page: AccountsState, forCards: CardsPage) {
     content: (
       <KeyDetails
         key={page.openId}
-        entry={openEntry}
-        isBusy={groups.isBusy}
+        {...forCards.propsOfGroup(openEntry)}
+        now={page.now}
         isToggling={groups.writes.toggling === openEntry.group["@id"]}
-        press={groups.writes.press}
         onClose={close}
       />
     ),
