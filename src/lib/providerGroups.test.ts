@@ -192,6 +192,17 @@ test("a group is all failing only where no key of it waits", () => {
   assert.equal(showOf(one), "cooling");
 });
 
+test("a key that is switched off does not count as one that serves", () => {
+  const one = entry("claude", {}, traffic(2, 2), null, null);
+  one.keys[2].key["excluded-models"] = ["*"];
+  one.keys[1].wait = { provider: "claude", authIndex: "b", until: 1, models: [] };
+  assert.equal(showOf(one), "cooling");
+  one.keys.splice(1, 1);
+  assert.equal(showOf(one), "failing");
+  one.keys.shift();
+  assert.equal(showOf(one), "disabled");
+});
+
 test("countKeys counts keys that can serve and keys that are failing", () => {
   const off = entry("claude", {}, null);
   off.keys[0].key["excluded-models"] = ["*"];

@@ -229,14 +229,20 @@ export type Show = (typeof shows)[number];
 /** Whether the whole key waits, not only some of its models. */
 const isHeld = ({ wait }: Entry["keys"][number]) => wait?.until !== undefined;
 
+/** Whether the key itself is switched off: it excludes every model. */
+const isOff = ({ key }: Entry["keys"][number]) => {
+  const own = key["excluded-models"];
+  return Array.isArray(own) && own.includes("*");
+};
+
 /** What holds back each key of the group that waits, as a whole or by some of its models. */
 export const waitsOf = (entry: Pick<Entry, "keys">): KeyWait[] =>
   entry.keys.flatMap(({ wait }) => (wait ? [wait] : []));
 
 /**
- * Switched off, holding no key or no model, unknown while no usage report has been read. Where
- * no key serves now: cooling down if one waits, else failing. Else some failing, every one with a
- * failed request but none failing, or serving. Only an
+ * Switched off as a whole or key by key, holding no key or no model, unknown while no usage report
+ * has been read. Of the keys that are on, where none serves now: cooling down if one waits, else
+ * failing. Else some failing, every one with a failed request but none failing, or serving. Only an
  * OpenAI-compatible group needs a model list: the other families serve their provider's catalog
  * without one.
  */
@@ -245,11 +251,13 @@ export function showOf(entry: Pick<Entry, "family" | "group" | "keys" | "isRepor
   if (!entry.keys.length) return "noKeys";
   if (entry.family === "openai-compatibility" && !entry.group.models?.some((m) => m.name))
     return "noModels";
+  const on = entry.keys.filter((k) => !isOff(k));
+  if (!on.length) return "disabled";
   if (!entry.isReported) return "unknown";
-  const free = entry.keys.filter((k) => !isHeld(k));
+  const free = on.filter((k) => !isHeld(k));
   const failing = free.filter((k) => isFailing(k.traffic)).length;
   // None serves now; the first of those that wait is the next that will.
-  if (failing === free.length) return free.length === entry.keys.length ? "failing" : "cooling";
+  if (failing === free.length) return free.length === on.length ? "failing" : "cooling";
   if (failing) return "someFailing";
   return allReportErrors(free) ? "errors" : "ready";
 }
@@ -266,11 +274,9 @@ export function countKeys(entries: Entry[]) {
     counts.total += entry.keys.length;
     if (show === "disabled" || show === "noModels") continue;
     for (const item of entry.keys) {
-      const { key, traffic } = item;
-      const own = key["excluded-models"];
-      if ((Array.isArray(own) && own.includes("*")) || isHeld(item)) continue;
+      if (isOff(item) || isHeld(item)) continue;
       if (show === "unknown") counts.ready = null;
-      else if (isFailing(traffic)) counts.failing++;
+      else if (isFailing(item.traffic)) counts.failing++;
       else if (counts.ready !== null) counts.ready++;
     }
   }

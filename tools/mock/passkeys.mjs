@@ -62,7 +62,7 @@ function createAttempts({ ok, refuse, obj }) {
     const { ceremony_id, credential } = obj(ctx) ?? {};
     const attempt = open.get(ceremony_id);
     open.delete(ceremony_id);
-    if (attempt?.kind !== kind || attempt.ends < Date.now() || !credential?.id) return null;
+    if (attempt?.kind !== kind || attempt.ends <= Date.now() || !credential?.id) return null;
     return { ...attempt, credential: credential.id };
   };
   return { start, finish, endAll: () => open.clear() };

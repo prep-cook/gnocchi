@@ -109,6 +109,12 @@ export const rowFlows = Object.fromEntries(
           const box = await page.locator("[role=main]").getByText(text).first().boundingBox();
           assert.ok(box.height < 30, `"${text}" wraps at ${width} px`);
         }
+        if (width === 1440)
+          for (const text of ["Copy", "Set up a tool"]) {
+            const word = page.locator("[role=main] tbody").getByText(text, { exact: true }).first();
+            const isCut = await word.evaluate((e) => e.scrollWidth > e.clientWidth);
+            assert.ok(!isCut, `"${text}" is cut`);
+          }
       }
       assert.deepEqual(found, []);
     },

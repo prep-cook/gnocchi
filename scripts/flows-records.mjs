@@ -252,6 +252,14 @@ export const recordFlows = {
         cut = await cutLines();
       }
       assert.deepEqual(cut, [], `cut at ${width} px`);
+      // Two tiles in a row beside the rail and one on a phone, each with its bars beside its figures.
+      const tiles = page.locator(".astryx-clickable-card");
+      const at = await Promise.all([0, 1, 2].map((i) => tiles.nth(i).boundingBox()));
+      const rows = at.map(({ y }) => Math.round(y - at[0].y) > 0);
+      assert.deepEqual(rows, [false, width !== 1440, true], `tiles in a row at ${width} px`);
+      const chart = await tile.locator(".recharts-surface").first().boundingBox();
+      const line = await lines.first().boundingBox();
+      assert.ok(chart.x >= line.x + line.width, `the bars stand beside the figures at ${width} px`);
     }
 
     // A click on the bars is a click on the tile.

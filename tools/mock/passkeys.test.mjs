@@ -118,7 +118,7 @@ test("an address has eight attempts under way, and one that ran out no longer co
   assert.deepEqual([ninth.status, ninth.code], [429, "rate_limited"]);
   assert.deepEqual(ninth.headers, { "Retry-After": "240" });
   assert.equal(start("two").status, 200);
-  t.mock.timers.tick(240_001);
+  t.mock.timers.tick(240_000);
   assert.equal(start("one").status, 200);
 });
 
