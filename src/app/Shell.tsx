@@ -1,7 +1,7 @@
 // The app frame, from the Astryx page template shell-side-nav: AppShell with one collapsible,
 // resizable SideNav: its heading on top, Search, the pages of routes.ts in their sections, Settings
-// and Sign out in the footer, and language and colour mode in the footer icon row beside the
-// collapse button. On phones AppShell turns the nav into its drawer behind its own bar. There is no
+// and Sign out in the footer, and language, colour mode and GitHub in the footer icon row beside
+// the collapse button. On phones AppShell turns the nav into its drawer behind its own bar. There is no
 // top bar.
 
 import { lazy, Suspense, useEffect, useState } from "react";
@@ -10,6 +10,7 @@ import { Badge } from "@astryxdesign/core/Badge";
 import { Center } from "@astryxdesign/core/Center";
 import { useMediaQuery } from "@astryxdesign/core/hooks";
 import { Icon } from "@astryxdesign/core/Icon";
+import { IconButton } from "@astryxdesign/core/IconButton";
 import { Kbd } from "@astryxdesign/core/Kbd";
 import {
   SideNav,
@@ -21,8 +22,10 @@ import {
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { ConfirmDialog } from "../components/ConfirmDialog.tsx";
 import { icons } from "../components/icons.ts";
+import { githubIcon } from "../components/ProviderIcon.tsx";
 import { useAttentionCount } from "./useAttention.ts";
 import { t } from "../lib/i18n.ts";
+import { dashboardUrl } from "../lib/repository.ts";
 import { layout } from "../themes/site/layout.ts";
 import { BrandIcon } from "./Brand.tsx";
 import { GoToPage } from "./GoToPage.tsx";
@@ -114,13 +117,23 @@ function SearchItem({ onSearch }: { onSearch: () => void }) {
   );
 }
 
-/** The language and the colour mode: as tall as the menu button beside them in the phone's bar. */
+/** Language, colour mode and the project: as tall as the menu button beside them in the phone's bar. */
 function FooterIcons() {
   const size = useAppShellMobile().isMobile ? "md" : "sm";
   return (
     <>
       <LanguageMenu size={size} alignment="start" />
       <ColorModeToggle size={size} />
+      <IconButton
+        label={t("app.nav.github")}
+        tooltip={t("app.nav.github")}
+        variant="ghost"
+        size={size}
+        icon={<Icon icon={githubIcon} size={size} />}
+        href={dashboardUrl}
+        target="_blank"
+        rel="noreferrer"
+      />
     </>
   );
 }

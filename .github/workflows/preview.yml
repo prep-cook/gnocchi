@@ -1,9 +1,9 @@
 # Each pull request gets a page with made-up data at https://<owner>.github.io/<repo>/pr-<number>/,
-# removed when it closes, and master has one at demo/. The pages are folders on the branch gh-pages,
-# which keeps one commit so that old previews do not pile up in the repository. The build job runs the
-# packages and scripts of the pull request and can only read; the publish job, which can write, runs
-# none of them. Only branches of this repository get a page: the token of a fork or of Dependabot
-# cannot write.
+# removed when it closes, and master has one at demo/, where every other address leads. The pages are
+# folders on the branch gh-pages, which keeps one commit so that old previews do not pile up in the
+# repository. The build job runs the packages and scripts of the pull request and can only read; the
+# publish job, which can write, runs none of them. Only branches of this repository get a page: the
+# token of a fork or of Dependabot cannot write.
 name: preview
 
 on:
@@ -101,6 +101,11 @@ jobs:
               cp -r demo "site/$FOLDER"
               echo "$HEAD_SHA" > "site/$FOLDER/commit.txt"
             fi
+            # The page of a closed pull request, and the root, lead to the demo, at the same place.
+            demo="/${GITHUB_REPOSITORY#*/}/demo/"
+            printf '%s\n' '<!doctype html>' '<title>gnocchi</title>' \
+              "<script>location.replace('$demo' + location.hash)</script>" \
+              "<noscript><a href=\"$demo\">gnocchi demo</a></noscript>" | tee site/404.html > site/index.html
             git -C site add --all --force
             new=$(git -C site commit-tree -m "Pull request previews" "$(git -C site write-tree)")
             if git -C site diff --cached --quiet || git -C site push --quiet --force-with-lease="gh-pages:$old" origin "$new:refs/heads/gh-pages"; then

@@ -63,6 +63,7 @@ export default {
     "app.nav.usage": "Usage",
     "app.nav.logs": "Logs",
     "app.nav.signOut": "Sign out",
+    "app.nav.github": "gnocchi on GitHub",
     "app.connection.lost": "Connection lost",
     "app.theme.toLight": "Switch to light mode",
     "app.theme.toDark": "Switch to dark mode",
