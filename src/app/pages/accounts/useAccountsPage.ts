@@ -183,6 +183,16 @@ function useGroups(
   return { keys, entries: keys.entries ?? [], writes, isBusy: action.busy };
 }
 
+const rowLink = (open: string) =>
+  document.querySelector<HTMLElement>(`a[data-open="${CSS.escape(open)}"]`);
+
+/** Beside the details the rows are taller, which can push the open one out of the window. */
+export function useOpenInView(openId: string, isCompact: boolean) {
+  useEffect(() => {
+    if (openId) rowLink(openId)?.closest("tr")?.scrollIntoView({ block: "nearest" });
+  }, [openId, isCompact]);
+}
+
 /** When the details close and take focus with them, focus goes back to the row's link. */
 function useFocusBack(openId: string) {
   const was = useRef(openId);
@@ -193,7 +203,7 @@ function useFocusBack(openId: string) {
     requestAnimationFrame(() => {
       // Only focus that the closing details dropped; a move made on purpose stays.
       if (document.activeElement && document.activeElement !== document.body) return;
-      document.querySelector<HTMLElement>(`a[data-open="${CSS.escape(closed)}"]`)?.focus();
+      rowLink(closed)?.focus();
     });
   }, [openId]);
 }
