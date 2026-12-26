@@ -203,19 +203,19 @@ export const recordFlows = {
     });
     const claude = page.getByRole("link", { name: /^Claude, .*60 requests, 20 failed/ });
     const tile = page.locator(".astryx-clickable-card").filter({ has: claude });
-    for (const figure of ["60 requests", "20 failed"])
-      await tile.getByText(figure, { exact: true }).waitFor();
+    for (const figure of ["60", "20 · 33.3%", "12"])
+      await tile.getByText(figure, { exact: true }).first().waitFor();
 
     const bars = tile.locator(".recharts-surface");
     await bars.hover();
     await tile.getByText(/^\d\d:\d\d-\d\d:\d\d$/).waitFor();
-    await tile.getByText("Requests 3", { exact: true }).waitFor();
-    await tile.getByText("Failed 1", { exact: true }).waitFor();
-    // The served part and the failed part of the bars.
-    assert.equal(await tile.locator(".recharts-bar").count(), 2);
+    await tile.getByText("Requests 12", { exact: true }).waitFor();
+    await tile.getByText("Failed 4", { exact: true }).waitFor();
+    // The served part, the failed part and the numbers of the bars.
+    assert.equal(await tile.locator(".recharts-bar").count(), 3);
 
     // The line on what comes back is whole at each width.
-    const lines = page.locator(".astryx-clickable-card").getByText(/^1 more usable in |^Quota resets in /);
+    const lines = page.locator(".astryx-clickable-card").getByText(/^1 more usable$|^Quota resets$/);
     for (const width of [1440, 1024, 390]) {
       await page.setViewportSize({ width, height: 900 });
       await page.waitForTimeout(150);
@@ -249,7 +249,8 @@ export const recordFlows = {
     const main = page.getByRole("main");
     await main.locator(".recharts-surface").first().waitFor();
     const tile = main.locator(".astryx-clickable-card").filter({ has: kimi });
-    await tile.getByText("0 requests", { exact: true }).waitFor();
+    // Requests and failures.
+    await tile.getByText("0", { exact: true }).nth(1).waitFor();
     assert.equal(await tile.locator(".recharts-surface").count(), 0);
     assert.equal(await main.locator(".recharts-wrapper [tabindex='0']").count(), 0);
   },

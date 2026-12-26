@@ -5,7 +5,16 @@
  * and must not replay.
  */
 import type { ReactNode } from "react";
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  LabelList,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
 import { Card } from "@astryxdesign/core/Card";
 import { useMediaQuery } from "@astryxdesign/core/hooks";
 import { VStack } from "@astryxdesign/core/Layout";
@@ -20,6 +29,12 @@ const { margin, radius, tick, grid, cursor, minTickGap } = chartGeometry;
 const axis = { tick, axisLine: false, tickLine: false } as const;
 
 const count = (n: number) => new Intl.NumberFormat(currentLocale()).format(n);
+
+/** A number in the room over a narrow bar: 1.2K. */
+const short = (n: number) =>
+  new Intl.NumberFormat(currentLocale(), { notation: "compact", maximumFractionDigits: 1 }).format(
+    n,
+  );
 
 // The band behind the bar under the pointer.
 const hover = { isAnimationActive: false, cursor: { fill: cursor } } as const;
@@ -88,7 +103,7 @@ export function TrafficPlot({
 
 type SparkBar = { time: string; total: number; failed: number; served: number };
 
-/** The requests of one source as bars alone, without axes or grid; the failed part on each bar. */
+/** The requests of one source as bars without axes or grid: each its number, and its failed part. */
 export function SparkPlot({ traffic, height }: { traffic: Traffic; height: number }) {
   // A finger's tap opens the card the bars are in, so only a pointer gets the tooltip.
   const isTouch = useMediaQuery(layout.touch);
@@ -100,11 +115,7 @@ export function SparkPlot({ traffic, height }: { traffic: Traffic; height: numbe
   return (
     <ResponsiveContainer width="100%" height={height}>
       {/* No tab stop: the bars are part of the card's one link. */}
-      <BarChart
-        data={bars}
-        margin={{ top: 0, right: 0, left: 0, bottom: 0 }}
-        accessibilityLayer={false}
-      >
+      <BarChart data={bars} margin={chartGeometry.sparkMargin} accessibilityLayer={false}>
         {!isTouch && (
           <Tooltip
             {...hover}
@@ -127,6 +138,12 @@ export function SparkPlot({ traffic, height }: { traffic: Traffic; height: numbe
         )}
         <Bar dataKey="served" stackId="bucket" fill={series.total} isAnimationActive={false} />
         <Bar dataKey="failed" stackId="bucket" fill={series.failed} isAnimationActive={false} />
+        {/* The numbers hang on a clear bar over the stack: recharts labels no part that is 0. */}
+        <XAxis dataKey="time" hide />
+        <XAxis xAxisId="numbers" dataKey="time" hide />
+        <Bar dataKey="total" xAxisId="numbers" fill="transparent" isAnimationActive={false}>
+          <LabelList dataKey="total" position="top" formatter={(n) => short(Number(n))} {...tick} />
+        </Bar>
       </BarChart>
     </ResponsiveContainer>
   );

@@ -6,7 +6,6 @@ import { ClickableCard } from "@astryxdesign/core/ClickableCard";
 import { Grid } from "@astryxdesign/core/Grid";
 import { Icon } from "@astryxdesign/core/Icon";
 import { HStack, StackItem, VStack } from "@astryxdesign/core/Layout";
-import { ProgressBar } from "@astryxdesign/core/ProgressBar";
 import { Heading, Text } from "@astryxdesign/core/Text";
 import { colorVars } from "@astryxdesign/core/theme/tokens.stylex";
 import { Spark } from "../../../components/charts/index.ts";
@@ -16,13 +15,15 @@ import { providerIcon } from "../../../components/ProviderIcon.tsx";
 import { accountsHref } from "../../../lib/accountRows.ts";
 import { t } from "../../../lib/i18n.ts";
 import { roughSpan } from "../../../lib/time.ts";
-import { barVariant } from "../../../lib/triage.ts";
 import { layout } from "../../../themes/site/layout.ts";
 import { roles } from "../../../themes/site/roles.ts";
 import type { Provider, Requests } from "./facts.ts";
 import { Section } from "./Section.tsx";
 
-const styles = stylex.create({ failed: { color: colorVars["--color-text-error"] } });
+const styles = stylex.create({
+  value: { flexShrink: 0 },
+  failed: { color: colorVars["--color-text-error"] },
+});
 
 const periodOf = ({ minutes }: Requests) => t("accounts.panel.recent", { minutes });
 
@@ -52,57 +53,45 @@ function nameOf(p: Provider, next: string | null) {
   });
 }
 
-function QuotaLine({ provider: { left } }: { provider: Provider }) {
-  if (left === null) return <Text color="secondary">—</Text>;
-  return (
-    <HStack gap={2} vAlign="center" wrap="nowrap">
-      <StackItem size="fill">
-        <ProgressBar
-          label={t("overview.providers.quota")}
-          isLabelHidden
-          value={left}
-          max={100}
-          variant={barVariant(100 - left)}
-        />
-      </StackItem>
-      <Text type="supporting" hasTabularNumbers>
-        {t("accounts.table.percent", { left })}
-      </Text>
-    </HStack>
-  );
+type Figure = { name: ReactNode; value: ReactNode; isBad?: boolean };
+
+/** What each line says: its name first, its value at the end, the same lines on every tile. */
+function figuresOf(p: Provider, now: number): Figure[] {
+  const { ready, total, left, next, requests } = p;
+  return [
+    { name: t("overview.tile.usable"), value: `${ready ?? "—"} / ${total}` },
+    {
+      name: t("accounts.columns.left"),
+      value: left === null ? "—" : t("accounts.table.percent", { left }),
+    },
+    {
+      name: next?.isRecovery ? t("overview.tile.backName") : t("overview.tile.resetName"),
+      value: next ? t("overview.tile.in", { time: roughSpan(next.at - now) }) : "—",
+    },
+    {
+      name: t("usage.traffic.requests"),
+      value: requests ? t("overview.tile.count", { count: requests.total }) : "—",
+    },
+    {
+      name: t("usage.traffic.failed"),
+      value: requests ? failedOf(requests) : "—",
+      isBad: !!requests?.failed,
+    },
+  ];
 }
 
-/** The period's failures, on their own line so that every tile has as many lines. */
-function Failed({ requests }: { requests: Requests | null }) {
-  const count = requests?.failed;
-  return (
-    <Text
-      type="supporting"
-      color="secondary"
-      maxLines={1}
-      hasTabularNumbers
-      xstyle={count ? styles.failed : undefined}
-    >
-      {count === undefined ? "\u00a0" : t("overview.tile.failed", { count })}
-    </Text>
-  );
-}
+/** The failures, and where there are any their share of the requests. */
+const failedOf = ({ failed, total }: Requests) =>
+  failed
+    ? t("overview.tile.failedShare", { failed, share: failed / total })
+    : t("overview.tile.count", { count: failed });
 
 /** The tile's parts, so that the one on its way has the same ones. */
-function TileBody(props: {
-  icon: ReactNode;
-  name: ReactNode;
-  count: ReactNode;
-  quota: ReactNode;
-  next: ReactNode;
-  requests: ReactNode;
-  failed: ReactNode;
-  bars: ReactNode;
-}) {
+function TileBody(props: { icon: ReactNode; name: ReactNode; figures: Figure[]; bars: ReactNode }) {
   return (
     // The bars stand on the tile's foot, level across a row where a name wraps.
-    <VStack gap={2} height="100%" vAlign="between">
-      <VStack gap={2}>
+    <VStack gap={3} height="100%" vAlign="between">
+      <VStack gap={3}>
         <HStack gap={2} vAlign="center">
           {props.icon}
           <StackItem size="fill">
@@ -111,30 +100,28 @@ function TileBody(props: {
             </Heading>
           </StackItem>
         </HStack>
-        <Heading level={2} accessibilityLevel={4}>
-          {props.count}
-        </Heading>
-        {props.quota}
-        <Text type="supporting" color="secondary" maxLines={1}>
-          {props.next}
-        </Text>
+        <VStack gap={1}>
+          {props.figures.map(({ name, value, isBad }, i) => (
+            <HStack key={i} gap={2} hAlign="between" vAlign="center" wrap="nowrap">
+              <Text type="supporting" color="secondary" maxLines={1}>
+                {name}
+              </Text>
+              <Text type="label" hasTabularNumbers xstyle={[styles.value, isBad && styles.failed]}>
+                {value}
+              </Text>
+            </HStack>
+          ))}
+        </VStack>
       </VStack>
-      <VStack gap={1}>
-        <Text type="supporting" maxLines={1} hasTabularNumbers>
-          {props.requests}
-        </Text>
-        {props.failed}
-        {props.bars}
-      </VStack>
+      {props.bars}
     </VStack>
   );
 }
 
 function Tile({ provider: p, now }: { provider: Provider; now: number }) {
-  const next = nextLine(p, now);
   return (
     <ClickableCard
-      label={nameOf(p, next)}
+      label={nameOf(p, nextLine(p, now))}
       href={accountsHref({ provider: p.id })}
       padding={roles.card.padding}
       height="100%"
@@ -142,16 +129,21 @@ function Tile({ provider: p, now }: { provider: Provider; now: number }) {
       <TileBody
         icon={<Icon icon={providerIcon(p.id)} size="sm" color="secondary" />}
         name={p.name}
-        count={`${p.ready ?? "—"} / ${p.total}`}
-        quota={<QuotaLine provider={p} />}
-        next={next ?? "\u00a0"}
-        requests={p.requests ? t("overview.tile.requests", { count: p.requests.total }) : "—"}
-        failed={<Failed requests={p.requests} />}
+        figures={figuresOf(p, now)}
         bars={<Spark traffic={p.requests?.buckets ?? null} />}
       />
     </ClickableCard>
   );
 }
+
+/** The names of a tile's lines; what the third counts down to is not known yet. */
+const loadingNames = () => [
+  t("overview.tile.usable"),
+  t("accounts.columns.left"),
+  t("overview.tile.resetName"),
+  t("usage.traffic.requests"),
+  t("usage.traffic.failed"),
+];
 
 function LoadingTile({ index }: { index: number }) {
   return (
@@ -159,20 +151,18 @@ function LoadingTile({ index }: { index: number }) {
       <TileBody
         icon={<Bone width={layout.smallIcon} height={layout.smallIcon} radius={2} />}
         name={<BoneLine index={index} />}
-        count={<BoneLine index={index} />}
-        quota={
-          <Text type="supporting">
-            <BoneLine width="100%" index={index} />
-          </Text>
+        figures={loadingNames().map((name) => ({ name, value: <BoneLine index={index} /> }))}
+        bars={
+          <VStack gap={1}>
+            <Text type="supporting">
+              <BoneLine index={index} />
+            </Text>
+            <Bone width="100%" height={layout.spark.height} radius={1} index={index} />
+            <Text type="supporting">
+              <BoneLine width="100%" index={index} />
+            </Text>
+          </VStack>
         }
-        next={<BoneLine index={index} />}
-        requests={<BoneLine index={index} />}
-        failed={
-          <Text type="supporting">
-            <BoneLine index={index} />
-          </Text>
-        }
-        bars={<Bone width="100%" height={layout.spark.height} radius={1} index={index} />}
       />
     </Card>
   );

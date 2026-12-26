@@ -5,6 +5,7 @@ import type { ApiKeyUsage } from "./api/observability.ts";
 import { sum, type Buckets } from "./credentials.ts";
 
 const BUCKET_MS = 600_000;
+export const bucketMinutes = BUCKET_MS / 60_000;
 
 /** One read's answer: when it was received, and the request history of each source in it. */
 type Report = { at: number; histories: RequestBucket[][] };
@@ -74,6 +75,20 @@ export function totalTraffic(reports: Report[], axis = axisOf(reports)): Traffic
  */
 export const periodMinutes = (traffic: Traffic | null | undefined) =>
   ((traffic?.times.length ?? 0) * BUCKET_MS) / 60_000;
+
+/** `size` buckets made one, counted back from the last, so only the first may cover less. */
+export function merged({ times, total, failed }: Traffic, size: number): Traffic {
+  const ends = times.map((_, i) => i + 1).filter((end) => (times.length - end) % size === 0);
+  const part = <T>(list: T[], end: number) => list.slice(Math.max(0, end - size), end);
+  return {
+    times: ends.map((end) => {
+      const spans = part(times, end);
+      return `${spans[0].split("-")[0]}-${spans.at(-1)!.split("-")[1]}`;
+    }),
+    total: ends.map((end) => sum(part(total, end))),
+    failed: ends.map((end) => sum(part(failed, end))),
+  };
+}
 
 /** Requests, failures and the failed share in the buckets; a null share without requests. */
 export function failures(b: Buckets) {

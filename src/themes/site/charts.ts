@@ -13,6 +13,8 @@ export const logoColor = "var(--color-data-categorical-orange)";
 // Recharts takes numbers as px. The grid lines end where the cards above end.
 export const chartGeometry = {
   margin: { top: 12, right: 0, left: 0, bottom: 4 },
+  // Room over the tallest bar for its number.
+  sparkMargin: { top: 18, right: 0, left: 0, bottom: 0 },
   radius: [4, 4, 0, 0] as [number, number, number, number],
   axisWidth: 40,
   barGap: "30%",
