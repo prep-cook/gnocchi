@@ -138,7 +138,6 @@ export default function AccountsPage() {
     isNarrow,
     isTight: !isNarrow && isBelow(layout.cardTightBelow),
     isCompact: !isNarrow && isBelow(layout.cardCompactBelow),
-    hasMenu: isNarrow || isBelow(layout.cardMenuBelow),
     isPicking: picking.isPicking,
   };
   const { selection, groups } = page;

@@ -38,18 +38,15 @@ export const layout = {
     menu: 72,
     // A model's four places, and the same inset.
     modelActions: 156,
-    // A provider's card: the least a name takes, the type, the state with its button
-    // beside it or under it, the switch, and the row's five places or its menu, the last two with
-    // the cell's own inset.
+    // A provider's card: the least a name takes, the type, the state with its button beside it, the
+    // switch, and the row's five places, the last two with the cell's own inset.
     cardFluid: 140,
     // A bar with its percent, beside the name's larger share of the free width.
     cardQuota: 130,
     type: 112,
     state: 288,
-    stateStacked: 184,
     switch: 56,
     cardActions: 168,
-    cardMenu: 60,
     // The percent, or the word that there is no quota, on a phone.
     percentNarrow: 60,
     // The same with the insets of a computer's rows.
@@ -82,12 +79,11 @@ export const layout = {
   },
   // The widths of the cards below which their tables give way, each above the sum of the columns it
   // then has, with room for the names and for the quota bar at its share (4 of 11): first the
-  // requests and the word of the type, then the quota bar and the place beside the state, then the
-  // actions in the open, then the table for a phone's rows.
+  // requests and the word of the type, then the quota bar and the state's column, which goes under
+  // the name, then the table for a phone's rows.
   cardTightBelow: 1136,
   cardCompactBelow: 966,
-  cardMenuBelow: 750,
-  cardNarrowBelow: 616,
+  cardNarrowBelow: 540,
   // The widths below which a table draws a phone's rows: its columns and its actions no longer fit.
   modelsNarrowBelow: 600,
   rulesNarrowBelow: 560,

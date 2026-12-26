@@ -149,9 +149,8 @@ export function useAccountActions(props: AccountProps) {
   return { quota, signIn, refresh, cooldown, download, remove };
 }
 
-/** A cooldown to reset that the row has no button for: cooling models leave the account ready. */
-const hasReset = (row: Row, button: "row" | "name") =>
-  (rowButtonOf(row) === "cooldown" && button !== "row") || !!row.view.state.modelsCooling;
+/** Cooling models leave the account ready, with no button beside its state. */
+const hasModelsCooling = (row: Row) => !!row.view.state.modelsCooling;
 
 /** The actions of a row beside its switch and the button its state asks for. */
 export function AccountRowActions(props: AccountProps) {
@@ -163,7 +162,7 @@ export function AccountRowActions(props: AccountProps) {
     <RowActions
       places={[
         // Few rows have it, so its place stands first, where an empty one leaves no hole.
-        hasReset(props.row, "row") && place(cooldown),
+        hasModelsCooling(props.row) && place(cooldown),
         props.quota.hasSource(props.row.account) && place(quota),
         place(refresh),
         place(download),
@@ -173,16 +172,11 @@ export function AccountRowActions(props: AccountProps) {
   );
 }
 
-type MenuPlace = {
-  /** Where the state's button stands: in the row, or only the sign-in, under the name. */
-  button: "row" | "name";
-  showDetails: () => void;
-};
-
-/** What a row's menu holds beside the switch and the button the row already shows. */
-export function AccountMenu({ place, ...props }: AccountProps & { place: MenuPlace }) {
+/** What a phone's row holds beside its switch and, under the name, the button to sign in again. */
+export function AccountMenu({ showDetails, ...props }: AccountProps & { showDetails: () => void }) {
   const { quota, refresh, cooldown, download, remove } = useAccountActions(props);
-  const actions = [refresh, ...(hasReset(props.row, place.button) ? [cooldown] : []), download];
+  const hasReset = rowButtonOf(props.row) === "cooldown" || hasModelsCooling(props.row);
+  const actions = [refresh, ...(hasReset ? [cooldown] : []), download];
   const running = [...actions, remove].find((m) => m.isBusy);
   const item = ({ label, icon, isDisabled, onClick }: Action): DropdownMenuItemData => ({
     label,
@@ -191,7 +185,7 @@ export function AccountMenu({ place, ...props }: AccountProps & { place: MenuPla
     onClick,
   });
   const items: DropdownMenuOption[] = [
-    { label: t("accounts.actions.details"), icon: icons.info, onClick: place.showDetails },
+    { label: t("accounts.actions.details"), icon: icons.info, onClick: showDetails },
     ...(props.quota.hasSource(props.row.account) ? [item(quota)] : []),
     ...actions.map(item),
     { type: "divider" },

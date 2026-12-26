@@ -41,10 +41,8 @@ export type Shape = {
   isNarrow: boolean;
   /** The cards are too narrow for the requests and the word of the type. */
   isTight: boolean;
-  /** Too narrow as well for the quota bar, a button beside the state and actions in the open. */
+  /** Too narrow as well for the quota bar and for the state beside the name. */
   isCompact: boolean;
-  /** Too narrow for the row's actions in the open. */
-  hasMenu: boolean;
   /** A phone is selecting several, so its rows have checkboxes and no controls. */
   isPicking: boolean;
 };
@@ -244,13 +242,16 @@ export function RowMenu({ item, page, shape }: CellProps & { shape: Shape }) {
       isBusy: page.groups.isBusy,
       press: page.groups.writes.press,
     };
-    return shape.hasMenu ? (
+    return shape.isNarrow ? (
       <GroupMenu {...group} showDetails={showDetails} />
     ) : (
       <GroupRowActions {...group} />
     );
   }
-  if (!shape.hasMenu) return <AccountRowActions {...page.propsOf(item.row)} />;
-  const button = shape.isNarrow ? "name" : "row";
-  return <AccountMenu {...page.propsOf(item.row)} place={{ button, showDetails }} />;
+  const props = page.propsOf(item.row);
+  return shape.isNarrow ? (
+    <AccountMenu {...props} showDetails={showDetails} />
+  ) : (
+    <AccountRowActions {...props} />
+  );
 }

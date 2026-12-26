@@ -175,6 +175,9 @@ export const shellFlows = {
       const page = await open(hash);
       await page.locator("table").first().waitFor();
       assert.equal(await menus(page), 0, hash);
+      await page.setViewportSize({ width: 1024, height: 900 });
+      await page.waitForTimeout(150);
+      assert.equal(await menus(page), 0, `${hash} at 1024 px`);
     }
     for (const filter of ["", "?q=openrouter"]) {
       const page = await open(`accounts${filter}`);
@@ -183,8 +186,8 @@ export const shellFlows = {
         has: page.getByRole("button", { name: "Close details" }),
       });
       await panel.getByRole("button", { name: /^Delete/ }).waitFor();
-      // The rows behind it have less room, and keep their menus.
-      assert.equal(await menus(panel), 0, `details ${filter}`);
+      // The rows beside it have less room, and still no menus.
+      assert.equal(await menus(page), 0, `details ${filter}`);
     }
   },
 };

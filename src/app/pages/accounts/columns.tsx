@@ -118,18 +118,13 @@ function switchColumn({ page, shape }: ColumnsProps): TableColumn<Item> {
   };
 }
 
-function actionsWidth({ isNarrow, hasMenu }: Shape) {
-  if (isNarrow) return layout.columns.cardMenuNarrow;
-  return hasMenu ? layout.columns.cardMenu : layout.columns.cardActions;
-}
-
 function actionColumn({ page, shape }: ColumnsProps): TableColumn<Item> {
   const under = shape.isNarrow ? styles.underChevronNarrow : styles.underChevron;
-  const align = shape.hasMenu ? "center" : "end";
+  const align = shape.isNarrow ? "center" : "end";
   return {
     key: "actions",
     header: hidden(t("accounts.columns.actions")),
-    width: pixel(actionsWidth(shape)),
+    width: pixel(shape.isNarrow ? layout.columns.cardMenuNarrow : layout.columns.cardActions),
     align,
     renderCell: (item) => (
       <HStack hAlign={align} xstyle={under}>
@@ -205,23 +200,34 @@ function requestsHeader({ rows, groups }: AccountsState) {
   );
 }
 
-/** The state, and what it asks for: at the end of the column, or under it where the card is narrow. */
-function StateWithButton({ item, page, isStacked }: CellProps & { isStacked: boolean }) {
+/** The state, and at the end of its column the button for what it asks. */
+function StateWithButton({ item, page }: CellProps) {
   const button = item.row && rowButtonOf(item.row) && <RowButton row={item.row} page={page} />;
-  const state = <State item={item} page={page} cooling={isStacked ? "tooltip" : "short"} />;
+  const state = <State item={item} page={page} cooling="short" />;
   if (!button) return state;
-  if (isStacked)
-    return (
-      <VStack gap={1} hAlign="start">
-        {state}
-        {button}
-      </VStack>
-    );
   return (
     <HStack gap={2} vAlign="center">
       <StackItem size="fill">{state}</StackItem>
       {button}
     </HStack>
+  );
+}
+
+/**
+ * The name, and where the card is narrow the state and its button under it. The link stays the same
+ * element in both, so that it keeps the focus when the details close and the card widens.
+ */
+function NameCell({ item, page, isCompact }: CellProps & { isCompact: boolean }) {
+  return (
+    <VStack gap={1} hAlign="start">
+      <Name item={item} page={page} />
+      {isCompact && (
+        <HStack gap={2} vAlign="center" wrap="wrap">
+          <State item={item} page={page} cooling="short" />
+          {item.row && <RowButton row={item.row} page={page} />}
+        </HStack>
+      )}
+    </VStack>
   );
 }
 
@@ -245,7 +251,7 @@ function wideColumns(props: ColumnsProps): TableColumn<Item>[] {
     renderCell: (item) => (
       <HStack vAlign="center" xstyle={styles.underName}>
         <StackItem size="fill">
-          <Name item={item} page={page} />
+          <NameCell item={item} page={page} isCompact={shape.isCompact} />
         </StackItem>
       </HStack>
     ),
@@ -253,8 +259,8 @@ function wideColumns(props: ColumnsProps): TableColumn<Item>[] {
   const state: TableColumn<Item> = {
     key: "state",
     header: t("accounts.columns.status"),
-    width: pixel(shape.isCompact ? layout.columns.stateStacked : layout.columns.state),
-    renderCell: (item) => <StateWithButton item={item} page={page} isStacked={shape.isCompact} />,
+    width: pixel(layout.columns.state),
+    renderCell: (item) => <StateWithButton item={item} page={page} />,
   };
   const left: TableColumn<Item> = {
     key: "left",
@@ -276,7 +282,7 @@ function wideColumns(props: ColumnsProps): TableColumn<Item>[] {
   return [
     name,
     typeColumn(props),
-    state,
+    ...(shape.isCompact ? [] : [state]),
     left,
     ...(shape.isTight ? controls : [requests, ...controls]),
   ];
