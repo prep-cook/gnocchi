@@ -166,12 +166,14 @@ function ReadErrors({ credentials, keys }: Pick<Attention, "credentials" | "keys
 }
 
 function Body({ attention, openId, onOpen }: { attention: Attention } & RowsProps) {
-  const { credentials, keys, accounts, groups, isPending } = attention;
-  const isKnown = !credentials.isError && !keys.config.isError;
+  const { credentials, keys, accounts, groups, isPending, isComplete } = attention;
+  const isKnown = isComplete && !credentials.isError && !keys.config.isError;
+  const isEmpty = !accounts.length && !groups.length;
   return (
     <>
       <ReadErrors credentials={credentials} keys={keys} />
-      {isPending ? (
+      {/* With no row to show yet, a read that is still on its way may bring one. */}
+      {isEmpty && (isPending || keys.usage.isPending) ? (
         <LoadingRows />
       ) : (
         <>
@@ -189,7 +191,7 @@ function Body({ attention, openId, onOpen }: { attention: Attention } & RowsProp
             openId={openId}
             onOpen={onOpen}
           />
-          {isKnown && !accounts.length && !groups.length && (
+          {isKnown && isEmpty && (
             <EmptyState
               icon={<Icon icon={icons.ready} size="lg" />}
               title={t("attention.empty.title")}

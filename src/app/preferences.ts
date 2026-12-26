@@ -53,11 +53,28 @@ export function storeLocale(locale: Locale) {
 /**
  * Astryx's own strings for a locale, resolved once the app's own table for it is in too: both
  * callers (main.tsx before the first render, App before it switches) then show the locale whole.
- * English is built in; the Chinese catalogs load on demand.
+ * English is built in; the Chinese catalogs load on demand. It rejects once both loads have ended
+ * and one of them failed.
  */
 export async function astryxMessages(locale: Locale): Promise<ProviderMessagesByLocale> {
-  const [messages] = await Promise.all([astryxCatalog(locale), loadLocale(locale)]);
-  return messages;
+  const [theirs, ours] = await Promise.allSettled([astryxCatalog(locale), loadLocale(locale)]);
+  if (theirs.status === "rejected") throw theirs.reason;
+  if (ours.status === "rejected") throw ours.reason;
+  return theirs.value;
+}
+
+let switches = 0;
+
+/** A file that fails to load meanwhile is a language file of a switch on an open page. */
+export const isSwitchingLocale = () => switches > 0;
+
+export async function switchMessages(locale: Locale) {
+  switches += 1;
+  try {
+    return await astryxMessages(locale);
+  } finally {
+    switches -= 1;
+  }
 }
 
 async function astryxCatalog(locale: Locale): Promise<ProviderMessagesByLocale> {

@@ -24,8 +24,14 @@ export function addBatch(
   return recent([...requests, ...added], now).slice(-KEPT);
 }
 
-/** What a request is opened by: its ID, or its place where the server gave none. */
-export const argOf = (request: LiveRequest) => request.id || `~${request.seq}`;
+/**
+ * What a request is opened by: its ID and its place in this tab, as the records of a retry share
+ * the ID and some have none.
+ */
+export const argOf = (request: LiveRequest) => `${request.id}~${request.seq}`;
+
+/** The request ID in what a row of the logs is opened by; "" where there is none. */
+export const idOf = (arg: string) => arg.split("~")[0];
 
 /**
  * The requests whose model or ID contains `term`, ignoring case; only the failed ones if asked, and

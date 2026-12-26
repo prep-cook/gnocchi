@@ -19,6 +19,7 @@ export const keyFamiliesOf: Record<Channel, readonly Family[]> = {
   antigravity: [],
   kimi: [],
   xai: ["xai"],
+  devin: [],
   meta: ["meta"],
   vertex: ["vertex"],
   gemini: ["gemini", "interactions"],

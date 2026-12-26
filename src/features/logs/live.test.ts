@@ -1,7 +1,7 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import type { UsageRecord } from "../../lib/api/observability.ts";
-import { addBatch, argOf, drains, matching } from "./live.ts";
+import { addBatch, argOf, drains, idOf, matching } from "./live.ts";
 
 const NOW = Date.parse("2026-12-25T12:00:00Z");
 const record = (model: string, more: Partial<UsageRecord> = {}) =>
@@ -22,10 +22,19 @@ test("batch: unreadable and hour-old records are dropped; each request keeps its
   assert.deepEqual(
     next.map((r) => [r.model, argOf(r)]),
     [
-      ["a", "r1"],
+      ["a", "r1~1"],
       ["c", "~3"],
     ],
   );
+});
+
+test("batch: the records of a retry open apart and keep the request's ID", () => {
+  const retry = record("a", { request_id: "r1" });
+  const args = addBatch([], [retry, retry], NOW).map(argOf);
+  assert.equal(new Set(args).size, 2);
+  assert.deepEqual(args.map(idOf), ["r1", "r1"]);
+  assert.equal(idOf("~3"), "");
+  assert.equal(idOf("r1"), "r1");
 });
 
 test("batch: a tab keeps the newest 2,000 requests", () => {

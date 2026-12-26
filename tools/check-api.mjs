@@ -1,8 +1,8 @@
 // Compares the Management API registry (src/lib/api/routes.ts) with the server's routes, the
 // operations of contract/openapi.json. Fails when the registry names a route the server lacks, or
 // the server has a route that is neither in the registry nor allowlisted with a reason in
-// tools/api-allowlist.json. The keyless routes in `publicRoutes` must each be in
-// contract/public-routes.json; the server's other public routes (the proxy itself) have no
+// tools/api-allowlist.json. The routes in `publicRoutes`, which take no management key, must each
+// be in contract/public-routes.json; the server's other public routes (the proxy itself) have no
 // dashboard caller and are not compared. `npm run contract` refreshes both contract files.
 //
 // Exit codes: 0 in step, 1 mismatch, 2 cannot read an input.
@@ -135,7 +135,7 @@ async function main() {
     return 1;
   }
   console.log(
-    `check-api: ${server.length} management routes: ${registry.length} in the registry, ${allow.length} allowlisted; ${publicRegistry.length} keyless route(s) on the server`,
+    `check-api: ${server.length} management routes: ${registry.length} in the registry, ${allow.length} allowlisted; ${publicRegistry.length} public route(s) on the server`,
   );
   return 0;
 }

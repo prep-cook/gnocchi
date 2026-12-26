@@ -61,8 +61,10 @@ export const routes = {
   importCredential: { method: "POST", path: "/admin/v0/credentials/imports" },
 } as const satisfies Record<string, Route>;
 
-// Routes that need no key, relative to the page's base. tools/check-api.mjs finds each in
-// contract/public-routes.json.
+// Routes outside the Management API, which take no management key, relative to the page's base.
+// tools/check-api.mjs finds each in contract/public-routes.json.
 export const publicRoutes = {
   healthz: { method: "GET", path: "/healthz" },
+  // Asked with a client key, as a tool asks.
+  listClientModels: { method: "GET", path: "/v1/models" },
 } as const satisfies Record<string, Route>;

@@ -1,6 +1,6 @@
 # A pushed tag v<version>-alpha.<n> runs the merge gate, publishes the package and its sha256 as
 # a GitHub prerelease, and attests the package. Only alpha versions are published for now, so
-# other tags start nothing. The build job can only read; the publish job runs no code
+# other tags start nothing. The build and flows jobs can only read; the publish job runs no code
 # from the repository.
 name: release
 
@@ -43,9 +43,26 @@ jobs:
           path: packages/
           if-no-files-found: error
 
+  flows:
+    name: flows
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24.22.3
+      - run: npm ci
+      - run: npm run build
+      - run: node scripts/flows-check.mjs
+        env:
+          CHROME_PATH: /usr/bin/google-chrome-stable
+
   publish:
     name: publish
-    needs: build
+    needs: [build, flows]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

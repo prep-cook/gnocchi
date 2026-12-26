@@ -23,7 +23,7 @@ import { ErrorFileDetails } from "./ErrorFile.tsx";
 import { ErrorLogs } from "./ErrorLogs.tsx";
 import { Filters, isTab } from "./Filters.tsx";
 import { filesMatching, lineAt, shownLines, type LevelFilter } from "./lines.ts";
-import { argOf, matching } from "./live.ts";
+import { argOf, idOf, matching } from "./live.ts";
 import { LiveRequests } from "./LiveRequests.tsx";
 import { useErrorLogs, useLogTail } from "./queries.ts";
 import { LineDetails, LiveDetails } from "./RequestDetails.tsx";
@@ -151,7 +151,7 @@ function panelOf(
     };
   const request = tab === "live" ? live.requests.find((r) => argOf(r) === arg) : undefined;
   const line = tab === "app" ? lineAt(tail.data?.lines ?? [], arg) : undefined;
-  const id = arg.startsWith("~") ? "" : arg;
+  const id = idOf(arg);
   if (!request && !line && !id) return undefined;
   return {
     label: t("logs.request.panel"),

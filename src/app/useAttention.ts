@@ -19,12 +19,13 @@ export function useAttention() {
     accounts,
     groups,
     isPending: credentials.isPending || keys.isPending,
+    /** Every read has answered once, so the two lists leave nothing out. */
+    isComplete: !!credentials.data && !!keys.entries && !!keys.usage.data,
   };
 }
 
 /** How many things need a person; undefined until every read has answered. */
 export function useAttentionCount(): number | undefined {
-  const { credentials, keys, accounts, groups, isPending } = useAttention();
-  if (isPending || !credentials.data || !keys.entries) return undefined;
-  return accounts.length + groups.length;
+  const { accounts, groups, isComplete } = useAttention();
+  return isComplete ? accounts.length + groups.length : undefined;
 }
