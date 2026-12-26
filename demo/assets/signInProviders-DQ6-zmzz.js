@@ -1,0 +1,1 @@
+var e=[`claude`,`codex`,`antigravity`,`xai`,`devin`,`meta`,`kimi`,`kimi-ai`],t=t=>t===`vertex`||e.includes(t);export{e as n,t};

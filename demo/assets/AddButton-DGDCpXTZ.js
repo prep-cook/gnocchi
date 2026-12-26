@@ -1,0 +1,1 @@
+import{t}from"./Button-CJRNWMH5.js";import{b as e}from"./textDirection-B3OVj5sm.js";import{a,o}from"./useAdaptivePresentation-BQAdj56K.js";import{n}from"./PageFrame-D7P7eLr2.js";import{W as i}from"./touchEndMark-D4Mig10O.js";var r=i();function s(i){return r.jsx(t,{variant:a.primaryAction.variant,icon:r.jsx(e,{icon:o.add}),...n(),...i})}export{s as t};

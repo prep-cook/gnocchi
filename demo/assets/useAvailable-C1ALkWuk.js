@@ -1,0 +1,1 @@
+import{G as e,J as t}from"./touchEndMark-D4Mig10O.js";import{St as n,vt as r}from"./useAdaptivePresentation-BQAdj56K.js";var i=t(e(),1);function a(){let[,e]=i.useReducer(e=>e+1,0);return i.useEffect(()=>n(e),[]),r}export{a as t};

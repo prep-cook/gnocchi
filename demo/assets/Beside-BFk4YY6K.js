@@ -1,0 +1,1 @@
+import{Z as e}from"./useAdaptivePresentation-BQAdj56K.js";import{r}from"./Titled-AdCgRvMu.js";import{W as n}from"./touchEndMark-D4Mig10O.js";var t=n(),i={first:{kmuXW:`x1kjn19k`,$$css:!0}};function a({name:n,children:a}){return t.jsxs(e,{gap:2,vAlign:`center`,width:`100%`,children:[n,t.jsx(r,{size:`fill`,xstyle:i.first,children:a})]})}export{a as t};

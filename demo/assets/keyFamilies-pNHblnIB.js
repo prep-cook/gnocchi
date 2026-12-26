@@ -1,0 +1,1 @@
+import{s as e}from"./ProviderIcon-BpMOjs61.js";import{m as t}from"./layout-LSUMUVaz.js";import{i}from"./providerGroups-Do6etEG-.js";var r=e=>i.includes(e),n=t=>r(t)?a(t):e(t),a=i=>i===`openai-compatibility`?t(`providers.family.openaiCompatibility`):e(i);export{r as n,n as r,a as t};

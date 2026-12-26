@@ -1,0 +1,1 @@
+export{t as default,n as markOf,r as nameOf,i as reasonOf}from"./attention-C7lsota7.js";

@@ -1,0 +1,1 @@
+import{r}from"./useHashRoute-DSrXF3mC.js";var t,n=r=>!!r&&r===t,e=()=>void(t=void 0);function i(){let[,n]=r();return r=>{t=r,n({open:`connect`,connect:r},`push`)}}export{n,i as r,e as t};

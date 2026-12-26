@@ -1,0 +1,1 @@
+import{t}from"./Button-CJRNWMH5.js";import{W as e}from"./touchEndMark-D4Mig10O.js";var n=e();function r({icon:e,...r}){return n.jsx(t,{...r,icon:e,isIconOnly:!0})}r.displayName=`IconButton`;export{r as t};

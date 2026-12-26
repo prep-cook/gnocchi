@@ -1,0 +1,1 @@
+import{G as e,J as t}from"./touchEndMark-D4Mig10O.js";var n=t(e(),1),r=1e3;function i(e){let[t,i]=n.useState(e);return e&&!t&&i(!0),n.useEffect(()=>{if(e)return;let t=setTimeout(()=>i(!1),r);return()=>clearTimeout(t)},[e]),t}export{i as n,r as t};

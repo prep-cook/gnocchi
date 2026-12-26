@@ -1,0 +1,1 @@
+import{G as e,J as t}from"./touchEndMark-D4Mig10O.js";var n=t(e(),1);function r(){let e=n.useRef(null),t=n.useCallback(()=>e.current?.abort(),[]),r=n.useCallback(()=>(t(),e.current=new AbortController,e.current.signal),[t]);return n.useEffect(()=>t,[t]),{start:r,abort:t}}export{r as t};

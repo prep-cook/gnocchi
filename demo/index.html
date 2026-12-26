@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en" data-astryx-theme="site">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <!-- The dashboard has its own dark theme; tell Dark Reader not to filter it again. -->
+    <meta name="darkreader-lock" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <title>gnocchi</title>
+    <!-- The Figtree faces every first screen draws (src/themes/site/index.ts), fetched with the
+         entry instead of after the stylesheet and the first render ask for them. -->
+    <link rel="preload" as="font" type="font/woff2" crossorigin href="./assets/figtree-latin-400-normal-g7Dtegnw.woff2" />
+    <link rel="preload" as="font" type="font/woff2" crossorigin href="./assets/figtree-latin-500-normal-BWnGEVsr.woff2" />
+    <link rel="preload" as="font" type="font/woff2" crossorigin href="./assets/figtree-latin-600-normal-Cv_xCTDl.woff2" />
+    <!-- Before first paint: the stored theme and language (src/app/preferences.ts), else the
+         system's. -->
+    <script>
+      (function () {
+        var root = document.documentElement, mode = null, locale = null;
+        try {
+          mode = localStorage.getItem("cooker-theme");
+          locale = localStorage.getItem("cooker-locale");
+        } catch (e) {}
+        if (mode === "light" || mode === "dark") root.dataset.theme = mode;
+        if (locale !== "en" && locale !== "zh-CN" && locale !== "zh-TW") {
+          locale = "en";
+          var asked = navigator.languages || [];
+          for (var i = 0; i < asked.length; i++) {
+            var tag = asked[i].toLowerCase();
+            if (tag.indexOf("en") === 0) break;
+            if (tag.indexOf("zh") === 0) {
+              locale = /^zh-(hant|tw|hk|mo)\b/.test(tag) ? "zh-TW" : "zh-CN";
+              break;
+            }
+          }
+        }
+        root.lang = locale;
+      })();
+    </script>
+    <meta name="robots" content="noindex">
+    <script type="module" crossorigin src="./assets/index-B3BKnd-4.js"></script>
+    <link rel="modulepreload" crossorigin href="./assets/touchEndMark-D4Mig10O.js">
+    <link rel="modulepreload" crossorigin href="./assets/scrollGeometry-_1b3WxIh.js">
+    <link rel="modulepreload" crossorigin href="./assets/reducedMotion.stylex-Chdo4Rcm.js">
+    <link rel="modulepreload" crossorigin href="./assets/useLayerDismissal-CII9v014.js">
+    <link rel="modulepreload" crossorigin href="./assets/LayoutContainerContext-Dz6FEYWN.js">
+    <link rel="modulepreload" crossorigin href="./assets/mergeProps-DulRFmwL.js">
+    <link rel="modulepreload" crossorigin href="./assets/preload-helper-KtpARhYp.js">
+    <link rel="modulepreload" crossorigin href="./assets/layout-LSUMUVaz.js">
+    <link rel="modulepreload" crossorigin href="./assets/useMergedRefs-Owyp-XI8.js">
+    <link rel="modulepreload" crossorigin href="./assets/focusOutline.stylex-D58dR4Ng.js">
+    <link rel="modulepreload" crossorigin href="./assets/outsidePress-D5nt4nod.js">
+    <link rel="modulepreload" crossorigin href="./assets/layerClickBoundary-C2RtdaH-.js">
+    <link rel="modulepreload" crossorigin href="./assets/useDevWarning-Dh5d5urU.js">
+    <link rel="modulepreload" crossorigin href="./assets/tooltipPresentInterest-CAb_AXW7.js">
+    <link rel="modulepreload" crossorigin href="./assets/Text-BFso7PLh.js">
+    <link rel="modulepreload" crossorigin href="./assets/react-dom-D24pyDho.js">
+    <link rel="modulepreload" crossorigin href="./assets/tooltipDescription-DCteX99X.js">
+    <link rel="modulepreload" crossorigin href="./assets/useAnnounceRenderedText-BFlCqzx4.js">
+    <link rel="modulepreload" crossorigin href="./assets/useMediaQuery--5UDBDQi.js">
+    <link rel="modulepreload" crossorigin href="./assets/textDirection-B3OVj5sm.js">
+    <link rel="modulepreload" crossorigin href="./assets/useIndicator-ByManqKI.js">
+    <link rel="modulepreload" crossorigin href="./assets/useCommittedRef-W8S_UU4n.js">
+    <link rel="modulepreload" crossorigin href="./assets/breakpoints-DTQLwu0T.js">
+    <link rel="modulepreload" crossorigin href="./assets/useAttachment-nWcfcG7V.js">
+    <link rel="modulepreload" crossorigin href="./assets/useMenuOverflow-BR_RVOuz.js">
+    <link rel="modulepreload" crossorigin href="./assets/tooltipTrigger-CVUoohYb.js">
+    <link rel="modulepreload" crossorigin href="./assets/disabledInteraction-BRiqXKCw.js">
+    <link rel="modulepreload" crossorigin href="./assets/Button-CJRNWMH5.js">
+    <link rel="modulepreload" crossorigin href="./assets/timing-By8C1l5V.js">
+    <link rel="modulepreload" crossorigin href="./assets/springs-0dwiaoXi.js">
+    <link rel="modulepreload" crossorigin href="./assets/layerStructureReset.stylex-ppLIXCEB.js">
+    <link rel="modulepreload" crossorigin href="./assets/layerInset-D-B0pb_F.js">
+    <link rel="modulepreload" crossorigin href="./assets/browserClickWait-BfVwUOqh.js">
+    <link rel="modulepreload" crossorigin href="./assets/keyboardLayoutGuide-CbO-sN9h.js">
+    <link rel="modulepreload" crossorigin href="./assets/layerAnimations.stylex-DiKOWTUV.js">
+    <link rel="modulepreload" crossorigin href="./assets/useFocusTrap-Yvw-eMgf.js">
+    <link rel="modulepreload" crossorigin href="./assets/useAdaptivePresentation-BQAdj56K.js">
+    <link rel="modulepreload" crossorigin href="./assets/toastHost-oJzgSn8x.js">
+    <link rel="modulepreload" crossorigin href="./assets/inputHold-D6ioAaV-.js">
+    <link rel="modulepreload" crossorigin href="./assets/useClickableContainer-Dglh8PZK.js">
+    <link rel="modulepreload" crossorigin href="./assets/useMenuPress-D8kfXJKP.js">
+    <link rel="modulepreload" crossorigin href="./assets/useIsPresent-Bjr7khJB.js">
+    <link rel="modulepreload" crossorigin href="./assets/preferences-eXy0v7A1.js">
+    <link rel="modulepreload" crossorigin href="./assets/system-BtwL2iOV.js">
+    <link rel="modulepreload" crossorigin href="./assets/charts-Ca2JRAeO.js">
+    <link rel="modulepreload" crossorigin href="./assets/accessibleName-Bs8xBB7V.js">
+    <link rel="modulepreload" crossorigin href="./assets/menuItemRoles-DQxOsabf.js">
+    <link rel="modulepreload" crossorigin href="./assets/isRtlElement-BG33-k_H.js">
+    <link rel="modulepreload" crossorigin href="./assets/useMenuHover-DFEJbvW4.js">
+    <link rel="modulepreload" crossorigin href="./assets/menuDirectionMirror.stylex-CtIby5NW.js">
+    <link rel="modulepreload" crossorigin href="./assets/menuBottomSheet.stylex-BjKc3W1x.js">
+    <link rel="modulepreload" crossorigin href="./assets/presentationHold-DNXcL98l.js">
+    <link rel="modulepreload" crossorigin href="./assets/progress-Tm1FfBIk.js">
+    <link rel="modulepreload" crossorigin href="./assets/Heading-DvCy1Cr7.js">
+    <link rel="modulepreload" crossorigin href="./assets/DropdownMenu-BJiScrs7.js">
+    <link rel="modulepreload" crossorigin href="./assets/IconButton-CjdCxuCb.js">
+    <link rel="modulepreload" crossorigin href="./assets/useDocumentTitle-CnznsLWQ.js">
+    <link rel="modulepreload" crossorigin href="./assets/Center-Yyd1kEbM.js">
+    <link rel="modulepreload" crossorigin href="./assets/characters-D5h2PTiC.js">
+    <link rel="modulepreload" crossorigin href="./assets/useCalendarSystem-TRX2r57J.js">
+    <link rel="modulepreload" crossorigin href="./assets/unfoldedDuoInset.stylex-BJhF1q8r.js">
+    <link rel="modulepreload" crossorigin href="./assets/panDirection-DIPGm98C.js">
+    <link rel="modulepreload" crossorigin href="./assets/nativeScroll-CF33mBBO.js">
+    <link rel="modulepreload" crossorigin href="./assets/ToastViewport-CNWZ9f76.js">
+    <link rel="modulepreload" crossorigin href="./assets/Session-lOWLIN_s.js">
+    <link rel="modulepreload" crossorigin href="./assets/Card-3vaQMXmK.js">
+    <link rel="modulepreload" crossorigin href="./assets/FieldStatus-CsuE4AB_.js">
+    <link rel="modulepreload" crossorigin href="./assets/selectionLock-DA5QkOkW.js">
+    <link rel="modulepreload" crossorigin href="./assets/boxHold--Clu6IwF.js">
+    <link rel="modulepreload" crossorigin href="./assets/CheckboxInput-A-P4uIrv.js">
+    <link rel="modulepreload" crossorigin href="./assets/Collapsible-DkmMQ-49.js">
+    <link rel="modulepreload" crossorigin href="./assets/Titled-AdCgRvMu.js">
+    <link rel="modulepreload" crossorigin href="./assets/textEntryTraits-CwekT1b8.js">
+    <link rel="modulepreload" crossorigin href="./assets/reducedMotion-_9HtKcy9.js">
+    <link rel="modulepreload" crossorigin href="./assets/useMobileKeyboard-DpsCxZ-t.js">
+    <link rel="modulepreload" crossorigin href="./assets/TextInput-Lq7VgPVx.js">
+    <link rel="modulepreload" crossorigin href="./assets/InputGroup-jd1HGrMu.js">
+    <link rel="modulepreload" crossorigin href="./assets/KeyField-CpyvyzEG.js">
+    <link rel="modulepreload" crossorigin href="./assets/useAbort-9uSEsi1e.js">
+    <link rel="modulepreload" crossorigin href="./assets/defineSyntaxTheme-B6qOWUet.js">
+    <link rel="stylesheet" crossorigin href="./assets/index-D7Wedgdd.css">
+  </head>
+  <body>
+    <div id="app"></div>
+  </body>
+</html>

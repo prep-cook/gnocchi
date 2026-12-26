@@ -1,0 +1,1 @@
+import{G as e,J as t}from"./touchEndMark-D4Mig10O.js";var n=t(e(),1),r=typeof window<`u`?n.useLayoutEffect:n.useEffect;function i(e){let t=n.useRef(e);return a(t,e),t}function a(e,t){n.useInsertionEffect(()=>{e.current=t})}export{a as n,r,i as t};

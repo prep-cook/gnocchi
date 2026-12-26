@@ -1,0 +1,1 @@
+import{t}from"./AlertDialog-CiJVtCAU.js";import{n}from"./useIsPresent-Bjr7khJB.js";import{W as e}from"./touchEndMark-D4Mig10O.js";var r=e();function i(e){return n(e.isOpen)?r.jsx(t,{...e}):null}export{i as t};
