@@ -21,21 +21,23 @@ import type { Writes } from "./writes.tsx";
 
 export type AccountProps = {
   row: Row;
-  /** Every account, whatever the page lists: a file can hold several. */
-  rows: Row[];
-  /** The accounts drawn now: not those filtered out, past a card's cut or in a folded card. */
-  shown: Row[];
+  /**
+   * The page as it is at the press. `rows`: every account, whatever the page lists, as a file can
+   * hold several. `shown`: the accounts drawn, not those filtered out, past a card's cut or in a
+   * folded card. `onDeleted`: unticks the deleted accounts and closes the details of one of them.
+   */
+  atPress: () => { rows: Row[]; shown: Row[]; onDeleted: (keys: string[]) => void };
   quota: ReturnType<typeof useQuota>;
   writes: Writes;
-  now: number;
-  onDeleted: (keys: string[]) => void;
 };
 
+/** `wait`: milliseconds until the account's quota may be checked again. */
+type ActionsProps = AccountProps & { wait: number };
+
 /** The quota check's words and whether it can start: one at a time, every 2 minutes an account. */
-function quotaCheck({ row, quota, now }: Pick<AccountProps, "row" | "quota" | "now">) {
+function quotaCheck({ row, quota, wait }: ActionsProps) {
   const a = row.account;
   const pending = quota.pending(a);
-  const wait = quota.wait(a, now);
   const label =
     pending === "queued"
       ? t("accounts.actions.queued")
@@ -96,8 +98,8 @@ export function askCooldownReset(props: AccountProps) {
 }
 
 /** What an account's row, menu and details offer; each decides which of them apply there. */
-export function useAccountActions(props: AccountProps) {
-  const { row, rows, shown, writes, onDeleted } = props;
+export function useAccountActions(props: ActionsProps) {
+  const { row, atPress, writes } = props;
   const isAvailable = useAvailable();
   const a = row.account;
   const only = new Set([row.key]);
@@ -135,7 +137,10 @@ export function useAccountActions(props: AccountProps) {
     icon: icons.delete,
     isBusy: busy("delete"),
     isDisabled: writes.busy || a.runtime_only || !isAvailable(routes.batchCredentials),
-    onClick: () => writes.remove(reach(rows, only), only, shown, onDeleted),
+    onClick: () => {
+      const { rows, shown, onDeleted } = atPress();
+      writes.remove(reach(rows, only), only, shown, onDeleted);
+    },
   };
   return { quota, refresh, cooldown, download, remove };
 }
@@ -144,7 +149,7 @@ export function useAccountActions(props: AccountProps) {
 const hasModelsCooling = (row: Row) => !!row.view.state.modelsCooling;
 
 /** The actions of a row beside its switch and the button its state asks for. */
-export function AccountRowActions(props: AccountProps) {
+export function AccountRowActions(props: ActionsProps) {
   const { quota, refresh, cooldown, download, remove } = useAccountActions(props);
   const place = ({ isBusy, ...action }: Action) => (
     <RowAction {...action} name={props.row.name} isLoading={isBusy} />
@@ -164,7 +169,7 @@ export function AccountRowActions(props: AccountProps) {
 }
 
 /** What a phone's row holds beside its switch and, under the name, the link to sign in again. */
-export function AccountMenu({ showDetails, ...props }: AccountProps & { showDetails: () => void }) {
+export function AccountMenu({ showDetails, ...props }: ActionsProps & { showDetails: () => void }) {
   const { quota, refresh, cooldown, download, remove } = useAccountActions(props);
   const hasReset = rowButtonOf(props.row) === "cooldown" || hasModelsCooling(props.row);
   const actions = [refresh, ...(hasReset ? [cooldown] : []), download];

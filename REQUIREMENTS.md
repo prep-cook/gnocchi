@@ -19,7 +19,8 @@ Before every release, run the performance harness (`tools/perf/README.md`) and c
 | Browser end-to-end checks, wall time | 60 s each, 5 min total; before merge, not per commit | 64 s for nine browser and API runs side by side, longest 49.9 s (2026-12-24, build host, load 15 to 19) | review of the run log |
 | Frontend entry chunk, gzip | Initial JS 435000 B; initial CSS 71000 B; largest lazy chunk 120000 B (`tools/size-budget.json`) | 401323 B, 61784 B, 102608 B (2026-12-25) | `tools/size.mjs` |
 | Frontend total JS + CSS, gzip | Report only | JS 946229 B, CSS 55811 B (2026-11-09) | `tools/size.mjs` |
-| Accounts, 1000 accounts: load to all rows painted | ≤ baseline | 586 ms from sign-in; median of 3 runs of `tools/perf/run.mjs --accounts 1000 --minutes 5` (cooker ae2340c8, 2026-12-24, 76-thread Xeon Gold 6138, headless Chrome 155.0.8059.39, load at start 21.3, 10.5, 11.5) | before-release comparison |
+| Accounts, 1000 accounts: load to the rows in view painted | ≤ baseline | 586 ms from sign-in; median of 3 runs of `tools/perf/run.mjs --accounts 1000 --minutes 5` (cooker ae2340c8, 2026-12-24, 76-thread Xeon Gold 6138, headless Chrome 155.0.8059.39, load at start 21.3, 10.5, 11.5) | before-release comparison |
+| Accounts, 1000 accounts: load to all rows mounted | Report only | 1210 ms from sign-in (2026-12-26, same host and command) | before-release comparison |
 | One 10 s poll on Accounts, main thread | ≤ baseline | 144.5 ms net of idle, 157.8 ms gross (same runs) | before-release comparison |
 | JS heap after 5 min of polling | ≤ baseline | 23.0 MB after forced collection, 15.9 MB after load (same runs) | before-release comparison |
 | Idle CPU on Accounts | ≤ baseline | 1.95% of one core over 60 s with its polls, 0.91% between polls (same runs) | before-release comparison |

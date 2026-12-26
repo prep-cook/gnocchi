@@ -89,6 +89,13 @@ export function drawnOf(items: Item[], limit: number, held: string[]): Item[] {
   return withHeld(first, ids, held).map((i) => items[i]);
 }
 
+/**
+ * Of a card's drawn rows, those of the first paint: the `inView` first ones, and the open one, so
+ * that the focus finds it where its details close before the other rows stand.
+ */
+export const paintedOf = <T extends { isOpen: boolean }>(drawn: T[], inView: number) =>
+  drawn.filter((item, at) => at < inView || item.isOpen);
+
 /** A card's header checkbox, which speaks for every account the card lists, drawn or not. */
 export function headerState(listed: Row[], selected: ReadonlySet<string>) {
   const ticked = listed.filter((r) => selected.has(r.key)).length;

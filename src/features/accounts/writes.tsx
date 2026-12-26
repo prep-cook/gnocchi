@@ -2,7 +2,7 @@
 // batch acts on whole files, because the server deletes and toggles by file (REQUIREMENTS
 // intentional design). Deleting and switching is one request that changes all accounts or none;
 // refreshing and uploading rereads the list after each request so the table shows progress.
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { ConfirmDialog } from "../../components/ConfirmDialog.tsx";
 import { serverKeys } from "../../app/serverQueries.ts";
@@ -213,20 +213,33 @@ function upload(c: Context, files: File[]) {
   });
 }
 
-export type Writes = ReturnType<typeof useWrites>;
+const writesOf = (c: Context, busy: boolean, underWay: UnderWay) => ({
+  run: c.run,
+  reload: c.reload,
+  repick: c.repick,
+  /** The account as the list shows it now. */
+  current: (id: string) => c.current().find((a) => a.id === id),
+  ask: c.ask,
+  /** A write runs and would drop another: what starts one waits for it. */
+  busy,
+  /** The button `id` started the write under way, for one of `keys` when they are given. */
+  isBusy: (id: string, keys?: ReadonlySet<string>) => busy && isFor(underWay, id, keys),
+  setStatus: (rows: Row[], selected: ReadonlySet<string>, disabled: boolean) =>
+    setStatus(c, rows, selected, disabled),
+  refresh: (files: Row[][], selected: ReadonlySet<string>) => refresh(c, files, selected),
+  remove: (
+    files: Row[][],
+    selected: ReadonlySet<string>,
+    shown: Row[],
+    deleted: (keys: string[]) => void,
+  ) => remove(c, files, selected, shown, deleted),
+  upload: (files: File[]) => upload(c, files),
+});
 
-/**
- * `repick` hears of accounts whose documents were written, or shown anew after a refusal, and
- * `beforeDelete` of accounts about to be deleted while their rows still stand.
- */
-export function useWrites(
-  repick: (accounts: Credential[]) => void,
-  beforeDelete: (keys: string[]) => void,
-) {
-  const action = useAction("accounts");
-  const queryClient = useQueryClient();
-  const [underWay, setUnderWay] = useState<UnderWay>({ id: "", keys: NONE });
-  const [question, setQuestion] = useState<Ask | null>(null);
+export type Writes = ReturnType<typeof writesOf>;
+
+/** Tells whether the page still stands. */
+function useMounted() {
   const mounted = useRef(false);
   useEffect(() => {
     mounted.current = true;
@@ -234,28 +247,50 @@ export function useWrites(
       mounted.current = false;
     };
   }, []);
-  const c: Context = {
-    // The busy mark moves only when the action takes the work; a press while busy does nothing.
-    run: (id, keys, work, success) =>
-      action.run(async () => {
-        setUnderWay({ id, keys });
-        await work();
-      }, success),
-    reload: () =>
-      queryClient.refetchQueries({ queryKey: serverKeys.credentials }, { throwOnError: true }).then(
-        () => true,
-        (e: unknown) => {
-          if (endsSession(e)) throw e;
-          return false;
-        },
-      ),
-    isMounted: () => mounted.current,
-    current: () =>
-      queryClient.getQueryData<CredentialList>(serverKeys.credentials)?.credentials ?? [],
-    repick,
-    beforeDelete,
-    ask: setQuestion,
-  };
+  return useCallback(() => mounted.current, []);
+}
+
+/**
+ * `repick` hears of accounts whose documents were written, or shown anew after a refusal, and
+ * `beforeDelete` of accounts about to be deleted while their rows still stand. `writes` stays one
+ * object until a write starts or ends, so that a poll does not draw the rows that hold it.
+ */
+export function useWrites(
+  repick: (accounts: Credential[]) => void,
+  beforeDelete: (keys: string[]) => void,
+) {
+  const { busy, run } = useAction("accounts");
+  const queryClient = useQueryClient();
+  const [underWay, setUnderWay] = useState<UnderWay>({ id: "", keys: NONE });
+  const [question, setQuestion] = useState<Ask | null>(null);
+  const isMounted = useMounted();
+  const c = useMemo(
+    (): Context => ({
+      // The busy mark moves only when the action takes the work; a press while busy does nothing.
+      run: (id, keys, work, success) =>
+        run(async () => {
+          setUnderWay({ id, keys });
+          await work();
+        }, success),
+      reload: () =>
+        queryClient
+          .refetchQueries({ queryKey: serverKeys.credentials }, { throwOnError: true })
+          .then(
+            () => true,
+            (e: unknown) => {
+              if (endsSession(e)) throw e;
+              return false;
+            },
+          ),
+      isMounted,
+      current: () =>
+        queryClient.getQueryData<CredentialList>(serverKeys.credentials)?.credentials ?? [],
+      repick,
+      beforeDelete,
+      ask: setQuestion,
+    }),
+    [run, queryClient, isMounted, repick, beforeDelete],
+  );
   const dialog = (
     <ConfirmDialog
       isOpen={!!question}
@@ -270,27 +305,6 @@ export function useWrites(
       }}
     />
   );
-  return {
-    run: c.run,
-    reload: c.reload,
-    repick: c.repick,
-    /** The account as the list shows it now. */
-    current: (id: string) => c.current().find((a) => a.id === id),
-    ask: c.ask,
-    /** A write runs and would drop another: what starts one waits for it. */
-    busy: action.busy,
-    /** The button `id` started the write under way, for one of `keys` when they are given. */
-    isBusy: (id: string, keys?: ReadonlySet<string>) => action.busy && isFor(underWay, id, keys),
-    setStatus: (rows: Row[], selected: ReadonlySet<string>, disabled: boolean) =>
-      setStatus(c, rows, selected, disabled),
-    refresh: (files: Row[][], selected: ReadonlySet<string>) => refresh(c, files, selected),
-    remove: (
-      files: Row[][],
-      selected: ReadonlySet<string>,
-      shown: Row[],
-      deleted: (keys: string[]) => void,
-    ) => remove(c, files, selected, shown, deleted),
-    upload: (files: File[]) => upload(c, files),
-    dialog,
-  };
+  const writes = useMemo(() => writesOf(c, busy, underWay), [c, busy, underWay]);
+  return { writes, dialog };
 }

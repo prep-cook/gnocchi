@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { toRows } from "../../lib/accountRows.ts";
 import type { Credential } from "../../lib/api/credentials.ts";
 import type { Entry, Family } from "../../lib/providerGroups.ts";
-import { drawnOf, headerState, itemsOf, limitOf, nextOf, type Item } from "./list.ts";
+import { drawnOf, headerState, itemsOf, limitOf, nextOf, paintedOf, type Item } from "./list.ts";
 
 const account = (name: string, fields: Partial<Credential> = {}) =>
   ({
@@ -122,6 +122,13 @@ test("the open and the focused row are drawn wherever they are", () => {
   );
   const held = [items[15].id, items[2].id, "gone", ""];
   assert.deepEqual(drawnOf(items, limitOf(0), held), [...items.slice(0, 10), items[15]]);
+});
+
+test("the first paint holds the rows in view and the open one, wherever it is", () => {
+  const drawn = [false, false, false, true].map((isOpen, id) => ({ id, isOpen }));
+  assert.deepEqual(paintedOf(drawn, 2), [drawn[0], drawn[1], drawn[3]]);
+  // A card below the window has no row in view.
+  assert.deepEqual(paintedOf(drawn, -3), [drawn[3]]);
 });
 
 test("a header checkbox speaks for every account the card lists, and for no other", () => {

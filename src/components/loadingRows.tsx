@@ -17,17 +17,22 @@ const shapeRows: ShapeRow[] = Array.from({ length: 6 }, (_, i) => ({ id: String(
 
 const buttonShape = <Bone width={layout.rowControl} height={layout.rowControl} radius={2} />;
 
-/** The line of a cell, and in a phone's first column the line folded under it. */
-function LineShape({ row, isFirst, lines }: { row: number; isFirst: boolean; lines: 1 | 2 }) {
-  const { first, second, other } = layout.tableSkeleton;
-  const width = isFirst ? first[row % first.length] : other;
-  return (
-    <VStack gap={1}>
-      <LineSkeleton role="body" width={width} index={row} />
-      {isFirst && lines === 2 && <LineSkeleton role="supporting" width={second} index={row} />}
-    </VStack>
-  );
-}
+const { first, second, other } = layout.tableSkeleton;
+
+// The lines of each row, made once: those of a first column, and those of any other.
+const firstLines = shapeRows.map((_, row) => (
+  <LineSkeleton role="body" width={first[row % first.length]} index={row} />
+));
+const otherLines = shapeRows.map((_, row) => (
+  <LineSkeleton role="body" width={other} index={row} />
+));
+/** A first column's where a phone folds a line under it. */
+const foldedLines = shapeRows.map((_, row) => (
+  <VStack gap={1}>
+    {firstLines[row]}
+    <LineSkeleton role="supporting" width={second} index={row} />
+  </VStack>
+));
 
 /**
  * A table on its way: the loaded table's own columns over grey lines, with a button in the column
@@ -44,6 +49,7 @@ export function LoadingTable<T extends Record<string, unknown>>({
   lines?: 1 | 2;
   density?: TableProps<ShapeRow>["density"];
 }) {
+  const leading = lines === 2 ? foldedLines : firstLines;
   const shapes = columns.map(({ key, header, width, align }, i): TableColumn<ShapeRow> => ({
     key,
     header,
@@ -53,7 +59,7 @@ export function LoadingTable<T extends Record<string, unknown>>({
       key === "actions" ? (
         <HStack hAlign={align === "end" ? "end" : "start"}>{buttonShape}</HStack>
       ) : (
-        <LineShape row={Number(id)} isFirst={i === 0} lines={lines} />
+        (i === 0 ? leading : otherLines)[Number(id)]
       ),
   }));
   return (

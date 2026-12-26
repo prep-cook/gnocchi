@@ -23,6 +23,11 @@ const counted =
   "[...document.querySelectorAll('[role=main] table')].reduce((n, t) => n + Number(t.getAttribute('aria-rowcount') ?? 0), 0)";
 const toolbar = '[role=main] [aria-label="Actions on the selected accounts"]';
 const panel = '[role=group][aria-label^="Details of "]';
+/** The tables count every account (aria-rowcount) and rows are painted. */
+const firstView = `(${pageReady}) && ${counted} >= ctx.n && !!document.querySelector('${rows}')`;
+// Every card has mounted the rows it draws, known by their names' links: its first 10, or all.
+const everyRow =
+  "[...document.querySelectorAll('[role=main] table[aria-rowcount]')].every((t) => t.querySelectorAll('tbody a[data-row]').length >= Math.min(10, t.getAttribute('aria-rowcount') - 1))";
 
 export default {
   id: "react",
@@ -40,26 +45,25 @@ export default {
   /** Hash route of a page, as the app reads it (src/app/routes.ts). */
   hash: (id) => `#${id}`,
 
-  /** The built pages. `title` is the English heading each page renders. */
+  /** The built pages. `title` is the English heading each page renders. Settings is a dialog. */
   pages: [
     { id: "overview", title: "Overview" },
     { id: "accounts", title: "Accounts" },
     { id: "clients", title: "Client keys" },
     { id: "models", title: "Models" },
     { id: "activity", title: "Usage" },
-    { id: "settings", title: "Settings" },
   ],
   pageReady,
 
   /**
-   * M1 "listed". A card draws its first rows only: the page is listed when its tables count every
-   * account (aria-rowcount) and rows are painted. Overview shows no row per account; it is listed
-   * when it is ready, which its skeletons hold back until the account list has arrived.
+   * M1 "first view". A card draws its first rows only, and on the first paint those in view.
+   * Overview shows no row per account; it is listed when it is ready, which its skeletons hold back
+   * until the account list has arrived.
    */
-  listed: {
-    accounts: `(${pageReady}) && ${counted} >= ctx.n && !!document.querySelector('${rows}')`,
-    overview: pageReady,
-  },
+  listed: { accounts: firstView, overview: pageReady },
+
+  /** M1 "all rows", for the pages that paint the rows below the window after the first view. */
+  mounted: { accounts: `(${firstView}) && ${everyRow}` },
 
   /** Accounts in the cards' table models. */
   rowCount: counted,

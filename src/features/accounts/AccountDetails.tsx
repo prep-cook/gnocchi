@@ -33,8 +33,10 @@ import { roles } from "../../themes/site/roles.ts";
 import { AccountFields, type HeldDraft } from "./AccountFields.tsx";
 import { useAccountActions, type AccountProps, type Action } from "./AccountMenu.tsx";
 
+type DetailsProps = AccountProps & { now: number };
+
 /** Every window the provider reported, or why there is none. */
-function Quota({ row, quota, now }: AccountProps) {
+function Quota({ row, quota, now }: DetailsProps) {
   const limits = quota.limits(row.account);
   const windows = limits && "windows" in limits ? limits.windows : [];
   const staleFor = row.view.staleAt === null ? null : now - row.view.staleAt;
@@ -58,7 +60,7 @@ function Quota({ row, quota, now }: AccountProps) {
 }
 
 /** The models that cool while the account serves, each with when it is back. */
-function Cooling({ row, now }: Pick<AccountProps, "row" | "now">) {
+function Cooling({ row, now }: Pick<DetailsProps, "row" | "now">) {
   const models = row.view.ready ? coolingModels(row.account, now) : [];
   if (!models.length) return null;
   return (
@@ -90,11 +92,14 @@ function accountFacts({ account }: AccountProps["row"], now: number) {
   return facts.filter(([, value]) => value);
 }
 
-function Actions(props: AccountProps) {
-  const { row, rows, writes } = props;
+function Actions(props: DetailsProps) {
+  const { row, atPress, writes, now } = props;
   const isAvailable = useAvailable();
   const connect = useConnectAccount();
-  const { quota, refresh, cooldown, download, remove } = useAccountActions(props);
+  const { quota, refresh, cooldown, download, remove } = useAccountActions({
+    ...props,
+    wait: props.quota.wait(row.account, now),
+  });
   const only = new Set([row.key]);
   const isOn = !row.account.disabled;
   const state = row.view.state.state;
@@ -119,7 +124,7 @@ function Actions(props: AccountProps) {
         value={isOn}
         isLoading={writes.isBusy(isOn ? "disable" : "enable", only)}
         isDisabled={writes.busy || !isAvailable(routes.batchCredentials)}
-        onChange={(on) => writes.setStatus(rows, only, !on)}
+        onChange={(on) => writes.setStatus(atPress().rows, only, !on)}
       />
       {!(canSignIn && state === "signIn") && button(quota)}
       {[refresh, cooldown, download, remove].map(button)}
@@ -131,7 +136,7 @@ export function AccountDetails({
   held,
   onClose,
   ...props
-}: AccountProps & { held: HeldDraft; onClose: () => void }) {
+}: DetailsProps & { held: HeldDraft; onClose: () => void }) {
   const { row, writes, now } = props;
   const message = row.view.ready ? "" : upstreamMessage(row.account);
   const minutes = recentMinutes([row.buckets]);

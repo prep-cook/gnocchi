@@ -1,5 +1,12 @@
 // A row's actions in the open: icon buttons that name the row, with their word in a tooltip.
-import { useEffect, useState, type ReactNode, type Ref, type SyntheticEvent } from "react";
+import {
+  Fragment,
+  useEffect,
+  useState,
+  type ReactNode,
+  type Ref,
+  type SyntheticEvent,
+} from "react";
 import { Icon, type IconProps } from "@astryxdesign/core/Icon";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { HStack } from "@astryxdesign/core/Layout";
@@ -39,7 +46,7 @@ export function RowAction({ label, name, icon, ...button }: RowActionProps) {
   };
   // Heard around the button: the library drops a caller's pointer handlers on a disabled one.
   return (
-    <HStack onPointerLeave={rest} onBlur={rest}>
+    <HStack width={layout.rowControl} onPointerLeave={rest} onBlur={rest}>
       <IconButton
         {...button}
         label={t("app.row.action", { action: label, name })}
@@ -60,9 +67,7 @@ export function RowActions({ places }: { places: ReactNode[] }) {
   return (
     <HStack hAlign="end" wrap="nowrap">
       {places.map((action, at) => (
-        <HStack key={at} width={layout.rowControl}>
-          {action}
-        </HStack>
+        <Fragment key={at}>{action || <HStack width={layout.rowControl} />}</Fragment>
       ))}
     </HStack>
   );

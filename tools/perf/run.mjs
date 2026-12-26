@@ -199,7 +199,11 @@ async function signIn(browser, base, target, label) {
   await page.goto(`${base}/${adapter.hash(target)}`, { waitUntil: "load" });
   await page.fill(adapter.login.key, opt.key);
   const m0 = await metricsOf(cdp);
-  const waiting = page.evaluate(waitFrames, { expr: adapter.listed[target], ctx: { n: N, title: adapter.pages.find((x) => x.id === target).title }, timeout: 60_000, from: "submit" });
+  const title = adapter.pages.find((x) => x.id === target).title;
+  const wait = (expr) => page.evaluate(waitFrames, { expr, ctx: { n: N, title }, timeout: 60_000, from: "submit" });
+  const waiting = wait(adapter.listed[target]);
+  // Watched side by side, as both count from the submit. A refused sign-in closes the page under it.
+  const waitingAll = adapter.mounted[target] && wait(adapter.mounted[target]).catch(() => ({ ok: false }));
   await page.click(adapter.login.submit);
   const r = await waiting;
   if (!r.ok) {
@@ -208,6 +212,8 @@ async function signIn(browser, base, target, label) {
     throw new HarnessError(`${label}: ${why ? `sign-in refused: ${why.trim()}` : `${target} never listed ${N} accounts within 60 s`}`);
   }
   const m1 = await metricsOf(cdp);
+  const all = await waitingAll;
+  if (all && !all.ok) throw new HarnessError(`${label}: ${target} never mounted every row within 60 s`);
   const fetchEnd = await page.evaluate(() => {
     const e = performance.getEntriesByType("resource").filter((x) => x.name.endsWith("/admin/v0/credentials")).pop();
     return e ? e.responseEnd - window.__t0 : null;
@@ -219,6 +225,7 @@ async function signIn(browser, base, target, label) {
     load: {
       ready: r1(r.ready),
       paint: r1(r.paint),
+      allRows: all && r1(all.paint),
       fetchEnd: r1(fetchEnd),
       task: r1(delta(m0, m1, "TaskDuration")),
       script: r1(delta(m0, m1, "ScriptDuration")),
@@ -295,8 +302,9 @@ async function main() {
         runs.push(s.load);
         await s.context.close();
       }
-      report.m1[target] = { runs, medianReadyMs: r1(median(runs.map((x) => x.ready))), medianPaintMs: r1(median(runs.map((x) => x.paint))), medianTaskMs: r1(median(runs.map((x) => x.task))), medianScriptMs: r1(median(runs.map((x) => x.script))) };
+      report.m1[target] = { runs, medianReadyMs: r1(median(runs.map((x) => x.ready))), medianPaintMs: r1(median(runs.map((x) => x.paint))), medianTaskMs: r1(median(runs.map((x) => x.task))), medianScriptMs: r1(median(runs.map((x) => x.script))), medianAllRowsMs: r1(median(runs.map((x) => x.allRows))) };
       log(`M1 ${target}: paint ${report.m1[target].medianPaintMs} ms (runs ${runs.map((x) => x.paint).join(", ")})`);
+      if (adapter.mounted[target]) log(`M1 ${target}: all rows ${report.m1[target].medianAllRowsMs} ms (runs ${runs.map((x) => x.allRows).join(", ")})`);
     }
 
     // ---- One long session on Accounts: M2, M3, M4, M5, then the page pass ------------------
@@ -498,7 +506,8 @@ function markdown() {
   L.push(`${m.date} · commit ${m.commit} · ${m.chrome} · ${m.cpus} · load ${m.loadavgAtStart?.join(" / ") ?? "not recorded"} · seed ${m.seed} · polling ${report.m3.pollingMinutes ?? m.minutes} min`, "");
   L.push("| Metric | Result |", "| --- | --- |");
   const m1 = report.m1;
-  if (m1.accounts) L.push(`| M1 sign-in to ${m.accounts} Accounts rows, painted | ${m1.accounts.medianPaintMs} ms (runs ${m1.accounts.runs.map((x) => x.paint).join(", ")}) |`);
+  if (m1.accounts) L.push(`| M1 sign-in to ${m.accounts} Accounts, first view painted | ${m1.accounts.medianPaintMs} ms (runs ${m1.accounts.runs.map((x) => x.paint).join(", ")}) |`);
+  if (m1.accounts) L.push(`| M1 sign-in to ${m.accounts} Accounts, all rows mounted | ${m1.accounts.medianAllRowsMs} ms (runs ${m1.accounts.runs.map((x) => x.allRows).join(", ")}) |`);
   if (m1.accounts) L.push(`| M1 of which main-thread task / script | ${m1.accounts.medianTaskMs} / ${m1.accounts.medianScriptMs} ms |`);
   if (m1.overview) L.push(`| M1 sign-in to ${m.accounts} Overview rows, painted | ${m1.overview.medianPaintMs} ms (runs ${m1.overview.runs.map((x) => x.paint).join(", ")}) |`);
   const m2 = report.m2;

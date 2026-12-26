@@ -1,6 +1,6 @@
 // What the cells of a card's table draw: an account's or a key group's name, state, quota and the
 // controls of its row.
-import type { ReactElement } from "react";
+import { createContext, use, type ReactElement } from "react";
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
 import { HStack, StackItem, VStack } from "@astryxdesign/core/Layout";
@@ -18,7 +18,6 @@ import {
   AccountRowActions,
   askCooldownReset,
   rowButtonOf,
-  type Item,
 } from "../../../features/accounts";
 import { GroupMenu, GroupRowActions, KeyState } from "../../../features/providers";
 import type { Row } from "../../../lib/accountRows.ts";
@@ -33,7 +32,11 @@ import { layout } from "../../../themes/site/layout.ts";
 import { roles } from "../../../themes/site/roles.ts";
 import { useConnectAccount } from "../../connectEntry.ts";
 import { useAvailable } from "../../useAvailable.ts";
-import type { AccountsState } from "./useAccountsPage.ts";
+import type { DrawnItem } from "./useAccountsPage.ts";
+import type { CardsPage } from "./useCardsPage.ts";
+
+/** The page's clock. Only what says a time reads it, as a tick draws every reader again. */
+export const Clock = createContext(0);
 
 /** How a card is drawn at this width. */
 export type Shape = {
@@ -47,23 +50,23 @@ export type Shape = {
   isPicking: boolean;
 };
 
-export type CellProps = { item: Item; page: AccountsState };
+export type CellProps = { item: DrawnItem; page: CardsPage };
 
-const isOff = (item: Item) =>
+const isOff = (item: DrawnItem) =>
   item.row ? !!item.row.account.disabled : !!item.entry.group.disabled;
-export const tone = (item: Item) => (isOff(item) ? "secondary" : "primary");
+export const tone = (item: DrawnItem) => (isOff(item) ? "secondary" : "primary");
 
 /** The name's link; beside a name that another account of the card has, what tells them apart. */
-export function Name({ item, page }: CellProps) {
-  const apart = item.row && page.apart.get(item.row.key);
+export function Name({ item }: { item: DrawnItem }) {
+  const { apart } = item;
   const link = (
     <Link
-      href={page.hrefOf(item.open)}
+      href={item.href}
       color={tone(item)}
       maxLines={1}
       data-open={item.open}
       data-row={item.id}
-      aria-current={item.open === page.openId ? true : undefined}
+      aria-current={item.isOpen ? true : undefined}
     >
       {item.row ? item.row.name : item.entry.name}
     </Link>
@@ -78,11 +81,14 @@ export function Name({ item, page }: CellProps) {
 
 export function State({
   item,
-  page,
   cooling,
-}: CellProps & { cooling?: "whole" | "short" | "tooltip" }) {
+}: {
+  item: DrawnItem;
+  cooling?: "whole" | "short" | "tooltip";
+}) {
+  const now = use(Clock);
   return item.row ? (
-    <AccountState row={item.row} now={page.now} cooling={cooling} isInRow />
+    <AccountState row={item.row} now={now} cooling={cooling} isInRow />
   ) : (
     <KeyState entry={item.entry} />
   );
@@ -99,7 +105,7 @@ const Quiet = ({ children }: { children: string }) => (
  * what it holds from where the bars start. Numbers kept past a refused sign-in are greyed, and say
  * how old they are.
  */
-export function Left({ item, page, isNarrow }: CellProps & { isNarrow: boolean }) {
+export function Left({ item, isNarrow }: { item: DrawnItem; isNarrow: boolean }) {
   if (!item.row) {
     if (isNarrow) return <VisuallyHidden>{t("accounts.table.noQuota")}</VisuallyHidden>;
     const { keys, group } = item.entry;
@@ -113,7 +119,7 @@ export function Left({ item, page, isNarrow }: CellProps & { isNarrow: boolean }
   }
   const { left, why, staleAt } = item.row.view;
   if (left === null) return <Quiet>{isNarrow ? t("accounts.table.none") : quotaWhy(why)}</Quiet>;
-  const age = staleAt === null ? "" : t("accounts.table.asOf", { ago: ago(staleAt, page.now) });
+  const age = staleAt === null ? "" : t("accounts.table.asOf", { ago: ago(staleAt, use(Clock)) });
   const percent = (
     <Text hasTabularNumbers color={age ? "secondary" : tone(item)}>
       {t("accounts.table.percent", { left: Math.floor(left) })}
@@ -154,7 +160,7 @@ export function Left({ item, page, isNarrow }: CellProps & { isNarrow: boolean }
   );
 }
 
-export function Requests({ item }: { item: Item }) {
+export function Requests({ item }: { item: DrawnItem }) {
   const buckets = item.row ? item.row.buckets : item.entry.traffic;
   return (
     <Text hasTabularNumbers color={tone(item)}>
@@ -166,7 +172,7 @@ export function Requests({ item }: { item: Item }) {
 }
 
 /** What the row asks for, as a link on the line of its state. */
-export function RowLink({ row, page }: { row: Row; page: AccountsState }) {
+export function RowLink({ row, page }: { row: Row; page: CardsPage }) {
   const connect = useConnectAccount();
   const isAvailable = useAvailable();
   const button = rowButtonOf(row);
@@ -191,7 +197,7 @@ export function RowLink({ row, page }: { row: Row; page: AccountsState }) {
 }
 
 /** A button only where the row asks for something to be done. */
-export function RowButton({ row, page }: { row: Row; page: AccountsState }) {
+export function RowButton({ row, page }: { row: Row; page: CardsPage }) {
   const connect = useConnectAccount();
   const isAvailable = useAvailable();
   const button = rowButtonOf(row);
@@ -225,7 +231,7 @@ export function OnOff({ item, page }: CellProps) {
   if (entry && entry.family !== "openai-compatibility") return null;
   const only = new Set([row?.key ?? ""]);
   const id = entry?.group["@id"];
-  const { writes, groups, rows } = page;
+  const { writes, groups } = page;
   return (
     <Switch
       label={t("accounts.actions.use", { name: row ? row.name : entry.name })}
@@ -235,12 +241,12 @@ export function OnOff({ item, page }: CellProps) {
       isLoading={
         row
           ? writes.isBusy("enable", only) || writes.isBusy("disable", only)
-          : groups.writes.toggling === id
+          : groups.toggling === id
       }
       isDisabled={row ? writes.busy || !isAvailable(routes.batchCredentials) : groups.isBusy || !id}
       onChange={(on) => {
-        if (row) writes.setStatus(rows, only, !on);
-        else if (id) groups.writes.press({ kind: "toggle", family: entry.family, id });
+        if (row) writes.setStatus(page.rowsNow(), only, !on);
+        else if (id) groups.press({ kind: "toggle", family: entry.family, id });
       }}
     />
   );
@@ -248,12 +254,14 @@ export function OnOff({ item, page }: CellProps) {
 
 /** A row's actions in the open, or where the card has no room for them in its menu. */
 export function RowMenu({ item, page, shape }: CellProps & { shape: Shape }) {
-  const showDetails = () => page.go(item.open);
+  const showDetails = () => {
+    location.hash = item.href;
+  };
   if (item.entry) {
     const group = {
       entry: item.entry,
       isBusy: page.groups.isBusy,
-      press: page.groups.writes.press,
+      press: page.groups.press,
     };
     return shape.isNarrow ? (
       <GroupMenu {...group} showDetails={showDetails} />
@@ -261,7 +269,7 @@ export function RowMenu({ item, page, shape }: CellProps & { shape: Shape }) {
       <GroupRowActions {...group} />
     );
   }
-  const props = page.propsOf(item.row);
+  const props = { ...page.propsOf(item.row), wait: item.wait };
   return shape.isNarrow ? (
     <AccountMenu {...props} showDetails={showDetails} />
   ) : (

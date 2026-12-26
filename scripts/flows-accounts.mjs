@@ -14,6 +14,19 @@ export const email = async (row) => (await row.getByRole("link").first().innerTe
 const actionOf = (row, action) => row.getByRole("button", { name: new RegExp(`^${action}: `) });
 const bar = (page) => page.getByRole("toolbar", { name: "Actions on the selected accounts" });
 const hashOf = (page) => new URL(page.url()).hash;
+/** Waits for the rows of every card: those below the window follow the first paint. */
+const allDrawn = (page) =>
+  until(
+    () =>
+      page.evaluate(() => {
+        const tables = [...document.querySelectorAll("[role=main] table[aria-rowcount]")];
+        // By the names' links: a table without rows yet draws an empty row of its own.
+        const isDrawn = (t) =>
+          t.querySelectorAll("tbody a[data-row]").length >= Math.min(10, t.ariaRowCount - 1);
+        return tables.length > 0 && tables.every(isDrawn);
+      }),
+    "the rows of every card",
+  );
 /** The name of the first account of a card, and its row, however a poll or a write moves it. */
 async function firstOf(scope, text) {
   const found = accountRows(scope);
@@ -26,6 +39,7 @@ const thousand = async ({ open }) => {
   const claude = card(page, "Claude");
   await rowsOf(claude).first().waitFor();
   assert.equal(await rowsOf(claude).count(), 10);
+  await allDrawn(page);
   const drawn = await page.locator("[role=main] tbody tr").count();
   assert.ok(drawn < 100, `${drawn} rows drawn`);
   await claude.getByRole("button", { name: /^Show 50 more of / }).click();
@@ -79,6 +93,27 @@ async function focusKept({ open }) {
 }
 
 export const accountFlows = {
+  async "the accounts skeleton stands from the first paint"({ open }) {
+    // Whether the loading status was there when the page's title first stood.
+    const watch = () => {
+      new MutationObserver((_, observer) => {
+        const main = document.querySelector("[role=main]");
+        if (!main?.querySelector('h1, [aria-level="1"]')) return;
+        const status = main.querySelector("[role=status][aria-busy=true]");
+        document.body.dataset.firstPaint = String(!!status);
+        observer.disconnect();
+      }).observe(document, { childList: true, subtree: true });
+    };
+    const page = await open("accounts", {
+      prepare: async (p) => {
+        await p.addInitScript(watch);
+        // Never answered: the page stays loading.
+        await p.route("**/admin/v0/credentials", () => {});
+      },
+    });
+    assert.equal(await page.locator("body").getAttribute("data-first-paint"), "true");
+  },
+
   async "a cooling model shows in the row and in the details, and can be reset from the row"({ open }) {
     const page = await open("accounts", { prepare: (p) => accounts(p, cooling) });
     const row = rowsOf(card(page, "Claude")).filter({ hasText: "Ready · 2 cooling" });
@@ -166,6 +201,7 @@ export const accountFlows = {
     const page = await open("accounts");
     const codex = card(page, "Codex");
     await accountRows(codex).nth(1).waitFor();
+    await allDrawn(page);
     const all = page.locator("[role=main] tbody tr");
     const total = await all.count();
     const names = [await email(accountRows(codex).nth(0)), await email(accountRows(codex).nth(1))];
@@ -202,7 +238,7 @@ export const accountFlows = {
   }) {
     const page = await open("accounts");
     const all = page.locator("[role=main] tbody tr");
-    await all.first().waitFor();
+    await allDrawn(page);
     // Switched-off rows stand last, so every card is drawn in full first.
     const more = page.getByRole("button", { name: /^Show \d+ more/ });
     while (await more.count()) await more.first().click();
@@ -328,9 +364,12 @@ export const accountFlows = {
     const page = await open("accounts");
     const claude = card(page, "Claude");
     await accountRows(claude).first().waitFor();
-    const { row } = await firstOf(claude);
+    const { name, row } = await firstOf(claude);
     const next = claude.getByRole("link", { name: await email(accountRows(claude).nth(1)) });
-    await actionOf(row, "Delete").focus();
+    // Deleted from its details, which the address names.
+    await row.getByRole("link", { name }).click();
+    await page.getByRole("heading", { level: 3, name }).waitFor();
+    await page.getByRole("button", { name: "Delete", exact: true }).focus();
     await page.keyboard.press("Enter");
     const confirm = dialog(page).getByRole("button", { name: "Delete" });
     await confirm.waitFor();
@@ -348,6 +387,7 @@ export const accountFlows = {
     await page.locator("dialog[open]").waitFor({ state: "detached" });
     await row.waitFor({ state: "detached", timeout: 15_000 });
     release();
+    await until(async () => hashOf(page) === "#accounts", "no open row left in the address");
     await until(() => next.evaluate((e) => e === document.activeElement), "the next name focused");
   },
 
