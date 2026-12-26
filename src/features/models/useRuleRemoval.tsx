@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { AlertDialog } from "@astryxdesign/core/AlertDialog";
+import { ConfirmDialog } from "../../components/ConfirmDialog.tsx";
 import { label } from "../../lib/credentials.ts";
 import { list, t } from "../../lib/i18n.ts";
 import type { RuleRow } from "./modelConfig.ts";
@@ -39,7 +39,7 @@ export function useRuleRemoval(
   const isAlias = named?.kind === "alias";
   const values = { alias: named?.alias ?? "", pattern: named?.pattern ?? "" };
   const dialog = (
-    <AlertDialog
+    <ConfirmDialog
       isOpen={asking !== null}
       onOpenChange={(open) => !open && !busy && close(false)}
       title={

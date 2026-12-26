@@ -41,6 +41,23 @@ export const configFlows = {
       .waitFor();
   },
 
+  async "a compatible group's model is found by search, under the group's name"({ open }) {
+    const page = await open("models");
+    await rows(page).first().waitFor();
+    const search = page.getByRole("textbox", { name: "Search models" });
+    // By the provider's name, which stands under the alias that clients ask for.
+    await search.fill("vendor/lab-mini");
+    const row = rows(page).filter({ hasText: "vendor/lab-mini-2026" });
+    await row.getByText("lab-mini", { exact: true }).waitFor();
+    await row.getByText("lab", { exact: true }).waitFor();
+    await row.getByRole("link").click();
+    await page.getByRole("heading", { level: 3, name: "lab-mini", exact: true }).waitFor();
+    // The page's own button only: an alias rule does not apply to a group.
+    assert.equal(await page.getByRole("button", { name: "Add alias" }).count(), 1);
+    await search.fill("no such model");
+    await shows(page, "No models match");
+  },
+
   async "a payload rule is added and removed"({ open }) {
     const page = await open("models?view=payload");
     await rows(page).first().waitFor();
@@ -73,15 +90,57 @@ export const configFlows = {
     await gone(page);
     await until(async () => (await rows(page).count()) === before + 1, "the new key's row");
     const added = rows(page).last();
-    await added.getByRole("button", { name: /^Actions for / }).click();
-    await page.getByRole("menuitem", { name: "Revoke" }).click();
+    await added.getByRole("button", { name: /^Revoke: / }).click();
     const sent = writes(page);
     await dialog(page)
-      .getByRole("heading", { name: /^Revoke Key / })
+      .getByRole("heading", { name: /^Revoke …/ })
       .waitFor();
     await dialog(page).getByRole("button", { name: "Revoke" }).click();
     await until(async () => (await rows(page).count()) === before, "the key to leave");
     assert.equal(sent.length, 1, sent.map((w) => w.line).join(", "));
+  },
+
+  async "a client key is named, renamed and found by its name"({ open }) {
+    const page = await open("clients");
+    await rows(page).first().waitFor();
+    await page.getByRole("button", { name: "Add key" }).click();
+    const sent = writes(page);
+    const name = dialog(page).getByRole("textbox", { name: "Name" });
+    const key = await dialog(page).getByRole("textbox", { name: "Key" }).inputValue();
+    await name.fill(`laptop ${key}`);
+    await dialog(page).getByRole("button", { name: "Add and copy" }).click();
+    await shows(page, "A name cannot contain a key.");
+    assert.deepEqual(sent, []);
+    await name.fill("flow laptop");
+    await dialog(page).getByRole("button", { name: "Add and copy" }).click();
+    await gone(page);
+    const row = rows(page).filter({ hasText: "flow laptop" });
+    // The masked key stands under the name.
+    await row.filter({ hasText: "…" }).waitFor();
+    await row.getByRole("button", { name: /^Rename: flow laptop/ }).click();
+    sent.length = 0;
+    await name.fill("flow desktop");
+    await dialog(page).getByRole("button", { name: "Save" }).click();
+    await gone(page);
+    await rows(page).filter({ hasText: "flow desktop" }).waitFor();
+    assert.equal(sent.length, 1, sent.map((w) => w.line).join(", "));
+    const [op] = JSON.parse(sent[0].body).ops;
+    assert.equal(op.description, "flow desktop");
+    assert.ok(op.if_rev > 0);
+
+    const search = page.getByRole("textbox", { name: "Search client keys" });
+    await search.fill("desktop");
+    await until(async () => (await rows(page).count()) === 1, "the one key of that name");
+    await search.fill("no such key");
+    await shows(page, "No keys match");
+    await page.getByRole("button", { name: "Clear search", exact: true }).click();
+    await until(async () => (await rows(page).count()) > 1, "every key again");
+
+    // The wizard's one key choice: the keys to take when the address names one that is gone.
+    await page.goto(new URL("#clients?open=use&key=gone", page.url()).href);
+    await dialog(page)
+      .getByText(/flow desktop · …/)
+      .waitFor();
   },
 
   async "the tool wizard goes from a tool to a working connection"({ open }) {
@@ -101,3 +160,9 @@ export const configFlows = {
     assert.equal(new URL(page.url()).hash, "#clients");
   },
 };
+
+// The hand-written accounts come with OpenAI-compatible groups that list models.
+configFlows["a compatible group's model is found by search, under the group's name"].mock = [
+  "--scenario",
+  "cases",
+];

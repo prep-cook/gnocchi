@@ -1,16 +1,17 @@
 // The rules as a table: one row per rule (models, action in words, fields, remove). A
-// phone keeps the model with one line under it, and Remove.
+// phone, or a place as narrow, keeps the model with one line under it, and Remove.
 import { useEffect, useRef, type MouseEvent } from "react";
 import { useAppShellMobile } from "@astryxdesign/core/AppShell";
 import { Icon } from "@astryxdesign/core/Icon";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { VStack } from "@astryxdesign/core/Layout";
 import { Link } from "@astryxdesign/core/Link";
-import { pixel, proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
+import { proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
+import { actionsColumn } from "../../components/actionsColumn.tsx";
 import { icons } from "../../components/icons.ts";
 import { LoadingTable } from "../../components/loadingRows.tsx";
+import { useWidth } from "../../components/useWidth.ts";
 import { t } from "../../lib/i18n.ts";
 import { layout } from "../../themes/site/layout.ts";
 import { roles } from "../../themes/site/roles.ts";
@@ -79,18 +80,13 @@ function columnsOf(isMobile: boolean, props: Props): TableColumn<RuleRow>[] {
   const model = (row: RuleRow) => (
     <ModelLink row={row} isOpen={row.key === props.openKey} onOpen={() => props.onOpen(row)} />
   );
-  const remove: TableColumn<RuleRow> = {
-    key: "actions",
-    header: <VisuallyHidden>{t("payload.col.actions")}</VisuallyHidden>,
-    width: pixel(layout.columns.menu),
-    renderCell: (row) => (
-      <RemoveButton
-        name={t("payload.row.removeOf", { model: modelNames(row.rule) })}
-        focused={row.key === props.focus}
-        onRemove={() => props.onRemove(row)}
-      />
-    ),
-  };
+  const remove = actionsColumn<RuleRow>(t("payload.col.actions"), (row) => (
+    <RemoveButton
+      name={t("payload.row.removeOf", { model: modelNames(row.rule) })}
+      focused={row.key === props.focus}
+      onRemove={() => props.onRemove(row)}
+    />
+  ));
   if (isMobile)
     return [
       {
@@ -116,7 +112,7 @@ function columnsOf(isMobile: boolean, props: Props): TableColumn<RuleRow>[] {
     {
       key: "action",
       header: t("payload.col.action"),
-      width: proportional(1),
+      width: proportional(1, { minWidth: layout.columns.word }),
       renderCell: (row) => <Text>{actionWord(actionOf(row.kind))}</Text>,
     },
     {
@@ -145,26 +141,30 @@ function useFocusBack(openKey: string | undefined) {
 }
 
 export function RuleTable(props: Props) {
-  const isMobile = useAppShellMobile().isMobile;
+  const isPhone = useAppShellMobile().isMobile;
+  const [ref, width] = useWidth();
+  const isMobile = isPhone || (width > 0 && width < layout.rulesNarrowBelow);
   useFocusBack(props.openKey);
   const columns = columnsOf(isMobile, props);
-  if (!props.rows)
-    return (
-      <LoadingTable
-        label={t("app.read.loading", { what: t("payload.page.what") })}
-        columns={columns}
-        lines={isMobile ? 2 : 1}
-      />
-    );
   return (
-    <Table<RuleRow>
-      data={props.rows}
-      columns={columns}
-      idKey="key"
-      density={roles.table.density}
-      dividers="rows"
-      textOverflow="truncate"
-      hasHover
-    />
+    <VStack ref={ref}>
+      {props.rows ? (
+        <Table<RuleRow>
+          data={props.rows}
+          columns={columns}
+          idKey="key"
+          density={roles.table.density}
+          dividers="rows"
+          textOverflow="truncate"
+          hasHover
+        />
+      ) : (
+        <LoadingTable
+          label={t("app.read.loading", { what: t("payload.page.what") })}
+          columns={columns}
+          lines={isMobile ? 2 : 1}
+        />
+      )}
+    </VStack>
   );
 }

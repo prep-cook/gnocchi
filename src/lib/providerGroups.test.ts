@@ -5,6 +5,7 @@ import {
   countKeys,
   entriesOf,
   entryId,
+  familyOfUsage,
   groupNames,
   groupsOf,
   isFailing,
@@ -25,6 +26,12 @@ test("entryId follows the persisted provider when groups reorder and rejects mis
   assert.equal(entryId(after[1]), entryId(before[0]));
   assert.notEqual(entryId(after[0]), entryId(before[0]));
   assert.throws(() => entryId({ family: "claude", group: {} }), /persisted identity/);
+});
+
+test("the usage report's provider names lead back to the family of their keys", () => {
+  assert.equal(familyOfUsage("claude"), "claude");
+  assert.equal(familyOfUsage("gemini-interactions"), "interactions");
+  assert.equal(familyOfUsage("my relay"), "openai-compatibility");
 });
 
 const usage: ApiKeyUsage = {

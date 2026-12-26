@@ -1,6 +1,6 @@
 // The flows of flows-check.mjs over what the server records: what needs handling, usage and logs.
 import assert from "node:assert/strict";
-import { accounts, configure, dialog, rows, shows, until } from "./flows-kit.mjs";
+import { accounts, answer, configure, dialog, refusal, rows, shows, until } from "./flows-kit.mjs";
 import { pageTitle } from "./page-title.mjs";
 
 export const recordFlows = {
@@ -18,7 +18,6 @@ export const recordFlows = {
         ),
     });
     // The mock's own item is a key group with no models.
-    await page.getByRole("link", { name: "Needs handling: 2" }).waitFor();
     await page.getByRole("link", { name: "Needs handling 2" }).click();
     await pageTitle(page, "Needs handling").waitFor();
     const items = page.locator("[role=main] li");
@@ -38,6 +37,8 @@ export const recordFlows = {
     await filter.click();
     await page.getByRole("option", { name: "Claude", exact: true }).click();
     await page.waitForURL(/provider=.*claude/);
+    // The heading names the period: the mock keeps twenty buckets of ten minutes.
+    await page.getByRole("heading", { name: "By provider, last 200 minutes" }).waitFor();
     await until(async () => (await chart.innerText()) !== all, "the chart of one provider");
     await filter.click();
     await page.getByRole("option", { name: "All providers" }).click();
@@ -79,13 +80,141 @@ export const recordFlows = {
     await page.getByRole("button", { name: "Close details" }).click();
     await resume.click();
 
+    // A line of an earlier day keeps its date in the column; one of today shows the time alone.
+    const day = new Date();
+    const two = (n) => String(n).padStart(2, "0");
+    const today = `${day.getFullYear()}-${two(day.getMonth() + 1)}-${two(day.getDate())}`;
+    await answer(page, "/admin/v0/logs?*", (body) => ({
+      ...body,
+      lines: [
+        "[2020-01-02 03:04:05] [aaaaaaaa] [info ] an earlier day",
+        `[${today} 06:07:08] [bbbbbbbb] [info ] this day`,
+      ],
+    }));
     await page.getByRole("button", { name: "Application log" }).click();
     await page.getByRole("columnheader", { name: "Level" }).waitFor();
-    await rows(page).first().waitFor();
+    const timeOf = (text) =>
+      rows(page).filter({ hasText: text }).first().getByRole("cell").first();
+    await timeOf("an earlier day").filter({ hasText: "2020-01-02 03:04:05" }).waitFor();
+    assert.equal(await timeOf("this day").innerText(), "06:07:08");
     await page.getByRole("button", { name: "Error logs" }).click();
     await page
       .getByRole("button", { name: /^Download error-/ })
       .first()
       .waitFor();
+  },
+
+  async "an error log opens beside the list, with its text and its download"({ open }) {
+    const page = await open("activity?view=logs&tab=errors");
+    const link = rows(page).first().getByRole("link");
+    const name = (await link.innerText()).trim();
+    await link.click();
+    await page.getByRole("heading", { name, exact: true }).waitFor();
+    await shows(page, /REQUEST INFO/);
+    const [download] = await Promise.all([
+      page.waitForEvent("download"),
+      page.getByRole("button", { name: "Download log", exact: true }).click(),
+    ]);
+    assert.equal(download.suggestedFilename(), name);
+    await page.getByRole("button", { name: "Close details" }).click();
+    await page.waitForURL((url) => url.hash === "#activity?view=logs&tab=errors");
+    await until(
+      () => link.evaluate((element) => element === document.activeElement),
+      "the focus back on the row",
+    );
+  },
+
+  async "a narrowed list says how many are left; the toolbar and its empty state clear it"({
+    open,
+  }) {
+    const page = await open("activity?view=logs&tab=app");
+    await rows(page).first().waitFor();
+    const search = page.getByRole("searchbox", { name: "Search text or a request ID" });
+    const count = page.locator("[role=main]").getByText(/^\d+ results?$/);
+    const clear = page.getByRole("button", { name: "Clear", exact: true });
+    const spoken = page.locator("[data-astryx-live-region]");
+    assert.equal(await count.count(), 0);
+    assert.equal(await clear.count(), 0);
+
+    const word = (await rows(page).first().getByRole("link").innerText()).trim();
+    await search.fill(word);
+    await count.waitFor();
+    const found = await count.innerText();
+    await until(async () => (await spoken.allInnerTexts()).join(" ").includes(found), "announced");
+
+    await search.fill("no-such-line");
+    await count.filter({ hasText: /^0 results$/ }).waitFor();
+    await page.getByRole("heading", { name: "Nothing matches" }).waitFor();
+    await page.getByRole("combobox", { name: "Filter" }).click();
+    await page.getByRole("option", { name: "Errors only" }).click();
+    await page.waitForURL(/filter=error/);
+    await page.getByRole("button", { name: "Clear filters" }).click();
+    await page.waitForURL((url) => !url.hash.includes("filter="));
+    assert.equal(await search.inputValue(), "");
+    await rows(page).first().waitFor();
+    assert.equal(await count.count(), 0);
+
+    await page.getByRole("button", { name: "Error logs" }).click();
+    await rows(page).first().waitFor();
+    await page.getByRole("searchbox", { name: "Search file names" }).fill("error-");
+    await count.waitFor();
+    await clear.click();
+    await count.waitFor({ state: "detached" });
+    await page.getByRole("searchbox", { name: "Search file names" }).fill("no-such-file");
+    await page.getByRole("button", { name: "Clear filters" }).click();
+    await rows(page).first().waitFor();
+  },
+
+  async "an Overview tile leads to its accounts, and its rail to the item"({ open }) {
+    const page = await open("overview");
+    const claude = page.getByRole("link", { name: /^Claude, \d+ \/ \d+ usable, / });
+    await claude.focus();
+    await page.keyboard.press("Enter");
+    await page.waitForURL((url) => url.hash === "#accounts?provider=claude");
+    await pageTitle(page, "Accounts").waitFor();
+    // That provider's card alone is listed.
+    await page.getByRole("group", { name: "Claude", exact: true }).waitFor();
+    assert.equal(await page.getByRole("group", { name: "Codex", exact: true }).count(), 0);
+
+    await page.goBack();
+    await pageTitle(page, "Overview").waitFor();
+    // The mock's own item is a key group with no models.
+    await page.getByRole("link", { name: /openrouter/ }).click();
+    await page.waitForURL((url) => url.hash.startsWith("#attention?item="));
+    await pageTitle(page, "Needs handling").waitFor();
+    await page.getByRole("heading", { name: "openrouter" }).waitFor();
+  },
+
+  async "an Overview chart is no tab stop, and a history without requests reads 0"({ open }) {
+    const page = await open("overview", {
+      prepare: (p) =>
+        accounts(p, (list) =>
+          list.map((a) => {
+            if (a.provider !== "kimi") return a;
+            const recent_requests = a.recent_requests.map((b) => ({ ...b, success: 0, failed: 0 }));
+            return { ...a, recent_requests };
+          }),
+        ),
+    });
+    const kimi = page.getByRole("link", { name: /^Kimi, / });
+    await kimi.waitFor();
+    const main = page.getByRole("main");
+    assert.equal(await main.getByRole("img", { name: "0 requests" }).innerText(), "0");
+    await main.locator(".recharts-surface").first().waitFor();
+    assert.equal(await main.locator(".recharts-wrapper [tabindex='0']").count(), 0);
+  },
+
+  async "a failed required read shows its error alone, with key usage still on its way"({ open }) {
+    const page = await open("overview", {
+      prepare: async (p) => {
+        await p.route("**/admin/v0/usage/upstream-keys", () => {});
+        await p.route("**/admin/v0/config/effective", (route) =>
+          route.fulfill(refusal(500, "internal_error", "flow")),
+        );
+      },
+    });
+    // The read is tried again before it counts as failed.
+    await page.getByText(/the configuration/).first().waitFor({ timeout: 15_000 });
+    assert.equal(await page.getByRole("main").getByRole("status", { name: /Providers/ }).count(), 0);
   },
 };

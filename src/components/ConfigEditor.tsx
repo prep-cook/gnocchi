@@ -1,33 +1,46 @@
 // Edit a config value as JSON in a form dialog. Review shows the change as a diff, and Save
 // refuses when the server value changed since the editor opened.
 // Template: the DialogFormDialog block: Dialog `purpose="form"`, a Layout with the DialogHeader,
-// the content, and Cancel beside the primary action at the end of a LayoutFooter; only the content
-// scrolls. Deviation: the settings dialog's size (layout.settingsDialog), not the block's 480,
-// for every editor, since code lines are long.
+// the content and a LayoutFooter; only the content scrolls. Deviations: Cancel stands at the start of
+// the footer, as in FormDialog; and the settings dialog's size (layout.settingsDialog), not the
+// block's 480, for every editor, since code lines are long.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
-import { Icon } from "@astryxdesign/core/Icon";
-import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Center } from "@astryxdesign/core/Center";
 import { CodeBlock } from "@astryxdesign/core/CodeBlock";
 import { Dialog } from "@astryxdesign/core/Dialog";
-import { HStack, Layout, LayoutContent, LayoutFooter, VStack } from "@astryxdesign/core/Layout";
+import {
+  HStack,
+  Layout,
+  LayoutContent,
+  LayoutFooter,
+  StackItem,
+  VStack,
+} from "@astryxdesign/core/Layout";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
-import { icons } from "./icons.ts";
+import { ConfirmDialog } from "./ConfirmDialog.tsx";
 import { serverKeys } from "../app/serverQueries.ts";
+import { undoOffer } from "../app/undo.ts";
 import { failureNotice, type Action } from "../app/useAction.ts";
 import { useUnsavedChanges } from "../app/useHashRoute.ts";
-import { ConfigChangedError, readConfigValue, replaceConfigValue } from "../lib/api/config.ts";
+import {
+  ConfigChangedError,
+  readConfigValue,
+  replaceConfigValues,
+  type ConfigChange,
+} from "../lib/api/config.ts";
 import { lineDiff } from "../lib/compare.ts";
 import { configSaveFailure } from "../lib/configSaveFailure.ts";
 import { t } from "../lib/i18n.ts";
+import type { NoticeAction } from "../lib/notify.ts";
 import { layout } from "../themes/site/layout.ts";
 import { CodeEditor } from "./CodeEditor.tsx";
 import { FormDialogHeader } from "./FormDialog.tsx";
 import { ReadError } from "./ReadError.tsx";
+import { SaveKey } from "./SaveKey.tsx";
 
 /** A config key path such as "routing/strategy", edited as JSON. */
 type ConfigSource = { path: string };
@@ -79,9 +92,12 @@ function useEditor(source: ConfigSource, action: Action, hashKey: string, onSave
     gcTime: 0,
     refetchOnWindowFocus: false,
   });
-  const editor = useJsonEditor(source.path, read, read.data, action, hashKey, onSaved, (spec) =>
-    replaceConfigValue(source.path, read.data, spec, absent),
-  );
+  const editor = useJsonEditor(source.path, read, read.data, action, hashKey, onSaved, (spec) => ({
+    path: source.path,
+    before: read.data,
+    next: spec,
+    unset: absent,
+  }));
   return { ...editor, isAbsent: read.data === absent };
 }
 
@@ -93,7 +109,7 @@ function useJsonEditor(
   action: Action,
   hashKey: string,
   onSaved: () => void,
-  write: (spec: unknown) => Promise<unknown>,
+  changeOf: (spec: unknown) => ConfigChange,
   onReset: () => void = () => {},
 ) {
   const before = read.isSuccess ? JSON.stringify(baseline, null, 2) : "";
@@ -101,7 +117,7 @@ function useJsonEditor(
   const text = draft ?? before;
   const isDirty = text !== before;
   const release = useUnsavedChanges(isDirty, hashKey);
-  const saving = useSave({ path }, write, action, {
+  const saving = useSave({ path }, changeOf, action, {
     // The saved text is the new server copy, and the next edit starts from it.
     onSaved: () => {
       setDraft(null);
@@ -251,7 +267,7 @@ function JsonEditorDialog({
         editor={editor}
         onCancel={close}
       />
-      <AlertDialog
+      <ConfirmDialog
         isOpen={isAsking}
         onOpenChange={setAsking}
         title={t("app.unsaved.title")}
@@ -271,7 +287,7 @@ function JsonEditorDialog({
  */
 function useSave(
   source: ConfigSource,
-  write: (spec: unknown) => Promise<unknown>,
+  changeOf: (spec: unknown) => ConfigChange,
   action: Action,
   then: { onSaved: () => void; onRefused: () => void; onRejected: (draft: string) => void },
 ) {
@@ -285,11 +301,19 @@ function useSave(
   }, []);
   const save = async (next: string) => {
     let saved = false;
+    let offer: NoticeAction | undefined;
+    const reread = () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: serverKeys.config }),
+        queryClient.invalidateQueries({ queryKey: ["config-editor"] }),
+      ]);
     await action.run(async () => {
       setSaving(true);
       setError("");
       try {
-        await write(JSON.parse(next));
+        const change = changeOf(JSON.parse(next));
+        const receipt = await replaceConfigValues([change]);
+        offer = await undoOffer(receipt, [change], reread);
         saved = true;
       } catch (e) {
         if (!mounted.current) return;
@@ -306,7 +330,7 @@ function useSave(
       }
     });
     if (!saved || !mounted.current) return;
-    action.saved(t("app.editor.saved"));
+    action.saved(t("app.editor.saved"), offer);
     then.onSaved();
   };
   return { save, isSaving, error };
@@ -344,12 +368,14 @@ function EditorBody({
     }
     setReviewed(text);
   };
+  const write = () => reviewed !== null && void save(reviewed);
 
   return (
     <Layout
       header={header}
       content={
         <LayoutContent>
+          <SaveKey onSave={isSaving ? undefined : reviewed === null ? review : write} />
           <VStack gap={4}>
             {error && <Banner status="error" title={error} />}
             {reviewed === null ? (
@@ -377,7 +403,7 @@ function EditorBody({
           onCancel={onCancel}
           onReview={review}
           onBack={() => setReviewed(null)}
-          onSave={() => reviewed !== null && void save(reviewed)}
+          onSave={write}
         />
       }
     />
@@ -401,28 +427,24 @@ function EditorFooter({
 }) {
   return (
     <LayoutFooter>
-      <HStack gap={2} hAlign="end">
+      <HStack gap={2}>
+        <StackItem size="fill">
+          <Button
+            label={isReviewing ? t("app.unsaved.keep") : t("app.dialog.cancel")}
+            variant="secondary"
+            isDisabled={isSaving}
+            onClick={isReviewing ? onBack : onCancel}
+          />
+        </StackItem>
         {isReviewing ? (
-          <>
-            <Button
-              label={t("app.unsaved.keep")}
-              variant="secondary"
-              isDisabled={isSaving}
-              onClick={onBack}
-            />
-            <Button
-              label={t("app.editor.save")}
-              variant="primary"
-              icon={<Icon icon={icons.save} />}
-              isLoading={isSaving}
-              onClick={onSave}
-            />
-          </>
+          <Button
+            label={t("app.editor.save")}
+            variant="primary"
+            isLoading={isSaving}
+            onClick={onSave}
+          />
         ) : (
-          <>
-            <Button label={t("app.dialog.cancel")} variant="secondary" onClick={onCancel} />
-            <Button label={t("app.editor.review")} variant="primary" onClick={onReview} />
-          </>
+          <Button label={t("app.editor.review")} variant="primary" onClick={onReview} />
         )}
       </HStack>
     </LayoutFooter>

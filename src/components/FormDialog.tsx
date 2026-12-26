@@ -53,15 +53,16 @@ export function FormDialogHeader({
 
 /**
  * A form in a dialog: title, the fields, Cancel at the start and the primary action at the end. A
- * write cannot be called back once sent, so while `busy` nothing closes it and both buttons show
- * the busy state. While `isSubmitWaiting`, for a read the write depends on, only the primary
- * action does.
+ * write cannot be called back once sent, so while `busy` nothing closes it: Cancel is disabled and
+ * the primary action shows the busy state, as it does while `isSubmitWaiting`, for a read the write
+ * depends on.
  */
 export function FormDialog({
   title,
   submitLabel,
   busy,
   isSubmitWaiting = false,
+  isDestructive = false,
   onSubmit,
   onClose,
   children,
@@ -70,6 +71,8 @@ export function FormDialog({
   submitLabel: string;
   busy: boolean;
   isSubmitWaiting?: boolean;
+  /** The primary action destroys something, and looks it. */
+  isDestructive?: boolean;
   onSubmit: () => void;
   onClose: () => void;
   children: ReactNode;
@@ -95,13 +98,13 @@ export function FormDialog({
                 <Button
                   label={t("app.dialog.cancel")}
                   variant="secondary"
-                  isLoading={busy}
+                  isDisabled={busy}
                   onClick={close}
                 />
               </StackItem>
               <Button
                 label={submitLabel}
-                variant="primary"
+                variant={isDestructive ? "destructive" : "primary"}
                 isLoading={busy || isSubmitWaiting}
                 onClick={onSubmit}
               />

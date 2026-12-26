@@ -5,7 +5,12 @@ export default {
     "usage.traffic.failed": "Failed",
     "usage.traffic.time": "Time",
     "usage.traffic.table": "Requests and failures per 10 minutes",
+    "usage.traffic.noData": "No data yet",
+    "usage.traffic.noRequests": "No requests in this period",
+    "usage.traffic.noFailures": "No failures in this period",
     "usage.sources.heading": "By provider",
+    "usage.sources.headingPeriod":
+      "By provider, last {minutes, number} {minutes, plural, one {minute} other {minutes}}",
     "usage.sources.source": "Provider",
     "usage.sources.all": "All providers",
     "usage.sources.requests": "Requests",
@@ -20,5 +25,6 @@ export default {
     "usage.sources.keysRead": "provider key traffic",
     "usage.sources.loading": "Loading providers",
     "usage.sources.empty": "No traffic sources yet",
+    "usage.sources.view": "View accounts",
   },
 };

@@ -5,7 +5,7 @@ import { roles } from "../themes/site/roles.ts";
 
 export function PanelBlock({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <VStack gap={2}>
+    <VStack gap={roles.gap.heading}>
       <Heading level={roles.heading.inCard} accessibilityLevel={3}>
         {title}
       </Heading>

@@ -1,7 +1,6 @@
 // What a row opens, in PageFrame's panel or the phone's sheet, always in one order: name, state,
 // one sentence, what can be done, the facts, the record.
 import type { ReactNode } from "react";
-import { useAppShellMobile } from "@astryxdesign/core/AppShell";
 import { Icon } from "@astryxdesign/core/Icon";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { HStack, StackItem, VStack } from "@astryxdesign/core/Layout";
@@ -10,9 +9,11 @@ import { Heading, Text } from "@astryxdesign/core/Text";
 import { t } from "../lib/i18n.ts";
 import { layout } from "../themes/site/layout.ts";
 import { roles } from "../themes/site/roles.ts";
+import { useHasPanelRoom } from "./useHasPanelRoom.ts";
 
 /**
- * The title row, as tall as the page's own so the two titles are level, with the state under it.
+ * The title row, as tall as the page's own so the two titles are level, with the state under it. A
+ * title of several lines grows downwards: its first line and the button stay where they are.
  * The phone's sheet has its handle to close it, so the button is the panel's alone.
  */
 function DetailsHeader({
@@ -25,23 +26,28 @@ function DetailsHeader({
   onClose?: () => void;
   children?: ReactNode;
 }) {
-  const isMobile = useAppShellMobile().isMobile;
+  const hasPanelRoom = useHasPanelRoom();
   return (
     <VStack gap={2}>
-      <HStack gap={2} vAlign="center" minHeight={layout.headerControl}>
+      <HStack gap={2} vAlign="start">
         <StackItem size="fill">
-          <Heading level={roles.heading.details} accessibilityLevel={roles.heading.section}>
-            {title}
-          </Heading>
+          {/* Half of what the row is taller than the heading's line (32 and 24). */}
+          <VStack paddingBlock={1}>
+            <Heading level={roles.heading.details} accessibilityLevel={roles.heading.section}>
+              {title}
+            </Heading>
+          </VStack>
         </StackItem>
-        {onClose && !isMobile && (
-          <IconButton
-            label={t("app.panel.close")}
-            variant={roles.rowAction.variant}
-            size={roles.rowAction.size}
-            icon={<Icon icon="close" size="sm" />}
-            onClick={onClose}
-          />
+        {onClose && hasPanelRoom && (
+          <HStack vAlign="center" height={layout.headerControl}>
+            <IconButton
+              label={t("app.panel.close")}
+              variant={roles.rowAction.variant}
+              size={roles.rowAction.size}
+              icon={<Icon icon="close" size="sm" />}
+              onClick={onClose}
+            />
+          </HStack>
         )}
       </HStack>
       {children}
@@ -75,7 +81,7 @@ export function Details({
       {note && <Text wordBreak="break-word">{note}</Text>}
       {actions && <HStack gap={2}>{actions}</HStack>}
       {facts && (
-        <MetadataList columns="single" label={{ position: "top" }}>
+        <MetadataList columns="single" label={{ position: "start", width: layout.detailLabel }}>
           {facts.map(([label, value]) => (
             <MetadataListItem key={label} label={label}>
               {value}

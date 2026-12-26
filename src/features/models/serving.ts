@@ -1,27 +1,48 @@
 // Which models nothing can serve now, and why. An account serves its provider's whole catalog; a key
 // group serves the models in its list, or the whole catalog when it has none. A model ID can be in
 // several catalogs, so a row is called down only when no source that may serve has the ID.
-import type { Row } from "../../lib/accountRows.ts";
-import { countKeys, showOf, type Entry } from "../../lib/providerGroups.ts";
+import { accountsHref, type Row } from "../../lib/accountRows.ts";
+import { countKeys, showOf, type Entry, type Group, type Model } from "../../lib/providerGroups.ts";
 import { keyStepOf, stepOf } from "../../lib/triage.ts";
 import { keyFamiliesOf } from "./exclusions.ts";
 import { channels, isChannel, type Alias, type Channel, type Down } from "./modelConfig.ts";
 
-const accountsHref = (provider: string) => `#accounts?provider=${encodeURIComponent(provider)}`;
-const keysHref = (family: string) => `${accountsHref(family)}&tab=keys`;
+/** The provider's accounts; nobody signs in to AI Studio, which issues the Gemini API keys. */
+export const providerHref = (channel: Channel) =>
+  accountsHref({ provider: channel === "aistudio" ? "gemini" : channel });
 
 /** Whether some of the keys can serve, or nothing says that they cannot. */
-const mayServe = (entries: Entry[]) => countKeys(entries).ready !== 0;
+export const mayServe = (entries: Entry[]) => countKeys(entries).ready !== 0;
 
 /** Whether the group serves only the models set for it. */
 const isLimited = ({ group }: Entry) => !!group.models?.length;
 
 const normal = (name: unknown) => String(name).trim().toLowerCase();
 
-/** The names and aliases in the groups' own model lists. */
-const namesIn = (entries: Entry[]) =>
+/** What clients ask a listed model by: the server registers an alias in place of the name. */
+export const askedAs = ({ name, alias }: Model) =>
+  String(alias ?? "").trim() || String(name ?? "").trim();
+
+/**
+ * The IDs the server registers for one of a group's models: the ID itself and, under the group's
+ * prefix, `prefix/id`, which alone is left with `routing.force-model-prefix`.
+ */
+export function registeredIds(group: Group, id: string, isPrefixForced: boolean): string[] {
+  const prefix = (typeof group.prefix === "string" ? group.prefix : "")
+    .trim()
+    .replace(/^\/+|\/+$/g, "");
+  if (!prefix || prefix.includes("/")) return [id];
+  const prefixed = `${prefix}/${id}`;
+  return isPrefixForced && prefix !== id ? [prefixed] : [id, prefixed];
+}
+
+/** What the groups' own model lists serve. */
+const namesIn = (entries: Entry[], isPrefixForced: boolean) =>
   entries.flatMap((e) =>
-    (e.group.models ?? []).flatMap(({ name, alias }) => [name, alias].filter(Boolean).map(normal)),
+    (e.group.models ?? []).flatMap((model) => {
+      const id = askedAs(model);
+      return id ? registeredIds(e.group, id, isPrefixForced).map(normal) : [];
+    }),
   );
 
 /** The channel's key groups that hold a key. */
@@ -29,7 +50,7 @@ const keysOf = (channel: Channel, entries: Entry[]) =>
   entries.filter((e) => keyFamiliesOf[channel].includes(e.family) && e.keys.length > 0);
 
 /** What a group that cannot serve asks for; one whose every key is switched off counts as off. */
-const stepOfKeys = (entry: Entry) =>
+export const stepOfKeys = (entry: Entry) =>
   ["off", "serving"].includes(keyStepOf(showOf(entry))) ? "off" : "act";
 
 /**
@@ -41,8 +62,11 @@ export function downOf(channel: Channel, accounts: Row[], entries: Entry[]): Dow
   const groups = keysOf(channel, entries);
   if (rows.some((row) => row.view.ready) || mayServe(groups)) return undefined;
   const parts = [
-    ...rows.map((row) => ({ step: stepOf(row.view), href: accountsHref(channel) })),
-    ...groups.map((e) => ({ step: stepOfKeys(e), href: keysHref(e.family) })),
+    ...rows.map((row) => ({ step: stepOf(row.view), href: accountsHref({ provider: channel }) })),
+    ...groups.map((e) => ({
+      step: stepOfKeys(e),
+      href: accountsHref({ provider: e.family }),
+    })),
   ];
   for (const why of ["act", "wait", "off"] as const) {
     const part = parts.find(({ step }) => step === why);
@@ -66,6 +90,8 @@ type Sources = {
   /** The model IDs of each channel and of each of `otherProviders`; undefined when unread. */
   idsOf: (provider: string) => string[] | undefined;
   aliasesOf: (channel: Channel) => Alias[];
+  /** `routing.force-model-prefix` is on. */
+  isPrefixForced?: boolean;
 };
 
 /**
@@ -90,33 +116,45 @@ export function wholeCatalogs(accounts: Row[], entries: Entry[]): string[] {
 function whyDown(
   channel: Channel,
   id: string,
-  accounts: Row[],
-  entries: Entry[],
+  { accounts, entries, isPrefixForced = false }: Sources,
 ): Down | undefined {
   const groups = keysOf(channel, entries);
-  const would = groups.filter((e) => !isLimited(e) || namesIn([e]).includes(normal(id)));
+  const would = groups.filter(
+    (e) => !isLimited(e) || namesIn([e], isPrefixForced).includes(normal(id)),
+  );
   const down = downOf(channel, accounts, would);
   const isListed = would.some(isLimited);
   const isUnlisted =
     down?.why === "none" ? groups.length > 0 : down?.why === "off" && !isListed && mayServe(groups);
   if (!isUnlisted) return down;
   const { family } = groups.find((e) => mayServe([e])) ?? groups[0];
-  return { why: "unlisted", to: "why", href: keysHref(family) };
+  return { why: "unlisted", to: "why", href: accountsHref({ provider: family }) };
 }
 
 /**
- * Tells why nothing can serve a model of a channel. A provider that serves its whole catalog could
- * serve any model while that is not read, so none is called down then. Aliases are the accounts'.
+ * Whether some source that may serve has the model ID, in any casing. Undefined while a provider
+ * that serves its whole catalog, and so could serve any model, has not had it read. Aliases are the
+ * accounts'.
  */
-export function downModels({ accounts, entries, idsOf, aliasesOf }: Sources) {
+export function servedNames(sources: Sources) {
+  const { accounts, entries, idsOf, aliasesOf, isPrefixForced = false } = sources;
   const lists = wholeCatalogs(accounts, entries).map(idsOf);
+  if (!lists.every(Boolean)) return undefined;
   const signedIn = channels.filter((c) => accounts.some((r) => r.provider === c && r.view.ready));
   const served = new Set([
     ...lists.flatMap((ids) => ids ?? []).map(normal),
     ...signedIn.flatMap((c) => aliasesOf(c).map((a) => normal(a.alias))),
-    ...namesIn(entries.filter((e) => mayServe([e]))),
+    ...namesIn(
+      entries.filter((e) => mayServe([e])),
+      isPrefixForced,
+    ),
   ]);
-  const isKnown = lists.every(Boolean);
+  return (id: string) => served.has(normal(id));
+}
+
+/** Tells why nothing can serve a model of a channel; none is called down while that is unknown. */
+export function downModels(sources: Sources) {
+  const isServed = servedNames(sources);
   return (channel: Channel, id: string): Down | undefined =>
-    isKnown && !served.has(normal(id)) ? whyDown(channel, id, accounts, entries) : undefined;
+    isServed && !isServed(id) ? whyDown(channel, id, sources) : undefined;
 }

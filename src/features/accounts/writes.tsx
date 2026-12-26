@@ -4,7 +4,7 @@
 // refreshing and uploading rereads the list after each request so the table shows progress.
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { AlertDialog } from "@astryxdesign/core/AlertDialog";
+import { ConfirmDialog } from "../../components/ConfirmDialog.tsx";
 import { serverKeys } from "../../app/serverQueries.ts";
 import { useAction } from "../../app/useAction.ts";
 import type { Row } from "../../lib/accountRows.ts";
@@ -21,7 +21,7 @@ import { credName } from "../../lib/credentials.ts";
 import { list, t } from "../../lib/i18n.ts";
 import { serverErrorText } from "../../lib/serverErrors.ts";
 import { partialText, sendAtOnce, sendEach } from "./batch.ts";
-import { isFor, onePerFile, reach, toSwitch, type UnderWay } from "./rows.ts";
+import { isFor, namedFiles, notShown, onePerFile, reach, toSwitch, type UnderWay } from "./rows.ts";
 import { checkUploads } from "./uploads.ts";
 
 const NONE: ReadonlySet<string> = new Set();
@@ -59,6 +59,7 @@ type Context = {
   current: () => Credential[];
   /** Selected accounts of these name the document that the reread list shows. */
   repick: (accounts: Credential[]) => void;
+  beforeDelete: (keys: string[]) => void;
   ask: (ask: Ask) => void;
 };
 
@@ -115,32 +116,48 @@ function refresh(c: Context, files: Row[][], selected: ReadonlySet<string>) {
   );
 }
 
-/** Delete whole files after naming each file and its accounts; `deleted` gets their keys. */
+/**
+ * Delete whole files, after a question that names some of them with their accounts and counts the
+ * rest and those that are not among the rows `shown`; `deleted` gets the keys of all.
+ */
 function remove(
   c: Context,
   files: Row[][],
   selected: ReadonlySet<string>,
+  shown: Row[],
   deleted: (keys: string[]) => void,
 ) {
   const deletable = files.filter((g) => !g[0].account.runtime_only);
   const accounts = onePerFile(deletable.flat(), selected);
-  const each = deletable.map((g) =>
-    t("accounts.confirm.fileWith", { file: g[0].account.name, names: names(g) }),
+  const keys = keysOf(deletable.flat());
+  const { named, more } = namedFiles(deletable, selected);
+  // A file of one account goes by the account's name; one that holds more is named with them all.
+  const each = named.map((g) =>
+    g.length > 1
+      ? t("accounts.confirm.fileWith", { file: g[0].account.name, names: names(g) })
+      : g[0].name,
   );
+  if (more) each.push(t("accounts.confirm.more", { count: more }));
   const send = async () => {
+    // A poll may take the rows before the answer comes.
+    c.beforeDelete([...keys]);
     await deleteCredentials(accounts);
-    deleted(deletable.flat().map((r) => r.key));
+    deleted([...keys]);
   };
   const go = () =>
     void c.run(
       "delete",
-      keysOf(deletable.flat()),
+      keys,
       () => sendAtOnce(repicking(c, deletable.flat()), send),
       t("accounts.batch.deleted", { count: deletable.length }),
     );
   c.ask({
-    title: t("accounts.confirm.deleteTitle", { count: deletable.flat().length }),
-    description: t("accounts.confirm.deleteFiles", { count: deletable.length, files: list(each) }),
+    title: t("accounts.confirm.deleteTitle", { count: keys.size }),
+    description: t("accounts.confirm.deleteFiles", {
+      count: deletable.length,
+      files: list(each),
+      hidden: notShown(keys, shown),
+    }),
     actionLabel: t("accounts.actions.delete"),
     run: go,
   });
@@ -198,8 +215,14 @@ function upload(c: Context, files: File[]) {
 
 export type Writes = ReturnType<typeof useWrites>;
 
-/** `repick` hears of accounts whose documents were written, or shown anew after a refusal. */
-export function useWrites(repick: (accounts: Credential[]) => void) {
+/**
+ * `repick` hears of accounts whose documents were written, or shown anew after a refusal, and
+ * `beforeDelete` of accounts about to be deleted while their rows still stand.
+ */
+export function useWrites(
+  repick: (accounts: Credential[]) => void,
+  beforeDelete: (keys: string[]) => void,
+) {
   const action = useAction("accounts");
   const queryClient = useQueryClient();
   const [underWay, setUnderWay] = useState<UnderWay>({ id: "", keys: NONE });
@@ -230,10 +253,11 @@ export function useWrites(repick: (accounts: Credential[]) => void) {
     current: () =>
       queryClient.getQueryData<CredentialList>(serverKeys.credentials)?.credentials ?? [],
     repick,
+    beforeDelete,
     ask: setQuestion,
   };
   const dialog = (
-    <AlertDialog
+    <ConfirmDialog
       isOpen={!!question}
       onOpenChange={(open) => !open && setQuestion(null)}
       title={question?.title ?? ""}
@@ -253,13 +277,19 @@ export function useWrites(repick: (accounts: Credential[]) => void) {
     /** The account as the list shows it now. */
     current: (id: string) => c.current().find((a) => a.id === id),
     ask: c.ask,
+    /** A write runs and would drop another: what starts one waits for it. */
+    busy: action.busy,
     /** The button `id` started the write under way, for one of `keys` when they are given. */
     isBusy: (id: string, keys?: ReadonlySet<string>) => action.busy && isFor(underWay, id, keys),
     setStatus: (rows: Row[], selected: ReadonlySet<string>, disabled: boolean) =>
       setStatus(c, rows, selected, disabled),
     refresh: (files: Row[][], selected: ReadonlySet<string>) => refresh(c, files, selected),
-    remove: (files: Row[][], selected: ReadonlySet<string>, deleted: (keys: string[]) => void) =>
-      remove(c, files, selected, deleted),
+    remove: (
+      files: Row[][],
+      selected: ReadonlySet<string>,
+      shown: Row[],
+      deleted: (keys: string[]) => void,
+    ) => remove(c, files, selected, shown, deleted),
     upload: (files: File[]) => upload(c, files),
     dialog,
   };

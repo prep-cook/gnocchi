@@ -11,7 +11,7 @@
 // phone, without horizontal overflow; a client key is added by keyboard and its step reads done;
 // the tool wizard shows each setup with this server's address and the key shortened, fetches the
 // full key once and no sooner than it is opened, and tests it; an account on the server closes the
-// card, after which the overview shows its figures and traffic.
+// card, after which the overview shows its provider tiles.
 //
 // What the mock cannot do, so it is not walked: a provider sign-in (the account is uploaded through
 // the Management API instead) and a proxied request (the mock's accounts come with traffic), and the
@@ -158,7 +158,7 @@ try {
   await dialog.getByRole("button", { name: "Add and copy" }).focus();
   await page.keyboard.press("Enter");
   await dialog.waitFor({ state: "detached" });
-  await appears(page.getByRole("row").filter({ hasText: /Key 1/ }), "the new key's row");
+  await appears(page.getByRole("row").filter({ hasText: `…${key.slice(-4)}` }), "the new key's row");
   assert.equal(await main.getByText(key, { exact: true }).count(), 0, "the table does not show the new key");
   await page.evaluate(() => (location.hash = "#overview"));
   await appears(done(page), "the key step done");
@@ -204,7 +204,7 @@ try {
   await startHeading(page).waitFor({ state: "detached", timeout: 30_000 }).catch(() => {
     throw new Error("expected Get started to close once the server has an account, but it is still shown");
   });
-  await appears(main.getByRole("heading", { name: "Accounts available" }), "the overview's figures after setup");
+  await appears(main.getByRole("link", { name: /^Claude, / }), "the Claude tile after setup");
   await shot(page, "07-overview-ready-desktop-light");
   for (const [theme, device, name] of [
     ["dark", desktop, "08-overview-ready-desktop-dark"],

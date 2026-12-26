@@ -1,6 +1,7 @@
 // The flows of flows-check.mjs on a phone: the drawer, details as a sheet and one wizard.
 import assert from "node:assert/strict";
-import { dialog, rows, shows } from "./flows-kit.mjs";
+import { accountRows, card, email, rowsOf } from "./flows-accounts.mjs";
+import { dialog, shows, until, writes } from "./flows-kit.mjs";
 import { pageTitle } from "./page-title.mjs";
 
 const phone = { phone: true };
@@ -31,10 +32,11 @@ export const phoneFlows = {
   },
 
   async "phone: an account's details open as a sheet"({ open }) {
-    const page = await open("accounts?provider=claude", phone);
-    const link = rows(page).first().getByRole("link").first();
-    const name = (await link.innerText()).trim();
-    await link.click();
+    const page = await open("accounts", phone);
+    // A key group with failures can stand first.
+    const row = rowsOf(card(page, "Claude")).filter({ hasText: "@" }).first();
+    const name = await email(row);
+    await row.getByRole("link", { name }).click();
     const sheet = page.getByRole("dialog", { name: `Details of ${name}` });
     await sheet.getByRole("switch", { name: "Enable" }).waitFor();
     // The sheet slides in.
@@ -43,7 +45,70 @@ export const phoneFlows = {
     isSheet(await sheet.getByRole("group", { name: `Details of ${name}` }).boundingBox());
     await page.keyboard.press("Escape");
     await sheet.waitFor({ state: "hidden" });
-    assert.equal(new URL(page.url()).hash, "#accounts?provider=claude");
+    assert.equal(new URL(page.url()).hash, "#accounts");
+  },
+
+  async "phone: several accounts are selected from the page menu and switched off"({ open }) {
+    const page = await open("accounts", phone);
+    const claude = card(page, "Claude");
+    await rowsOf(claude).first().waitFor();
+    const boxes = page.locator("[role=main]").getByRole("checkbox");
+    assert.equal(await boxes.count(), 0);
+    await page.getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("menuitem", { name: "Select several" }).click();
+    const picked = [];
+    for (const name of ["Claude", "Codex"]) {
+      const row = accountRows(card(page, name)).filter({ hasText: "Ready" });
+      const who = await email(row.first());
+      await rowsOf(card(page, name)).getByRole("checkbox", { name: who }).check();
+      picked.push({ name: who, row: rowsOf(card(page, name)).filter({ hasText: who }) });
+    }
+    await shows(page, "2 selected");
+    assert.equal(await page.locator("[role=main]").getByRole("switch").count(), 0);
+    const bar = page.getByRole("toolbar", { name: "Actions on the selected accounts" });
+    const box = await bar.boundingBox();
+    assert.ok(box.x >= 16 && box.x + box.width <= 374, `the bar spans ${box.x} to ${box.width}`);
+    const sent = writes(page);
+    await bar.getByRole("button", { name: "Disable" }).click();
+    for (const { row } of picked) await row.filter({ hasText: "Disabled" }).waitFor();
+    assert.equal(sent.length, 1, sent.map((w) => w.line).join(", "));
+    await page.getByRole("button", { name: "Done", exact: true }).click();
+    await until(async () => (await boxes.count()) === 0, "no checkbox after Done");
+    await page.getByRole("button", { name: "Add account" }).waitFor();
+  },
+
+  async "phone: selecting several ends when the selected accounts are deleted"({ open }) {
+    const first = await open("accounts", phone);
+    const name = await email(rowsOf(card(first, "Claude")).filter({ hasText: "@" }).first());
+    const page = await open(`accounts?q=${encodeURIComponent(name)}`, phone);
+    await page.getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("menuitem", { name: "Select several" }).click();
+    await rowsOf(card(page, "Claude")).getByRole("checkbox").check();
+    await page.getByRole("button", { name: "More batch actions" }).click();
+    await page.getByRole("menuitem", { name: "Delete" }).click();
+    await dialog(page).getByRole("button", { name: "Delete" }).focus();
+    await page.keyboard.press("Enter");
+    await card(page, "Claude").waitFor({ state: "detached" });
+    const add = page.getByRole("button", { name: "Add account" });
+    await until(() => add.evaluate((e) => e === document.activeElement), "Add account focused");
+    assert.equal(await page.getByRole("button", { name: "Done", exact: true }).count(), 0);
+  },
+
+  async "phone: Search in the drawer finds a setting and opens it at its field"({ open }) {
+    const page = await open("overview", phone);
+    await page.getByRole("button", { name: "Open navigation" }).click();
+    await dialog(page).getByRole("button", { name: "Search", exact: true }).click();
+    const palette = page.getByRole("dialog", { name: "Go to page" });
+    await palette.locator("input").first().fill("request log");
+    await palette.getByRole("option", { name: "Request log" }).click();
+    const field = dialog(page).getByRole("switch", { name: "Request log" });
+    await field.waitFor();
+    await until(
+      () => field.evaluate((element) => element === document.activeElement),
+      "the focus on the setting",
+    );
+    const { hash } = new URL(page.url());
+    assert.match(hash, /open=settings&section=logs&setting=/);
   },
 
   async "phone: the tool wizard runs to its end inside the screen"({ open }) {

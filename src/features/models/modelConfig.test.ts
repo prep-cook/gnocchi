@@ -183,7 +183,7 @@ test("a model of a provider that was never connected is no task, so it is listed
   const unlisted = {
     why: "unlisted",
     to: "why",
-    href: "#accounts?provider=claude&tab=keys",
+    href: "#accounts?provider=claude",
   } as const;
   assert.equal(modelStepOf(row("a", { down: unlisted })), "unlisted");
   const hidden = row("hidden", { excludedBy: "h*" });

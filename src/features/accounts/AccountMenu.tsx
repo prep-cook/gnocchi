@@ -1,8 +1,9 @@
-// What can be done to one account, in its row's menu and in its details.
+// What can be done to one account: in its row, in the row's menu and in its details.
 import type { DropdownMenuItemData, DropdownMenuOption } from "@astryxdesign/core/DropdownMenu";
-import { MoreMenu } from "@astryxdesign/core/MoreMenu";
+import type { IconProps } from "@astryxdesign/core/Icon";
 import { Spinner } from "@astryxdesign/core/Spinner";
-import { useConnectAccount } from "../../app/connectEntry.ts";
+import { ActionMenu } from "../../components/ActionMenu.tsx";
+import { RowAction, RowActions } from "../../components/RowActions.tsx";
 import type { useQuota } from "../../app/QuotaProvider.tsx";
 import { icons } from "../../components/icons.ts";
 import { useAvailable } from "../../app/useAvailable.ts";
@@ -12,7 +13,6 @@ import { routes } from "../../lib/api/routes.ts";
 import { resetCooldown } from "../../lib/api/routing.ts";
 import { saveBlob } from "../../lib/download.ts";
 import { t } from "../../lib/i18n.ts";
-import { canConnect } from "../../lib/signInProviders.ts";
 import { span } from "../../lib/time.ts";
 import { stepOf } from "../../lib/triage.ts";
 import { roles } from "../../themes/site/roles.ts";
@@ -23,6 +23,8 @@ export type AccountProps = {
   row: Row;
   /** Every account, whatever the page lists: a file can hold several. */
   rows: Row[];
+  /** The accounts drawn now: not those filtered out, past a card's cut or in a folded card. */
+  shown: Row[];
   quota: ReturnType<typeof useQuota>;
   writes: Writes;
   now: number;
@@ -30,7 +32,7 @@ export type AccountProps = {
 };
 
 /** The quota check's words and whether it can start: one at a time, every 2 minutes an account. */
-export function quotaCheck({ row, quota, now }: Pick<AccountProps, "row" | "quota" | "now">) {
+function quotaCheck({ row, quota, now }: Pick<AccountProps, "row" | "quota" | "now">) {
   const a = row.account;
   const pending = quota.pending(a);
   const wait = quota.wait(a, now);
@@ -50,8 +52,14 @@ export function quotaCheck({ row, quota, now }: Pick<AccountProps, "row" | "quot
   };
 }
 
-/** A menu row and the name of the write it starts, by which the menu shows it as busy. */
-type MenuAction = DropdownMenuItemData & { label: string; busy?: string };
+export type Action = {
+  label: string;
+  icon: IconProps["icon"];
+  isDisabled?: boolean;
+  onClick: () => void;
+  /** Its own write runs, or the quota check it started. */
+  isBusy: boolean;
+};
 
 /** A write of one account, then a reread of the list. */
 const send =
@@ -67,102 +75,118 @@ const send =
       success,
     );
 
-/** Token, cooldown and file. */
-function fileActions(
-  props: AccountProps,
-  isAvailable: ReturnType<typeof useAvailable>,
-): MenuAction[] {
+/** The one button a row shows: what its state asks of the operator. */
+export const rowButtonOf = (row: Row) =>
+  row.view.state.state === "signIn" ? "signIn" : stepOf(row.view) === "wait" ? "cooldown" : null;
+
+/** The reset of the local cooldown, which asks first. */
+export function askCooldownReset(props: AccountProps) {
   const { row, writes } = props;
-  const a = row.account;
-  return [
-    {
-      label: t("accounts.actions.refresh"),
-      icon: icons.refresh,
-      busy: "refresh",
-      isDisabled: !isAvailable(routes.refreshCredential),
-      onClick: send(props, "refresh", () => refreshCredential(a.id), t("accounts.done.refreshed")),
-    },
-    {
-      label: t("accounts.actions.resetCooldown"),
-      icon: icons.resetCooldown,
-      busy: "cooldown",
-      isDisabled: !isAvailable(routes.resetCooldown),
-      onClick: () =>
-        writes.ask({
-          title: t("accounts.confirm.cooldownTitle", { name: row.name }),
-          description: t("accounts.confirm.cooldownDetail"),
-          actionLabel: t("accounts.actions.resetCooldown"),
-          run: send(props, "cooldown", () => resetCooldown(a.id), t("accounts.done.cooldownReset")),
-        }),
-    },
-    {
-      label: t("accounts.actions.download"),
-      icon: icons.download,
-      busy: "download",
-      isDisabled: a.runtime_only,
-      onClick: () =>
-        void writes.run("download", new Set([row.key]), async () =>
-          saveBlob(await downloadCredential(a.id), a.name),
-        ),
-    },
-  ];
+  writes.ask({
+    title: t("accounts.confirm.cooldownTitle", { name: row.name }),
+    description: t("accounts.confirm.cooldownDetail"),
+    actionLabel: t("accounts.actions.resetCooldown"),
+    run: send(
+      props,
+      "cooldown",
+      () => resetCooldown(row.account.id),
+      t("accounts.done.cooldownReset"),
+    ),
+  });
 }
 
-/** The switch and the quota check are controls of their own in the details, so not in its menu. */
-function switchActions(
-  props: AccountProps,
-  isAvailable: ReturnType<typeof useAvailable>,
-): MenuAction[] {
-  const { row, rows, writes } = props;
-  const isOff = row.account.disabled;
-  return [
-    {
-      label: isOff ? t("accounts.actions.enable") : t("accounts.actions.disable"),
-      icon: icons.enable,
-      busy: isOff ? "enable" : "disable",
-      isDisabled: !isAvailable(routes.batchCredentials),
-      onClick: () => writes.setStatus(rows, new Set([row.key]), !isOff),
-    },
-    quotaCheck(props),
-  ];
-}
-
-export function AccountMenu({ isInDetails, ...props }: AccountProps & { isInDetails?: boolean }) {
+/** What an account's row, menu and details offer; each decides which of them apply there. */
+export function useAccountActions(props: AccountProps) {
+  const { row, rows, shown, writes, onDeleted } = props;
   const isAvailable = useAvailable();
-  const connect = useConnectAccount();
-  const { row, rows, writes, onDeleted } = props;
+  const a = row.account;
   const only = new Set([row.key]);
-  const signIn: MenuAction = {
-    label: t("accounts.actions.signIn"),
-    icon: icons.signIn,
-    onClick: () => connect(row.provider),
+  const busy = (id: string) => writes.isBusy(id, only);
+  const quota: Action = {
+    ...quotaCheck(props),
+    isBusy: props.quota.pending(a) === "checking",
   };
-  const remove: MenuAction = {
+  const refresh: Action = {
+    label: t("accounts.actions.refresh"),
+    icon: icons.refresh,
+    isBusy: busy("refresh"),
+    isDisabled: writes.busy || !isAvailable(routes.refreshCredential),
+    onClick: send(props, "refresh", () => refreshCredential(a.id), t("accounts.done.refreshed")),
+  };
+  const cooldown: Action = {
+    label: t("accounts.actions.resetCooldown"),
+    icon: icons.resetCooldown,
+    isBusy: busy("cooldown"),
+    isDisabled: writes.busy || !isAvailable(routes.resetCooldown),
+    onClick: () => askCooldownReset(props),
+  };
+  const download: Action = {
+    label: t("accounts.actions.download"),
+    icon: icons.download,
+    isBusy: busy("download"),
+    isDisabled: writes.busy || a.runtime_only,
+    onClick: () =>
+      void writes.run("download", only, async () =>
+        saveBlob(await downloadCredential(a.id), a.name),
+      ),
+  };
+  const remove: Action = {
     label: t("accounts.actions.delete"),
     icon: icons.delete,
-    busy: "delete",
-    isDisabled: row.account.runtime_only || !isAvailable(routes.batchCredentials),
-    onClick: () => writes.remove(reach(rows, only), only, onDeleted),
+    isBusy: busy("delete"),
+    isDisabled: writes.busy || a.runtime_only || !isAvailable(routes.batchCredentials),
+    onClick: () => writes.remove(reach(rows, only), only, shown, onDeleted),
   };
-  const actions = [
-    ...(isInDetails ? [] : switchActions(props, isAvailable)),
-    ...fileActions(props, isAvailable),
-    ...(stepOf(row.view) === "act" && canConnect(row.provider) ? [signIn] : []),
-  ];
-  const running = [...actions, remove].find((m) => m.busy && writes.isBusy(m.busy, only));
-  const item = ({ label, icon, isDisabled, onClick }: MenuAction): DropdownMenuItemData => ({
+  return { quota, refresh, cooldown, download, remove };
+}
+
+/** Cooling models leave the account ready, with no button beside its state. */
+const hasModelsCooling = (row: Row) => !!row.view.state.modelsCooling;
+
+/** The actions of a row beside its switch and the button its state asks for. */
+export function AccountRowActions(props: AccountProps) {
+  const { quota, refresh, cooldown, download, remove } = useAccountActions(props);
+  const place = ({ isBusy, ...action }: Action) => (
+    <RowAction {...action} name={props.row.name} isLoading={isBusy} />
+  );
+  return (
+    <RowActions
+      places={[
+        // Few rows have it, so its place stands first, where an empty one leaves no hole.
+        hasModelsCooling(props.row) && place(cooldown),
+        props.quota.hasSource(props.row.account) && place(quota),
+        place(refresh),
+        place(download),
+        place(remove),
+      ]}
+    />
+  );
+}
+
+/** What a phone's row holds beside its switch and, under the name, the link to sign in again. */
+export function AccountMenu({ showDetails, ...props }: AccountProps & { showDetails: () => void }) {
+  const { quota, refresh, cooldown, download, remove } = useAccountActions(props);
+  const hasReset = rowButtonOf(props.row) === "cooldown" || hasModelsCooling(props.row);
+  const actions = [refresh, ...(hasReset ? [cooldown] : []), download];
+  const running = [...actions, remove].find((m) => m.isBusy);
+  const item = ({ label, icon, isDisabled, onClick }: Action): DropdownMenuItemData => ({
     label,
     icon,
     isDisabled,
     onClick,
   });
-  const items: DropdownMenuOption[] = [...actions.map(item), { type: "divider" }, item(remove)];
+  const items: DropdownMenuOption[] = [
+    { label: t("accounts.actions.details"), icon: icons.info, onClick: showDetails },
+    ...(props.quota.hasSource(props.row.account) ? [item(quota)] : []),
+    ...actions.map(item),
+    { type: "divider" },
+    item(remove),
+  ];
   return (
-    <MoreMenu
-      label={t("accounts.actions.of", { name: row.name })}
-      size={isInDetails ? "md" : roles.rowAction.size}
-      variant={isInDetails ? "secondary" : roles.rowAction.variant}
-      alignment="end"
+    <ActionMenu
+      label={t("accounts.actions.of", { name: props.row.name })}
+      size={roles.rowAction.size}
+      variant={roles.rowAction.variant}
       icon={running ? <Spinner size="sm" aria-label={running.label} /> : undefined}
       items={items}
     />

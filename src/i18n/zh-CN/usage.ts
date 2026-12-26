@@ -5,7 +5,11 @@ export default {
     "usage.traffic.failed": "失败",
     "usage.traffic.time": "时间",
     "usage.traffic.table": "每 10 分钟的请求与失败",
+    "usage.traffic.noData": "暂无数据",
+    "usage.traffic.noRequests": "这段时间没有请求",
+    "usage.traffic.noFailures": "这段时间没有失败",
     "usage.sources.heading": "各供应商",
+    "usage.sources.headingPeriod": "各供应商，最近 {minutes, number} 分钟",
     "usage.sources.source": "供应商",
     "usage.sources.all": "全部供应商",
     "usage.sources.requests": "请求",
@@ -20,5 +24,6 @@ export default {
     "usage.sources.keysRead": "供应商密钥流量",
     "usage.sources.loading": "正在加载供应商",
     "usage.sources.empty": "还没有流量来源",
+    "usage.sources.view": "查看账号",
   },
 };

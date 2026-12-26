@@ -5,7 +5,7 @@
 // and it stays while the state lasts.
 export type NoticeLevel = "success" | "info" | "warning" | "error";
 /** What a toast offers to do about its message; pressing it takes the toast down. */
-type NoticeAction = { label: string; run: () => void };
+export type NoticeAction = { label: string; run: () => void };
 export type Notice = { id: number; level: NoticeLevel; message: string; action?: NoticeAction };
 
 const listeners = new Set<(notice: Notice) => void>();

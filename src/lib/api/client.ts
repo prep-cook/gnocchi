@@ -130,7 +130,7 @@ export type Call = {
   /** `{name}` segments are percent-encoded; a `{*name}` remainder is inserted as given. */
   params?: Record<string, string>;
   query?: Record<string, string | number | boolean | undefined>;
-  /** JSON-encoded unless it is FormData. */
+  /** JSON-encoded unless it is FormData, or a Blob that already holds the JSON. */
   body?: unknown;
   /** Sent as given: the condition of a write. */
   headers?: Record<string, string>;
@@ -176,7 +176,7 @@ async function send(route: Route, call: Call) {
   if (!connected && !call.outside) throw new ConnectionError("signed-out");
   const at = revision;
   const { path, href } = url(route, call);
-  const form = call.body instanceof FormData;
+  const isEncoded = call.body instanceof FormData || call.body instanceof Blob;
   const headers = headersFor(path, call);
   // A refresh waits for the provider; what a drain takes off the queue is lost if it is cut short.
   const isLong = path.includes("/refresh") || path.endsWith("/queue/drain");
@@ -187,7 +187,7 @@ async function send(route: Route, call: Call) {
       method: route.method,
       headers,
       body:
-        call.body === undefined || form
+        call.body === undefined || isEncoded
           ? (call.body as BodyInit | undefined)
           : JSON.stringify(call.body),
       signal: call.signal ? AbortSignal.any([call.signal, timeout]) : timeout,

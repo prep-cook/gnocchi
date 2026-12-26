@@ -1,14 +1,16 @@
 // Payload rules: which requests get changed, and how. The rows keep the order in which the server
 // applies the rules; one opens in the details panel (a bottom sheet on phones).
-import { useRef, useState, type RefObject } from "react";
+import { useRef, type RefObject } from "react";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Icon } from "@astryxdesign/core/Icon";
+import { HStack, StackItem } from "@astryxdesign/core/Layout";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { icons } from "../../components/icons.ts";
 import { AddButton } from "../../app/AddButton.tsx";
 import { PageFrame } from "../../app/PageFrame.tsx";
 import { useHashParams } from "../../app/useHashRoute.ts";
+import { ResultCount } from "../../components/Narrowed.tsx";
 import { ReadError } from "../../components/ReadError.tsx";
 import { removeConfirmed } from "../../lib/api/configRemoval.ts";
 import { t } from "../../lib/i18n.ts";
@@ -26,12 +28,11 @@ import { modelNames } from "./words.ts";
 const search = (rows: RuleRow[], query: string) =>
   rows.filter(({ rule }) => matchesWords([modelNames(rule), ...fieldsOf(rule)], query));
 
-/** The page's state: hash keys (search, open rule), the rules as rows, the removal. */
+/** The page's state: hash keys (search, open rule, add form), the rules as rows, the removal. */
 function usePayloadPage(addRef: RefObject<HTMLButtonElement | null>) {
   const [params, setParams] = useHashParams();
   const rules = useRules();
   const { rows, change, action } = rules;
-  const [adding, setAdding] = useState(false);
   const removal = useRemoveRule({
     rows,
     busy: action.busy,
@@ -52,8 +53,8 @@ function usePayloadPage(addRef: RefObject<HTMLButtonElement | null>) {
     query: params.q ?? "",
     setQuery: (q: string | undefined) => setParams({ q }, "replace"),
     setOpen: (key: string | undefined) => setParams({ rule: key }, "push"),
-    adding,
-    setAdding,
+    isAdding: params.open === "add",
+    setAdding: (on: boolean) => setParams({ open: on ? "add" : undefined }, "push"),
     removal,
     shown: rows && search(rows, params.q ?? ""),
     open: rows?.find((row) => row.key === params.rule),
@@ -138,22 +139,30 @@ export default function PayloadRules() {
       }
       toolbar={
         (page.config.isPending || !!rows?.length) && (
-          <TextInput
-            type="search"
-            label={t("payload.page.search")}
-            isLabelHidden
-            placeholder={t("payload.page.searchHint")}
-            value={page.query}
-            onChange={page.setQuery}
-            startIcon={<Icon icon="search" size="sm" />}
-            hasClear
-          />
+          <HStack gap={2} vAlign="center" wrap="wrap">
+            <StackItem size="fill">
+              <TextInput
+                type="search"
+                label={t("payload.page.search")}
+                isLabelHidden
+                placeholder={t("payload.page.searchHint")}
+                value={page.query}
+                onChange={page.setQuery}
+                startIcon={icons.search}
+                hasClear
+              />
+            </StackItem>
+            <ResultCount
+              count={page.query && rows?.length ? page.shown?.length : undefined}
+              onClear={() => page.setQuery(undefined)}
+            />
+          </HStack>
         )
       }
       panel={panelOf(page)}
     >
       <Body page={page} />
-      {page.adding && rows && (
+      {page.isAdding && rows && (
         <AddRuleDialog
           busy={action.busy}
           add={(kind, rule) => change(kind, (stored) => [...stored, rule], t("payload.add.added"))}

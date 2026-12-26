@@ -372,13 +372,30 @@ function mask(value, field = "", headers = false) {
   if ((headers || secretFields.has(field) || credentialUrl) && value != null && value !== "") return "$secret";
   if (Array.isArray(value)) return value.map((item) => mask(item, field, headers));
   if (!value || typeof value !== "object") return value;
-  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, mask(item, key, field === "headers" || field === "header-defaults")]));
+  // `@description` is where the mock keeps a client key's name; the configuration does not show it.
+  const shownEntries = Object.entries(value).filter(([key]) => key !== "@description");
+  return Object.fromEntries(shownEntries.map(([key, item]) => [key, mask(item, key, field === "headers" || field === "header-defaults")]));
 }
 function shownConfig(document) {
   const shown = mask(document);
   return shown;
 }
-function resolveHiddenSecrets(value, before) {
+// As the server on an import or a restore, a `$secret` beside an address or header that changed is refused: the stored secret
+// would go somewhere else.
+const DESTINATIONS = ["type", "url", "urls", "headers", "header-defaults", "host", "port", "public-ip", "udp-port-min", "udp-port-max", "header-name"];
+function sameWithPlaceholders(value, stored) {
+  if (value === "$secret" && stored !== undefined) return true;
+  if (!value || !stored || typeof value !== "object" || typeof stored !== "object") return value === stored;
+  const names = Object.keys(value);
+  return names.length === Object.keys(stored).length && names.every((name) => sameWithPlaceholders(value[name], stored[name]));
+}
+function movesSecret(value, before) {
+  const moved = Object.keys({ ...before, ...value })
+    .filter((name) => DESTINATIONS.includes(name) || name.endsWith("-url"))
+    .some((name) => !sameWithPlaceholders(value[name], before?.[name]));
+  return moved && JSON.stringify(value).includes('"$secret"');
+}
+function resolveHiddenSecrets(value, before, isReplacing = false) {
   if (value === "$secret") {
     if (before === undefined || before === "$secret") throw new Error("masked value has no stored identity");
     return structuredClone(before);
@@ -395,15 +412,18 @@ function resolveHiddenSecrets(value, before) {
         stored = candidates[0];
         used.add(stored);
       }
-      return resolveHiddenSecrets(item, stored);
+      return resolveHiddenSecrets(item, stored, isReplacing);
     });
   }
   if (!value || typeof value !== "object") return value;
-  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, resolveHiddenSecrets(item, before?.[key])]));
+  if (isReplacing && movesSecret(value, before)) throw Object.assign(new Error("send the secret again to change where it is sent"), { code: "secret_destination_changed" });
+  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, resolveHiddenSecrets(item, before?.[key], isReplacing)]));
 }
 function resources(document) {
   const list = [];
-  const add = (kind, id, spec, ord = 0) => list.push({ kind, id, ord, description: "", spec: withoutAuth(spec) });
+  const add = (kind, id, spec, ord = 0, more = {}) => list.push({ kind, id, ord, description: "", spec: withoutAuth(spec), ...more });
+  // As the server: an ellipsis and the last four characters, the ellipsis alone under 12.
+  const masked = (key) => `\u2026${key.length < 12 ? "" : key.slice(-4)}`;
   for (const [id, value] of Object.entries(document)) {
     if (["config-version", "api-keys", "model-routers"].includes(id)) continue;
     const spec = structuredClone(value);
@@ -412,9 +432,13 @@ function resources(document) {
   }
   for (const [family, groups] of Object.entries(document["api-keys"] || {})) groups.forEach((entry, ord) => {
     const { "@id": id, ...spec } = entry;
-    add("provider", id, { ...spec, type: family }, ord);
+    const keys = (spec.keys || []).filter((k) => k["api-key"]).map((k) => ({ id: k["@id"], masked_key: masked(k["api-key"]) }));
+    add("provider", id, { ...spec, type: family }, ord, keys.length ? { keys } : {});
   });
-  (document.access?.["api-keys"] || []).forEach((entry, ord) => add("client-key", entry["@id"], { key: entry.key }, ord));
+  (document.access?.["api-keys"] || []).forEach((entry, ord) => {
+    add("client-key", entry["@id"], { key: entry.key }, ord);
+    list.at(-1).description = entry["@description"] ?? "";
+  });
   (document["model-routers"] || []).forEach(({ "@id": id, ...spec }, ord) => add("router", id, spec, ord));
   return list;
 }
@@ -423,21 +447,32 @@ const resourceRevisions = new Map(resources(config).map((resource) => [resourceK
 function readResources(document = config) {
   return resources(document).map((resource) => ({ ...resource, ...resourceRevisions.get(resourceKey(resource)) }));
 }
-const shownResource = (resource) => ({ ...resource, spec: mask(resource.spec) });
-function replaceClientKey(document, id, spec, deleting) {
+// An ellipsis and the last four characters, only the ellipsis for a key of under 12 characters.
+const maskedKey = (key) => (key.length < 12 ? "…" : `…${key.slice(-4)}`);
+const shownResource = (resource) => ({
+  ...resource,
+  ...(resource.kind === "client-key" && { masked_key: maskedKey(resource.spec.key) }),
+  spec: mask(resource.spec),
+});
+function replaceClientKey(document, id, spec, description, deleting) {
   if (!deleting && (typeof spec?.key !== "string" || !spec.key.trim() || Object.keys(spec).length !== 1)) throw new Error("client key must have a non-empty key");
   document.access ??= {};
   const list = document.access["api-keys"] ??= [];
   const index = list.findIndex((entry) => entry["@id"] === id);
   if (deleting) list.splice(index, 1);
-  else if (index < 0) list.push({ "@id": id, key: spec.key });
-  else list[index] = { "@id": id, key: spec.key };
+  else {
+    const entry = { "@id": id, key: spec.key, ...(description && { "@description": description }) };
+    if (index < 0) list.push(entry);
+    else list[index] = entry;
+  }
 }
 function replaceResource(document, operation, existing) {
   const { kind, id } = operation;
   const deleting = operation.op === "delete";
   const spec = deleting ? undefined : resolveHiddenSecrets(withoutAuth(operation.op === "patch" ? mergePatch(existing.spec, operation.patch) : operation.spec), existing?.spec);
-  if (kind === "client-key") replaceClientKey(document, id, spec, deleting);
+  // As the server: a put or a patch that leaves the description out keeps it.
+  const description = operation.description ?? existing?.description ?? "";
+  if (kind === "client-key") replaceClientKey(document, id, spec, description, deleting);
   else throw new Error("unsupported resource kind");
 }
 function mergePatch(value, patch) {
@@ -602,7 +637,71 @@ function publishConfig(next) {
   }
   config = next;
   configVersion++;
+  history.set(configVersion, structuredClone(config));
 }
+/** The stored configuration after each revision, for a restore. */
+const history = new Map([[configVersion, structuredClone(config)]]);
+
+/** What a write from `config` to `next` changes, resource by resource, with secrets hidden. */
+function changesBetween(next) {
+  const at = (document) => new Map(resources(document).map((resource) => [resourceKey(resource), resource]));
+  const before = at(config);
+  const after = at(next);
+  const shown = (resource) => (resource ? { ord: resource.ord, description: resource.description, spec: mask(resource.spec) } : null);
+  return [...new Set([...before.keys(), ...after.keys()])]
+    .filter((key) => !isDeepStrictEqual(before.get(key), after.get(key)))
+    .map((key) => {
+      const { kind, id } = before.get(key) ?? after.get(key);
+      return { kind, id, before: shown(before.get(key)), after: shown(after.get(key)) };
+    });
+}
+
+/** Replaces the whole configuration with `shown`, whose `$secret` values keep what is stored. */
+function replaceAll(ctx, shown) {
+  const condition = ctx.req.headers["if-match"];
+  if (!condition) return refuse(428, "precondition_required");
+  if (condition !== `"${configVersion}"`) return refuse(412, "precondition_failed");
+  const query = ctx.q.get("dry_run");
+  if (query !== null && !["true", "false"].includes(query)) return refuse(400, "invalid_query");
+  const dryRun = query === "true";
+  let next;
+  try {
+    next = identify(resolveHiddenSecrets(shown, config, true), config);
+  } catch (error) {
+    return refuse(422, error.code ?? "invalid_config", error.message);
+  }
+  const changes = changesBetween(next);
+  const written = !dryRun && changes.length > 0;
+  if (written) publishConfig(next);
+  return ok({ revision: configVersion, written, dry_run: dryRun, changes, restart_required: false });
+}
+
+/** The configuration tree an export's resources stand for. */
+function documentOf(items) {
+  const document = { "config-version": config["config-version"], "api-keys": {}, "model-routers": [], access: {} };
+  for (const { kind, id, spec } of [...items].sort((a, b) => (a.ord ?? 0) - (b.ord ?? 0))) {
+    if (kind === "setting") document[id] = id === "access" ? { ...spec, ...document.access } : spec;
+    else if (kind === "provider") {
+      const { type, ...rest } = spec;
+      (document["api-keys"][type] ??= []).push({ "@id": id, ...rest });
+    } else if (kind === "client-key") (document.access["api-keys"] ??= []).push({ "@id": id, key: spec.key });
+    else document["model-routers"].push({ "@id": id, ...spec });
+  }
+  for (const family of Object.keys(config["api-keys"])) document["api-keys"][family] ??= [];
+  if (!document["model-routers"].length) delete document["model-routers"];
+  return document;
+}
+
+on("POST", "/admin/v0/config/revisions/([0-9]+)/restore", (ctx) => {
+  const then = history.get(Number(ctx.m[1]));
+  return then ? replaceAll(ctx, mask(then)) : refuse(404, "not_found", "no such revision");
+});
+on("POST", "/admin/v0/config/import", (ctx) => {
+  const file = obj(ctx);
+  if (file?.format !== "cooker-config" || file.version !== 1 || !Array.isArray(file.resources)) return refuse(422, "invalid_export", "unsupported config export format or version");
+  return replaceAll(ctx, documentOf(file.resources));
+});
+
 // As the server, `?dry_run=true` and the body's `dry_run` each ask only what would change.
 function applyRequest(ctx) {
   const query = ctx.q.get("dry_run");
@@ -787,9 +886,30 @@ on("GET", "/admin/v0/models/definitions", (ctx) => {
 });
 
 // Probes
+/**
+ * A provider's model list, for a key test: a host named `down` does not answer, a key holding
+ * `refused` is turned away, and a stored key is found by its `auth_index`.
+ */
+function modelList(b) {
+  const url = URL.parse(str(b.url));
+  if (!url || !url.pathname.endsWith("/models")) return null;
+  if (url.hostname.startsWith("down.")) return refuse(502, "invalid_response", "request failed");
+  const stored = str(b.auth_index);
+  if (stored && !Object.values(config["api-keys"]).flat().some((group) => (group.keys ?? []).some((key) => key.auth_index === stored)))
+    return refuse(400, "probe.no_token", "auth credential not found for auth_index");
+  const answer = (status_code, body) => ok({ status_code, header: { "Content-Type": ["application/json"] }, body: JSON.stringify(body) });
+  if (Object.values(b.header ?? {}).some((value) => String(value).includes("refused")))
+    return answer(401, { error: { message: "Incorrect API key provided." } });
+  if (url.pathname.startsWith("/v1beta/")) return answer(200, { models: MODELS.gemini.map((id) => ({ name: `models/${id}` })) });
+  const family = url.hostname.includes("anthropic") ? "claude" : "codex";
+  return answer(200, { object: "list", data: MODELS[family].map((id) => ({ id, object: "model" })) });
+}
+
 on("POST", "/admin/v0/probes", (ctx) => {
   const b = obj(ctx);
   if (!b || !str(b.url) || !str(b.method)) return refuse(400, "invalid_body", "invalid body");
+  const list = modelList(b);
+  if (list) return list;
   if (str(b.auth_index) && !find("", str(b.auth_index))) return refuse(400, "probe.no_token", "auth credential not found for auth_index");
   return { status: 200, body: { status_code: 200, header: { "Content-Type": ["application/json"] }, body: JSON.stringify(usagePayload(str(b.url))) } };
 });
@@ -825,6 +945,7 @@ on("GET", "/admin/v0/usage/upstream-keys", () => {
   );
   return ok({ upstream_keys, links: [] });
 });
+const FAILURE = JSON.stringify({ type: "error", error: { type: "api_error", message: "Upstream is overloaded. Try again shortly." } }, null, 2);
 on("POST", "/admin/v0/usage/queue/drain", (ctx) => {
   const raw = str(ctx.q.get("count"));
   const count = raw ? Number(raw) : 1;
@@ -842,7 +963,7 @@ on("POST", "/admin/v0/usage/queue/drain", (ctx) => {
       latency_ms: int(300, 9000),
       ttft_ms: int(80, 1500),
       failed,
-      ...(failed ? { fail: { status_code: 502 } } : {}),
+      ...(failed ? { fail: { status_code: 502, body: FAILURE } } : {}),
       tokens: { input_tokens: int(200, 4000), output_tokens: int(50, 2000) },
     });
   }

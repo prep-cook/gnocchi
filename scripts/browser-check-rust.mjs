@@ -71,14 +71,9 @@ try {
     const text = await r.text();
     return !([404, 405, 501].includes(r.status) && (r.status !== 404 || !text || text.includes("unknown_route")));
   };
-  // A menu's item is offered when it is there and not disabled.
-  const offered = (menu, item) => {
-    browser("find", "role", "button", "click", "--name", menu, "--exact");
-    browser("wait", "[role=menu]");
-    const off = evaluate(`![...document.querySelectorAll('[role=menuitem]')].some(e=>e.textContent.trim()===${JSON.stringify(item)}&&e.getAttribute('aria-disabled')!=='true')`);
-    browser("press", "Escape");
-    return !off;
-  };
+  // An action is offered when its button is there and not disabled.
+  const offered = (place, name) =>
+    evaluate(`[...document.querySelectorAll(${JSON.stringify(`${place} button`)})].some(e=>e.textContent.trim()===${JSON.stringify(name)}&&e.getAttribute('aria-disabled')!=='true')`);
   const summary = [];
   const match = async (method, path, name, isOffered) => {
     const has = await implemented(method, path);
@@ -87,17 +82,17 @@ try {
   };
   browser("eval", "location.hash='accounts'");
   settled();
-  await match("POST", "/credentials", "upload", () => offered("More actions", "Upload credential files"));
-  browser("eval", "location.hash='accounts/claude-research.json?provider=claude'");
+  await match("POST", "/credentials", "upload", () => offered("[role=main]", "Upload credential files"));
+  browser("eval", "location.hash='accounts?open=claude-research.json'");
   browser("wait", '[aria-label^="Details of"]');
   browser("wait", "2500");
-  const menu = evaluate(`document.querySelector('[aria-label^="Details of"] [aria-label^="Actions for"]').getAttribute('aria-label')`);
-  await match("POST", "/credentials/-/refresh", "token refresh", () => offered(menu, "Refresh token"));
-  await match("POST", "/credentials/-/cooldown/reset", "cooldown reset", () => offered(menu, "Reset cooldown"));
-  await match("POST", "/credentials/batch", "delete", () => offered(menu, "Delete"));
+  const panel = '[aria-label^="Details of"]';
+  await match("POST", "/credentials/-/refresh", "token refresh", () => offered(panel, "Refresh token"));
+  await match("POST", "/credentials/-/cooldown/reset", "cooldown reset", () => offered(panel, "Reset cooldown"));
+  await match("POST", "/credentials/batch", "delete", () => offered(panel, "Delete"));
   await match("PATCH", "/credentials/-", "editing fields", () => {
     browser("find", "label", "Note", "fill", "unsaved");
-    return evaluate(`![...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Save').disabled`);
+    return evaluate(`![...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Save').getAttribute('aria-disabled')!=='true'`);
   });
   console.log(`PASS credential actions match server capabilities (${summary.join(", ")})`);
   // The note is dropped, so leaving the panel asks nothing.

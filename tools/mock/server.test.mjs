@@ -197,7 +197,18 @@ async function assertClientResourceMutations(read, apply, get, clients) {
     412,
   );
   assert.deepEqual(await get(`/admin/v0/config/resources/client-key/${added.id}`), added);
-  await apply([{ op: "delete", kind: "client-key", id: added.id, if_rev: added.rev }]);
+  // A description is the operator's name for the key: a put without one keeps it.
+  const put = { op: "put", kind: "client-key", id: added.id, spec: { key: "$secret" } };
+  await apply([{ ...put, description: "laptop", if_rev: added.rev }]);
+  const named = await get(`/admin/v0/config/resources/client-key/${added.id}`);
+  assert.equal(named.description, "laptop");
+  assert.equal(named.masked_key, "…cret");
+  assert.ok(named.rev > added.rev);
+  await apply([{ ...put, if_rev: named.rev }]);
+  const kept = await get(`/admin/v0/config/resources/client-key/${added.id}`);
+  assert.equal(kept.description, "laptop");
+  assert.deepEqual((await read()).access["api-keys"].at(-1), { "@id": added.id, key: "$secret" });
+  await apply([{ op: "delete", kind: "client-key", id: added.id, if_rev: kept.rev }]);
   await get(`/admin/v0/config/resources/client-key/${added.id}`, 404);
 }
 
@@ -398,6 +409,22 @@ test("mock configuration and CORS match management responses", { timeout: 15_000
       assert.equal(response.status, 200);
       const config = await response.json();
       assert.equal(Object.hasOwn(config.oauth, "auth-dir"), false);
+    });
+    await t.test("an import does not send a masked key to another address", async () => {
+      const headers = { Authorization: "Bearer mock", "Content-Type": "application/json" };
+      const exported = await (await fetch(`${base}/admin/v0/config/export`, { headers })).json();
+      const moved = exported.resources.find((r) => r.kind === "provider" && r.spec["base-url"]);
+      const imported = () =>
+        fetch(`${base}/admin/v0/config/import?dry_run=true`, {
+          method: "POST",
+          headers: { ...headers, "If-Match": `"${exported.revision}"` },
+          body: JSON.stringify(exported),
+        });
+      assert.equal((await imported()).status, 200);
+      moved.spec["base-url"] = "https://elsewhere.example.invalid/v1";
+      const refused = await imported();
+      assert.equal(refused.status, 422);
+      assert.equal((await refused.json()).errors[0].code, "secret_destination_changed");
     });
     await t.test("preflight and regular responses expose management headers", async () => {
       const exposed = [

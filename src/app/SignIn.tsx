@@ -144,7 +144,7 @@ export function SignIn() {
       <StackItem size="fill" />
       <VStack hAlign="center" gap={6}>
         <BrandLogo />
-        <Card padding={6} width="100%" maxWidth={layout.signInWidth}>
+        <Card padding={8} width="100%" maxWidth={layout.signInWidth}>
           {/* Enter and the button both submit; the key field holds Enter during IME input. */}
           <VStack as="form" gap={4} onSubmit={onSubmit}>
             <CardTop />
@@ -152,6 +152,7 @@ export function SignIn() {
             <KeyField
               label={t("app.signIn.managementKey")}
               kind="sign-in"
+              size="lg"
               secret={secret}
               onChange={(value) => {
                 // Typing a key is the sign that the shell will be needed.

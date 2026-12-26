@@ -1,7 +1,16 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import type { LogPage } from "../../lib/api/logs.ts";
-import { appendPage, lineAt, MAX_LINES, parseLine, shownLines } from "./lines.ts";
+import {
+  appendPage,
+  lineAt,
+  MAX_LINES,
+  parseLine,
+  SHOWN_BYTES,
+  shownLines,
+  shownPart,
+  shortTime,
+} from "./lines.ts";
 
 const page = (lines: string[], cursor: string, reset = false): LogPage => ({
   lines,
@@ -15,15 +24,25 @@ const texts = (lines: { text: string }[]) => lines.map((l) => l.text);
 test("parse: the server's shape with and without a source part; dashes are no request id", () => {
   assert.deepEqual(
     parseLine("[2026-11-08 12:00:01] [a1b2c3d4] [warn ] [handler.go:42] cooling", 0).parsed,
-    { time: "12:00:01", requestId: "a1b2c3d4", level: "warn", message: "cooling" },
+    { time: "2026-11-08 12:00:01", requestId: "a1b2c3d4", level: "warn", message: "cooling" },
   );
   assert.deepEqual(parseLine("[2026-11-08 12:00:02] [--------] [INFO] started", 1).parsed, {
-    time: "12:00:02",
+    time: "2026-11-08 12:00:02",
     requestId: "",
     level: "info",
     message: "started",
   });
   assert.equal(parseLine("panic: boom", 2).parsed, undefined);
+});
+
+test("a line's time keeps its date unless it is today's", () => {
+  const today = new Date(2026, 0, 5, 23, 59);
+  assert.equal(shortTime("2026-01-05 00:00:07", today), "00:00:07");
+  assert.equal(shortTime("2026-01-04 23:59:59", today), "2026-01-04 23:59:59");
+  assert.equal(shortTime("2025-01-05 12:00:00", today), "2025-01-05 12:00:00");
+  // A line whose time is not a date and a clock is shown as written.
+  assert.equal(shortTime("12:00:00", today), "12:00:00");
+  assert.equal(shortTime("", today), "");
 });
 
 test("append: lines follow the previous ones; a reset starts over; the newest are kept", () => {
@@ -96,4 +115,18 @@ test("open: a request's worst line speaks for it; a line without a request opens
   assert.equal(lineAt(lines, "aa")?.parsed?.message, "broke");
   assert.equal(lineAt(lines, "~3")?.text, "plain");
   assert.equal(lineAt(lines, "bb"), undefined);
+});
+
+test("an error log is shown whole up to the limit, and cut after it", async () => {
+  const whole = await shownPart(new Blob(["x".repeat(SHOWN_BYTES)]));
+  assert.deepEqual([whole.text.length, whole.isCut], [SHOWN_BYTES, false]);
+  const long = await shownPart(new Blob(["x".repeat(SHOWN_BYTES + 1)]));
+  assert.deepEqual([long.text.length, long.isCut], [SHOWN_BYTES, true]);
+});
+
+test("a cut inside a character leaves no broken one behind", async () => {
+  const { text } = await shownPart(new Blob([`x${"帳".repeat(SHOWN_BYTES / 2)}`]));
+  assert.match(text, /^x帳+$/);
+  const own = await shownPart(new Blob(["x".repeat(SHOWN_BYTES - 3), "\uFFFD", "more"]));
+  assert.equal(own.text.at(-1), "\uFFFD");
 });

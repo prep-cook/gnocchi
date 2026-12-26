@@ -3,20 +3,25 @@ import { test } from "node:test";
 import { toRows, type Row } from "../../lib/accountRows.ts";
 import type { Credential } from "../../lib/api/credentials.ts";
 import {
-  accountsHref,
   asPicked,
-  comparators,
+  compareRows,
   draftOf,
   draftPatch,
   fieldPatch,
   fieldsOf,
   pruneSelection,
   isFor,
+  isIn,
   matches,
+  namedFiles,
+  notShown,
   onePerFile,
   pickHashes,
   reach,
   redraft,
+  stateFilterOf,
+  tellApart,
+  tick,
   toSwitch,
   unpick,
 } from "./rows.ts";
@@ -144,30 +149,84 @@ test("a refused form keeps what was typed and takes the rest from the server", (
   assert.deepEqual(draftPatch(redraft(meanwhile, saved, typed.values)), { weight: 2 });
 });
 
-test("needs handling sorts first, then the soonest back, then the rest, off last", () => {
+test("needs handling sorts first, then the soonest back, then the rest by name, off last", () => {
   const cools = (minutes: number) => ({
     cooldowns: [{ scope: "credential", retry_at: new Date(minutes * 60_000).toISOString() }],
   });
   const list = rows([
     { name: "off", auth_index: "off", disabled: true },
     { name: "late", auth_index: "late", ...cools(90) } as Partial<Credential>,
-    { name: "ready", auth_index: "ready" },
+    { name: "ready-b", auth_index: "ready-b" },
     { name: "soon", auth_index: "soon", ...cools(5) } as Partial<Credential>,
+    { name: "ready-a", auth_index: "ready-a" },
     { name: "broken", auth_index: "broken", status: "error", status_message: "HTTP 400" },
   ]);
-  assert.deepEqual(keys([...list].sort(comparators.state)), [
+  assert.deepEqual(keys([...list].sort(compareRows)), [
     "broken",
     "soon",
     "late",
-    "ready",
+    "ready-a",
+    "ready-b",
     "off",
   ]);
 });
 
-test("a link to an account keeps its provider and the search", () => {
-  assert.equal(accountsHref("claude"), "#accounts?provider=claude");
-  assert.equal(
-    accountsHref("claude", "a b", "x/y.json"),
-    "#accounts/x%2Fy.json?provider=claude&q=a+b",
+test("ticking all adds the rows shown and unticking removes only those", () => {
+  const list = rows(["ada-1", "ada-2", "bob-1"].map((name) => ({ name, auth_index: name })));
+  const search = (text: string) => list.filter((r) => matches(r, text));
+  const both = tick(tick(new Set(), search("ada"), true), search("bob"), true);
+  assert.deepEqual(both, pick(list, "ada-1", "ada-2", "bob-1"));
+  assert.equal(notShown(both, search("bob")), 2);
+  assert.equal(notShown(both, list), 0);
+  assert.deepEqual(tick(both, search("bob"), false), pick(list, "ada-1", "ada-2"));
+});
+
+test("a delete names five accounts, first those that go only because their file does", () => {
+  const own = rows(["a", "b", "c", "d", "e"].map((name) => ({ name, auth_index: name })));
+  const shared = rows([
+    { name: "shared", auth_index: "1" },
+    { name: "shared", auth_index: "2" },
+  ]);
+  const files = [...own.map((r) => [r]), shared];
+  const selected = new Set([...pick(own, "a", "b", "c", "d", "e"), ...pick(shared, "1")]);
+  const { named, more } = namedFiles(files, selected);
+  assert.deepEqual(named.map(keys), [["1", "2"], ["a"], ["b"], ["c"]]);
+  assert.equal(more, 2);
+  assert.deepEqual(namedFiles([shared], selected), { named: [shared], more: 0 });
+  const seven = rows(Array.from({ length: 7 }, (_, i) => ({ name: "one", auth_index: `${i}` })));
+  const cut = namedFiles([seven], new Set());
+  assert.deepEqual([cut.named[0].length, cut.more], [5, 2]);
+});
+
+test("the state filter puts a low account among the ready ones and ignores an unknown value", () => {
+  const list = rows([
+    { name: "off", auth_index: "off", disabled: true },
+    { name: "ready", auth_index: "ready" },
+    { name: "low", auth_index: "low" },
+    { name: "broken", auth_index: "broken", status: "error", status_message: "HTTP 400" },
+  ]).map((r) =>
+    r.account.auth_index === "low" ? { ...r, view: { ...r.view, low: true, left: 5 } } : r,
   );
+  const shown = (value?: string) => keys(list.filter((r) => isIn(r, stateFilterOf(value)))).sort();
+  assert.deepEqual(shown("serving"), ["low", "ready"]);
+  assert.deepEqual(shown("act"), ["broken"]);
+  assert.deepEqual(shown("off"), ["off"]);
+  assert.deepEqual(shown("wait"), []);
+  assert.equal(shown("nonsense").length, 4);
+  assert.equal(shown().length, 4);
+});
+
+test("accounts of one provider with one name are told apart by plan, else by file", () => {
+  const plan = (plan_type: string) => ({ id_token: { plan_type } });
+  const list = rows([
+    { name: "a.json", auth_index: "a", email: "two@x.example", ...plan("pro") },
+    { name: "b.json", auth_index: "b", email: "two@x.example", ...plan("team") },
+    { name: "c.json", auth_index: "c", email: "same@x.example", ...plan("pro") },
+    { name: "d.json", auth_index: "d", email: "same@x.example", ...plan("pro") },
+    { name: "e.json", auth_index: "e", email: "one@x.example" },
+    { name: "f.json", auth_index: "f", email: "two@x.example", provider: "other" },
+  ]);
+  const apart = tellApart(list);
+  const told = Object.fromEntries(list.map((r) => [r.account.auth_index, apart.get(r.key) ?? ""]));
+  assert.deepEqual(told, { a: "Pro", b: "Team", c: "c.json", d: "d.json", e: "", f: "" });
 });

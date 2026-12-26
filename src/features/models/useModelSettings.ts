@@ -81,6 +81,7 @@ export function useModelSettings() {
       },
       done,
       namedPart,
+      true,
     );
   };
 
@@ -95,7 +96,8 @@ export function useModelSettings() {
       const stored = aliases(channel);
       if (!stored) return false;
       const done = t("models.add.added", { alias: alias.alias });
-      return write(configPath("model-alias", channel), [...stored, alias], done);
+      const path = configPath("model-alias", channel);
+      return write(path, [...stored, alias], done, undefined, true);
     },
     isExcluded: (channel: Channel, pattern: string) => !!data && isExcluded(data, channel, pattern),
     /** The OpenAI-compatible groups an exclusion of `pattern` does not reach. */
@@ -122,7 +124,8 @@ export function useModelSettings() {
       if (!stored) return false;
       const done = t("models.rules.aliasRemoved", { alias: row.alias ?? "" });
       const path = configPath("model-alias", row.channel);
-      return write(path, () => removeConfirmed(stored, row.index, row.confirmed, path), done);
+      const without = () => removeConfirmed(stored, row.index, row.confirmed, path);
+      return write(path, without, done, undefined, true);
     },
   };
 }

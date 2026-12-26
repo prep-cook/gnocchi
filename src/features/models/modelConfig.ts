@@ -17,6 +17,11 @@ export const channels = [
 export type Channel = (typeof channels)[number];
 export const isChannel = (value: unknown): value is Channel => channels.includes(value as Channel);
 
+/** The provider filter's value for an OpenAI-compatible group, apart from the families' own. */
+export const groupFilter = (name: string) => `group:${name}`;
+export const isGroupFilter = (value: unknown): value is string =>
+  typeof value === "string" && value.startsWith("group:");
+
 /** `fork` keeps the upstream name available beside the alias. */
 export type Alias = { name: string; alias: string; fork?: boolean };
 type Section = "model-alias" | "excluded-models";
@@ -132,14 +137,18 @@ export type Down = {
 };
 
 export interface ModelRow extends Record<string, unknown> {
-  /** `<channel>/<id>`: one model ID can appear in two families. */
+  /** `<channel>/<id>`, or `<entryId of the group>/<id>`: one model ID can appear in two sources. */
   key: string;
-  channel: Channel;
+  channel: Channel | "openai-compatibility";
+  /** The OpenAI-compatible group that lists the model; its name stands for the provider. */
+  groupName?: string;
   id: string;
   name: string;
   context: number;
   output: number;
   aliases: string[];
+  /** The provider's own name for a model that clients ask for by an alias only. */
+  upstream?: string;
   /** The first pattern that hides the model from the accounts or a provider key. */
   excludedBy?: string;
   /** Some accounts or keys still serve a model `excludedBy` hides elsewhere. */

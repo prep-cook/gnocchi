@@ -1,22 +1,47 @@
 import { Button } from "@astryxdesign/core/Button";
 import { useClipboard } from "@astryxdesign/core/hooks";
-import { Icon } from "@astryxdesign/core/Icon";
+import { Icon, type IconProps } from "@astryxdesign/core/Icon";
+import { VStack } from "@astryxdesign/core/Layout";
+import { Link } from "@astryxdesign/core/Link";
+import { Text } from "@astryxdesign/core/Text";
 import { Details } from "../../components/Details.tsx";
 import { icons } from "../../components/icons.ts";
+import { PanelBlock } from "../../components/PanelBlock.tsx";
 import { StateText } from "../../components/Titled.tsx";
 import { label } from "../../lib/credentials.ts";
+import { accountsHref } from "../../lib/accountRows.ts";
 import { t } from "../../lib/i18n.ts";
-import { modelStepOf, stateOf, type Down, type ModelRow } from "./modelConfig.ts";
+import { roles } from "../../themes/site/roles.ts";
+import { isChannel, modelStepOf, stateOf, type Down, type ModelRow } from "./modelConfig.ts";
+import { providerHref } from "./serving.ts";
 import { detailReasonOf } from "./words.ts";
 
-const nextSteps: Record<Down["to"], () => string> = {
-  why: () => t("models.details.why"),
-  connect: () => t("models.details.connect"),
-  addKey: () => t("models.details.addKey"),
+const nextSteps: Record<Down["to"], { label: () => string; icon: IconProps["icon"] }> = {
+  why: { label: () => t("models.details.why"), icon: icons.info },
+  connect: { label: () => t("models.details.connect"), icon: icons.signIn },
+  addKey: { label: () => t("models.details.addKey"), icon: icons.keys },
 };
 
 /** A token limit; 0 is a limit the catalog does not state. */
 const limit = (n: number) => (n > 0 ? t("models.panel.tokens", { n }) : t("models.panel.noLimit"));
+
+function Aliases({ aliases }: { aliases: readonly string[] }) {
+  return (
+    <PanelBlock title={t("models.col.aliases")}>
+      {aliases.length ? (
+        <VStack gap={1}>
+          {aliases.map((alias) => (
+            <Text key={alias} type={roles.textType.identifier} wordBreak="break-word">
+              {alias}
+            </Text>
+          ))}
+        </VStack>
+      ) : (
+        <Text color="secondary">{t("models.row.noAlias")}</Text>
+      )}
+    </PanelBlock>
+  );
+}
 
 export function ModelDetails({
   row,
@@ -30,6 +55,7 @@ export function ModelDetails({
   const { copy, isCopied } = useClipboard({ announce: t("models.row.copied") });
   // One excluded everywhere needs nobody, so it has no next step.
   const next = modelStepOf(row) === "excluded" ? undefined : row.down;
+  const { channel, groupName } = row;
   return (
     <Details
       title={row.id}
@@ -41,20 +67,37 @@ export function ModelDetails({
             icon={<Icon icon={isCopied ? "check" : "copy"} size="sm" />}
             onClick={() => void copy(row.id)}
           />
-          <Button
-            label={t("models.row.addAlias")}
-            icon={<Icon icon={icons.add} size="sm" />}
-            onClick={onAlias}
-          />
-          {next && <Button label={nextSteps[next.to]()} href={next.href} />}
+          {!groupName && (
+            <Button
+              label={t("models.row.addAlias")}
+              icon={<Icon icon={icons.add} size="sm" />}
+              onClick={onAlias}
+            />
+          )}
+          {next && (
+            <Button
+              label={nextSteps[next.to].label()}
+              icon={<Icon icon={nextSteps[next.to].icon} size="sm" />}
+              href={next.href}
+            />
+          )}
         </>
       }
       facts={[
-        [t("models.col.family"), label(row.channel)],
-        [t("models.col.aliases"), row.aliases.join(", ") || t("models.row.noAlias")],
+        [
+          t("models.col.family"),
+          <Link
+            key="family"
+            href={isChannel(channel) ? providerHref(channel) : accountsHref({ provider: channel })}
+          >
+            {groupName ?? label(channel)}
+          </Link>,
+        ],
+        ...(row.upstream ? [[t("models.panel.upstream"), row.upstream] as const] : []),
         [t("models.panel.context"), limit(row.context)],
         [t("models.panel.output"), limit(row.output)],
       ]}
+      record={(!row.upstream || row.aliases.length > 0) && <Aliases aliases={row.aliases} />}
       onClose={onClose}
     />
   );

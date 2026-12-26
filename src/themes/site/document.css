@@ -11,3 +11,10 @@ body {
 :root {
   scrollbar-color: var(--color-border-emphasized) transparent;
 }
+
+/* The thin bar. The width does not inherit; the lowest layer leaves the bars the library hides. */
+@layer reset {
+  * {
+    scrollbar-width: thin;
+  }
+}

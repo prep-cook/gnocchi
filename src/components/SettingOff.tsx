@@ -2,6 +2,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Icon, type IconProps } from "@astryxdesign/core/Icon";
 import { useOpenSettings } from "../app/settingsEntry.ts";
+import { icons } from "../components/icons.ts";
 import { t } from "../lib/i18n.ts";
 
 /** In place of data the server does not record: which setting is off, and the way to it. */
@@ -21,7 +22,13 @@ export function SettingOff({
       title={title}
       description={t("app.settingOff.description")}
       headingLevel={headingLevel}
-      actions={<Button label={t("app.settingOff.open")} onClick={() => openSettings("logs")} />}
+      actions={
+        <Button
+          label={t("app.settingOff.open")}
+          icon={<Icon icon={icons.settings} size="sm" />}
+          onClick={() => openSettings("logs")}
+        />
+      }
     />
   );
 }

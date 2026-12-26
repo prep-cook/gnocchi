@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
-import { accountRow, buckets, credName, credState, label, sumBuckets, upstreamMessage, type Limits } from "./credentials.ts";
+import { accountRow, buckets, coolingModels, credName, credState, label, planName, recentMinutes, sumBuckets, upstreamMessage, type Limits } from "./credentials.ts";
 import type { Window, WindowLabel } from "./quotaWindows.ts";
 
 const now = Date.parse("2026-10-02T12:00:00Z");
@@ -81,9 +81,18 @@ test("account rows: honest unknowns, low, what is left and weekly order", () => 
   const cooling = row({ cooldowns: [{ scope: "credential", retry_at: at(20 * 60_000) }] }, checked([w(session, 100)]));
   assert.deepEqual([cooling.low, cooling.ready], [false, false]);
 
+  // The reset of the most used window; of equal ones the last, and 0 when it is not reported.
+  const day = 86_400_000;
+  assert.equal(row({}, checked([w(session, 93), w({ name: "weekAll" }, 41, day)])).resets, now + 3_600_000);
+  assert.equal(row({}, checked([w(session, 100), w({ name: "weekAll" }, 100, day)])).resets, now + day);
+  assert.equal(row({}, checked([{ label: session, used: 93, reset: "" }])).resets, 0);
+  assert.equal(row({}).resets, 0);
+
   // Sign in again: the last numbers stay, marked as old.
   const refused = row({ status: "error", status_message: "401 unauthorized" }, checked([w(session, 41)]));
-  assert.deepEqual([refused.state.state, refused.left, refused.stale], ["signIn", 59, true]);
+  assert.deepEqual([refused.state.state, refused.left], ["signIn", 59]);
+  assert.equal(refused.staleAt, now);
+  assert.equal(row({}, checked([w(session, 41)])).staleAt, null);
 });
 
 test("credential name: server-masked accounts stay intact and labels take precedence", () => {
@@ -106,4 +115,24 @@ test("an account switched off by the server needs a person; one the operator swi
   assert.equal(off().state, "disabled");
   assert.equal(off("disabled via management API").state, "disabled");
   assert.deepEqual(off("account suspended"), { lamp: "bad", state: "suspended", detail: "account suspended" });
+});
+
+test("cooling models leave an account ready, listed soonest back first", () => {
+  const cools = (model_key: string, retry: number, recover?: number) => ({ scope: "model", model_key, retry_at: at(retry), ...(recover === undefined ? {} : { recover_at: at(recover) }) });
+  const a = { status: "active", cooldowns: [cools("slow", 60_000), cools("cut", 1_000, 90_000), cools("soon", 30_000), cools("back", -1_000)] };
+  assert.deepEqual(coolingModels(a, now).map((c) => [c.model, c.until - now]), [["soon", 30_000], ["slow", 60_000], ["cut", 90_000]]);
+  const state = credState(a, now);
+  assert.deepEqual([state.state, state.modelsCooling], ["ready", 3]);
+  assert.deepEqual(coolingModels({ cooldowns: [{ scope: "credential", retry_at: at(5_000) }] }, now), []);
+});
+
+test("a plan is named as the server writes it, capitalised; the period is the history's", () => {
+  assert.equal(planName({ id_token: { plan_type: "pro" } }), "Pro");
+  assert.equal(planName({ id_token: { plan_type: " team " } }), "Team");
+  assert.equal(planName({ id_token: {} }), "");
+  assert.equal(planName({}), "");
+  const history = (n: number) => ({ total: Array<number>(n).fill(0), failed: Array<number>(n).fill(0) });
+  assert.equal(recentMinutes([null, history(20), history(3)]), 200);
+  assert.equal(recentMinutes([null]), 0);
+  assert.equal(recentMinutes([]), 0);
 });

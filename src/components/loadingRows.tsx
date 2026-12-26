@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
-import { VStack } from "@astryxdesign/core/Layout";
-import { Table, type TableColumn } from "@astryxdesign/core/Table";
+import { HStack, VStack } from "@astryxdesign/core/Layout";
+import { Table, type TableColumn, type TableProps } from "@astryxdesign/core/Table";
 import { layout } from "../themes/site/layout.ts";
 import { roles } from "../themes/site/roles.ts";
 import { Bone, LineSkeleton } from "./LineSkeleton.tsx";
@@ -37,10 +37,12 @@ export function LoadingTable<T extends Record<string, unknown>>({
   label,
   columns,
   lines = 1,
+  density = roles.table.density,
 }: {
   label: string;
   columns: TableColumn<T>[];
   lines?: 1 | 2;
+  density?: TableProps<ShapeRow>["density"];
 }) {
   const shapes = columns.map(({ key, header, width, align }, i): TableColumn<ShapeRow> => ({
     key,
@@ -49,7 +51,7 @@ export function LoadingTable<T extends Record<string, unknown>>({
     align,
     renderCell: ({ id }) =>
       key === "actions" ? (
-        buttonShape
+        <HStack hAlign={align === "end" ? "end" : "start"}>{buttonShape}</HStack>
       ) : (
         <LineShape row={Number(id)} isFirst={i === 0} lines={lines} />
       ),
@@ -60,7 +62,7 @@ export function LoadingTable<T extends Record<string, unknown>>({
         data={shapeRows}
         columns={shapes}
         idKey="id"
-        density={roles.table.density}
+        density={density}
         dividers="rows"
       />
     </Busy>

@@ -37,7 +37,8 @@ export function useHeldDraft(row: Row | undefined) {
       seen: row.account.document_hash,
       draft: isEdited(held.draft) ? held.draft : draftOf(row.account),
     });
-  useUnsavedChanges(!!held && isEdited(held.draft));
+  // `open` holds the form open: closing the details, or a dialog over them, drops it.
+  useUnsavedChanges(!!held && isEdited(held.draft), "open");
   if (!held) return undefined;
   return {
     draft: held.draft,
@@ -106,7 +107,7 @@ export function AccountFields(props: Props) {
         <Button
           label={t("accounts.fields.save")}
           isLoading={writes.isBusy("fields", new Set([row.key]))}
-          isDisabled={!isDirty || !isAvailable(routes.updateCredential)}
+          isDisabled={writes.busy || !isDirty || !isAvailable(routes.updateCredential)}
           onClick={() => void save()}
         />
       </HStack>

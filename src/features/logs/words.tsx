@@ -1,7 +1,9 @@
 // What the tables and the details say the same way.
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
+import { Timestamp } from "@astryxdesign/core/Timestamp";
 import { StateText, type State } from "../../components/Titled.tsx";
+import type { ErrorLogFile } from "../../lib/api/logs.ts";
 import { currentLocale, t } from "../../lib/i18n.ts";
 import type { LiveRequest } from "./live.ts";
 
@@ -10,6 +12,10 @@ export const count = (n: number) => t("logs.unit.count", { n });
 export const seconds = (ms: number) => t("logs.unit.seconds", { s: ms / 1000 });
 export const clock = (at: number) =>
   new Intl.DateTimeFormat(currentLocale(), { timeStyle: "medium", hourCycle: "h23" }).format(at);
+
+export const fileDate = (f: ErrorLogFile) =>
+  f.modified > 0 && <Timestamp value={f.modified} format="date_time" />;
+export const fileSize = (f: ErrorLogFile) => t("logs.errors.size", { size: f.size / 1024 });
 
 export const resultOf = (r: LiveRequest): [State, string] => {
   if (!r.failed) return ["ready", t("logs.result.ok")];

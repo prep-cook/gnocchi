@@ -23,15 +23,16 @@ English / [繁體中文](README.zh-TW.md) / [简体中文](README.zh-CN.md)
 
 ### Accounts
 
-- See every provider with its usable accounts, and what each account has left.
+- See every provider with its usable accounts, and what each account has left. Filter by provider, type and state.
 - Sign in to an account in three steps, or add an API key.
+- Test an API key, and use the models the provider lists for it.
 - Find what needs a person on one page, with the provider's reply and the action that fixes it.
 
 ![Claude accounts with their state, remaining quota and requests](docs/img/accounts.webp)
 
 ### Clients and models
 
-- Add a client key and copy ready settings for a coding tool.
+- Add and name client keys, and copy ready settings for a coding tool.
 - Name a model with an alias, exclude a model, or change request fields with rules.
 
 ![Models grouped by whether they can be used](docs/img/models.webp)
@@ -39,11 +40,14 @@ English / [繁體中文](README.zh-TW.md) / [简体中文](README.zh-CN.md)
 ### Usage and logs
 
 - Compare requests and failures over time and by provider.
-- Follow live requests, and read the application and error logs.
+- Follow live requests, see why one failed, and read the application and error logs.
 
 ### Settings, languages and phones
 
+- Go to a page, setting, model or account from one search (Ctrl/Cmd+K).
 - Search all settings, and review the changes before saving them.
+- Undo a saved alias, exclusion, payload rule or setting from its notice.
+- Export the configuration without its secrets, and import such a file.
 - Use a light or dark theme, on a computer or a phone.
 
 ![Accounts, usage and settings on a phone](docs/img/phone.webp)

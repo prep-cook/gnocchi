@@ -9,6 +9,7 @@ import {
   type Buckets,
   type Limits,
 } from "./credentials.ts";
+import { findFew } from "./search.ts";
 
 export interface Row extends Record<string, unknown> {
   /** Id and auth index: two files can share a name. Selection is kept by this key. */
@@ -23,7 +24,29 @@ export interface Row extends Record<string, unknown> {
 }
 
 export const rowKey = (a: Credential) => `${a.id}\u0000${a.auth_index}`;
-const rowId = (a: Credential) => String(a.id || a.name);
+export const rowId = (a: Credential) => String(a.id || a.name);
+
+/** What the address of the accounts page keeps. */
+export type ListView = {
+  q?: string;
+  /** The one provider whose card is listed. */
+  provider?: string;
+  type?: string;
+  state?: string;
+  /** The account (its id) or key group (`entryId`) whose details are open. */
+  open?: string;
+};
+
+/** The accounts page, narrowed, or with a row open. */
+export function accountsHref(view: ListView = {}) {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(view)) if (value) query.set(key, value);
+  return `#accounts${query.size ? `?${query}` : ""}`;
+}
+
+/** The first 8 accounts whose name holds every word of `search`; none before two characters. */
+export const findAccounts = (list: Credential[], search: string): Credential[] =>
+  findFew(list, search, (a) => [credName(a)]);
 
 /** What the tab's quota checker knows about an account, as accountRow reads it. */
 type QuotaView = {

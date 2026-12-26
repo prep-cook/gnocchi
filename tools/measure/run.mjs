@@ -42,11 +42,11 @@ const OPTIONAL = [
 // A route with no instance of a role leaves that measurement out.
 const ROUTES = {
   overview: {
-    answer: "#overview-attention a[href], #overview-attention-clear",
+    answer: "[role=main] a[href^='#accounts?provider=']",
     measures: ["primaryButton", "cardPadding", "skeletonShift"],
   },
   accounts: {
-    answer: "[role=main] tbody tr[data-account]",
+    answer: "[role=main] tbody tr",
     measures: ["primaryButton", "skeletonShift"],
   },
   clients: {
@@ -234,7 +234,7 @@ async function measure(browser, base, route, viewport, answer) {
     await page.goto(`${base}/#${route}`, { waitUntil: "load" });
     await page.fill("input[type=password]", KEY);
     const from = await page.evaluate(() => performance.now());
-    await page.click('form button:has-text("Connect")');
+    await page.click("form button[type=submit]");
     // Park the pointer, so no chart tooltip under it is measured as a card.
     await page.mouse.move(0, 0);
     await page.waitForFunction(isReady, null, { timeout: 30_000, polling: "raf" });

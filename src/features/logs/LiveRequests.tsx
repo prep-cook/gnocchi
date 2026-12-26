@@ -5,6 +5,7 @@ import { Icon } from "@astryxdesign/core/Icon";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { icons } from "../../components/icons.ts";
+import { NoMatch } from "../../components/Narrowed.tsx";
 import { providerIcon } from "../../components/ProviderIcon.tsx";
 import { ReadError } from "../../components/ReadError.tsx";
 import { SettingOff } from "../../components/SettingOff.tsx";
@@ -79,14 +80,14 @@ function columnsOf(isPhone: boolean, hrefOf: HrefOf): TableColumn<LiveRequest>[]
     {
       key: "input",
       header: t("logs.columns.input"),
-      width: pixel(layout.columns.rate),
+      width: pixel(layout.columns.tokens),
       align: "end",
       renderCell: (r) => number(count(r.input)),
     },
     {
       key: "output",
       header: t("logs.columns.output"),
-      width: pixel(layout.columns.rate),
+      width: pixel(layout.columns.tokens),
       align: "end",
       renderCell: (r) => number(count(r.output)),
     },
@@ -101,6 +102,7 @@ export function LiveRequests({
   canStart,
   onStart,
   hrefOf,
+  onClear,
 }: {
   live: ReturnType<typeof useLiveRequests>;
   shown: LiveRequest[];
@@ -109,6 +111,7 @@ export function LiveRequests({
   canStart: boolean;
   onStart: () => void;
   hrefOf: HrefOf;
+  onClear: (() => void) | undefined;
 }) {
   const icon = <Icon icon={icons.live} size="lg" />;
   const empty = () => {
@@ -135,7 +138,15 @@ export function LiveRequests({
         title={t("logs.live.off")}
         description={canStart ? t("logs.live.offDescription") : t("app.read.unavailable")}
         headingLevel={roles.heading.section}
-        actions={canStart && <Button label={t("logs.live.start")} onClick={onStart} />}
+        actions={
+          canStart && (
+            <Button
+              label={t("logs.live.start")}
+              icon={<Icon icon={icons.resume} size="sm" />}
+              onClick={onStart}
+            />
+          )
+        }
       />
     );
   };
@@ -147,7 +158,7 @@ export function LiveRequests({
       {!live.requests.length ? (
         live.failure === null && empty()
       ) : !shown.length ? (
-        <EmptyState title={t("logs.empty.noMatch")} headingLevel={roles.heading.section} />
+        <NoMatch title={t("logs.empty.noMatch")} onClear={onClear} />
       ) : (
         <WindowedTable
           rows={shown}

@@ -1,6 +1,12 @@
 import type { Data } from "./json.ts";
 
-// Usage records also carry client keys, IPs, and response bodies. Keep display fields only.
+/** How much of an error log or a failed answer is shown: 200 kB, which a code block still draws at once. */
+export const SHOWN_BYTES = 200_000;
+
+/**
+ * Usage records also carry client keys and IPs: keep display fields only. A failed answer's body is
+ * one, for the open Logs page's memory and nowhere else.
+ */
 export type UsageEvent = {
   at: number;
   latency: number;
@@ -13,6 +19,8 @@ export type UsageEvent = {
   id: string;
   input: number;
   output: number;
+  /** What the provider answered a failed request with, cut at `SHOWN_BYTES`. */
+  error?: { text: string; isCut: boolean };
 };
 type UsageRecord = Data & {
   alias?: string;
@@ -22,7 +30,16 @@ type UsageRecord = Data & {
   request_id?: string;
 };
 
+function startOf(text: string) {
+  const bytes = new TextEncoder().encode(text);
+  if (bytes.length <= SHOWN_BYTES) return { text, isCut: false };
+  // The cut can fall inside a character, which then decodes to U+FFFD.
+  const start = new TextDecoder().decode(bytes.subarray(0, SHOWN_BYTES)).replace(/\uFFFD+$/, "");
+  return { text: start, isCut: true };
+}
+
 export function cleanEvent(raw: UsageRecord): UsageEvent {
+  const body = raw.failed === true ? (raw.fail as Data | undefined)?.body : undefined;
   const t = Date.parse(String(raw.timestamp));
   return {
     at: Number.isNaN(t) ? Date.now() : t,
@@ -36,5 +53,6 @@ export function cleanEvent(raw: UsageRecord): UsageEvent {
     id: String(raw.request_id || ""),
     input: Number((raw.tokens as Data | undefined)?.input_tokens) || 0,
     output: Number((raw.tokens as Data | undefined)?.output_tokens) || 0,
+    ...(typeof body === "string" && body && { error: startOf(body) }),
   };
 }

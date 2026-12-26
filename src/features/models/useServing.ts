@@ -2,11 +2,12 @@ import { useMemo } from "react";
 import { useAccountRows } from "../../app/useAccountRows.ts";
 import { useApiKeyUsage, useCredentials } from "../../app/serverQueries.ts";
 import { useWaitedLong } from "../../components/useWaitedLong.ts";
+import { t } from "../../lib/i18n.ts";
 import type { Config } from "../../lib/api/config.ts";
 import { entriesOf } from "../../lib/providerGroups.ts";
 import { channels, type Alias, type Channel } from "./modelConfig.ts";
 import { useCatalogs } from "./queries.ts";
-import { downModels, otherProviders, wholeCatalogs } from "./serving.ts";
+import { downModels, otherProviders, servedNames, wholeCatalogs } from "./serving.ts";
 
 /** Nothing is known to be down. */
 const nothing: ReturnType<typeof downModels> = () => undefined;
@@ -25,8 +26,9 @@ export function useServing(config: Config | undefined, aliasesOf: (channel: Chan
   const providers: string[] = [...channels, ...others];
   const catalogs = useCatalogs(providers);
   const catalogOf = (provider: string) => catalogs[providers.indexOf(provider)];
+  const unnamed = (n: number) => t("providers.group.unnamed", { n });
   const entries = config
-    ? entriesOf(config, usage.data, String).flatMap(([, groups]) => groups)
+    ? entriesOf(config, usage.data, unnamed).flatMap(([, groups]) => groups)
     : [];
   const hasWaited = useWaitedLong();
   const isRead =
@@ -34,17 +36,22 @@ export function useServing(config: Config | undefined, aliasesOf: (channel: Chan
     usage.isFetched &&
     !wholeCatalogs(rows, entries).some((provider) => catalogOf(provider)?.isPending);
   const isKnown = !!config && !!credentials.data;
+  const routing = config?.routing as { "force-model-prefix"?: boolean } | undefined;
+  const isPrefixForced = !!routing?.["force-model-prefix"];
+  const sources = {
+    accounts: rows,
+    entries,
+    idsOf: (provider: string) => catalogOf(provider)?.data?.map((model) => model.id),
+    aliasesOf,
+    isPrefixForced,
+  };
   return {
     credentials,
     catalogOf,
+    entries,
+    isPrefixForced,
     isPending: !isRead && !hasWaited,
-    downOf: isKnown
-      ? downModels({
-          accounts: rows,
-          entries,
-          idsOf: (provider) => catalogOf(provider)?.data?.map((model) => model.id),
-          aliasesOf,
-        })
-      : nothing,
+    downOf: isKnown ? downModels(sources) : nothing,
+    isServed: isKnown ? servedNames(sources) : undefined,
   };
 }

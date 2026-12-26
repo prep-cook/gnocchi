@@ -8,9 +8,16 @@ export const layout = {
   // The phone breakpoint at which the page padding drops to 16 px: Astryx `md` (AppShell's phone
   // bar starts below it).
   phone: "(max-width: 47.99rem)",
+  // From here the side nav, a list a phone's rows still fit in and the details stand side by side.
+  panelRoom: "(min-width: 64rem)",
+  // A device worked by touch, which has no use for the names of keys.
+  touch: "(pointer: coarse)",
   // The detail panel beside a list, as the table-filter template sizes it: wide enough for a
   // MetadataList's label column, narrow enough to leave the table its columns.
   detailPanel: { defaultSize: 380, minSize: 320, maxSize: 480 },
+  // The label column of the facts in a details panel, beside their values: the longest label,
+  // on one line in every language.
+  detailLabel: 104,
   // The small form dialog (FormDialog), wide enough for two fields side by side.
   formDialog: 480,
   // The wizard dialog (Wizard): connecting an account and setting up a tool.
@@ -19,30 +26,74 @@ export const layout = {
   choiceRow: "var(--spacing-6)",
   // The narrowest card a tool's name fits on one line.
   toolCardMin: 200,
-  // Metric cards: two in a row on a phone, four on a desktop.
-  metricCardMin: 160,
+  // Provider tiles: two in a row on a phone, three beside the rail.
+  tileMin: 160,
+  // A provider's requests as bars without axes.
+  spark: { height: 32 },
+  // The mark before a list row, while the row is on its way.
+  rowMark: "var(--spacing-5)",
   // Table columns, as px numbers: the Table takes no other unit for a fixed width.
   columns: {
-    // Page padding, checkbox and gap, so the checkbox starts on the page's line.
-    selection: 56,
-    // The row menu's button plus the inset the last column takes from the page's padding.
+    // One button plus the inset the last column takes from the page's padding.
     menu: 72,
+    // A model's four places, and the same inset.
+    modelActions: 156,
+    // A provider's card: the least a name takes, the type, the state with its button beside it, the
+    // switch, and the row's five places, the last two with the cell's own inset.
+    cardFluid: 140,
+    // A bar with its percent, beside the name's larger share of the free width.
+    cardQuota: 130,
+    type: 112,
+    state: 288,
+    switch: 56,
+    cardActions: 168,
+    // The percent, or the word that there is no quota, on a phone.
+    percentNarrow: 60,
+    // The same with the insets of a computer's rows.
+    percentCompact: 76,
+    // The checkbox column of a card, so a name starts where the card's title does.
+    cardSelect: 48,
+    // The type as its icon alone.
+    typeIcon: 48,
+    switchNarrow: 48,
+    cardMenuNarrow: 44,
     count: 104,
+    // The least a column of one word takes beside wider ones.
+    word: 72,
     // "Requests" without the sort mark.
     countNarrow: 88,
     // A provider's mark and name, and a bar still long enough to compare.
-    source: 112,
+    source: 88,
     bar: 64,
     percent: 40,
     // The attention mark, a gap and 100.0%.
     rate: 120,
-    // Copy, set up and the menu, with the last column's inset.
-    actions: 280,
-    actionsNarrow: 200,
+    // Copy, set up and three icons, with the last column's inset.
+    actions: 328,
+    actionsNarrow: 224,
+    // "Output tokens", with the last column's inset.
+    tokens: 136,
     requestId: 120,
-    // A day and a time.
-    date: 160,
+    // A day and a time, in Chinese the longest.
+    date: 192,
   },
+  // The widths of the cards below which their tables give way, each above the sum of the columns it
+  // then has, with room for the names and for the quota bar at its share (4 of 11): first the
+  // requests and the word of the type, then the quota bar and the state's column, which goes under
+  // the name, then the table for a phone's rows.
+  cardTightBelow: 1136,
+  cardCompactBelow: 966,
+  cardNarrowBelow: 540,
+  // The widths below which a table draws a phone's rows: its columns and its actions no longer fit.
+  modelsNarrowBelow: 600,
+  rulesNarrowBelow: 560,
+  keysNarrowBelow: 600,
+  // The width of the logs below which every tab draws a phone's rows.
+  logNarrowBelow: 720,
+  // The tile a provider's mark sits on in its card's heading.
+  providerTile: "var(--spacing-6)",
+  // A card heading's inset and mark tile, so a phone row's name starts under the card's.
+  cardLeadNarrow: 24,
   // The side nav opens at 240 and can be dragged between 220 and 420.
   sidebar: { defaultWidth: 240, minWidth: 220, maxWidth: 420 },
   // The config editor dialog uses the settings dialog's size; its code box takes that height
@@ -62,15 +113,10 @@ export const layout = {
   tableSkeleton: { first: ["60%", "45%"], second: "35%", other: "70%" },
   // A switch on its way.
   switchSkeleton: { width: "var(--spacing-10)", height: "var(--spacing-6)" },
-  // A provider's card on its way: its name, its count and its state.
-  cardSkeleton: { name: "40%", count: "60%", state: "50%" },
+  // A provider card's heading on its way: its name and its count.
+  cardSkeleton: { name: "var(--spacing-12)", count: "var(--spacing-12)" },
   // A request's log on its way.
   logSkeleton: "var(--spacing-12)",
-  // The search over the accounts and the selection's bar, which take turns in one place.
-  searchRow: "var(--spacing-11)",
-  // The settings template's two columns, a Region's heading and its controls, are each at least
-  // this wide; where both do not fit they stack.
-  settingsColumnMin: 320,
   // The title row is as tall as a button on every page, with or without one; a control in it that is
   // no button takes the same height.
   headerControl: "var(--size-element-md)",

@@ -184,10 +184,10 @@ function Result({ outcome, connecting }: { outcome: Outcome; connecting: Connect
 function Back({ connecting, onClose }: { connecting: Connecting; onClose: () => void }) {
   const { step, from, outcome, busy } = connecting;
   if (step === 1 && !from)
-    return <Button label={t("connect.step.back")} isLoading={busy} onClick={connecting.back} />;
+    return <Button label={t("connect.step.back")} isDisabled={busy} onClick={connecting.back} />;
   if (outcome && !outcome.isFailed)
     return <Button label={t("connect.step.another")} onClick={connecting.another} />;
-  return <Button label={t("app.dialog.cancel")} isLoading={busy} onClick={onClose} />;
+  return <Button label={t("app.dialog.cancel")} isDisabled={busy} onClick={onClose} />;
 }
 
 /** The foot's one primary action; null while a sign-in waits, whose primary is the page to open. */

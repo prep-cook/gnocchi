@@ -5,7 +5,6 @@
 // has a card of its own, as two lists share the page; a phone has no width to spare for one.
 import { useRef, type ReactNode } from "react";
 import * as stylex from "@stylexjs/stylex";
-import { useAppShellMobile } from "@astryxdesign/core/AppShell";
 import { Button } from "@astryxdesign/core/Button";
 import { Card } from "@astryxdesign/core/Card";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
@@ -22,6 +21,7 @@ import { Bone, LineSkeleton } from "../../components/LineSkeleton.tsx";
 import { providerIcon } from "../../components/ProviderIcon.tsx";
 import { ReadError } from "../../components/ReadError.tsx";
 import { Titled } from "../../components/Titled.tsx";
+import { useHasPanelRoom } from "../../components/useHasPanelRoom.ts";
 import { t } from "../../lib/i18n.ts";
 import { layout } from "../../themes/site/layout.ts";
 import { roles } from "../../themes/site/roles.ts";
@@ -31,14 +31,19 @@ import { fixOf, type Item } from "../../lib/attention.ts";
 import { useAccountFix } from "./useAccountFix.tsx";
 import { markOf, nameOf, reasonOf } from "./words.ts";
 
-// On a phone the rows reach past the page's line by their own inset, so their icons and buttons
-// stand on it.
-const styles = stylex.create({ flush: { marginInline: "calc(-1 * var(--spacing-2))" } });
+// On a phone the rows, their dividers with them, reach both edges of the screen, as a table's do;
+// their inset is the page's own padding, so their icons and buttons stand on the page's line.
+const styles = stylex.create({
+  bleed: { marginInline: "calc(-1 * var(--spacing-4))" },
+  row: { paddingInline: "var(--spacing-4)" },
+});
+
+const useRowStyle = () => (useMediaQuery(layout.phone) ? styles.row : undefined);
 
 function Group({ children }: { children: ReactNode }) {
   if (useMediaQuery(layout.phone))
     return (
-      <List density="balanced" hasDividers xstyle={styles.flush}>
+      <List density="balanced" hasDividers xstyle={styles.bleed}>
         {children}
       </List>
     );
@@ -66,11 +71,17 @@ function RowButton({ item, onOpen }: { item: Item } & Pick<RowsProps, "onOpen">)
   const connect = useConnectAccount();
   if (item.kind === "account" && fixOf(item) === "signIn")
     return (
-      <Button label={t("attention.fix.signIn")} size="sm" onClick={() => connect(markOf(item))} />
+      <Button
+        label={t("attention.fix.signIn")}
+        icon={<Icon icon={icons.signIn} size="sm" />}
+        size="sm"
+        onClick={() => connect(markOf(item))}
+      />
     );
   return (
     <Button
       label={t("attention.list.why")}
+      icon={<Icon icon={icons.info} size="sm" />}
       variant="ghost"
       size="sm"
       onClick={() => onOpen(item.id)}
@@ -85,9 +96,10 @@ function Rows({
   openId,
   onOpen,
 }: { icon: IconProps["icon"]; title: string; items: Item[] } & RowsProps) {
+  const rowStyle = useRowStyle();
   if (!items.length) return null;
   return (
-    <VStack gap={2}>
+    <VStack gap={roles.gap.heading}>
       <SectionTitle icon={icon} title={title} />
       <Group>
         {items.map((item) => (
@@ -99,6 +111,7 @@ function Rows({
             endContent={<RowButton item={item} onOpen={onOpen} />}
             isSelected={item.id === openId}
             onClick={() => onOpen(item.id)}
+            xstyle={rowStyle}
           />
         ))}
       </Group>
@@ -109,24 +122,33 @@ function Rows({
 const shapes = ["a", "b", "c", "d"];
 
 /** Rows on their way, under the group that is nearly always there when anything is. */
-const LoadingRows = () => (
-  <VStack gap={2} role="status" aria-busy aria-label={t("attention.page.loading")}>
-    <SectionTitle icon={icons.accounts} title={t("attention.list.accounts")} />
-    <Group>
-      {shapes.map((id, i) => (
-        <ListItem
-          key={id}
-          label={<LineSkeleton role="body" index={i} />}
-          description={<LineSkeleton role="supporting" index={i} />}
-          startContent={<Bone width={layout.smallIcon} height={layout.smallIcon} radius={2} />}
-          endContent={
-            <Bone width={layout.valueSkeleton.width} height={layout.rowControl} radius={2} />
-          }
-        />
-      ))}
-    </Group>
-  </VStack>
-);
+function LoadingRows() {
+  const rowStyle = useRowStyle();
+  return (
+    <VStack
+      gap={roles.gap.heading}
+      role="status"
+      aria-busy
+      aria-label={t("attention.page.loading")}
+    >
+      <SectionTitle icon={icons.accounts} title={t("attention.list.accounts")} />
+      <Group>
+        {shapes.map((id, i) => (
+          <ListItem
+            key={id}
+            label={<LineSkeleton role="body" index={i} />}
+            description={<LineSkeleton role="supporting" index={i} />}
+            startContent={<Bone width={layout.smallIcon} height={layout.smallIcon} radius={2} />}
+            endContent={
+              <Bone width={layout.valueSkeleton.width} height={layout.rowControl} radius={2} />
+            }
+            xstyle={rowStyle}
+          />
+        ))}
+      </Group>
+    </VStack>
+  );
+}
 
 type Attention = ReturnType<typeof useAttention>;
 
@@ -183,7 +205,7 @@ function Body({ attention, openId, onOpen }: { attention: Attention } & RowsProp
 export default function Attention() {
   const attention = useAttention();
   const [params, setParams] = useHashParams();
-  const { isMobile } = useAppShellMobile();
+  const hasPanelRoom = useHasPanelRoom();
   const list = useRef<HTMLElement>(null);
   // A row that is dealt with leaves the list with the button that had the focus.
   const fix = useAccountFix(() =>
@@ -194,19 +216,24 @@ export default function Attention() {
   );
   const items: Item[] = [...attention.accounts, ...attention.groups];
   const chosen = items.find((item) => item.id === params.item);
-  const open = chosen ?? (isMobile ? undefined : items[0]);
+  const open = chosen ?? (hasPanelRoom ? items[0] : undefined);
   const close = () => setParams({ item: undefined }, "push");
   const details = attention.isPending
-    ? !isMobile && <DetailsShape />
+    ? hasPanelRoom && <DetailsShape />
     : open && (
         // Its own instance for each row, so a second press never reaches the row that follows.
-        <ItemDetails key={open.id} item={open} fix={fix} onClose={isMobile ? close : undefined} />
+        <ItemDetails
+          key={open.id}
+          item={open}
+          fix={fix}
+          onClose={hasPanelRoom ? undefined : close}
+        />
       );
   // Without `onClose` the panel stays and brings no padding of its own; a sheet does both.
   const panel = details && {
     label: t("attention.panel.label"),
-    content: isMobile ? details : <VStack padding={roles.page.padding}>{details}</VStack>,
-    onClose: isMobile ? close : undefined,
+    content: hasPanelRoom ? <VStack padding={roles.page.padding}>{details}</VStack> : details,
+    onClose: hasPanelRoom ? undefined : close,
   };
   return (
     <PageFrame title={t("attention.page.title")} panel={panel || undefined}>

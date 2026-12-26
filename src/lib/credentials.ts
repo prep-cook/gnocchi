@@ -43,13 +43,18 @@ const names: Record<string, string> = {
 export const label = (id: string) => names[id] || id;
 export const provider = (a: CredentialData) => String(a.provider || a.type || "unknown").replace("anthropic", "claude");
 export const credName = (a: CredentialData) => String(a.email || a.label || a.account || a.name);
+/** The plan the server names (from Codex's ID token), as a name: "Pro"; "" where it names none. */
+export function planName(a: { id_token?: { plan_type?: string } }) {
+  const plan = a.id_token?.plan_type?.trim() ?? "";
+  return plan.slice(0, 1).toUpperCase() + plan.slice(1);
+}
 
 /**
  * One state per credential. `state` names the lamp's word: "Disabled", "Suspended", "Limited until <until> ·
  * next check in <time to nextCheck>" (or "on next request" when `nextCheck` is null), "Cooling
  * <time to until>", "Sign in again", "Unavailable", "Error", "Ready", or for "other" the server's
  * own `status`. `detail` is the server's status message; `modelsCooling` counts models of a
- * usable account that are cooling on their own.
+ * usable account that are cooling on their own (`coolingModels`).
  */
 export type CredState = {
   lamp: Lamp;
@@ -74,6 +79,23 @@ const SWITCHED_OFF = "disabled via management API";
 /** What the upstream last said, without the server's own note that the operator switched it off. */
 export const upstreamMessage = (a: CredentialData) =>
   a.status_message === SWITCHED_OFF ? "" : String(a.status_message || "");
+
+/** A model that cools while its account serves; `until` is when it is back. */
+export type CoolingModel = { model: string; until: number };
+
+/** The models that cool on their own, the soonest back first. */
+export function coolingModels(a: CredentialData, now = Date.now()): CoolingModel[] {
+  const all = (Array.isArray(a.cooldowns) ? a.cooldowns : []) as {
+    scope?: unknown;
+    model_key?: string;
+    recover_at?: string;
+    retry_at: string;
+  }[];
+  return all
+    .filter((c) => c.scope === "model" && Date.parse(c.retry_at) > now)
+    .map((c) => ({ model: c.model_key ?? "", until: Date.parse(c.recover_at ?? c.retry_at) }))
+    .sort((a, b) => a.until - b.until || a.model.localeCompare(b.model));
+}
 
 /** One state per credential, derived only from fields Go's /credentials reports. */
 export function credState(a: CredentialData, now = Date.now()): CredState {
@@ -121,7 +143,7 @@ export function credState(a: CredentialData, now = Date.now()): CredState {
           : "error",
       detail,
     };
-  const modelsCooling = cooldowns.length - whole.length;
+  const modelsCooling = coolingModels(a, now).length;
   if (["active", "ok", ""].includes(String(a.status ?? "")))
     return { lamp: "ok", state: "ready", detail: "", modelsCooling };
   return { lamp: "off", state: "other", status: String(a.status), detail: "", modelsCooling };
@@ -148,6 +170,9 @@ export function sumBuckets(list: (Buckets | null)[]): Buckets | null {
   return { total: add("total"), failed: add("failed") };
 }
 export const sum = (v: number[]) => v.reduce((a, b) => a + b, 0);
+/** The minutes the longest of these histories counts, ten a bucket; 0 when none is reported. */
+export const recentMinutes = (list: (Buckets | null)[]) =>
+  10 * list.reduce((n, b) => Math.max(n, b?.total.length ?? 0), 0);
 
 /** A quota read for one credential: windows with when they were read, or only an error. */
 export type Limits =
@@ -165,8 +190,13 @@ export type AccountRow = {
   why: QuotaWhy;
   /** Percent left of the reported window with the least left; null when no window has a number. */
   left: number | null;
-  /** The sign-in was refused after the windows were read, so they no longer change. */
-  stale: boolean;
+  /** When the window that `left` is of resets, the last one of several; 0 when not known. */
+  resets: number;
+  /**
+   * When the windows were read, if the sign-in was refused since, so they no longer change; null
+   * while they are current.
+   */
+  staleAt: number | null;
   /** Weekly reset time for sorting; Infinity when unknown. */
   next: number;
   /** Can serve now: Ready or Low. */
@@ -190,6 +220,13 @@ const isAnyWeek = (w: Window) =>
   ("name" in w.label && w.label.name === "lengthLimit" && isSevenDays(w.label.seconds)) ||
   titled(w, /week|\b7 ?d\b|secondary/i);
 
+/** The reset of the most used window. An account is held back until the last of equal ones. */
+function resetOf(windows: Window[]) {
+  const most = Math.max(...windows.map((w) => w.used!));
+  const full = windows.filter((w) => w.used === most);
+  return Math.max(0, ...full.map((w) => Date.parse(w.reset) || 0));
+}
+
 function why(a: CredentialData, q: Limits, source: boolean): QuotaWhy {
   if (a.disabled) return "notChecked";
   if (q && "error" in q && q.error) return "readFailed";
@@ -211,7 +248,8 @@ export function accountRow(a: CredentialData, q: Limits, source: boolean, now = 
     state: s,
     why: why(a, q, source),
     left,
-    stale: s.state === "signIn" && windows.length > 0,
+    resets: resetOf(windows),
+    staleAt: s.state === "signIn" && windows.length && q && "at" in q ? q.at : null,
     next: (weekly && Date.parse(weekly.reset)) || Infinity,
     ready,
     low: ready && left !== null && left <= 100 - LOW_FROM,

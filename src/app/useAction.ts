@@ -2,7 +2,7 @@ import { useState } from "react";
 import { ApiError, ConnectionError } from "../lib/api/client.ts";
 import { ConfigChangedError } from "../lib/api/config.ts";
 import { t } from "../lib/i18n.ts";
-import { dismissNotice, notify, type NoticeLevel } from "../lib/notify.ts";
+import { dismissNotice, notify, type NoticeAction, type NoticeLevel } from "../lib/notify.ts";
 import { errorText } from "../lib/serverErrors.ts";
 
 /**
@@ -39,10 +39,10 @@ type Page =
 const conflicts = new Map<Page, number[]>();
 
 /** A save went through, so what the page's own such toasts asked for is done. */
-function notifySaved(page: Page, message: string) {
+function notifySaved(page: Page, message: string, offer?: NoticeAction) {
   conflicts.get(page)?.forEach(dismissNotice);
   conflicts.delete(page);
-  notify("success", message);
+  notify("success", message, offer);
 }
 
 /** A page may reword the conflict; the refusal then stays as its `cause`. */
@@ -80,8 +80,11 @@ export function createAction(setBusy: (busy: boolean) => void, page: Page): RunA
 export type Action = {
   busy: boolean;
   run: RunAction;
-  /** For a write that says it was stored after `run`: what `run` does with its `success`. */
-  saved: (message: string) => void;
+  /**
+   * For a write that says it was stored after `run`: what `run` does with its `success`. `offer` is
+   * what the toast offers to do next.
+   */
+  saved: (message: string, offer?: NoticeAction) => void;
 };
 
 /**
@@ -91,5 +94,5 @@ export type Action = {
 export function useAction(page: Page): Action {
   const [busy, setBusy] = useState(false);
   const [run] = useState(() => createAction(setBusy, page));
-  return { busy, run, saved: (message) => notifySaved(page, message) };
+  return { busy, run, saved: (message, offer) => notifySaved(page, message, offer) };
 }

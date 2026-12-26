@@ -1,51 +1,36 @@
 // What an open request or line shows in the end panel (a bottom sheet on phones): its facts, and
 // the request's log with its download.
+import type { ReactNode } from "react";
 import { Button } from "@astryxdesign/core/Button";
-import { CodeBlock } from "@astryxdesign/core/CodeBlock";
 import { useClipboard } from "@astryxdesign/core/hooks";
 import { Icon } from "@astryxdesign/core/Icon";
+import { Link } from "@astryxdesign/core/Link";
 import { VStack } from "@astryxdesign/core/Layout";
 import { useCredentials } from "../../app/serverQueries.ts";
 import { Details } from "../../components/Details.tsx";
 import { icons } from "../../components/icons.ts";
-import { Bone } from "../../components/LineSkeleton.tsx";
-import { ReadError } from "../../components/ReadError.tsx";
 import { StateText } from "../../components/Titled.tsx";
-import { credName } from "../../lib/credentials.ts";
+import { accountsHref, rowId } from "../../lib/accountRows.ts";
+import { credName, provider } from "../../lib/credentials.ts";
 import { saveBlob } from "../../lib/download.ts";
 import { t } from "../../lib/i18n.ts";
 import { notify } from "../../lib/notify.ts";
-import { layout } from "../../themes/site/layout.ts";
+import { SHOWN_BYTES } from "../../lib/usage.ts";
+import { roles } from "../../themes/site/roles.ts";
 import type { LogLine } from "./lines.ts";
 import type { LiveRequest } from "./live.ts";
+import { LogBlock, LogText } from "./LogText.tsx";
 import { useRequestLog } from "./queries.ts";
 import { clock, count, Level, resultOf, seconds } from "./words.tsx";
 
 function Record({ id }: { id: string }) {
   const log = useRequestLog(id);
-  if (log.isError)
-    return (
-      <ReadError error={log.error} what={t("logs.request.what")} retry={() => void log.refetch()} />
-    );
-  if (log.data === undefined)
-    return (
-      <VStack
-        gap={4}
-        aria-busy
-        aria-label={t("app.read.loading", { what: t("logs.request.what") })}
-      >
-        <Bone height={layout.logSkeleton} />
-      </VStack>
-    );
   return (
-    <CodeBlock
+    <LogText
       title={t("logs.request.title")}
-      code={log.data}
-      language="http"
-      width="100%"
-      size="sm"
-      isWrapped
-      hasLanguageLabel={false}
+      what={t("logs.request.what")}
+      read={log}
+      text={log.data}
     />
   );
 }
@@ -76,17 +61,28 @@ function Actions({ id }: { id: string }) {
   );
 }
 
-const about = (id: string) =>
-  id ? { actions: <Actions key={id} id={id} />, record: <Record key={id} id={id} /> } : {};
+const about = (id: string) => ({
+  actions: id ? <Actions key={id} id={id} /> : undefined,
+  record: id ? <Record key={id} id={id} /> : undefined,
+});
 
 export function LiveDetails({ request, onClose }: { request: LiveRequest; onClose: () => void }) {
   const accounts = useCredentials().data?.credentials;
   const account = request.auth && accounts?.find((a) => a.auth_index === request.auth);
   const [state, result] = resultOf(request);
   const latency = seconds(request.latency);
-  const facts: [string, string][] = [];
+  const facts: [string, ReactNode][] = [];
   if (request.id) facts.push([t("logs.columns.request"), request.id]);
-  if (account) facts.push([t("logs.request.account"), credName(account)]);
+  if (account)
+    facts.push([
+      t("logs.request.account"),
+      <Link
+        key="account"
+        href={accountsHref({ provider: provider(account), open: rowId(account) })}
+      >
+        {credName(account)}
+      </Link>,
+    ]);
   facts.push([
     t("logs.columns.latency"),
     request.ttft && !request.failed
@@ -97,6 +93,7 @@ export function LiveDetails({ request, onClose }: { request: LiveRequest; onClos
     t("logs.request.tokens"),
     t("logs.request.inOut", { input: count(request.input), output: count(request.output) }),
   ]);
+  const { actions, record } = about(request.id);
   return (
     <Details
       title={request.model}
@@ -105,8 +102,19 @@ export function LiveDetails({ request, onClose }: { request: LiveRequest; onClos
           {t("logs.request.state", { result, time: clock(request.at) })}
         </StateText>
       }
+      note={request.error?.isCut ? t("logs.request.cut", { size: SHOWN_BYTES / 1000 }) : undefined}
       facts={facts}
-      {...about(request.id)}
+      actions={actions}
+      record={
+        (request.error || record) && (
+          <VStack gap={roles.gap.card}>
+            {request.error && (
+              <LogBlock title={t("logs.request.failure")} code={request.error.text} />
+            )}
+            {record}
+          </VStack>
+        )
+      }
       onClose={onClose}
     />
   );

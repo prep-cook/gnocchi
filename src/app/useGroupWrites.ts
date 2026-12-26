@@ -44,42 +44,42 @@ function useReplace(action: Action) {
   };
 }
 
-/** Adds a group at the end of its family's list; without `success` the caller says it was added. */
+/** Adds a group at the end of its family's list; the caller says it was added. */
 export function useAddGroup(action: Action) {
   const write = useConfigWrite(action);
   const config = useConfig().data;
-  return (family: Family, group: Group, success?: string) =>
-    write(`api-keys/${family}`, [...(config ? groupsIn({ config, family }) : []), group], success);
+  return (family: Family, group: Group) =>
+    write(`api-keys/${family}`, [...(config ? groupsIn({ config, family }) : []), group]);
 }
 
 /**
  * The page's group writes replace `api-keys/<family>` with a server-checked precondition,
  * retaining each existing group's and nested key's `@id`.
- * `focusAfter` moves focus somewhere that still exists once the control that had it is gone. A
+ * `beforeDelete` hears of a group about to be deleted while its row still stands. A
  * press while a write is pending is rejected before it touches any state.
  */
 export function useGroupWrites(
   action: Action,
   nameOf: (family: Family, index: number) => string,
-  focusAfter: () => void,
+  beforeDelete: (family: Family, id: string) => void,
 ) {
-  const write = useConfigWrite(action);
   const replace = useReplace(action);
-  const add = useAddGroup(action);
   const config = useConfig().data;
   const queryClient = useQueryClient();
   const [deleting, setDeleting] = useState<(Snapshot & { name: string }) | null>(null);
   const [editing, setEditing] = useState<Snapshot | null>(null);
   const [toggling, setToggling] = useState<string | null>(null);
 
-  const toggle = async (family: Family, id: string, current: Group[]) => {
-    const group = current.find((g) => g["@id"] === id);
+  /** Switches the group, only while it is the one the switch showed. */
+  const toggle = async (from: Snapshot) => {
+    const current = groupsIn(from);
+    const group = current.find((g) => g["@id"] === from.id);
     if (!group) return;
     const disabled = !group.disabled;
-    setToggling(id);
-    await write(
-      `api-keys/${family}`,
-      current.map((g) => (g["@id"] === id ? { ...g, disabled } : g)),
+    setToggling(from.id);
+    await replace(
+      from,
+      current.map((g) => (g["@id"] === from.id ? { ...g, disabled } : g)),
       disabled ? t("providers.toggle.disabled") : t("providers.toggle.enabled"),
     );
     setToggling(null);
@@ -106,7 +106,6 @@ export function useGroupWrites(
     toggling: action.busy ? toggling : null,
     /** The name the open confirmation captured, null while it is closed. */
     deleting: deleting?.name ?? null,
-    add: (family: Family, group: Group) => add(family, group, t("providers.add.added")),
     press: ({ kind, family, id }: GroupAction) => {
       if (action.busy || !config || !id) return;
       const groups = groupsIn({ config, family });
@@ -114,14 +113,14 @@ export function useGroupWrites(
       if (index < 0) return;
       if (kind === "delete") setDeleting({ family, id, config, name: nameOf(family, index) });
       else if (kind === "edit") setEditing({ family, id, config });
-      else void toggle(family, id, groups);
+      else void toggle({ family, id, config });
     },
     cancelDelete: () => setDeleting(null),
     confirmDelete: async () => {
       if (!deleting || action.busy) return;
       const next = groupsIn(deleting).filter((g) => g["@id"] !== deleting.id);
+      beforeDelete(deleting.family, deleting.id);
       const ok = await replace(deleting, next, t("providers.delete.deleted"));
-      if (ok) focusAfter();
       setDeleting(null);
       return ok;
     },

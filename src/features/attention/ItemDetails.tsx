@@ -12,6 +12,9 @@ import { UpstreamReply } from "../../components/UpstreamReply.tsx";
 import { routes } from "../../lib/api/routes.ts";
 import { buckets, provider, upstreamMessage } from "../../lib/credentials.ts";
 import { t } from "../../lib/i18n.ts";
+import { logsHref } from "../../lib/logsHref.ts";
+import { accountsHref } from "../../lib/accountRows.ts";
+import { entryId } from "../../lib/providerGroups.ts";
 import { canConnect } from "../../lib/signInProviders.ts";
 import { layout } from "../../themes/site/layout.ts";
 import { roles } from "../../themes/site/roles.ts";
@@ -36,6 +39,7 @@ function AccountActions({ item, fix }: { item: AccountItem; fix: AccountFix }) {
         <Button
           {...toggle}
           label={t("attention.fix.enable")}
+          icon={<Icon icon={icons.enable} size="sm" />}
           variant="primary"
           onClick={() => fix.setDisabled(account, false)}
         />
@@ -51,10 +55,16 @@ function AccountActions({ item, fix }: { item: AccountItem; fix: AccountFix }) {
   return (
     <>
       {kind === "signIn" ? (
-        <Button label={t("attention.fix.signIn")} variant="primary" onClick={() => connect(own)} />
+        <Button
+          label={t("attention.fix.signIn")}
+          icon={<Icon icon={icons.signIn} size="sm" />}
+          variant="primary"
+          onClick={() => connect(own)}
+        />
       ) : (
         <Button
           label={t("attention.fix.retry")}
+          icon={<Icon icon={icons.resetCooldown} size="sm" />}
           variant="primary"
           isLoading={fix.isBusy("retry")}
           isDisabled={!isAvailable(routes.resetCooldown)}
@@ -76,13 +86,14 @@ function KeyActions({ item }: { item: KeyItem }) {
     <>
       <Button
         label={keyFix(item)}
+        icon={<Icon icon={icons.edit} size="sm" />}
         variant="primary"
-        href={`#accounts?provider=${item.entry.family}&tab=keys`}
+        href={accountsHref({ provider: item.entry.family, open: entryId(item.entry) })}
       />
       <Button
         label={t("attention.fix.logs")}
         icon={<Icon icon={icons.logs} size="sm" />}
-        href="#activity?view=logs"
+        href={logsHref({ filter: entryId(item.entry) })}
       />
     </>
   );

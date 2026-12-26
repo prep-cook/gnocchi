@@ -1,7 +1,6 @@
 // Models: which models a client can ask for, and the aliases and exclusions that change that. Both
 // tabs are one table in foldable groups under one search and provider filter.
 import { useState, type RefObject } from "react";
-import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { useClipboard, useMediaQuery } from "@astryxdesign/core/hooks";
 import { Icon } from "@astryxdesign/core/Icon";
@@ -14,6 +13,7 @@ import { AddButton } from "../../app/AddButton.tsx";
 import { PageFrame } from "../../app/PageFrame.tsx";
 import { icons } from "../../components/icons.ts";
 import { LoadingTable } from "../../components/loadingRows.tsx";
+import { NoMatch, ResultCount } from "../../components/Narrowed.tsx";
 import { providerIcon } from "../../components/ProviderIcon.tsx";
 import { ReadError } from "../../components/ReadError.tsx";
 import { label } from "../../lib/credentials.ts";
@@ -22,13 +22,22 @@ import { layout } from "../../themes/site/layout.ts";
 import { roles } from "../../themes/site/roles.ts";
 import { Grouped } from "./Grouped.tsx";
 import { modelColumns, useFocusBack, type ModelActions } from "./modelColumns.tsx";
-import { channels, inStepOrder, ruleRows, type ModelRow, type RuleRow } from "./modelConfig.ts";
+import {
+  channels,
+  groupFilter,
+  inStepOrder,
+  isChannel,
+  ruleRows,
+  type ModelRow,
+  type RuleRow,
+} from "./modelConfig.ts";
 import { ModelDetails } from "./ModelDetails.tsx";
 import { ruleColumns } from "./ruleColumns.tsx";
 import { AliasDialog, ExcludeDialog, type DialogStart } from "./RuleDialog.tsx";
 import { useModelRows } from "./useModelRows.ts";
 import { useModelSettings, type ModelSettings } from "./useModelSettings.ts";
 import { useModelView } from "./useModelView.ts";
+import { useWidth } from "../../components/useWidth.ts";
 import { useRowFocus } from "./useRowFocus.ts";
 import { useRuleRemoval } from "./useRuleRemoval.tsx";
 import { groupOf, stepName } from "./words.ts";
@@ -67,7 +76,13 @@ function useModelPage() {
   const settings = useModelSettings();
   const data = useModelRows(settings, view.provider, view.query);
   const items = useItems(data);
-  const [dialog, setDialog] = useState<Dialog | null>(null);
+  const [asked, setDialog] = useState<Dialog | null>(null);
+  const start = (row?: ModelRow): DialogStart => ({
+    channel: [row?.channel, view.provider].find(isChannel) ?? channels[0],
+    model: row?.id,
+  });
+  // The add form is in the address, so "Go to page" can open it from anywhere.
+  const dialog: Dialog | null = asked ?? (view.isAdding ? { kind: "alias", start: start() } : null);
   const removal = useRuleRemoval(settings.busy, settings.removeRule, settings.holders);
   const rows: { key: string; group: string }[] =
     (view.tab === "rules" ? items.rules : items.models) ?? [];
@@ -76,10 +91,6 @@ function useModelPage() {
     dialog !== null || removal.isOpen,
   );
   const { copy } = useClipboard({ announce: t("models.row.copied") });
-  const start = (row?: ModelRow): DialogStart => ({
-    channel: row?.channel ?? view.provider ?? channels[0],
-    model: row?.id,
-  });
   const remove = (key: string, rule: RuleRow) => {
     const stored = mark(key);
     void removal.ask(rule).then((isRemoved) => isRemoved && stored());
@@ -91,6 +102,7 @@ function useModelPage() {
     onExclude: (row) => setDialog({ kind: "exclude", start: start(row), stored: mark(row.key) }),
     // Allowing again removes the pattern that hides the model.
     onAllow: (row) => {
+      if (!isChannel(row.channel)) return;
       const [rule] = ruleRows(row.channel, [], [row.excludedBy ?? ""]);
       if (rule) remove(row.key, rule);
     },
@@ -117,7 +129,19 @@ function useModelPage() {
 type Page = ReturnType<typeof useModelPage>;
 
 /** The tabs over the search and the provider filter. */
-function Filters({ view, search }: { view: View; search: RefObject<HTMLInputElement | null> }) {
+function Filters({
+  view,
+  groups,
+  count,
+  search,
+}: {
+  view: View;
+  /** The rows the search and the filter leave; undefined while neither narrows the table. */
+  count: number | undefined;
+  /** The OpenAI-compatible groups that list models. */
+  groups: string[];
+  search: RefObject<HTMLInputElement | null>;
+}) {
   const placeholder =
     view.tab === "rules" ? t("models.filter.searchRules") : t("models.filter.search");
   return (
@@ -134,7 +158,7 @@ function Filters({ view, search }: { view: View; search: RefObject<HTMLInputElem
           icon={<Icon icon={icons.alias} size="sm" />}
         />
       </TabList>
-      <HStack gap={2} vAlign="center">
+      <HStack gap={2} vAlign="center" wrap="wrap">
         <StackItem size="fill">
           <TextInput
             ref={search}
@@ -155,8 +179,14 @@ function Filters({ view, search }: { view: View; search: RefObject<HTMLInputElem
           options={[
             { value: "all", label: t("models.filter.allFamilies") },
             ...channels.map((id) => ({ value: id, label: label(id), icon: providerIcon(id) })),
+            ...groups.map((name) => ({
+              value: groupFilter(name),
+              label: name,
+              icon: providerIcon("openai-compatibility"),
+            })),
           ]}
         />
+        <ResultCount count={count} onClear={view.clear} />
       </HStack>
     </VStack>
   );
@@ -188,15 +218,7 @@ function Listing<T extends Record<string, unknown> & { key: string; group: strin
     );
   if (rows.length)
     return <Grouped rows={rows} columns={columns} folded={items.folded} onFold={items.onFold} />;
-  if (view.query || view.provider)
-    return (
-      <EmptyState
-        icon={<Icon icon={icons.search} size="lg" />}
-        title={noMatch}
-        headingLevel={roles.heading.section}
-        actions={<Button label={t("models.empty.clear")} onClick={view.clear} />}
-      />
-    );
+  if (view.query || view.provider) return <NoMatch title={noMatch} onClear={view.clear} />;
   if (!empty) return null;
   return (
     <EmptyState
@@ -207,9 +229,20 @@ function Listing<T extends Record<string, unknown> & { key: string; group: strin
   );
 }
 
+/** The rows, drawn as a phone's also where the side nav or the details leave them no more room. */
 function Tables({ page }: { page: Page }) {
+  const [ref, width] = useWidth();
+  const isPhone = useMediaQuery(layout.phone);
+  const limit = page.view.tab === "rules" ? layout.rulesNarrowBelow : layout.modelsNarrowBelow;
+  return (
+    <VStack ref={ref}>
+      <Rows page={page} isNarrow={isPhone || (width > 0 && width < limit)} />
+    </VStack>
+  );
+}
+
+function Rows({ page, isNarrow }: { page: Page; isNarrow: boolean }) {
   const { view, data, items, actions } = page;
-  const isNarrow = useMediaQuery(layout.phone);
   if (view.tab === "rules")
     return (
       <Listing
@@ -266,8 +299,11 @@ function ReadErrors({ settings, data, view }: { settings: ModelSettings; data: D
 }
 
 function Dialogs({ page }: { page: Page }) {
-  const { dialog, settings, setDialog } = page;
-  const onClose = () => setDialog(null);
+  const { dialog, settings, setDialog, view } = page;
+  const onClose = () => {
+    setDialog(null);
+    if (view.isAdding) view.setAdding(false);
+  };
   if (dialog?.kind === "alias")
     return (
       <AliasDialog
@@ -301,6 +337,8 @@ export default function Models() {
   const page = useModelPage();
   const { view, settings, data, open, setDialog, start } = page;
   useFocusBack(open?.key);
+  const rows = view.tab === "rules" ? page.items.rules : page.items.models;
+  const count = view.query || view.provider ? rows?.length : undefined;
   const close = () => view.setOpen(undefined);
   return (
     <PageFrame
@@ -312,13 +350,15 @@ export default function Models() {
           onClick: () => setDialog({ kind: "exclude", start: start() }),
         },
       ]}
-      actions={
-        <AddButton
-          label={t("models.page.add")}
-          onClick={() => setDialog({ kind: "alias", start: start() })}
+      actions={<AddButton label={t("models.page.add")} onClick={() => view.setAdding(true)} />}
+      toolbar={
+        <Filters
+          view={view}
+          groups={view.tab === "rules" ? [] : data.groups}
+          count={count}
+          search={page.search}
         />
       }
-      toolbar={<Filters view={view} search={page.search} />}
       panel={
         open && {
           label: t("models.panel.label", { model: open.id }),

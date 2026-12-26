@@ -1,10 +1,14 @@
+import { SHOWN_BYTES } from "../../lib/usage.ts";
 import type { ErrorLogFile, LogPage } from "../../lib/api/logs.ts";
 
 /** One application log line; `key` stays with the line while the tail grows and is trimmed. */
 export type LogLine = {
   key: number;
   text: string;
-  /** Set when the line has the server's `[time] [request id] [level] message` shape. */
+  /**
+   * Set when the line has the server's `[time] [request id] [level] message` shape; `time` is the
+   * server's clock, date and all, as written.
+   */
   parsed?: { time: string; requestId: string; level: string; message: string };
 };
 
@@ -25,8 +29,19 @@ export function parseLine(text: string, key: number): LogLine {
   return {
     key,
     text,
-    parsed: { time: m[1].slice(11) || m[1], requestId, level: m[3].toLowerCase(), message: m[4] },
+    parsed: { time: m[1], requestId, level: m[3].toLowerCase(), message: m[4] },
   };
+}
+
+const two = (n: number) => String(n).padStart(2, "0");
+
+/**
+ * A line's time for a list: without the date when it is `today`'s. The server says no time zone, so
+ * nothing is converted, and `today` is the date where the page is read.
+ */
+export function shortTime(time: string, today = new Date()) {
+  const date = `${today.getFullYear()}-${two(today.getMonth() + 1)}-${two(today.getDate())} `;
+  return time.startsWith(date) ? time.slice(date.length) : time;
 }
 
 /** The `marker` of a page's `next` link, empty where there is nothing to follow. */
@@ -87,6 +102,17 @@ export function shownLines(
 export function filesMatching(files: ErrorLogFile[], filter: string) {
   const needle = filter.trim().toLowerCase();
   return needle ? files.filter((f) => f.name.toLowerCase().includes(needle)) : files;
+}
+
+export { SHOWN_BYTES };
+
+/** The start of an error log, and whether the file goes on after it. */
+export async function shownPart(file: Blob) {
+  if (file.size <= SHOWN_BYTES) return { text: await file.text(), isCut: false };
+  // `stream` leaves out a character that the cut falls into.
+  const start = await file.slice(0, SHOWN_BYTES).arrayBuffer();
+  const text = new TextDecoder().decode(start, { stream: true });
+  return { text, isCut: true };
 }
 
 /** What a line is opened by: its request ID, or its place for a line outside any request. */

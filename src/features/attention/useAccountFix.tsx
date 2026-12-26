@@ -1,7 +1,7 @@
 // The two writes of this page: switching an account on or off, and trying it again.
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { AlertDialog } from "@astryxdesign/core/AlertDialog";
+import { ConfirmDialog } from "../../components/ConfirmDialog.tsx";
 import { serverKeys } from "../../app/serverQueries.ts";
 import { useAction } from "../../app/useAction.ts";
 import {
@@ -55,7 +55,7 @@ export function useAccountFix(onDone: () => void) {
       else send(account, disabled);
     },
     dialog: (
-      <AlertDialog
+      <ConfirmDialog
         isOpen={!!asked}
         onOpenChange={(open) => !open && setAsked(null)}
         title={

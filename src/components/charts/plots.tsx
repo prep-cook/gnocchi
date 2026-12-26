@@ -70,3 +70,19 @@ export function TrafficPlot({
     </ResponsiveContainer>
   );
 }
+
+/** The requests of one source as bars alone: no axes, grid or tooltip. */
+export function SparkPlot({ total, height }: { total: number[]; height: number }) {
+  return (
+    <ResponsiveContainer width="100%" height={height}>
+      {/* No tab stop: there is no tooltip to walk, and the caller names the bars. */}
+      <BarChart
+        data={total.map((n) => ({ n }))}
+        margin={{ top: 0, right: 0, left: 0, bottom: 0 }}
+        accessibilityLayer={false}
+      >
+        <Bar dataKey="n" fill={series.total} isAnimationActive={false} />
+      </BarChart>
+    </ResponsiveContainer>
+  );
+}

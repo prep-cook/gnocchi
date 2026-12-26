@@ -1,6 +1,8 @@
-// The traffic charts Overview and Usage share: requests above, failures below on their own scale,
+// The traffic charts of Usage: requests above, failures below on their own scale,
 // then the same numbers as a table for a screen reader.
 import type { MouseEvent } from "react";
+import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { Icon } from "@astryxdesign/core/Icon";
 import { VStack } from "@astryxdesign/core/Layout";
 import { Table } from "@astryxdesign/core/Table";
 import { Heading } from "@astryxdesign/core/Text";
@@ -8,6 +10,7 @@ import { focusOutlineStyles } from "@astryxdesign/core/utils/focusOutline.stylex
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { t } from "../../lib/i18n.ts";
 import { chartPlot } from "../../themes/site/charts.ts";
+import { roles } from "../../themes/site/roles.ts";
 import { icons } from "../icons.ts";
 import { Bone } from "../LineSkeleton.tsx";
 import { Titled } from "../Titled.tsx";
@@ -29,14 +32,25 @@ type Field = "total" | "failed";
 const nameOf = (field: Field) =>
   field === "total" ? t("usage.traffic.requests") : t("usage.traffic.failed");
 
+/** Why a plot would be an empty grid: no history at all, no request in it, or no failure. */
+function emptyOf(rows: Bucket[], field: Field) {
+  if (!rows.length) return { icon: icons.requests, title: t("usage.traffic.noData") };
+  if (rows.every((r) => !r.total))
+    return { icon: icons.requests, title: t("usage.traffic.noRequests") };
+  if (rows.some((r) => r[field])) return undefined;
+  return { icon: icons.ready, title: t("usage.traffic.noFailures") };
+}
+
 /** One measure, one plot. A grey box of the plot's size stands in until data and recharts are in. */
 function Plot({ rows, field }: { rows: Bucket[] | null; field: Field }) {
   const plots = usePlots(rows !== null);
   const name = nameOf(field);
   const isShort = field === "failed";
+  const icon = isShort ? icons.failed : icons.requests;
+  const empty = rows && emptyOf(rows, field);
   return (
-    <VStack gap={3}>
-      <Titled icon={isShort ? icons.failed : icons.requests}>
+    <VStack gap={roles.gap.heading}>
+      <Titled icon={icon}>
         <Heading level={3} accessibilityLevel={2}>
           {name}
         </Heading>
@@ -44,10 +58,19 @@ function Plot({ rows, field }: { rows: Bucket[] | null; field: Field }) {
       <VStack
         role="group"
         aria-label={name}
+        hAlign={empty ? "center" : undefined}
+        vAlign={empty ? "center" : undefined}
         xstyle={[focusOutlineStyles.focusWithin, chartPlot.plot, isShort && chartPlot.short]}
         onMouseDownCapture={keepFocus}
       >
-        {rows && plots ? (
+        {empty ? (
+          <EmptyState
+            icon={<Icon icon={empty.icon} size="lg" />}
+            title={empty.title}
+            headingLevel={roles.heading.card}
+            isCompact
+          />
+        ) : rows && plots ? (
           <plots.TrafficPlot rows={rows} field={field} name={name} isShort={isShort} />
         ) : (
           <Bone />
@@ -63,7 +86,7 @@ export function Traffic({ rows }: { rows: Bucket[] | null }) {
     <>
       <Plot rows={rows} field="total" />
       <Plot rows={rows} field="failed" />
-      {rows && (
+      {!!rows?.length && (
         <VisuallyHidden as="div">
           <Table<Bucket>
             aria-label={t("usage.traffic.table")}

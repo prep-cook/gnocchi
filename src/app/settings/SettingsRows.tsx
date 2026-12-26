@@ -76,9 +76,9 @@ export function SettingsCard({ title, children }: { title: string; children: Rea
  * One setting: icon, name and explanation, then the control. Pass the control `isLabelHidden`: the
  * row is its visible label.
  */
-export function SettingsRow({ title, hint, icon, control, isLive }: Omit<SettingsEntry, "id">) {
+export function SettingsRow({ id, title, hint, icon, control, isLive }: SettingsEntry) {
   return (
-    <VStack padding={ROW_PADDING} gap={2}>
+    <VStack padding={ROW_PADDING} gap={2} data-setting={id}>
       <Stack xstyle={row.line}>
         <StackItem size="fill">
           <HStack gap={2} vAlign="start">

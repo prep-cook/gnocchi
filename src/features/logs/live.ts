@@ -27,11 +27,22 @@ export function addBatch(
 /** What a request is opened by: its ID, or its place where the server gave none. */
 export const argOf = (request: LiveRequest) => request.id || `~${request.seq}`;
 
-/** The requests whose model or ID contains `term`, ignoring case; only the failed ones if asked. */
-export function matching(requests: LiveRequest[], term: string, onlyFailed: boolean) {
+/**
+ * The requests whose model or ID contains `term`, ignoring case; only the failed ones if asked, and
+ * with `keys` only those sent with one of these keys, by their `auth_index`.
+ */
+export function matching(
+  requests: LiveRequest[],
+  term: string,
+  onlyFailed: boolean,
+  keys?: ReadonlySet<string>,
+) {
   const needle = term.trim().toLowerCase();
   return requests.filter(
-    (r) => (!onlyFailed || r.failed) && `${r.model} ${r.id}`.toLowerCase().includes(needle),
+    (r) =>
+      (!onlyFailed || r.failed) &&
+      (!keys || keys.has(r.auth)) &&
+      `${r.model} ${r.id}`.toLowerCase().includes(needle),
   );
 }
 

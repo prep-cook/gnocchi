@@ -5,7 +5,11 @@ export default {
     "usage.traffic.failed": "失敗",
     "usage.traffic.time": "時間",
     "usage.traffic.table": "每 10 分鐘的請求與失敗",
+    "usage.traffic.noData": "尚無資料",
+    "usage.traffic.noRequests": "這段期間沒有請求",
+    "usage.traffic.noFailures": "這段期間沒有失敗",
     "usage.sources.heading": "各供應商",
+    "usage.sources.headingPeriod": "各供應商，最近 {minutes, number} 分鐘",
     "usage.sources.source": "供應商",
     "usage.sources.all": "全部供應商",
     "usage.sources.requests": "請求",
@@ -20,5 +24,6 @@ export default {
     "usage.sources.keysRead": "供應商金鑰流量",
     "usage.sources.loading": "正在載入供應商",
     "usage.sources.empty": "還沒有流量來源",
+    "usage.sources.view": "查看帳號",
   },
 };

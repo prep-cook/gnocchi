@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { AlertDialog } from "@astryxdesign/core/AlertDialog";
+import { ConfirmDialog } from "../../components/ConfirmDialog.tsx";
 import { t } from "../../lib/i18n.ts";
 
 /**
@@ -20,7 +20,7 @@ export function DeleteGroupDialog({
   const [named, setNamed] = useState(target ?? "");
   if (target !== null && target !== named) setNamed(target);
   return (
-    <AlertDialog
+    <ConfirmDialog
       isOpen={target !== null}
       onOpenChange={(open) => !open && !busy && onClose()}
       title={t("providers.delete.title", { name: named })}

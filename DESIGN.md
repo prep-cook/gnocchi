@@ -52,13 +52,34 @@ There is one palette, light and dark. Its values are written once, as roles in `
 ## Type
 
 - Fonts: Figtree, then the system sans stack, for body and headings; the system monospace stack for code. The app imports the Figtree faces from `@fontsource/figtree` (in `src/themes/site/index.ts`), so it makes no third-party request. There is no per-locale font rule, so CJK text falls to the system fonts the browser picks for the page language.
-- Scale: the library's default (base 14, ratio 1.2); the theme sets no size. Body, label, code and h4 14 on a 20 px line; card title (h3) 17/24; section (h2) 20/28; page title 20/28, drawn at the section's level and announced as level 1; a figure is a heading at the section's size; supporting text 12/20.
+- Scale: the library's default (base 14, ratio 1.2); the theme sets no size. Body, label, code and h4 14 on a 20 px line; section and card title (h3) 17/24; page title (h2) 20/28, announced as level 1; a figure is a heading at the page title's size; supporting text 12/20.
 - Weights are 400, 500 and 600 only. Headings are semibold in every locale, and the theme sets the library's bold to 600.
+- An action on a page, in a row or in the details panel is a button with an icon and words, and the same action has the same icon everywhere. Dialog footers, the rows of Settings, "Done", "Clear", "Try again" and "Show more" are words alone, and a way to another page is a link. A row's actions show the icon alone, with the words as its tooltip and, with the row's name, as its label; each keeps its place from row to row, the delete last. A "⋯" menu holds actions only on a phone and where a card, a table or the title row is too narrow for them.
+- The toast region is in the browser's top layer only while a toast is up. A dialog is in the page only while it is open (`ConfirmDialog`), and the menu of a "⋯" button from its first opening (`ActionMenu`). A row action's tooltip leaves the page once its button is neither hovered nor focused (`RowAction`). Password managers count both and turn off their own menu.
 - Controls are the library's: `--size-element-sm` 28 (row actions, icon buttons with a 16 px glyph), `md` 32 (buttons, inputs), `lg` 36. Radii are the library's.
 
 ## Layout
 
-Every screen starts from an Astryx template and is built from the library's components.
+Every screen starts from an Astryx template and is built from the library's components. Spacing inside one template's own composition stays as that template writes it.
+
+| Screen | Template | File |
+| --- | --- | --- |
+| Shell | `shell-side-nav` | `src/app/Shell.tsx` |
+| Overview | `dashboard-alert-rail` | `src/app/pages/OverviewPage.tsx` |
+| Needs handling | `incident-console` | `src/features/attention/Attention.tsx` |
+| Accounts | `table-collapsible` | `src/app/pages/AccountsPage.tsx` |
+| Client keys | `table` | `src/features/keys/ClientKeys.tsx` |
+| Models | None named; the one frame | `src/features/models/Models.tsx` |
+| Payload rules | `table` | `src/features/payload/PayloadRules.tsx` |
+| Usage | `dashboard` | `src/features/usage/Usage.tsx` |
+| Application log, live requests | `table-filter` | `src/features/logs/AppLog.tsx`, `src/features/logs/LiveRequests.tsx` |
+| Error logs | `table` | `src/features/logs/ErrorLogs.tsx` |
+| Details beside a list | `table-filter`, its panel | `src/components/Details.tsx` |
+| Settings | `settings-dialog` | `src/app/settings/SettingsDialog.tsx` |
+| Sign-in | `login-card` | `src/app/SignIn.tsx` |
+| Add an account, Set up a tool | `form-wizard-dialog` | `src/components/Wizard.tsx` |
+| Add key | The `DialogFormDialog` block | `src/features/keys/AddKeyDialog.tsx` |
+| JSON editor | The `DialogFormDialog` block | `src/components/ConfigEditor.tsx` |
 
 ### Routes
 
@@ -66,15 +87,15 @@ There are six hash routes. A second page of a route is a view (`?view=`), and a 
 
 | Route (`#id`) | Answers first | What it shows |
 | --- | --- | --- |
-| Overview (`overview`) | Is all well? | Four figures, each a link to its page: accounts ready, what needs handling, requests, failure rate. Then the traffic. With nothing to serve with, the steps to a first request instead |
+| Overview (`overview`) | Can it serve, what comes back next, and what needs a person? | A tile per provider, each a link to its accounts: usable of all (accounts and API key groups), the mean quota left, the next recovery or reset, and its requests as bars without axes. A rail beside them lists what needs handling and what comes back soon, five rows each; on a phone it stands under the tiles. With nothing to serve with, the steps to a first request instead |
 | Needs handling (`attention`) | What can only a person bring back? | Accounts, then API keys, one row each with the reason and one button; the details stand beside the list. What recovers by itself, runs low or was switched off is not here. The side nav shows the count |
-| Accounts (`accounts`) | Which providers serve, and how many accounts of each? | One card per provider. `?provider=<id>` is that provider's page: a table of its accounts, a table of its API keys, or both as tabs (`&tab=keys`). `#accounts/<id>?provider=<id>` opens one account beside the table |
-| Clients (`clients`) | Which key do I use, and how do I revoke one? | One table of client keys. Dialog: Set up a tool (`?open=use`) |
-| Models (`models`) | Which models can clients ask for, and which can nothing serve now? | Two tabs, models and rules, each one table in foldable groups. View: Payload rules (`?view=payload`), one row per rule in the order the server applies them |
-| Activity (`activity`) | Does something fail, and where does traffic come from? | Usage: the traffic of all sources or a chosen one, then the figures by provider. View: Logs (`?view=logs`), with tabs for live requests, the application log and error logs |
+| Accounts (`accounts`) | Which account needs attention, and what has each left? | Every account and API key group, one collapsible card per provider that has something (`table-collapsible`), problems first. `?q=` searches all the cards; `?provider=<id>`, `?type=account` or `key`, and `?state=` filter them; `?open=<account or key group>` shows its details beside them |
+| Clients (`clients`) | Which key do I use, and how do I revoke one? | One table of client keys, each by its name over the masked key, with a search by name. Dialogs: Add key (`?open=add`), Set up a tool (`?open=use`), which the toast after adding a key also offers, with that key chosen |
+| Models (`models`) | Which models can clients ask for, and which can nothing serve now? | Two tabs, models and rules, each one table in foldable groups. The models include those the OpenAI-compatible groups list, under the group's name. Beside a model's name stand its aliases, or for a group's model with an alias the provider's name (clients can only ask for the alias). Why it cannot be used stands there too, on a phone under the name. View: Payload rules (`?view=payload`), one row per rule in the order the server applies them. The add forms are `?open=alias` and, on Payload rules, `?open=add` |
+| Activity (`activity`) | Does something fail, and where does traffic come from? | Usage: the traffic of all sources or a chosen one, then the figures by provider. View: Logs (`?view=logs`), with tabs for live requests, the application log and error logs; an error log opens beside the list, its first 200 kB as text and the whole file as a download |
 
-- Two dialogs open over any page: Add an account (`?open=connect`) and Settings (`?open=settings&section=<id>`). Closing one drops its own query keys.
-- One hash form: `#<route>[/<arg>][?<query>]`. A hash that names no route opens the first page. The page's tab, search and open item live in the hash, so Back restores them; the search on Logs does not, because a pasted key fragment would land in the browser's history.
+- Two dialogs open over any page: Add an account (`?open=connect`) and Settings (`?open=settings&section=<id>`, with `&setting=<path>` at one field). Closing one drops its own query keys.
+- One hash form: `#<route>[/<arg>][?<query>]`. A hash that names no route opens the first page. The page's tab, search, filter, sort and open item live in the hash, so Back restores them; the searches on Logs and Client keys do not, because a pasted key fragment would land in the browser's history. The logs' filter does (`&filter=`): a level, `failed`, or on the live tab the id of one key group (`src/lib/logsHref.ts`).
 - The sign-in page renders none of the signed-in app: the shell and its pages are their own chunks (`src/app/chunks.ts`). Every load starts the shell and the current page's chunk while the session cookie is checked. recharts and the settings dialog load on demand.
 - After sign-in, the browser fetches every route's chunk when it is idle, so the first visit to a page does not wait for it. Queries are fresh for 30 s (`src/app/queryClient.ts`); a page entered again shows its cached data while it refetches.
 
@@ -82,24 +103,25 @@ There are six hash routes. A second page of a route is a view (`?view=`), and a 
 
 - Astryx `AppShell` with the side nav only; there is no top bar. `SideNav` is `collapsible` and `resizable` (240 px default, 220 to 420).
 - Header: `SideNavHeading` with the brand mark (`BrandIcon`) and "gnocchi", linking to the first page.
-- Body: one `SideNavSection` per entry of `navSections`; no group collapses. The current page uses Astryx's own selected item.
+- Body: Search, which opens "Go to page" and shows its keys except on a touch device, then one `SideNavSection` per entry of `navSections`; no group collapses. The current page uses Astryx's own selected item.
 - Collapsed rail: headings hide and every page becomes one icon with its name as a tooltip. The width and the collapsed state persist through `resizable.autoSaveId`.
-- Footer: Settings and Sign out, then the icon row (`footerIcons`) with the language menu and the colour-mode toggle.
-- "Go to page" (`CommandPalette`) opens with Ctrl/Cmd+K on every page and lists the pages and the dialogs.
+- Footer: Settings and Sign out, then the icon row (`footerIcons`) with the language menu and the colour-mode toggle: 28 px, and 32 px in the phone's bar, as its menu button.
+- "Go to page" (`CommandPalette`) opens with Ctrl/Cmd+K or Search on every page and lists the pages, then the dialogs and add forms. From two characters on it also finds settings by name, models by ID and accounts by name, at most 8 of each, after the pages, and opens the setting's field or the details. It reads the cached lists and requests nothing before a search. Its foot names the keys.
 - A server that cannot be reached is a banner at the top of the page (`src/app/ServerUnreachable.tsx`). Once a request gets no answer, `/healthz` is asked every 10 s; the banner stands while that fails too, and the page reads again when it answers.
 - Phones (below Astryx `md`): AppShell's own phone bar and drawer.
 - After sign-in and after every page change, focus moves to the page's title without a ring.
 
 ### Settings (`settings-dialog`)
 
-- One dialog holds every setting. The side lists the sections under what they change: this server (routing, access, network, requests, logs, advanced), this browser (appearance), help (about). A search above them shows matching settings from every section. On a phone the sections are tabs.
+- One dialog holds every setting. The side lists the sections under what they change: this server (routing, access, network, requests, logs, advanced), this browser (appearance), help (about). A search above them shows matching settings from every section. On a phone the sections are tabs, and the dialog reads as the template's narrow shell: a small title with the close button, the search, the tabs, then the section's title and description.
 - A setting is one row: icon, name, one line of explanation, control. Rows that belong together share a card with a small title (`src/app/settings/SettingsRows.tsx`). Values too large for a row open in the JSON dialog.
 - Changes to the server collect until "Save changes", which shows them for review before it writes; closing with unsaved changes asks first. A refused save leaves the review open with the reason. Appearance applies at once.
+- Advanced ends with a Backup card: Export downloads the configuration without secrets, named with the date; Import opens a dialog that says what happens to stored keys, shows how many resources the file adds, changes and removes, and writes on one confirmation.
 - Sign-in keeps its own language and mode controls at the page's top end, because the side nav is not there yet.
 
 ### Sign-in (`login-card`)
 
-- The logo, then one flat card, centred: the title, a status line (icon, host, and whether `GET /healthz` answers, rechecked every 10 s while the tab is shown), the key field with a show/hide button, "Remember on this device", the primary button, and the help as a closed `Collapsible`.
+- The logo, then one flat card with the template's padding (8), centred: the title, a status line (icon, host, and whether `GET /healthz` answers, rechecked every 10 s while the tab is shown), the key field with a show/hide button, "Remember on this device", the primary button, and the help as a closed `Collapsible`.
 - The button is never greyed out. With an empty field it focuses the field and shows the field's error; while signing in it shows the busy state, and one press sends one request.
 - Sign-in errors are the field's error status, so the field describes them.
 
@@ -111,17 +133,36 @@ Adding an account and setting up a tool are wizards of three steps in one frame 
 
 - Every page renders in `src/app/PageFrame.tsx`: `Layout height="fill"` with the padding set once, `LayoutHeader`, `LayoutContent` and, for details, a `LayoutPanel` at the end that stands beside the whole page. The title sits at the same place on every page.
 - The header is a title row, then the page's tabs, then a list's search and filters, with no divider. It stays while the content scrolls. A warning or an error is the page's own banner.
+- On Accounts, three vertical lines run down every card: the provider's mark and the checkboxes, its name and the rows' names, its chevron and the rows' menus. Rows stand problems first (accounts that need a person or wait, then key groups with any failure), then soonest back, then by name; no column sorts. A row asks for something only where something is to be done (sign in again, reset the cooldown), then has its switch and its menu.
+- All rows of one table have one height; under a group heading that holds for the rows of the group. In a phone's row, and in a narrower card, the first line is the name; the second starts with the state, and what the state asks for follows on that line as a text link. Further facts stand on these lines, never on a third one: a model's alias and a masked key stand beside the name.
+- What a row says:
+  - A ready account with models cooling says so in Ready's icon and colour: "Ready · N models cooling" in the details and on a phone, "Ready · N cooling" in the column where the cards are wide enough (`cardCountFrom`), else "Ready" with the count in the tooltip. The details name each model and when it is back, and the row's menu resets the cooldown.
+  - The type is the account's plan where the server names one (Codex), else "Account"; a key group's is "API key".
+  - Two accounts of one card with the same name have the plan (where theirs differ) or else the file name beside the name.
+  - A low quota says when it resets behind the state ("Ready · Resets in 2h"), unless the line says what the account waits for (cooling models, a time back, a sign-in).
+  - Quota kept past a refused sign-in is drawn disabled, with its age in a tooltip. A key group's quota cell is empty to the eye and reads "Not applicable".
+  - The "Requests" header names the period the server counts, in a tooltip and in its accessible name.
+- A card draws its first 10 rows and adds up to 50 more at a press, and always the open and the focused row. A key group with a problem stands among the first rows.
+- No table scrolls sideways: it gives way by the width of its place, not of the window (`useWidth`). A card's table under 1136 px shows the type as its icon and drops the requests; under 966 px the quota is the percent alone and the state stands under the name with its link; under 540 px, and in the other tables at the widths in `layout.ts`, the rows are a phone's. In place of a quota a key group shows how many keys and models it holds. On a phone a row is its name over its state, and checkboxes appear after the page menu's "Select several", until Done.
+- The details of an account add its plan, file name and last token refresh, each where set, and link to its live requests. Those of a key group list one line per key (masked key, or "Key N" where the server masks a short key whole; requests, failed, "Failing" where half or more failed), the first 10 and then the rest at a press, and link to its live requests ("View requests").
+- On Accounts the actions on the selection float over the end of the list, as wide as the cards, so nothing above moves and the search and the filter stay in reach. A selection spans cards and outlasts a search, a filter and folding; a card's header checkbox means the rows of that card that match, drawn or not; the bar and the delete question say how many selected accounts are not shown: filtered out, past a card's cut or in a folded card.
 - The title row is as tall as a button (32 px) and always one line. Its end holds the secondary controls, then at most one primary action. Where they do not fit, the secondary ones go into a menu; if that is not enough, the primary action shows its short label and keeps the full one as its accessible name (`src/app/useTitleFit.ts`).
-- A title or a card's name has its icon before it (`Titled`).
-- Cards hold a few related facts: a figure, a provider, a group of settings. Lists, tables and logs are flat with hairline dividers. Where a page shows two or more lists (Needs handling), each stands in a card with padding 0 and `spacious` rows; on a phone they stay flat.
-- What a row opens is one component, `Details`, always in one order: name, state, one sentence, what can be done, the facts, the record. On a phone it is a bottom sheet.
-- The accounts, the application log and the live requests can be long: `WindowedTable` draws only the rows in view, and the open and focused ones wherever they are.
+- A section's title, a card's name and a provider's title have their icon before them (`Titled`); a page's title has none.
+- Cards hold a few related facts: a figure, a group of settings. A provider's card holds its table. Other lists, tables and logs are flat with hairline dividers. Where a page shows two or more lists (Needs handling), each stands in a card with padding 0 and `spacious` rows; on a phone they stay flat.
+- What a row opens is one component, `Details`, always in one order: name, state, one sentence, what can be done, the facts, the record. Where the window is narrower than 1024 px it is a bottom sheet.
+- A fact's label stands beside its value, in a column of `layout.detailLabel`; a long value wraps under itself. A value that is a list or code stands under its own heading in the record.
+- A view has one primary button. A button in the details is primary only where the page has no primary button of its own.
+- A list that its search or filter narrows ends its toolbar with the number of rows left and Clear; with none left it shows the search icon, a title and Clear filters. Both are `src/components/Narrowed.tsx`. On a phone the count may take a second row.
+- The application log and the live requests can be long: `WindowedTable` draws only the rows in view, and the open and focused ones wherever they are.
+- The record of a failed live request is the provider's failure text, then the request log, each in the log's code block with copy. The failure text is cut at 200 kB and is held only while Logs is open.
 
 ### States
 
 `src/lib/triage.ts` is the only mapping from a state to what it asks of the operator, and `src/components/stepState.ts` gives each its icon and colour. An account state the dashboard does not know counts as one that needs a person.
 
 - Accounts: needs handling, comes back by itself, runs low, serves, switched off.
+- Unknown is not zero: a figure or a count without a history reads "—", a counted zero reads 0, and a rate of no requests is "—". A period that a heading names comes from the buckets it counts. An Overview count whose key report is unread reads "—", and its rail never says that nothing needs handling.
+- A time that the server writes without a zone is its clock, shown as written and named so, with the date unless it is today's.
 - API key groups: needs handling (no key, no model, every key failing), partly working, serves, unknown (no usage report has been read), switched off.
 - Models: nothing can serve it now, available, partly excluded, excluded, not listed by any key, provider not connected. The last three are no task. A model is in the first group only when no ready account or key serves its ID; a state or a list that is unknown puts none there.
 
@@ -135,24 +176,25 @@ A role that repeats across pages has one value. Spacing, heading levels and card
 | Content width | The full width |
 | Header | The title row (32 px, title 20/600), then tabs and filters, 16 px apart |
 | Section gap | 6 (24 px) between a page's sections |
-| Card gap | 4 (16 px) between cards and between blocks inside one card |
+| Card gap | 4 (16 px) between cards, between blocks inside one card and between a form's fields |
+| Heading gap | 3 (12 px) between a section's or a block's heading and what it heads (`roles.gap.heading`) |
 | Card | One style: `Card` with the theme's radius, hairline border, padding 5 (20 px), or 0 around rows |
-| Table density | `balanced` |
-| Heading levels | Page title and section drawn at level 2, card and details title at 3, inside a card at 4; `accessibilityLevel` gives the outline; one level 1 per page; never two headings stacked |
+| Table density | `balanced`; a provider's table on a wide screen is `spacious` |
+| Heading levels | Page title drawn at level 2 (20 px); section, card and details title at 3 (17 px); inside a card at 4; `accessibilityLevel` gives the outline; one level 1 per page; never two headings stacked |
 | Text types | `body` content and cells (14); `supporting` the line under a title and hints (12); `label` a field label; `code` identifiers (model IDs, keys, paths); `inherit` text inside another text. A `Heading` takes no `type` |
 | Text size and weight | No size. Weight: `semibold` for emphasis |
 | Primary action | At most one per page, 32 px, at the header's end |
-| Row actions | `ghost`, `sm`: 28 px with a 16 px glyph |
+| Row actions | `ghost`, `sm`: 28 px with a 16 px glyph, ending on the page's right line (`actionsColumn`) |
 | Links | Accent text, no underline; navigation is a link, an action is a button |
 | Numbers | Every numeric column: `Text hasTabularNumbers` |
-| Detail panel | 380 px (320 to 480), padding 6. Below the compact query a `BottomSheet height="tall"` |
+| Detail panel | 380 px (320 to 480), padding 6. Where the window is narrower than 1024 px (`useHasPanelRoom`) a `BottomSheet height="tall"` |
 | Skeleton | Each region renders `Skeleton`s in the shape and size of its content: `LineSkeleton` is as tall as its text's line, `LoadingTable` draws the table's own columns; a refetch keeps the previous data on screen |
 
 Measured limits (`npm run measure`): CLS during load ≤ 0.02; the first region moves ≤ 2 px from its skeleton to its content; each page's answer element is inside 1440×900 and 390×844.
 
 ### Keyboard
 
-A row's name is a link or a button that opens its details, so each row's details are one Tab stop and Enter away; its menu is the next stop. Astryx Table has no arrow-key movement between rows, and none is added. Escape closes the details and returns focus to the row. Ctrl/Cmd+K opens "Go to page".
+A row's name is a link or a button that opens its details, so each row's details are one Tab stop and Enter away; its menu is the next stop. Astryx Table has no arrow-key movement between rows, and none is added. Escape closes the details and returns focus to the row. Ctrl/Cmd+K opens "Go to page". `/` puts the focus into the page's search field, except while typing, with a dialog open, while an IME composes or with a modifier (`src/app/searchKey.ts`). Ctrl/Cmd+S in Settings, its review and the JSON editor does what the primary button shown there does (`SaveKey`). There are no other shortcuts.
 
 ## Components
 
@@ -160,12 +202,13 @@ A row's name is a link or a button that opens its details, so each row's details
 |---|---|
 | Rows | Astryx `Table`, or `List` where a row has one button |
 | State | `StateText` (`src/components/Titled.tsx`): icon and words, the icon in the state's colour |
-| Detail | `Details` in PageFrame's panel, a `BottomSheet` on phones |
-| Edits | `FormDialog` (Astryx `Dialog purpose="form"`, 480 px, Cancel at the start and the primary action at the end); config edits show what changes and reread before write |
+| Detail | `Details` in PageFrame's panel, a `BottomSheet` where the window is narrower than 1024 px |
+| Edits | `FormDialog` (Astryx `Dialog purpose="form"`, 480 px, Cancel at the start and the primary action at the end, as in every dialog; while the action runs Cancel is disabled and only the primary button is busy); config edits show what changes and reread before write |
 | Several steps | `Wizard` and its `Choices` |
-| Quota windows | Astryx `ProgressBar` with label and reset time; amber from where an account counts as low (`LOW_FROM`), red once used up |
+| Key test | `TestButton` joined to an upstream key's field, the result under it; where the form has a model field, "Use these models" adds the listed ones (`src/components/UpstreamKeyTest.tsx`) |
+| Quota windows | Astryx `ProgressBar` with label and reset time; amber from where an account counts as low (`LOW_FROM`), red once used up. In the accounts table a low quota says when it resets behind the row's state |
 | Charts | See Charts |
-| Writes | Busy button, one write at a time, success toast, failure toast that stays with the server's text; deletes confirm in `AlertDialog` |
+| Writes | Busy button, one write at a time, success toast, failure toast that stays with the server's text; deletes confirm in `AlertDialog`, and an edit that removes has a destructive primary button. The toast of a saved alias, exclusion, payload rule or setting offers "Undo" (`src/app/undo.ts`): it restores the revision before, refuses after another change, and is not offered when the save changed a secret |
 | Notices | See Notifications |
 
 ## Notifications
@@ -183,21 +226,24 @@ A row's name is a link or a button that opens its details, so each row's details
 
 Motion covers press feedback, toast entry and exit and panel open and close. There are no page transitions and no row entrance stagger: a list that refreshes every 10 s must not move.
 
+One component is restyled, for reduced motion: `Bone` (`src/components/LineSkeleton.tsx`) sets a skeleton's opacity to 1 under `prefers-reduced-motion`, because Astryx holds the pulse at its faintest step there, too faint to see.
+
 ## Charts
 
 - Charts use recharts; Astryx has no chart component. They live in one module (`src/components/charts/`), loaded on demand.
-- The traffic is two charts: requests, and under them failures on their own scale. Overview shows every source, Usage every source or the chosen one.
+- The traffic is two charts: requests, and under them failures on their own scale. Usage shows every source or the chosen one.
 - Colours are theme tokens passed as CSS variables: requests take `--color-data-categorical-blue`, which the theme sets to the chart role, and failures `--color-error`.
 - `isAnimationActive` is off: the 10 s poll must not replay an animation.
 - Hover or focus shows a bucket's tooltip, and the arrow keys step through buckets; a mouse click draws no browser outline, and keyboard focus draws Astryx's focus ring.
 - Bars, grid lines across the value axis only. The plot is 14rem high, 12rem on a phone, and the failures 8rem (`src/themes/site/charts.ts`).
 - Charts draw only what the API has: total and failed requests in twenty 10-minute buckets. The same numbers follow as a table for a screen reader.
+- Without a history the plot's box shows a compact `EmptyState` "No data yet", and with a history but no request "No requests in this period". The box keeps the plot's height.
 
 ## Not doing
 
 - No gradients, glass or glow.
 - No top bar: the brand is the side nav's heading, and the page title is the page's h1.
-- No custom selected-item decoration and no style overrides on Astryx navigation components, or on any component: the theme sets tokens only (gate: `check:ui`; a `components` block in a theme source fails).
+- No custom selected-item decoration and no style overrides on Astryx navigation components, or on any component: the theme sets tokens only (gate: `check:ui`; a `components` block in a theme source fails). The one exception is under Motion.
 - No disabled-grey primary buttons: a primary action stays pressable and explains itself (with focus and a field error, or a banner) instead of greying out.
 - No long explanatory paragraphs above data: none under the title; what needs saying is a collapsed section or one muted note after the data.
 - No second accent: peach in its places (primary button, links, focus ring, chart volume) and no other hue outside a state.

@@ -15,24 +15,33 @@ export const Bone = (props: Pick<SkeletonProps, "width" | "height" | "radius" | 
   <Skeleton {...props} xstyle={styles.still} />
 );
 
+/** A line still loading inside a text element of its own, which gives it that element's height. */
+export const BoneLine = ({
+  width = layout.valueSkeleton.width,
+  index = 0,
+}: {
+  width?: string;
+  index?: number;
+}) => (
+  <HStack height={layout.lineSkeleton.line} width="100%" vAlign="center">
+    <Bone width={width} height={layout.lineSkeleton.bar} radius={1} index={index} />
+  </HStack>
+);
+
 /**
  * One line of text still loading: as tall as a line of the text `role` names, so the text that
  * replaces it moves nothing.
  */
 export function LineSkeleton({
   role,
-  width = layout.valueSkeleton.width,
-  index = 0,
+  width,
+  index,
 }: {
   role: "heading" | "body" | "supporting";
   width?: string;
   index?: number;
 }) {
-  const line = (
-    <HStack height={layout.lineSkeleton.line} width="100%" vAlign="center">
-      <Bone width={width} height={layout.lineSkeleton.bar} radius={1} index={index} />
-    </HStack>
-  );
+  const line = <BoneLine width={width} index={index} />;
   return (
     <VStack gap={0} aria-hidden>
       {role === "heading" && <Heading level={roles.heading.section}>{line}</Heading>}

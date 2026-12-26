@@ -1,7 +1,8 @@
-// Every setting in one dialog, `?open=settings&section=` over any page: the sections and a search at
-// the side, the open section's cards beside them, and on a phone the sections as tabs. Changes to
-// the server collect until they are reviewed and saved; appearance applies at once.
-import { useState, type ReactNode } from "react";
+// Every setting in one dialog, `?open=settings&section=` over any page, with `setting=` at one field
+// of it: the sections and a search at the side, the open section's cards beside them, and on a phone
+// the sections as tabs. Changes to the server collect until they are reviewed and saved; appearance
+// applies at once.
+import { useEffect, useState, type ReactNode } from "react";
 import * as stylex from "@stylexjs/stylex";
 import { Button } from "@astryxdesign/core/Button";
 import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
@@ -9,11 +10,13 @@ import { Divider } from "@astryxdesign/core/Divider";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { useMediaQuery } from "@astryxdesign/core/hooks";
 import { Icon } from "@astryxdesign/core/Icon";
+import { IconButton } from "@astryxdesign/core/IconButton";
 import {
   HStack,
   Layout,
   LayoutContent,
   LayoutFooter,
+  LayoutHeader,
   StackItem,
   VStack,
 } from "@astryxdesign/core/Layout";
@@ -23,10 +26,12 @@ import { Heading, Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { icons } from "../../components/icons.ts";
 import { ReadError } from "../../components/ReadError.tsx";
+import { SaveKey } from "../../components/SaveKey.tsx";
 import {
   groupOf,
   isValid,
   JsonDialog,
+  backupGroup,
   jsonGroups,
   ReviewDialog,
   settingId,
@@ -62,7 +67,7 @@ function useSettings() {
     network: settingsGroups("network", draft),
     requests: settingsGroups("requests", draft),
     logs: settingsGroups("logs", draft),
-    advanced: jsonGroups((key) => setParams({ key }, "push")),
+    advanced: [...jsonGroups((key) => setParams({ key }, "push")), backupGroup()],
     appearance,
     about,
   };
@@ -70,15 +75,34 @@ function useSettings() {
   const open: SectionId = isSection(params.section) ? params.section : "routing";
   return {
     ...{ draft, open, term, setTerm, isSearching },
+    /** The setting the address names. */
+    named: params.setting,
     shown: isSearching ? findSettings(groups, term, (id) => t(`app.section.${id}`)) : groups[open],
     select: (section: SectionId) => {
       setTerm("");
-      setParams({ section }, "push");
+      setParams({ section, setting: undefined }, "push");
     },
   };
 }
 
 type Settings = ReturnType<typeof useSettings>;
+
+/** The setting the address names takes the focus, which scrolls it into view, once it is there. */
+function useNamedSetting({ named, draft }: Settings) {
+  const isRead = draft.config.data !== undefined;
+  useEffect(() => {
+    if (!named) return;
+    // After the dialog has put the focus on its own first control.
+    const frame = requestAnimationFrame(() =>
+      document
+        .querySelector<HTMLElement>(
+          `[data-setting="${CSS.escape(named)}"] :is(input, button, [role=combobox])`,
+        )
+        ?.focus(),
+    );
+    return () => cancelAnimationFrame(frame);
+  }, [named, isRead]);
+}
 
 const SettingsSearch = ({ settings }: { settings: Settings }) => (
   <TextInput
@@ -118,7 +142,7 @@ function Panel({ settings }: { settings: Settings }) {
       {shown.map((g) => (
         <SettingsCard key={g.title} title={g.title}>
           {g.entries.map(({ id, ...entry }) => (
-            <SettingsRow key={id} {...entry} />
+            <SettingsRow key={id} id={id} {...entry} />
           ))}
         </SettingsCard>
       ))}
@@ -196,17 +220,46 @@ function WideFrame({ settings, footer, onOpenChange }: FrameProps) {
   );
 }
 
+/** A section's title and its description, over its cards. */
+function SectionHeading({ settings }: { settings: Settings }) {
+  const { isSearching, open } = settings;
+  return (
+    <VStack gap={0.5}>
+      <Heading level={roles.heading.page} accessibilityLevel={2}>
+        {isSearching ? t("app.settings.results") : t(`app.section.${open}`)}
+      </Heading>
+      {!isSearching && (
+        <Text type={roles.textType.supporting} color="secondary">
+          {t(`app.sectionHint.${open}`)}
+        </Text>
+      )}
+    </VStack>
+  );
+}
+
+/** The settings-dialog template's narrow shell: the dialog's name, search, tabs, then the section. */
 function NarrowFrame({ settings, footer, onOpenChange }: FrameProps) {
   return (
     <Layout
       height="fill"
       padding={4}
       header={
-        <DialogHeader
-          title={t("app.settings.title")}
-          onOpenChange={onOpenChange}
-          hasDivider={false}
-        />
+        <LayoutHeader padding={0} hasDivider>
+          <HStack gap={2} vAlign="center" paddingInline={4} paddingBlock={3}>
+            <StackItem size="fill">
+              <Heading level={roles.heading.inCard} accessibilityLevel={1}>
+                {t("app.settings.title")}
+              </Heading>
+            </StackItem>
+            <IconButton
+              label={t("app.dialog.close")}
+              variant={roles.rowAction.variant}
+              size={roles.rowAction.size}
+              icon={<Icon icon="close" size="sm" />}
+              onClick={() => onOpenChange(false)}
+            />
+          </HStack>
+        </LayoutHeader>
       }
       content={
         <LayoutContent padding={0}>
@@ -233,7 +286,8 @@ function NarrowFrame({ settings, footer, onOpenChange }: FrameProps) {
             </VStack>
             <Divider />
             <StackItem size="fill">
-              <VStack padding={4} isScrollable height="100%">
+              <VStack gap={4} padding={4} isScrollable height="100%">
+                <SectionHeading settings={settings} />
                 <Panel settings={settings} />
               </VStack>
             </StackItem>
@@ -245,18 +299,20 @@ function NarrowFrame({ settings, footer, onOpenChange }: FrameProps) {
   );
 }
 
-/** Shown while there is something to save; pressing it lists the changes before they are written. */
-function SaveFooter({ settings, onReview }: { settings: Settings; onReview: () => void }) {
+/** Lists the changes before they are written, or shows the one the server would not accept. */
+function review(settings: Settings, onReview: () => void) {
+  const wrong = settings.draft.pending.find((c) => !isValid(c.setting, c.after));
+  if (!wrong) return onReview();
+  settings.select(groupOf(wrong.setting));
+  notify(
+    "error",
+    t("config.save.invalid", { setting: t(`config.label.${settingId(wrong.setting)}`) }),
+  );
+}
+
+/** Shown while there is something to save. */
+function SaveFooter({ settings, onSave }: { settings: Settings; onSave: () => void }) {
   const { pending, action } = settings.draft;
-  const review = () => {
-    const wrong = pending.find((c) => !isValid(c.setting, c.after));
-    if (!wrong) return onReview();
-    settings.select(groupOf(wrong.setting));
-    notify(
-      "error",
-      t("config.save.invalid", { setting: t(`config.label.${settingId(wrong.setting)}`) }),
-    );
-  };
   return (
     <LayoutFooter>
       <HStack gap={2} vAlign="center">
@@ -269,7 +325,7 @@ function SaveFooter({ settings, onReview }: { settings: Settings; onReview: () =
           label={t("config.save.button")}
           variant="primary"
           isLoading={action.busy}
-          onClick={review}
+          onClick={onSave}
         />
       </HStack>
     </LayoutFooter>
@@ -283,7 +339,9 @@ export default function SettingsDialog({ onClose }: { onClose: () => void }) {
   const { draft } = settings;
   const { pending, action } = draft;
   const onOpenChange = (open: boolean) => !open && !action.busy && onClose();
+  const save = () => review(settings, () => setReviewing(true));
   const Frame = isNarrow ? NarrowFrame : WideFrame;
+  useNamedSetting(settings);
   return (
     <Dialog
       isOpen
@@ -299,13 +357,10 @@ export default function SettingsDialog({ onClose }: { onClose: () => void }) {
         <Frame
           settings={settings}
           onOpenChange={onOpenChange}
-          footer={
-            pending.length > 0 && (
-              <SaveFooter settings={settings} onReview={() => setReviewing(true)} />
-            )
-          }
+          footer={pending.length > 0 && <SaveFooter settings={settings} onSave={save} />}
         />
       </VStack>
+      <SaveKey onSave={pending.length > 0 && !action.busy ? save : undefined} />
       <JsonDialog action={action} />
       {isReviewing && pending.length > 0 && (
         <ReviewDialog

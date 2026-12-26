@@ -30,7 +30,7 @@ test("sources: accounts summed per provider, keys per provider, busiest first, u
     [
       ["keys:codex", { total: [5, 4], failed: [0, 2], times }, 9, 2],
       ["accounts:codex", { total: [1, 3], failed: [0, 1], times }, 4, 1],
-      ["accounts:claude", null, 0, 0],
+      ["accounts:claude", null, null, null],
     ],
   );
   assert.deepEqual(trafficOf(rows, "accounts:codex"), { total: [1, 3], failed: [0, 1], times });
@@ -119,4 +119,21 @@ test("a kept key report that shares no bucket with the ones shown has no rows, t
   assert.deepEqual(listed("before-0", "t0"), ["keys:gemini", "accounts:codex"]);
   // Keys without any history yet are listed, but add nothing.
   assert.deepEqual(listed(), ["accounts:codex", "keys:gemini"]);
+});
+
+test("a source without a history counts as unknown, one that had no request counts as zero", () => {
+  const files = [
+    account("a", { provider: "claude", recent_requests: undefined as never }),
+    account("b", { recent_requests: bucketsOf([0, 0], [0, 0]) }),
+  ];
+  const usage = { gemini: { k: { success: 0, failed: 0, recent_requests: [] } } };
+  const rows = sources(files, usage, at);
+  assert.deepEqual(
+    rows.map((r) => [r.key, r.total, r.failed]),
+    [
+      ["accounts:codex", 0, 0],
+      ["accounts:claude", null, null],
+      ["keys:gemini", null, null],
+    ],
+  );
 });

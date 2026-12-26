@@ -6,15 +6,16 @@ import { Selector } from "@astryxdesign/core/Selector";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { icons } from "../../components/icons.ts";
+import { ResultCount } from "../../components/Narrowed.tsx";
 import { t } from "../../lib/i18n.ts";
+import { logTabs, type LogTab } from "../../lib/logsHref.ts";
 import { layout } from "../../themes/site/layout.ts";
 
-const tabs = ["live", "app", "errors"] as const;
-export type TabId = (typeof tabs)[number];
-export const isTab = (value: string | undefined): value is TabId => tabs.includes(value as TabId);
+export const isTab = (value: string | undefined): value is LogTab =>
+  logTabs.includes(value as LogTab);
 
 const TABS: Record<
-  TabId,
+  LogTab,
   {
     label: () => string;
     icon: typeof icons.live;
@@ -57,20 +58,28 @@ export function Filters({
   onTerm,
   filter,
   onFilter,
+  count,
+  onClear,
+  source,
 }: {
-  tab: TabId;
-  onTab: (tab: TabId) => void;
+  tab: LogTab;
+  onTab: (tab: LogTab) => void;
   term: string;
   onTerm: (term: string) => void;
   filter: string;
   onFilter: (filter: string) => void;
+  /** The rows the search and the filter leave; undefined while neither narrows the list. */
+  count: number | undefined;
+  onClear: () => void;
+  /** The key group the address asks for: one more choice, which only a link brings. */
+  source?: { value: string; label: string };
 }) {
   const isPhone = useMediaQuery(layout.phone);
   const at = TABS[tab];
   return (
     <VStack gap={4}>
       <TabList value={tab} onChange={(next) => isTab(next) && onTab(next)} hasDivider>
-        {tabs.map((id) => (
+        {logTabs.map((id) => (
           <Tab
             key={id}
             value={id}
@@ -79,14 +88,14 @@ export function Filters({
           />
         ))}
       </TabList>
-      <HStack gap={2} vAlign="center">
+      <HStack gap={2} vAlign="center" wrap="wrap">
         <StackItem size="fill">
           <TextInput
             type="search"
             label={at.search()}
             isLabelHidden
             placeholder={at.search()}
-            startIcon={<Icon icon="search" size="sm" />}
+            startIcon={icons.search}
             hasClear
             value={term}
             onChange={onTerm}
@@ -98,9 +107,13 @@ export function Filters({
             isLabelHidden
             value={filter}
             onChange={onFilter}
-            options={at.filter.map(([value, label]) => ({ value, label: label() }))}
+            options={[
+              ...at.filter.map(([value, label]) => ({ value, label: label() })),
+              ...(source ? [source] : []),
+            ]}
           />
         )}
+        <ResultCount count={count} onClear={onClear} />
       </HStack>
     </VStack>
   );

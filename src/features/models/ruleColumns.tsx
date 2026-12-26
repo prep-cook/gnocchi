@@ -1,14 +1,14 @@
 import { Icon } from "@astryxdesign/core/Icon";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { VStack } from "@astryxdesign/core/Layout";
-import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
+import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
+import { actionsColumn } from "../../components/actionsColumn.tsx";
 import { icons } from "../../components/icons.ts";
 import { t } from "../../lib/i18n.ts";
-import { layout } from "../../themes/site/layout.ts";
 import { providerCell } from "./modelColumns.tsx";
 import type { RuleRow } from "./modelConfig.ts";
+import { layout } from "../../themes/site/layout.ts";
 
 type RuleItem = RuleRow & { group: string };
 
@@ -21,21 +21,16 @@ export function ruleColumns(
   onRemove: (row: RuleRow) => void,
   bind: (key: string) => (el: HTMLButtonElement | null) => void,
 ): TableColumn<RuleItem>[] {
-  const remove: TableColumn<RuleItem> = {
-    key: "actions",
-    header: <VisuallyHidden>{t("models.col.actions")}</VisuallyHidden>,
-    width: pixel(layout.columns.menu),
-    renderCell: (row) => (
-      <IconButton
-        ref={bind(row.key)}
-        label={t("models.rules.removeNamed", { rule: nameOf(row) })}
-        variant="ghost"
-        size="sm"
-        icon={<Icon icon={icons.delete} size="sm" />}
-        onClick={() => onRemove(row)}
-      />
-    ),
-  };
+  const remove = actionsColumn<RuleItem>(t("models.col.actions"), (row) => (
+    <IconButton
+      ref={bind(row.key)}
+      label={t("models.rules.removeNamed", { rule: nameOf(row) })}
+      variant="ghost"
+      size="sm"
+      icon={<Icon icon={icons.delete} size="sm" />}
+      onClick={() => onRemove(row)}
+    />
+  ));
   const rule = { key: "rule", header: t("models.col.rule") };
   if (isNarrow)
     return [
@@ -58,7 +53,7 @@ export function ruleColumns(
     {
       key: "channel",
       header: t("models.col.family"),
-      width: proportional(1),
+      width: proportional(1, { minWidth: layout.columns.word }),
       renderCell: providerCell,
     },
     {

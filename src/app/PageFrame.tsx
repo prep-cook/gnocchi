@@ -10,7 +10,6 @@
 import { lazy, Suspense, useEffect, useRef, type ReactNode } from "react";
 import * as stylex from "@stylexjs/stylex";
 import type { LucideIcon } from "lucide-react";
-import { useAppShellMobile } from "@astryxdesign/core/AppShell";
 import { Button } from "@astryxdesign/core/Button";
 import { useMediaQuery } from "@astryxdesign/core/hooks";
 import { Icon } from "@astryxdesign/core/Icon";
@@ -23,9 +22,11 @@ import {
   StackItem,
   VStack,
 } from "@astryxdesign/core/Layout";
-import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { ResizeHandle, useResizable } from "@astryxdesign/core/Resizable";
+import { Spinner } from "@astryxdesign/core/Spinner";
 import { Heading } from "@astryxdesign/core/Text";
+import { ActionMenu } from "../components/ActionMenu.tsx";
+import { useHasPanelRoom } from "../components/useHasPanelRoom.ts";
 import { t } from "../lib/i18n.ts";
 import { layout } from "../themes/site/layout.ts";
 import { roles } from "../themes/site/roles.ts";
@@ -37,6 +38,11 @@ const styles = stylex.create({
   // the scrolling content leaves room for the focus ring of what comes first there.
   content: {
     paddingBlockStart: "var(--spacing-1)",
+  },
+  // The scrollbar's place is kept, so that one that comes or goes does not change the width the
+  // tables go by.
+  gutter: {
+    scrollbarGutter: "stable",
   },
   // The page beside its panel: the frame inside scrolls, so it takes exactly the height there is.
   page: {
@@ -127,7 +133,15 @@ function EndPanel({ panel }: { panel: DetailPanel }) {
 }
 
 /** A control beside the primary action: a button, or where the row is short a row of the menu. */
-type HeaderAction = { label: string; icon?: LucideIcon; href?: string; onClick?: () => void };
+type HeaderAction = {
+  label: string;
+  icon?: LucideIcon;
+  href?: string;
+  onClick?: () => void;
+  isDisabled?: boolean;
+  /** It runs: its button turns, or the menu's. */
+  isBusy?: boolean;
+};
 
 type FrameProps = {
   title: string;
@@ -159,7 +173,8 @@ function FrameHeader({ title, start, actions, secondary = [], toolbar, isPhone }
   const fit = useTitleFit({ row, heading, controls }, isPhone, held.join("|"));
   return (
     <LayoutHeader paddingBlockEnd={3}>
-      <VStack gap={roles.gap.card}>
+      {/* The name by which "/" finds the page's search field (searchKey.ts). */}
+      <VStack gap={roles.gap.card} data-page-head="">
         <HStack ref={row} gap={2} vAlign="center" wrap="nowrap" height={layout.headerControl}>
           {start}
           <StackItem size="fill">
@@ -191,13 +206,29 @@ function FrameHeader({ title, start, actions, secondary = [], toolbar, isPhone }
 /** The secondary controls, before the primary one: buttons, or the rows of one menu. */
 function Secondary({ actions, isMenu }: { actions: readonly HeaderAction[]; isMenu: boolean }) {
   if (!actions.length) return null;
-  if (isMenu)
-    return <MoreMenu label={t("app.list.moreActions")} alignment="end" items={[...actions]} />;
-  return actions.map(({ icon, ...action }) => (
+  if (isMenu) {
+    const running = actions.find((action) => action.isBusy);
+    return (
+      <ActionMenu
+        label={t("app.list.moreActions")}
+        icon={running && <Spinner size="sm" aria-label={running.label} />}
+        items={actions.map(({ label, icon, href, onClick, isDisabled }) => ({
+          label,
+          icon,
+          href,
+          onClick,
+          isDisabled,
+        }))}
+      />
+    );
+  }
+  return actions.map(({ icon, isBusy, ...action }, at) => (
     <Button
-      key={action.label}
+      // By place: a label that changes keeps its button, and the focus on it.
+      key={at}
       variant="secondary"
       icon={icon && <Icon icon={icon} />}
+      isLoading={isBusy}
       {...action}
     />
   ));
@@ -205,13 +236,13 @@ function Secondary({ actions, isMenu }: { actions: readonly HeaderAction[]; isMe
 
 export function PageFrame(props: FrameProps) {
   const { panel, children } = props;
-  const isMobile = useAppShellMobile().isMobile;
+  const hasPanelRoom = useHasPanelRoom();
   const isPhone = useMediaQuery(layout.phone);
   return (
     <>
       <Layout
         height="fill"
-        end={panel && !isMobile ? <EndPanel panel={panel} /> : undefined}
+        end={panel && hasPanelRoom ? <EndPanel panel={panel} /> : undefined}
         content={
           <StackItem size="fill" xstyle={styles.page}>
             <Layout
@@ -219,7 +250,7 @@ export function PageFrame(props: FrameProps) {
               padding={isPhone ? roles.page.phonePadding : roles.page.padding}
               header={<FrameHeader {...props} isPhone={isPhone} />}
               content={
-                <LayoutContent xstyle={styles.content}>
+                <LayoutContent xstyle={[styles.content, !isPhone && styles.gutter]}>
                   <VStack gap={roles.gap.section} paddingBlockEnd={roles.page.bottomPadding}>
                     {children}
                   </VStack>
@@ -229,7 +260,7 @@ export function PageFrame(props: FrameProps) {
           </StackItem>
         }
       />
-      {isMobile && (
+      {!hasPanelRoom && (
         <Suspense fallback={null}>
           <BottomSheet
             isOpen={!!panel}

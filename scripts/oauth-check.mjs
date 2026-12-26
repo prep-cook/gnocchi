@@ -348,8 +348,7 @@ try {
     await page.evaluate(() => (location.hash = "#accounts?provider=claude"));
     await main.getByText("held@example.invalid").first().waitFor({ timeout: 15_000 });
     await page.evaluate(() => (location.hash = "#accounts"));
-    await main.getByRole("button", { name: "More actions" }).click();
-    await page.getByRole("menuitem", { name: "Check all quotas" }).click();
+    await main.getByRole("button", { name: "Check all quotas" }).click();
     for (let i = 0; i < 50 && !reads; i++) await page.waitForTimeout(100);
     assert.equal(reads, 1, "the old read is in flight");
     await connectDialog();
@@ -415,7 +414,9 @@ try {
     await button("Close").click();
     for (const [provider, email] of [["claude", "claude-login"], ["codex", "codex-login"], ["meta", "meta-login"], ["xai", "xai-login"], ["kimi"], ["devin"]]) {
       await page.evaluate((p) => (location.hash = `#accounts?provider=${p}`), provider);
-      const listed = email ? main.getByText(`${email}@example.invalid`) : main.locator("tbody tr");
+      const listed = email
+        ? main.getByText(`${email}@example.invalid`)
+        : main.getByRole("group", { name: new RegExp(`^${provider}$`, "i") }).locator("tbody tr");
       await listed.first().waitFor({ timeout: 15_000 });
     }
     await page.screenshot({ path: `${out}/oauth-credentials-after.png`, fullPage: true });

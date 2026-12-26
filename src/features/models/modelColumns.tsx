@@ -3,12 +3,14 @@ import type { DropdownMenuOption } from "@astryxdesign/core/DropdownMenu";
 import { Icon } from "@astryxdesign/core/Icon";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { Link } from "@astryxdesign/core/Link";
-import { MoreMenu } from "@astryxdesign/core/MoreMenu";
-import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
+import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
+import { ActionMenu } from "../../components/ActionMenu.tsx";
+import { Beside } from "../../components/Beside.tsx";
+import { actionsColumn } from "../../components/actionsColumn.tsx";
 import { icons } from "../../components/icons.ts";
 import { providerIcon } from "../../components/ProviderIcon.tsx";
+import { RowAction, RowActions } from "../../components/RowActions.tsx";
 import { StateText } from "../../components/Titled.tsx";
 import { label } from "../../lib/credentials.ts";
 import { t } from "../../lib/i18n.ts";
@@ -26,11 +28,11 @@ export type ModelActions = {
   onAllow: (row: ModelRow) => void;
 };
 
-/** A provider with its mark, as both tables write it. */
-export const providerCell = (row: { channel: string }) => (
+/** A provider with its mark, as both tables write it; a group goes by its own name. */
+export const providerCell = (row: { channel: string; groupName?: string }) => (
   <HStack gap={2} vAlign="center">
     <Icon icon={providerIcon(row.channel)} size="sm" />
-    <Text>{label(row.channel)}</Text>
+    <Text>{row.groupName ?? label(row.channel)}</Text>
   </HStack>
 );
 
@@ -54,6 +56,7 @@ function ModelLink({
     <Link
       href={`#models?model=${encodeURIComponent(row.key)}`}
       color="primary"
+      maxLines={1}
       data-model={row.key}
       aria-current={isOpen ? true : undefined}
       onClick={open}
@@ -78,18 +81,65 @@ export function useFocusBack(openKey: string | undefined) {
   }, [openKey]);
 }
 
+function actionsOf(row: ModelRow, actions: ModelActions) {
+  const copy = {
+    label: t("models.row.copyId"),
+    icon: "copy" as const,
+    onClick: () => actions.onCopy(row.id),
+  };
+  // Aliases and exclusions are rules of the signed-in families; a group sets its own list.
+  if (row.groupName) return { copy };
+  return {
+    copy,
+    alias: {
+      label: t("models.row.addAlias"),
+      icon: icons.add,
+      onClick: () => actions.onAlias(row),
+    },
+    allow: row.excludedBy
+      ? { label: t("models.row.allow"), icon: icons.ready, onClick: () => actions.onAllow(row) }
+      : undefined,
+    exclude:
+      !row.excludedBy || row.isPartial
+        ? { label: t("models.row.exclude"), icon: icons.off, onClick: () => actions.onExclude(row) }
+        : undefined,
+  };
+}
+
+type Bind = (key: string) => (el: HTMLButtonElement | null) => void;
+
+/** The row's actions in the open; `bind` takes the button that allows or excludes, or the copy. */
+function ModelButtons({
+  row,
+  actions,
+  bind,
+}: {
+  row: ModelRow;
+  actions: ModelActions;
+  bind: Bind;
+}) {
+  const { copy, alias, allow, exclude } = actionsOf(row, actions);
+  const writer = exclude ?? allow;
+  const place = (action: typeof copy | typeof alias | undefined, ref?: ReturnType<Bind>) =>
+    action && <RowAction {...action} name={row.id} ref={ref} />;
+  return (
+    <RowActions
+      places={[
+        // Only a model that is partly excluded has both.
+        place(allow, exclude ? undefined : bind(row.key)),
+        place(copy, writer ? undefined : bind(row.key)),
+        place(alias),
+        place(exclude, bind(row.key)),
+      ]}
+    />
+  );
+}
+
 function menuItems(row: ModelRow, actions: ModelActions): DropdownMenuOption[] {
-  return [
-    { label: t("models.row.copyId"), icon: "copy", onClick: () => actions.onCopy(row.id) },
-    { label: t("models.row.addAlias"), icon: icons.add, onClick: () => actions.onAlias(row) },
-    { type: "divider" },
-    ...(row.excludedBy
-      ? [{ label: t("models.row.allow"), icon: icons.ready, onClick: () => actions.onAllow(row) }]
-      : []),
-    ...(!row.excludedBy || row.isPartial
-      ? [{ label: t("models.row.exclude"), icon: icons.off, onClick: () => actions.onExclude(row) }]
-      : []),
-  ];
+  const { copy, alias, allow, exclude } = actionsOf(row, actions);
+  if (!alias) return [copy];
+  const rest = [allow, exclude].filter((action) => action !== undefined);
+  return [copy, alias, { type: "divider" }, ...rest];
 }
 
 export function modelColumns(
@@ -101,53 +151,54 @@ export function modelColumns(
   const name = (row: ModelItem) => (
     <ModelLink row={row} isOpen={row.key === openKey} onOpen={() => actions.onOpen(row)} />
   );
-  // The group already says that a model works; only what stops one is written out.
-  const reason = (row: ModelItem) =>
-    stateOf(row) !== "ready" && <StateText state={stateOf(row)}>{reasonOf(row)}</StateText>;
-  const menu: TableColumn<ModelItem> = {
-    key: "actions",
-    header: <VisuallyHidden>{t("models.col.actions")}</VisuallyHidden>,
-    width: pixel(layout.columns.menu),
-    renderCell: (row) => (
-      <MoreMenu
-        ref={bind(row.key)}
-        label={t("models.row.menu", { model: row.id })}
-        size="sm"
-        alignment="end"
-        items={menuItems(row, actions)}
-      />
-    ),
+  // The group already says that a model works; its other names stand beside its own. What stops a
+  // model is written in their place, under the name on a phone.
+  const nameCell = (row: ModelItem) => {
+    if (stateOf(row) === "ready") {
+      const others = [row.upstream, ...row.aliases].filter(Boolean).join(", ");
+      if (!others) return name(row);
+      return (
+        <Beside name={name(row)}>
+          <Text type="supporting" color="secondary" maxLines={1}>
+            {others}
+          </Text>
+        </Beside>
+      );
+    }
+    const reason = <StateText state={stateOf(row)}>{reasonOf(row)}</StateText>;
+    if (!isNarrow) return <Beside name={name(row)}>{reason}</Beside>;
+    return (
+      <VStack gap={1}>
+        {name(row)}
+        {reason}
+      </VStack>
+    );
   };
+  const last = actionsColumn<ModelItem>(
+    t("models.col.actions"),
+    (row) =>
+      isNarrow ? (
+        <ActionMenu
+          ref={bind(row.key)}
+          label={t("models.row.menu", { model: row.id })}
+          size="sm"
+          items={menuItems(row, actions)}
+        />
+      ) : (
+        <ModelButtons row={row} actions={actions} bind={bind} />
+      ),
+    isNarrow ? layout.columns.menu : layout.columns.modelActions,
+  );
   const model = { key: "id", header: t("models.col.model") };
-  if (isNarrow)
-    return [
-      {
-        ...model,
-        width: proportional(1),
-        renderCell: (row) => (
-          <VStack gap={1}>
-            {name(row)}
-            {reason(row)}
-          </VStack>
-        ),
-      },
-      menu,
-    ];
+  if (isNarrow) return [{ ...model, width: proportional(1), renderCell: nameCell }, last];
   return [
-    { ...model, width: proportional(2), renderCell: name },
+    { ...model, width: proportional(2), renderCell: nameCell },
     {
       key: "channel",
       header: t("models.col.family"),
       width: proportional(1),
       renderCell: providerCell,
     },
-    {
-      key: "aliases",
-      header: t("models.col.aliases"),
-      width: proportional(1),
-      renderCell: (row) => <Text>{row.aliases.join(", ")}</Text>,
-    },
-    { key: "reason", header: t("models.col.reason"), width: proportional(1), renderCell: reason },
-    menu,
+    last,
   ];
 }
