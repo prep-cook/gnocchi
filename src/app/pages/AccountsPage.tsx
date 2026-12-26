@@ -23,7 +23,7 @@ import { Clock, type Shape } from "./accounts/cells.tsx";
 import { LoadingCards } from "./accounts/LoadingCards.tsx";
 import { panelOf } from "./accounts/panelOf.tsx";
 import { heightOf, ProviderSection } from "./accounts/ProviderSection.tsx";
-import { useAccountsPage, type AccountsState } from "./accounts/useAccountsPage.ts";
+import { useAccountsPage, useOpenInView, type AccountsState } from "./accounts/useAccountsPage.ts";
 import { useCardsPage, type CardsPage } from "./accounts/useCardsPage.ts";
 
 /** A phone selects several after its menu says so, until it is done. */
@@ -158,6 +158,7 @@ export default function AccountsPage() {
     (): Shape => ({ isNarrow, isTight, isCompact, isPicking }),
     [isNarrow, isTight, isCompact, isPicking],
   );
+  useOpenInView(isNarrow || page.isLoading ? "" : page.openId, isCompact);
   const { selection, groups } = page;
   const select = {
     label: t("accounts.list.selectMany"),
