@@ -17,7 +17,7 @@ export default {
     "keys.row.menu": "Actions for {key}",
     "keys.row.show": "Show",
     "keys.row.hide": "Hide",
-    "keys.row.enable": "Use {key}",
+    "keys.row.enable": "Enable {key}",
     "keys.row.edit": "Edit",
     "keys.row.revoke": "Revoke",
 
@@ -31,7 +31,7 @@ export default {
     "keys.limit.used": "{used} of {limit} tokens",
     "keys.limit.percent": "{used}%",
 
-    "keys.reset.on": "Starts anew on {date}",
+    "keys.reset.on": "Resets on {date}",
 
     "keys.expiry.never": "Never",
     "keys.expiry.today": "Today",
@@ -51,10 +51,10 @@ export default {
     "keys.period.week": "Weekly",
     "keys.period.month": "Monthly",
 
-    "keys.toggle.on": "Key switched on.",
-    "keys.toggle.off": "Key switched off.",
+    "keys.toggle.on": "Key enabled.",
+    "keys.toggle.off": "Key disabled.",
 
-    "keys.empty.title": "No client key yet",
+    "keys.empty.title": "No client keys",
     "keys.empty.description": "Tools use this key to connect to cooker.",
 
     "keys.search.field": "Search client keys",
@@ -63,7 +63,7 @@ export default {
 
     "keys.add.name": "Name",
     "keys.add.field": "Key",
-    "keys.add.regenerate": "Generate again",
+    "keys.add.regenerate": "Regenerate",
     "keys.add.required": "Enter a key.",
     "keys.add.duplicate": "This key is already in the list.",
     "keys.name.holdsKey": "A name cannot contain a key.",

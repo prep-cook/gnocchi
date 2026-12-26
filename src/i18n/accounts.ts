@@ -29,7 +29,7 @@ export default {
     "accounts.cooldown.paymentRequired": "payment required",
     "accounts.cooldown.notFound": "not found",
     "accounts.cooldown.transientError": "transient error",
-    "accounts.cooldown.unknown": "Reason not known",
+    "accounts.cooldown.unknown": "Unknown reason",
     "accounts.cooldown.withStatus": "{reason}, HTTP {status}",
     "accounts.batch.label": "Actions on the selection",
     "accounts.batch.selected":
@@ -64,7 +64,7 @@ export default {
     "accounts.confirm.deleteFiles":
       "{count, plural, one {Its file is} other {Their files are}} removed from the server: {files}.{hidden, plural, =0 {} one { # account is not shown in the list.} other { # accounts are not shown in the list.}}",
     "accounts.confirm.deleteKeys":
-      "Removed from the configuration with every key they hold: {names}. This cannot be undone.{hidden, plural, =0 {} one { # key group is not shown in the list.} other { # key groups are not shown in the list.}}",
+      "The following key groups and all their keys will be removed from the configuration: {names}. This cannot be undone.{hidden, plural, =0 {} one { # key group is not shown in the list.} other { # key groups are not shown in the list.}}",
     "accounts.confirm.moreKeys": "{count, number} more",
     "accounts.confirm.both": "{first} {second}",
     "accounts.confirm.fileWith": "{file} ({names})",
@@ -72,7 +72,7 @@ export default {
     "accounts.confirm.replaceTitle": "Replace {count, plural, one {# account} other {# accounts}}?",
     "accounts.confirm.replaceFiles":
       "Already on the server: {files}. The uploaded files replace their credentials.",
-    "accounts.confirm.cooldownTitle": "Clear the local cooldown of {name}?",
+    "accounts.confirm.cooldownTitle": "Reset the local cooldown of {name}?",
     "accounts.confirm.cooldownDetail": "Provider quota is not restored.",
     "accounts.done.saved": "Saved",
     "accounts.done.refreshed": "Token refreshed",

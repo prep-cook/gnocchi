@@ -49,7 +49,7 @@ export default {
     "logs.empty.noMatch": "Nothing matches",
     "logs.live.line": "{result}, {time}, {latency}",
     "logs.live.waiting": "Waiting for requests",
-    "logs.live.waitingDescription": "A request appears here as soon as a tool sends it.",
+    "logs.live.waitingDescription": "Requests from your tools appear here within a few seconds.",
     "logs.live.off": "Live requests are off",
     "logs.live.offDescription":
       "Starting takes records off the server's usage queue, so other readers of it miss them. Records stay in this tab for one hour.",

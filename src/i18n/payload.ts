@@ -10,8 +10,8 @@ export default {
     "payload.action.override": "Always set",
     "payload.action.filter": "Remove",
     "payload.effect.default": "Adds the field only when the request lacks it.",
-    "payload.effect.override": "Replaces whatever the request holds with this value.",
-    "payload.effect.filter": "Takes the field out before the request is sent.",
+    "payload.effect.override": "Sets the field to this value, whether or not the request has it.",
+    "payload.effect.filter": "Removes the field before sending the request.",
 
     "payload.col.rule": "Rule",
     "payload.col.model": "Models",
@@ -42,9 +42,9 @@ export default {
     "payload.add.value": "Value",
     "payload.add.valueExample": "medium",
     "payload.add.valueHint":
-      "Numbers, true, false and JSON are sent as they are, the rest as text.",
+      "Numbers, true, false, and JSON keep their type; all other values are sent as text.",
     "payload.add.addField": "Add another field",
-    "payload.add.removeField": "Take out field {number}",
+    "payload.add.removeField": "Remove field {number}",
     "payload.add.submit": "Add",
     "payload.add.added": "Rule added.",
 

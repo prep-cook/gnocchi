@@ -29,9 +29,9 @@ export default {
     "overview.start.connect": "連接帳號",
     "overview.start.connectLine": "登入供應商帳號，或新增其 API 金鑰。",
     "overview.start.key": "建立用戶端金鑰",
-    "overview.start.keyLine": "工具以這把金鑰連到代理。",
+    "overview.start.keyLine": "工具使用此金鑰連線至代理。",
     "overview.start.keyAction": "建立金鑰",
     "overview.start.tool": "設定工具",
-    "overview.start.toolLine": "讓編輯器或命令列工具連到代理。",
+    "overview.start.toolLine": "將編輯器或命令列工具設定為使用代理。",
   },
 };

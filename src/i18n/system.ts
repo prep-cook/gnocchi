@@ -6,7 +6,8 @@ export default {
     "system.updates.upToDate": "Up to date",
     "system.updates.available": "Update available: {version}",
     "system.updates.releases": "View releases",
-    "system.updates.cannotCompare": "Latest version {version}; cannot be compared with this one",
+    "system.updates.cannotCompare":
+      "Latest version: {version}; cannot compare it with the current version",
     "system.updates.noRelease": "No release published yet",
     "system.card.version": "Version",
     "system.facts.address": "Server address",

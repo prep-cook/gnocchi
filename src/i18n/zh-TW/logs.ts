@@ -19,7 +19,7 @@ export default {
     "logs.own.hide": "隱藏管理頁的請求",
     "logs.clear.button": "清除日誌",
     "logs.clear.title": "清除日誌？",
-    "logs.clear.description": "伺服器上的應用程式日誌會全部刪除，不能復原。",
+    "logs.clear.description": "伺服器上的應用程式日誌會全部刪除，無法復原。",
     "logs.clear.action": "清除",
     "logs.clear.cancel": "取消",
     "logs.clear.done": "日誌已清除。",
@@ -48,7 +48,7 @@ export default {
     "logs.empty.noMatch": "沒有符合的結果",
     "logs.live.line": "{result}，{time}，{latency}",
     "logs.live.waiting": "正在等待請求",
-    "logs.live.waitingDescription": "工具送出請求後會立刻出現在這裡。",
+    "logs.live.waitingDescription": "工具的請求會在幾秒內顯示於此。",
     "logs.live.off": "即時請求已關閉",
     "logs.live.offDescription":
       "開始後會從伺服器的用量佇列取走紀錄，其他讀取者看不到這些紀錄。紀錄在這個分頁保留一小時。",

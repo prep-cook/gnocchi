@@ -112,8 +112,7 @@ export default {
     "config.import.changed": "Resources changed",
     "config.import.removed": "Resources removed",
     "config.import.lostKeys": "Keys deleted from changed entries",
-    "config.import.managementKey":
-      "This file has no management key, so it cannot be imported: you could not sign in again.",
+    "config.import.managementKey": "This file has no management key, so it cannot be imported.",
     "config.import.done": "Configuration imported.",
     "config.review.title": "Review changes",
     "config.review.restart": "Applies after a server restart: {keys}",
@@ -228,7 +227,8 @@ export default {
     "config.save.pending": "{count, plural, one {# unsaved change} other {# unsaved changes}}",
     "config.row.notSet": "Not set",
     "config.hint.sessionAffinityTtl": "Such as 30m or 1h.",
-    "config.hint.disableCooling": "When on, a failed account does not rest and keeps its turn.",
+    "config.hint.disableCooling":
+      "When on, a failed account keeps its turn unless a rule puts it into cooldown.",
     "config.hint.allowRemote":
       "Lets other computers open the dashboard. Always allowed when CK_MANAGEMENT_PASSWORD is set.",
     "config.hint.logsMaxTotalSizeMb":

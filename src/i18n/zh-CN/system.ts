@@ -2,7 +2,7 @@ export default {
   "zh-CN": {
     "system.facts.notReported": "未报告",
     "system.updates.check": "检查更新",
-    "system.updates.disabled": "更新检查已被 {setting} 关闭。",
+    "system.updates.disabled": "{setting} 已停用更新检查。",
     "system.updates.upToDate": "已是最新版本",
     "system.updates.available": "有可用更新：{version}",
     "system.updates.releases": "查看发布版本",
