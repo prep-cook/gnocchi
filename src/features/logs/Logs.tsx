@@ -3,18 +3,20 @@
 // narrows the list.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMediaQuery } from "@astryxdesign/core/hooks";
-import { HStack } from "@astryxdesign/core/Layout";
+import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { PageFrame } from "../../app/PageFrame.tsx";
 import { useConfig, useCredentials, useIsOff } from "../../app/serverQueries.ts";
 import { useHashParams, useHashRoute } from "../../app/useHashRoute.ts";
 import { useAvailable } from "../../app/useAvailable.ts";
 import { providerName } from "../../components/keyFamilies.ts";
+import { useWidth } from "../../components/useWidth.ts";
 import { routes } from "../../lib/api/routes.ts";
 import { credName } from "../../lib/credentials.ts";
 import { t } from "../../lib/i18n.ts";
 import { accountOfFilter, logFilterOf, logsHref, type LogTab } from "../../lib/logsHref.ts";
 import { entriesOf, entryId } from "../../lib/providerGroups.ts";
 import { layout } from "../../themes/site/layout.ts";
+import { roles } from "../../themes/site/roles.ts";
 import { LogMenu, PauseButton } from "./Actions.tsx";
 import { AppLog } from "./AppLog.tsx";
 import { ErrorFileDetails } from "./ErrorFile.tsx";
@@ -162,22 +164,24 @@ function panelOf(
   };
 }
 
-/** The open tab's rows. */
-function Body({
-  route: { tab, hrefOf },
-  records,
-  term,
-  onStart,
-  onClear,
-}: {
+type RowsProps = {
   route: ReturnType<typeof useLogsRoute>;
   records: ReturnType<typeof useRecords>;
   term: string;
   onStart: () => void;
   /** Absent while neither a search nor a filter narrows the list. */
   onClear: (() => void) | undefined;
-}) {
-  const isPhone = useMediaQuery(layout.phone);
+};
+
+/** The open tab's rows. */
+function Rows({
+  route: { tab, hrefOf },
+  records,
+  term,
+  isPhone,
+  onStart,
+  onClear,
+}: RowsProps & { isPhone: boolean }) {
   const isAvailable = useAvailable();
   if (tab === "errors")
     return <ErrorLogs term={term} isPhone={isPhone} hrefOf={hrefOf} onClear={onClear} />;
@@ -203,6 +207,17 @@ function Body({
       hrefOf={hrefOf}
       onClear={onClear}
     />
+  );
+}
+
+/** The rows, drawn as a phone's also where the side nav or the details leave them no more room. */
+function Body(props: RowsProps) {
+  const [ref, width] = useWidth();
+  const isPhone = useMediaQuery(layout.phone) || (width > 0 && width < layout.logNarrowBelow);
+  return (
+    <VStack gap={roles.gap.section} ref={ref}>
+      <Rows {...props} isPhone={isPhone} />
+    </VStack>
   );
 }
 

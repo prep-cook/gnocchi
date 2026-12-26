@@ -10,7 +10,6 @@
 import { lazy, Suspense, useEffect, useRef, type ReactNode } from "react";
 import * as stylex from "@stylexjs/stylex";
 import type { LucideIcon } from "lucide-react";
-import { useAppShellMobile } from "@astryxdesign/core/AppShell";
 import { Button } from "@astryxdesign/core/Button";
 import { useMediaQuery } from "@astryxdesign/core/hooks";
 import { Icon } from "@astryxdesign/core/Icon";
@@ -26,6 +25,7 @@ import {
 import { ResizeHandle, useResizable } from "@astryxdesign/core/Resizable";
 import { Heading } from "@astryxdesign/core/Text";
 import { ActionMenu } from "../components/ActionMenu.tsx";
+import { useHasPanelRoom } from "../components/useHasPanelRoom.ts";
 import { t } from "../lib/i18n.ts";
 import { layout } from "../themes/site/layout.ts";
 import { roles } from "../themes/site/roles.ts";
@@ -205,13 +205,13 @@ function Secondary({ actions, isMenu }: { actions: readonly HeaderAction[]; isMe
 
 export function PageFrame(props: FrameProps) {
   const { panel, children } = props;
-  const isMobile = useAppShellMobile().isMobile;
+  const hasPanelRoom = useHasPanelRoom();
   const isPhone = useMediaQuery(layout.phone);
   return (
     <>
       <Layout
         height="fill"
-        end={panel && !isMobile ? <EndPanel panel={panel} /> : undefined}
+        end={panel && hasPanelRoom ? <EndPanel panel={panel} /> : undefined}
         content={
           <StackItem size="fill" xstyle={styles.page}>
             <Layout
@@ -229,7 +229,7 @@ export function PageFrame(props: FrameProps) {
           </StackItem>
         }
       />
-      {isMobile && (
+      {!hasPanelRoom && (
         <Suspense fallback={null}>
           <BottomSheet
             isOpen={!!panel}

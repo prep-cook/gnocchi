@@ -1,7 +1,6 @@
 // What a row opens, in PageFrame's panel or the phone's sheet, always in one order: name, state,
 // one sentence, what can be done, the facts, the record.
 import type { ReactNode } from "react";
-import { useAppShellMobile } from "@astryxdesign/core/AppShell";
 import { Icon } from "@astryxdesign/core/Icon";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { HStack, StackItem, VStack } from "@astryxdesign/core/Layout";
@@ -10,6 +9,7 @@ import { Heading, Text } from "@astryxdesign/core/Text";
 import { t } from "../lib/i18n.ts";
 import { layout } from "../themes/site/layout.ts";
 import { roles } from "../themes/site/roles.ts";
+import { useHasPanelRoom } from "./useHasPanelRoom.ts";
 
 /**
  * The title row, as tall as the page's own so the two titles are level, with the state under it. A
@@ -26,7 +26,7 @@ function DetailsHeader({
   onClose?: () => void;
   children?: ReactNode;
 }) {
-  const isMobile = useAppShellMobile().isMobile;
+  const hasPanelRoom = useHasPanelRoom();
   return (
     <VStack gap={2}>
       <HStack gap={2} vAlign="start">
@@ -38,7 +38,7 @@ function DetailsHeader({
             </Heading>
           </VStack>
         </StackItem>
-        {onClose && !isMobile && (
+        {onClose && hasPanelRoom && (
           <HStack vAlign="center" height={layout.headerControl}>
             <IconButton
               label={t("app.panel.close")}

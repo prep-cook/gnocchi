@@ -1,6 +1,6 @@
 // Accounts: every account and API key group on one page, a collapsible card per provider, after the
 // Astryx `table-collapsible` template.
-import { useCallback, useRef, useState, type Ref } from "react";
+import { useRef, useState, type Ref } from "react";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { useMediaQuery } from "@astryxdesign/core/hooks";
@@ -9,6 +9,7 @@ import { VStack } from "@astryxdesign/core/Layout";
 import { icons } from "../../components/icons.ts";
 import { NoMatch } from "../../components/Narrowed.tsx";
 import { ReadError } from "../../components/ReadError.tsx";
+import { useWidth } from "../../components/useWidth.ts";
 import { Filters, ListMenu, SelectionBar } from "../../features/accounts";
 import { GroupDialogs } from "../../features/providers";
 import { t } from "../../lib/i18n.ts";
@@ -22,19 +23,6 @@ import { LoadingCards } from "./accounts/LoadingCards.tsx";
 import { panelOf } from "./accounts/panelOf.tsx";
 import { ProviderSection } from "./accounts/ProviderSection.tsx";
 import { useAccountsPage, type AccountsState } from "./accounts/useAccountsPage.ts";
-
-/** The width of the cards, which says whether their tables have room for every column. */
-function useWidth() {
-  const [width, setWidth] = useState(0);
-  const ref = useCallback((node: HTMLElement | null) => {
-    if (!node) return;
-    setWidth(node.getBoundingClientRect().width);
-    const observer = new ResizeObserver(([entry]) => entry && setWidth(entry.contentRect.width));
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, []);
-  return [ref, width] as const;
-}
 
 /** A phone selects several after its menu says so, until it is done. */
 function usePicking(page: AccountsState, isNarrow: boolean) {
@@ -156,13 +144,15 @@ function Cards({ page, shape }: ViewProps) {
 export default function AccountsPage() {
   const addRef = useRef<HTMLButtonElement>(null);
   const page = useAccountsPage(() => addRef.current?.focus());
-  const isNarrow = useMediaQuery(layout.phone);
   const [cardsRef, width] = useWidth();
+  const isBelow = (limit: number) => width > 0 && width < limit;
+  const isPhone = useMediaQuery(layout.phone);
+  const isNarrow = isPhone || isBelow(layout.cardNarrowBelow);
   const picking = usePicking(page, isNarrow);
   const shape: Shape = {
     isNarrow,
-    isTight: !isNarrow && width > 0 && width < layout.cardTightBelow,
-    hasCount: width >= layout.cardCountFrom,
+    isTight: !isNarrow && isBelow(layout.cardTightBelow),
+    isCompact: !isNarrow && isBelow(layout.cardCompactBelow),
     isPicking: picking.isPicking,
   };
   const { selection, groups } = page;

@@ -105,6 +105,7 @@ export default {
     "accounts.state.backAt": "{at, date, ::EEEjjmm} 恢復",
     "accounts.columns.type": "類型",
     "accounts.type.key": "API 金鑰",
+    "accounts.table.holds": "{keys, number} 把金鑰{models, plural, =0 {} other { · # 個模型}}",
     "accounts.table.noQuota": "不適用",
     "accounts.actions.details": "詳情",
     "accounts.state.readyCooling": "可用 · {count, number} 個模型冷卻中",

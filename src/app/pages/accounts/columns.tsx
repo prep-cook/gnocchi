@@ -24,6 +24,7 @@ import {
   RowMenu,
   State,
   tone,
+  type CellProps,
   type Shape,
 } from "./cells.tsx";
 import type { AccountsState } from "./useAccountsPage.ts";
@@ -54,6 +55,8 @@ export type ColumnsProps = {
   listed: Row[];
   /** The provider's name, for the header checkbox of a phone. */
   name: string;
+  /** Every row is a key group. */
+  hasOnlyKeys?: boolean;
 };
 
 const hidden = (label: string) => <VisuallyHidden>{label}</VisuallyHidden>;
@@ -196,12 +199,41 @@ function requestsHeader({ rows, groups }: AccountsState) {
   );
 }
 
+/** The state, and what it asks for: at the end of the column, or under it where the card is narrow. */
+function StateWithButton({ item, page, isStacked }: CellProps & { isStacked: boolean }) {
+  const button = item.row && rowButtonOf(item.row) && <RowButton row={item.row} page={page} />;
+  const state = <State item={item} page={page} cooling={isStacked ? "tooltip" : "short"} />;
+  if (!button) return state;
+  if (isStacked)
+    return (
+      <VStack gap={1} hAlign="start">
+        {state}
+        {button}
+      </VStack>
+    );
+  return (
+    <HStack gap={2} vAlign="center">
+      <StackItem size="fill">{state}</StackItem>
+      {button}
+    </HStack>
+  );
+}
+
+const fluid = proportional(1, { minWidth: layout.columns.cardFluid });
+
+/** A card of key groups alone has no quota anywhere: its column says what the groups hold. */
+function leftHeader({ shape, hasOnlyKeys }: ColumnsProps) {
+  if (shape.isCompact)
+    return hasOnlyKeys ? hidden(t("accounts.columns.leftShort")) : t("accounts.columns.leftShort");
+  return hasOnlyKeys ? t("providers.table.keys") : t("accounts.columns.left");
+}
+
 function wideColumns(props: ColumnsProps): TableColumn<Item>[] {
-  const { page, shape } = props;
+  const { page, shape, hasOnlyKeys } = props;
   const name: TableColumn<Item> = {
     key: "name",
     header: <HStack xstyle={styles.underName}>{t("accounts.columns.account")}</HStack>,
-    width: proportional(1.6),
+    width: fluid,
     renderCell: (item) => (
       <HStack vAlign="center" xstyle={styles.underName}>
         <StackItem size="fill">
@@ -213,17 +245,15 @@ function wideColumns(props: ColumnsProps): TableColumn<Item>[] {
   const state: TableColumn<Item> = {
     key: "state",
     header: t("accounts.columns.status"),
-    width: proportional(1),
-    renderCell: (item) => (
-      <State item={item} page={page} cooling={shape.hasCount ? "short" : "tooltip"} />
-    ),
+    width: pixel(shape.isCompact ? layout.columns.stateStacked : layout.columns.state),
+    renderCell: (item) => <StateWithButton item={item} page={page} isStacked={shape.isCompact} />,
   };
   const left: TableColumn<Item> = {
     key: "left",
-    header: t("accounts.columns.left"),
-    width: proportional(1.8),
-    align: "end",
-    renderCell: (item) => <Left item={item} page={page} isNarrow={false} />,
+    header: leftHeader(props),
+    width: shape.isCompact ? pixel(layout.columns.percentCompact) : fluid,
+    align: hasOnlyKeys && !shape.isCompact ? "start" : "end",
+    renderCell: (item) => <Left item={item} page={page} isNarrow={shape.isCompact} />,
   };
   const requests: TableColumn<Item> = {
     key: "requests",
@@ -232,25 +262,13 @@ function wideColumns(props: ColumnsProps): TableColumn<Item>[] {
     align: "end",
     renderCell: (item) => <Requests item={item} />,
   };
-  const button: TableColumn<Item> = {
-    key: "button",
-    header: hidden(t("accounts.columns.actions")),
-    width: pixel(layout.columns.rowAction),
-    align: "end",
-    renderCell: (item) =>
-      item.row && (
-        <HStack hAlign="end">
-          <RowButton row={item.row} page={page} />
-        </HStack>
-      ),
-  };
   const controls = [switchColumn(props), menuColumn(props)];
   return [
     name,
     typeColumn(props),
     state,
     left,
-    ...(shape.isTight ? controls : [requests, button, ...controls]),
+    ...(shape.isTight ? controls : [requests, ...controls]),
   ];
 }
 

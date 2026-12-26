@@ -67,7 +67,7 @@ function useKeyColumns(
     {
       key: "key",
       header: t("keys.table.key"),
-      width: proportional(1),
+      width: proportional(1, { minWidth: layout.columns.word }),
       renderCell: (resource) => (
         <KeyCell resource={resource} shown={fullOf(resource) ?? resource.masked_key} />
       ),

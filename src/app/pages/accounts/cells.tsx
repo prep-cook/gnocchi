@@ -31,12 +31,12 @@ import type { AccountsState } from "./useAccountsPage.ts";
 
 /** How a card is drawn at this width. */
 export type Shape = {
-  /** A phone. */
+  /** A phone, or cards as narrow as one. */
   isNarrow: boolean;
-  /** The cards are too narrow for every column. */
+  /** The cards are too narrow for the requests and the word of the type. */
   isTight: boolean;
-  /** The state column holds a count of cooling models. */
-  hasCount: boolean;
+  /** Too narrow as well for the quota bar and for a button beside the state. */
+  isCompact: boolean;
   /** A phone is selecting several, so its rows have checkboxes and no controls. */
   isPicking: boolean;
 };
@@ -90,11 +90,22 @@ const Quiet = ({ children }: { children: string }) => (
 );
 
 /**
- * What is left of the tightest quota; a phone shows the number alone. A key group has none. Numbers
- * kept past a refused sign-in are greyed, and say how old they are.
+ * What is left of the tightest quota; a phone shows the number alone. A key group has none, and shows
+ * what it holds from where the bars start. Numbers kept past a refused sign-in are greyed, and say
+ * how old they are.
  */
 export function Left({ item, page, isNarrow }: CellProps & { isNarrow: boolean }) {
-  if (!item.row) return <VisuallyHidden>{t("accounts.table.noQuota")}</VisuallyHidden>;
+  if (!item.row) {
+    if (isNarrow) return <VisuallyHidden>{t("accounts.table.noQuota")}</VisuallyHidden>;
+    const { keys, group } = item.entry;
+    return (
+      <VStack hAlign="start">
+        <Quiet>
+          {t("accounts.table.holds", { keys: keys.length, models: group.models?.length ?? 0 })}
+        </Quiet>
+      </VStack>
+    );
+  }
   const { left, why, staleAt } = item.row.view;
   if (left === null) return <Quiet>{isNarrow ? t("accounts.table.none") : quotaWhy(why)}</Quiet>;
   const age = staleAt === null ? "" : t("accounts.table.asOf", { ago: ago(staleAt, page.now) });
@@ -222,6 +233,6 @@ export function RowMenu({ item, page, shape }: CellProps & { shape: Shape }) {
         showDetails={showDetails}
       />
     );
-  const button = shape.isNarrow ? "name" : shape.isTight ? "menu" : "row";
+  const button = shape.isNarrow ? "name" : "row";
   return <AccountMenu {...page.propsOf(item.row)} place={{ button, showDetails }} />;
 }

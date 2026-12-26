@@ -12,6 +12,7 @@ import { actionsColumn } from "../../components/actionsColumn.tsx";
 import { icons } from "../../components/icons.ts";
 import { LoadingTable } from "../../components/loadingRows.tsx";
 import { t } from "../../lib/i18n.ts";
+import { layout } from "../../themes/site/layout.ts";
 import { roles } from "../../themes/site/roles.ts";
 import { actionOf, type RuleRow } from "./rules.ts";
 import { actionWord, fieldNames, modelNames } from "./words.ts";
@@ -110,7 +111,7 @@ function columnsOf(isMobile: boolean, props: Props): TableColumn<RuleRow>[] {
     {
       key: "action",
       header: t("payload.col.action"),
-      width: proportional(1),
+      width: proportional(1, { minWidth: layout.columns.word }),
       renderCell: (row) => <Text>{actionWord(actionOf(row.kind))}</Text>,
     },
     {

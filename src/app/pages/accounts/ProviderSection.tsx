@@ -184,7 +184,7 @@ function Rows({
     >
       <Table<Item>
         data={drawn}
-        columns={columnsOf({ page, shape, listed, name })}
+        columns={columnsOf({ page, shape, listed, name, hasOnlyKeys: !listed.length })}
         plugins={hasBoxes ? { selection, boxed } : undefined}
         idKey="id"
         rowCount={items.length}

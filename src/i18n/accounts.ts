@@ -111,6 +111,8 @@ export default {
     "accounts.state.backAt": "Back {at, date, ::EEEjjmm}",
     "accounts.columns.type": "Type",
     "accounts.type.key": "API key",
+    "accounts.table.holds":
+      "{keys, plural, one {# key} other {# keys}}{models, plural, =0 {} one { · # model} other { · # models}}",
     "accounts.table.noQuota": "Not applicable",
     "accounts.actions.details": "Details",
     "accounts.state.readyCooling":

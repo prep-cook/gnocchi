@@ -8,6 +8,7 @@ import { icons } from "../../components/icons.ts";
 import { t } from "../../lib/i18n.ts";
 import { providerCell } from "./modelColumns.tsx";
 import type { RuleRow } from "./modelConfig.ts";
+import { layout } from "../../themes/site/layout.ts";
 
 type RuleItem = RuleRow & { group: string };
 
@@ -52,7 +53,7 @@ export function ruleColumns(
     {
       key: "channel",
       header: t("models.col.family"),
-      width: proportional(1),
+      width: proportional(1, { minWidth: layout.columns.word }),
       renderCell: providerCell,
     },
     {

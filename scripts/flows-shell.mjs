@@ -113,4 +113,32 @@ export const shellFlows = {
     await banner.waitFor({ state: "detached", timeout: 15_000 });
     await page.getByRole("button", { name: /^Actions for …/ }).first().waitFor();
   },
+
+  async "no table is wider than its place, also beside the details"({ open }) {
+    // The tables that scroll sideways, but for a chart's own, which only a screen reader meets.
+    const wide = (page) =>
+      page.evaluate(async () => {
+        await new Promise((done) => setTimeout(done, 150));
+        return [...document.querySelectorAll("[role=main] *")]
+          .filter((e) => e.querySelector("table") && /auto|scroll/.test(getComputedStyle(e).overflowX))
+          .filter((e) => e.scrollWidth > e.clientWidth && e.parentElement.clientWidth > 1)
+          .map((e) => `${e.scrollWidth} in ${e.clientWidth}`);
+      });
+    const sweep = async (page, what) => {
+      await page.locator("table").first().waitFor();
+      for (const width of [1440, 1280, 1100, 1024, 900, 768, 390, 320]) {
+        await page.setViewportSize({ width, height: 900 });
+        assert.deepEqual(await wide(page), [], `${what} at ${width} px`);
+      }
+    };
+    const hashes = ["accounts", "clients", "models", "activity", "activity?view=logs&tab=app"];
+    await Promise.all(hashes.map(async (hash) => sweep(await open(hash), hash)));
+    const page = await open("accounts");
+    await page.locator("a[data-row]").first().click();
+    await page.getByRole("button", { name: "Close details" }).waitFor();
+    await sweep(page, "accounts with details");
+    const live = await open("activity?view=logs");
+    await live.getByRole("button", { name: "Start" }).click();
+    await sweep(live, "live requests");
+  },
 };

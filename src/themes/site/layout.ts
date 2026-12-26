@@ -8,6 +8,8 @@ export const layout = {
   // The phone breakpoint at which the page padding drops to 16 px: Astryx `md` (AppShell's phone
   // bar starts below it).
   phone: "(max-width: 47.99rem)",
+  // From here the side nav, a list a phone's rows still fit in and the details stand side by side.
+  panelRoom: "(min-width: 64rem)",
   // A device worked by touch, which has no use for the names of keys.
   touch: "(pointer: coarse)",
   // The detail panel beside a list, as the table-filter template sizes it: wide enough for a
@@ -34,14 +36,18 @@ export const layout = {
   columns: {
     // The row menu's button plus the inset the last column takes from the page's padding.
     menu: 72,
-    // A provider's card: the type, the state's button, the switch and the row menu, the last with
-    // the cell's own inset.
+    // A provider's card: the least a name or a quota bar takes, the type, the state with its button
+    // beside it or under it, the switch and the row menu, the last with the cell's own inset.
+    cardFluid: 140,
     type: 128,
-    rowAction: 160,
+    state: 272,
+    stateStacked: 176,
     switch: 64,
     cardMenu: 60,
     // The percent, or the word that there is no quota, on a phone.
     percentNarrow: 60,
+    // The same with the insets of a computer's rows.
+    percentCompact: 88,
     // The checkbox column of a card, so a name starts where the card's title does.
     cardSelect: 48,
     // The type as its icon alone.
@@ -49,10 +55,12 @@ export const layout = {
     switchNarrow: 48,
     cardMenuNarrow: 44,
     count: 104,
+    // The least a column of one word takes beside wider ones.
+    word: 72,
     // "Requests" without the sort mark.
     countNarrow: 88,
     // A provider's mark and name, and a bar still long enough to compare.
-    source: 112,
+    source: 88,
     bar: 64,
     percent: 40,
     // The attention mark, a gap and 100.0%.
@@ -66,10 +74,14 @@ export const layout = {
     // A day and a time, in Chinese the longest.
     date: 192,
   },
-  // The width of the cards below which their tables drop the least needed columns.
-  cardTightBelow: 960,
-  // The width of the cards from which the state column holds "Ready · 2 cooling".
-  cardCountFrom: 1136,
+  // The widths of the cards below which their tables give way, each at least the sum of the columns before it:
+  // first the requests and the word of the type, then the quota bar and the place beside the state,
+  // then the table for a phone's rows. The first comes earlier, so that names stay readable.
+  cardTightBelow: 1060,
+  cardCompactBelow: 772,
+  cardNarrowBelow: 624,
+  // The width of the logs below which every tab draws a phone's rows.
+  logNarrowBelow: 720,
   // The tile a provider's mark sits on in its card's heading.
   providerTile: "var(--spacing-6)",
   // A card heading's inset and mark tile, so a phone row's name starts under the card's.

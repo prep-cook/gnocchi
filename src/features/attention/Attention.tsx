@@ -5,7 +5,6 @@
 // has a card of its own, as two lists share the page; a phone has no width to spare for one.
 import { useRef, type ReactNode } from "react";
 import * as stylex from "@stylexjs/stylex";
-import { useAppShellMobile } from "@astryxdesign/core/AppShell";
 import { Button } from "@astryxdesign/core/Button";
 import { Card } from "@astryxdesign/core/Card";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
@@ -22,6 +21,7 @@ import { Bone, LineSkeleton } from "../../components/LineSkeleton.tsx";
 import { providerIcon } from "../../components/ProviderIcon.tsx";
 import { ReadError } from "../../components/ReadError.tsx";
 import { Titled } from "../../components/Titled.tsx";
+import { useHasPanelRoom } from "../../components/useHasPanelRoom.ts";
 import { t } from "../../lib/i18n.ts";
 import { layout } from "../../themes/site/layout.ts";
 import { roles } from "../../themes/site/roles.ts";
@@ -205,7 +205,7 @@ function Body({ attention, openId, onOpen }: { attention: Attention } & RowsProp
 export default function Attention() {
   const attention = useAttention();
   const [params, setParams] = useHashParams();
-  const { isMobile } = useAppShellMobile();
+  const hasPanelRoom = useHasPanelRoom();
   const list = useRef<HTMLElement>(null);
   // A row that is dealt with leaves the list with the button that had the focus.
   const fix = useAccountFix(() =>
@@ -216,19 +216,24 @@ export default function Attention() {
   );
   const items: Item[] = [...attention.accounts, ...attention.groups];
   const chosen = items.find((item) => item.id === params.item);
-  const open = chosen ?? (isMobile ? undefined : items[0]);
+  const open = chosen ?? (hasPanelRoom ? items[0] : undefined);
   const close = () => setParams({ item: undefined }, "push");
   const details = attention.isPending
-    ? !isMobile && <DetailsShape />
+    ? hasPanelRoom && <DetailsShape />
     : open && (
         // Its own instance for each row, so a second press never reaches the row that follows.
-        <ItemDetails key={open.id} item={open} fix={fix} onClose={isMobile ? close : undefined} />
+        <ItemDetails
+          key={open.id}
+          item={open}
+          fix={fix}
+          onClose={hasPanelRoom ? undefined : close}
+        />
       );
   // Without `onClose` the panel stays and brings no padding of its own; a sheet does both.
   const panel = details && {
     label: t("attention.panel.label"),
-    content: isMobile ? details : <VStack padding={roles.page.padding}>{details}</VStack>,
-    onClose: isMobile ? close : undefined,
+    content: hasPanelRoom ? <VStack padding={roles.page.padding}>{details}</VStack> : details,
+    onClose: hasPanelRoom ? undefined : close,
   };
   return (
     <PageFrame title={t("attention.page.title")} panel={panel || undefined}>

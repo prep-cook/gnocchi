@@ -128,8 +128,8 @@ function fileActions(
 type MenuPlace =
   | "details"
   | {
-      /** Where the state's button stands: in the row, the sign-in under the name, or nowhere. */
-      button: "row" | "name" | "menu";
+      /** Where the state's button stands: in the row, or only the sign-in, under the name. */
+      button: "row" | "name";
       showDetails: () => void;
     };
 
@@ -138,7 +138,6 @@ function rowActions(
   props: AccountProps,
   place: Exclude<MenuPlace, "details">,
   isAvailable: ReturnType<typeof useAvailable>,
-  signIn: MenuAction,
 ): MenuAction[] {
   const button = rowButtonOf(props.row);
   // Cooling models leave the account ready, with no button in its row.
@@ -146,7 +145,6 @@ function rowActions(
     (button === "cooldown" && place.button !== "row") || !!props.row.view.state.modelsCooling;
   return [
     { label: t("accounts.actions.details"), icon: icons.info, onClick: place.showDetails },
-    ...(button === "signIn" && place.button === "menu" ? [signIn] : []),
     ...(props.quota.hasSource(props.row.account) ? [quotaCheck(props)] : []),
     ...fileActions(props, isAvailable).filter((m) => m.busy !== "cooldown" || hasReset),
   ];
@@ -176,7 +174,7 @@ export function AccountMenu({ place, ...props }: AccountProps & { place: MenuPla
           ...fileActions(props, isAvailable),
           ...(stepOf(row.view) === "act" && canConnect(row.provider) ? [signIn] : []),
         ]
-      : rowActions(props, place, isAvailable, signIn);
+      : rowActions(props, place, isAvailable);
   const running = [...actions, remove].find((m) => m.busy && writes.isBusy(m.busy, only));
   const item = ({ label, icon, isDisabled, onClick }: MenuAction): DropdownMenuItemData => ({
     label,
