@@ -193,7 +193,7 @@ test("a provider exchanged since it was shown refuses the write, before or durin
           : Response.json({ kind: "provider", id: "p1", ord: 0, rev, spec: {} });
   const shown = (await readConfig())["@revision"];
   const path = "api-keys/claude";
-  const change = { path, before: groups, next: [], provider: { id: "p1", shown } };
+  const change = { path, before: groups, next: [], providers: [{ id: "p1", shown }] };
   await replaceConfigValues([change]);
   assert.deepEqual(server.sent.at(-1)!.body, {
     ops: [

@@ -127,7 +127,7 @@ function ListedCards({ page, forCards, shape }: ViewProps) {
       drawn={drawn}
       painted={painted[i]}
       // A card without a selected row does not follow the selection.
-      selected={items.some(({ row }) => row && selected.has(row.key)) ? selected : NONE}
+      selected={items.some(({ id }) => selected.has(id)) ? selected : NONE}
       page={forCards}
       shape={shape}
       isOpen={!page.folded.has(card.id)}
@@ -198,10 +198,13 @@ export default function AccountsPage() {
         <SelectionBar
           isNarrow={shape.isNarrow}
           rows={selection.asPicked}
+          entries={groups.entries}
+          pickedKeys={selection.pickedKeys}
           shown={page.shown}
           selected={selection.selected}
           setSelected={selection.setSelected}
           writes={page.writes}
+          isBlocked={groups.isBusy}
           onDeleted={page.onDeleted}
           onClear={picking.stop}
         />

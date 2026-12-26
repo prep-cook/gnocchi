@@ -17,8 +17,8 @@ export type ConfigChange = {
   before: unknown;
   next: unknown;
   unset?: unknown;
-  /** The provider this writes over, and the revision that was shown: see `providerCheck`. */
-  provider?: { id: string; shown: number | undefined };
+  /** The providers this writes over, and the revision that was shown: see `providerCheck`. */
+  providers?: { id: string; shown: number | undefined }[];
 };
 export type ConfigOperation =
   | { op: "check"; kind: "provider"; id: string; revisions: number[] }
@@ -66,28 +66,40 @@ export class ConfigChangedError extends Error {
   }
 }
 
+/** The resource revision of a provider not written since `shown`; null when it was, or is gone. */
+export async function providerRevision(id: string, shown = Infinity) {
+  const resource = await readResource("provider", id).catch((error: unknown) => {
+    if (error instanceof ApiError && error.status === 404) return null;
+    throw error;
+  });
+  return resource && resource.rev <= shown ? resource.rev : null;
+}
+
 /**
  * The condition that a provider is still the one shown. `expect` cannot say it: the server compares
  * keys and headers as `$secret` and drops `auth_index`, so an exchanged key looks the same. Its
- * resource revision moves with every change.
+ * resource revision moves with every change. `rev` is that revision where the caller has read it.
  */
 async function providerCheck(
-  { id, shown = Infinity }: NonNullable<ConfigChange["provider"]>,
+  { id, shown }: NonNullable<ConfigChange["providers"]>[number],
   path: string,
+  rev?: number,
 ): Promise<ConfigOperation> {
-  const { rev } = await readResource("provider", id).catch((error: unknown) => {
-    throw error instanceof ApiError && error.status === 404 ? new ConfigChangedError(path) : error;
-  });
-  if (rev > shown) throw new ConfigChangedError(path);
-  return { op: "check", kind: "provider", id, revisions: [rev] };
+  const now = rev ?? (await providerRevision(id, shown));
+  if (now === null) throw new ConfigChangedError(path);
+  return { op: "check", kind: "provider", id, revisions: [now] };
 }
 
 /**
  * Apply every change atomically against its shown baseline. `absent` as `next` removes a key;
  * as `before` it expects the absent default (`unset`, or null). The server also treats absent
- * values as equal to null, [] and {}. Keep stable `@id` fields in list values.
+ * values as equal to null, [] and {}. Keep stable `@id` fields in list values. `read` holds, by id,
+ * the revisions of providers that the caller has just read and found unchanged.
  */
-export async function replaceConfigValues(changes: readonly ConfigChange[]): Promise<ConfigWrite> {
+export async function replaceConfigValues(
+  changes: readonly ConfigChange[],
+  read?: ReadonlyMap<string, number>,
+): Promise<ConfigWrite> {
   const ops = changes.map(({ path, before, next, unset = null }): ConfigOperation => {
     const expect =
       before === absent || before === undefined ? (unset === absent ? null : unset) : before;
@@ -97,7 +109,9 @@ export async function replaceConfigValues(changes: readonly ConfigChange[]): Pro
       : { op: "set", path: field, value: next, expect };
   });
   const checks = await Promise.all(
-    changes.flatMap(({ provider, path }) => (provider ? [providerCheck(provider, path)] : [])),
+    changes.flatMap(({ providers = [], path }) =>
+      providers.map((p) => providerCheck(p, path, read?.get(p.id))),
+    ),
   );
   return applyOperations([...checks, ...ops], changes.map(({ path }) => path).join(", "));
 }
@@ -151,7 +165,7 @@ async function applyOperations(ops: unknown[], path: string): Promise<ConfigWrit
  * so each one keeps the value stored now.
  */
 export const restoreRevision = (rev: number, ifMatch: number, dryRun = false) =>
-  request<unknown>(routes.restoreRevision, {
+  request<ConfigReceipt>(routes.restoreRevision, {
     params: { rev: String(rev) },
     query: { dry_run: dryRun || undefined },
     ifMatch,

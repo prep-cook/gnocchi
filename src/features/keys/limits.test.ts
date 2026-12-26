@@ -1,0 +1,124 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  dayOf,
+  draftOf,
+  expiryWords,
+  isBehind,
+  percentUsed,
+  refusedField,
+  resetWords,
+  specOf,
+  stateOf,
+  switched,
+  usedWords,
+  type LimitDraft,
+} from "./limits.ts";
+
+/** Noon of a day, here: the tests hold in every time zone. */
+const at = (day: number, hour = 12) => new Date(2027, 0, day, hour).getTime();
+const now = at(10);
+const iso = (time: number) => new Date(time).toISOString();
+const none: LimitDraft = { tokens: null, reset: "never", span: "never", date: "" };
+
+test("each of the server's states has its look, and an unread or unknown one none", () => {
+  const looks = ["ready", "limit_reached", "expired", "disabled"].map((s) => stateOf(s)?.look);
+  assert.deepEqual(looks, ["ready", "attention", "waiting", "off"]);
+  assert.equal(stateOf("limit_reached")?.word(), "Limit reached");
+  assert.equal(stateOf(undefined), null);
+  assert.equal(stateOf("toString"), null);
+});
+
+test("used of limit is a whole percent up to 100, and unread use is not zero", () => {
+  assert.equal(percentUsed(0, 8), 0);
+  assert.equal(percentUsed(7, 8), 87);
+  assert.equal(percentUsed(12, 8), 100);
+  // 29 / 100 * 100 is a little under 29.
+  assert.equal(percentUsed(29, 100), 29);
+  assert.equal(percentUsed(0, 0), 100);
+  assert.equal(usedWords(1_200_000, 5_000_000), "1.2M of 5M tokens");
+  assert.equal(usedWords(null, 500), "— of 500 tokens");
+});
+
+test("an expiry reads as days left, today, or the day once it has passed", () => {
+  assert.equal(expiryWords(undefined, now), "Never");
+  assert.equal(expiryWords(iso(at(10, 23)), now), "Today");
+  assert.equal(expiryWords(iso(at(11, 1)), now), "in 1 day");
+  assert.equal(expiryWords(iso(at(22)), now), "in 12 days");
+  assert.equal(expiryWords(iso(at(7)), now), "Jan 7, 2027");
+});
+
+test("a reset is said as its date, and a count that never starts anew says nothing", () => {
+  assert.equal(resetWords(iso(at(16))), "Starts anew on Jan 16, 2027");
+  assert.equal(resetWords(null), undefined);
+  assert.equal(resetWords(undefined), undefined);
+});
+
+test("an empty form adds nothing to the key, and a filled one a limit and an expiry", () => {
+  assert.deepEqual(specOf({ key: "k" }, none, now), { key: "k" });
+  const filled: LimitDraft = { tokens: 500, reset: "month", span: "7", date: "" };
+  const spec = specOf({ key: "k" }, filled, now);
+  assert.deepEqual(spec.limit, { tokens: 500, reset: "month" });
+  assert.equal(dayOf(spec["expires-at"] ?? ""), "2027-01-17");
+  assert.equal(new Date(spec["expires-at"] ?? "").getHours(), 23);
+  assert.match(spec["expires-at"] ?? "", /:59Z$/);
+});
+
+test("a write keeps what the form does not hold, and an untouched form changes nothing", () => {
+  const stored = {
+    key: "$secret",
+    disabled: true,
+    "expires-at": iso(at(20, 8)),
+    limit: { tokens: 9, window: "x" },
+    note: "kept",
+  };
+  assert.deepEqual(specOf(stored, draftOf(stored), now), stored);
+  const moved = specOf(stored, { ...draftOf(stored), tokens: 10, date: "2027-01-25" }, now);
+  assert.deepEqual(moved.limit, { tokens: 10, window: "x" });
+  assert.equal(dayOf(moved["expires-at"] ?? ""), "2027-01-25");
+  assert.deepEqual(specOf(stored, none, now), { key: "$secret", disabled: true, note: "kept" });
+});
+
+test("a period set back to never is written over the stored one", () => {
+  const stored = { key: "k", limit: { tokens: 9, reset: "day" as const } };
+  const next = specOf(stored, { ...draftOf(stored), reset: "never" }, now);
+  assert.deepEqual(next.limit, { tokens: 9, reset: "never" });
+});
+
+test("the switch writes disabled and takes it away again", () => {
+  const spec = { key: "k", limit: { tokens: 1 } };
+  assert.deepEqual(switched(spec, false), { ...spec, disabled: true });
+  assert.deepEqual(switched({ ...spec, disabled: true }, true), spec);
+});
+
+test("a refusal goes to the field it concerns, or to none", () => {
+  assert.equal(refusedField("invalid_config", "/limit/tokens"), "tokens");
+  assert.equal(refusedField("invalid_config", "/expires-at"), "expiry");
+  assert.equal(refusedField("duplicate_key", "/key"), "key");
+  assert.equal(refusedField("invalid_value", undefined), "key");
+  assert.equal(refusedField("invalid_config", undefined), null);
+});
+
+test("a report that the page's config cannot explain shows that the config is behind", () => {
+  const key = (spec: object) => [
+    { id: "a", ord: 0, rev: 1, masked_key: "…9f2a", spec: { key: "$secret", ...spec } },
+  ];
+  const says = (state: string, limit: number | null = 100) => [{ id: "a", state, limit }];
+  const limited = { limit: { tokens: 100 } };
+  const past = { ...limited, "expires-at": iso(at(9)) };
+  const off = { ...past, disabled: true };
+  assert.equal(isBehind(key(limited), says("ready"), now), false);
+  assert.equal(isBehind(key(limited), says("limit_reached"), now), false);
+  assert.equal(isBehind(key(past), says("expired"), now), false);
+  // Off and expired at once: either word is explained.
+  assert.equal(isBehind(key(off), says("disabled"), now), false);
+  assert.equal(isBehind(key(off), says("expired"), now), false);
+  assert.equal(isBehind(key({}), says("ready", null), now), false);
+  assert.equal(isBehind(key(limited), says("limit_reached", 50), now), true);
+  assert.equal(isBehind(key(limited), says("ready", null), now), true);
+  assert.equal(isBehind(key(limited), says("disabled"), now), true);
+  assert.equal(isBehind(key(limited), says("expired"), now), true);
+  assert.equal(isBehind(key({ ...limited, disabled: true }), says("ready"), now), true);
+  assert.equal(isBehind(key(past), says("ready"), now), true);
+  assert.equal(isBehind([], says("ready"), now), false);
+});

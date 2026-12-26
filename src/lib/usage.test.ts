@@ -9,7 +9,7 @@ test("usage events keep display fields only", () => {
     ttft_ms: 40,
     failed: true,
     fail: { status_code: 529, body: "upstream said secret things" },
-    api_key: "sk-client-secret",
+    api_key: "key-1",
     client_ip: "203.0.113.9",
     user_agent: "tool/1.0",
     model: "claude-sonnet-4-5",
@@ -20,6 +20,7 @@ test("usage events keep display fields only", () => {
   assert.deepEqual(Object.keys(e).sort(), [
     "at",
     "auth",
+    "clientKey",
     "error",
     "failed",
     "id",
@@ -33,9 +34,10 @@ test("usage events keep display fields only", () => {
   ]);
   const { error, ...rest } = e;
   assert.deepEqual(error, { text: "upstream said secret things", isCut: false });
-  for (const hidden of ["sk-client", "203.0.113.9", "tool/1.0", "secret"])
+  for (const hidden of ["203.0.113.9", "tool/1.0", "secret"])
     assert.equal(JSON.stringify(rest).includes(hidden), false);
   assert.deepEqual([e.model, e.status, e.at], ["daily", 529, Date.parse(raw.timestamp)]);
+  assert.equal(e.clientKey, "key-1");
 });
 
 test("a failure's text is cut at 200 kB and only a failed request has one", () => {

@@ -1,6 +1,6 @@
 // The flows of flows-check.mjs on a phone: the drawer, details as a sheet and one wizard.
 import assert from "node:assert/strict";
-import { accountRows, card, email, rowsOf } from "./flows-accounts.mjs";
+import { accountRows, card, email, keyRow, rowsOf } from "./flows-accounts.mjs";
 import { dialog, shows, until, writes } from "./flows-kit.mjs";
 import { pageTitle } from "./page-title.mjs";
 
@@ -63,15 +63,20 @@ export const phoneFlows = {
       await rowsOf(card(page, name)).getByRole("checkbox", { name: who }).check();
       picked.push({ name: who, row: rowsOf(card(page, name)).filter({ hasText: who }) });
     }
-    await shows(page, "2 selected");
+    const team = keyRow(card(page, "Claude"), "team");
+    await team.getByRole("checkbox", { name: "team" }).check();
+    picked.push({ name: "team", row: team });
+    await shows(page, "2 accounts and 1 API key selected");
     assert.equal(await page.locator("[role=main]").getByRole("switch").count(), 0);
-    const bar = page.getByRole("toolbar", { name: "Actions on the selected accounts" });
+    const bar = page.getByRole("toolbar", { name: "Actions on the selection" });
     const box = await bar.boundingBox();
     assert.ok(box.x >= 16 && box.x + box.width <= 374, `the bar spans ${box.x} to ${box.width}`);
     const sent = writes(page);
     await bar.getByRole("button", { name: "Disable" }).click();
     for (const { row } of picked) await row.filter({ hasText: "Disabled" }).waitFor();
-    assert.equal(sent.length, 1, sent.map((w) => w.line).join(", "));
+    // One batch for the accounts and one config write for the key group.
+    const lines = sent.map((w) => w.line).filter((l) => !l.includes("/restore"));
+    assert.equal(lines.length, 2, lines.join(", "));
     await page.getByRole("button", { name: "Done", exact: true }).click();
     await until(async () => (await boxes.count()) === 0, "no checkbox after Done");
     await page.getByRole("button", { name: "Add account" }).waitFor();
@@ -113,7 +118,8 @@ export const phoneFlows = {
 
   async "phone: the tool wizard runs to its end inside the screen"({ open }) {
     const page = await open("clients", phone);
-    await page.getByRole("button", { name: "Set up a tool" }).first().click();
+    await page.getByRole("button", { name: /^Actions for/ }).first().click();
+    await page.getByRole("menuitem", { name: "Set up a tool" }).click();
     for (const step of ["Continue", "Continue", "Done"]) {
       const button = dialog(page).getByRole("button", { name: step });
       await button.waitFor();

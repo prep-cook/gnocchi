@@ -109,3 +109,35 @@ test("--no-key-usage leaves the key groups that could serve unknown", async () =
     await once(child, "exit");
   }
 });
+
+test("the mock has a client key in every state, by default too", async () => {
+  const { child, base } = await startMock();
+  try {
+    const { client_keys } = await (await reader(base)("usage/client-keys")).json();
+    assert.deepEqual(
+      new Set(client_keys.map((key) => key.state)),
+      new Set(["ready", "limit_reached", "expired", "disabled"]),
+    );
+    assert.ok(client_keys.some((key) => key.resets_at));
+  } finally {
+    child.kill();
+    await once(child, "exit");
+  }
+});
+
+test("the model list refuses a client key that is off or expired", async () => {
+  const { child, base } = await startMock();
+  try {
+    const answer = async (end) => {
+      const headers = { Authorization: `Bearer sk-mock-client-key-${end}` };
+      const response = await fetch(`${base}/v1/models`, { headers });
+      return [response.status, (await response.json()).error?.message];
+    };
+    assert.deepEqual(await answer("abcd"), [200, undefined]);
+    assert.deepEqual(await answer("def0"), [401, "API key has expired"]);
+    assert.deepEqual(await answer("ef01"), [401, "API key is disabled"]);
+  } finally {
+    child.kill();
+    await once(child, "exit");
+  }
+});

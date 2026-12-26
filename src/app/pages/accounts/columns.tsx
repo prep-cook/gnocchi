@@ -1,6 +1,6 @@
 // The columns of a card's table. Three lines run down every card: the provider's mark and the
 // checkboxes, its name and the rows' names, its chevron and the rows' last buttons.
-import type { Dispatch, ReactNode, SetStateAction } from "react";
+import { useSyncExternalStore, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import * as stylex from "@stylexjs/stylex";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { Icon } from "@astryxdesign/core/Icon";
@@ -10,12 +10,12 @@ import { Text } from "@astryxdesign/core/Text";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { icons } from "../../../components/icons.ts";
-import { headerState, rowButtonOf, tick } from "../../../features/accounts";
-import type { Row } from "../../../lib/accountRows.ts";
+import { headerState, tick } from "../../../features/accounts";
 import { planName } from "../../../lib/credentials.ts";
 import { t } from "../../../lib/i18n.ts";
 import { layout } from "../../../themes/site/layout.ts";
 import {
+  buttonOf,
   Left,
   Name,
   OnOff,
@@ -28,6 +28,7 @@ import {
   type CellProps,
   type Shape,
 } from "./cells.tsx";
+import type { Ticks } from "./ticks.ts";
 import type { DrawnItem } from "./useAccountsPage.ts";
 import type { CardsPage } from "./useCardsPage.ts";
 
@@ -55,18 +56,18 @@ export type ColumnsProps = {
   shape: Shape;
   /** Every row is a key group. */
   hasOnlyKeys?: boolean;
-  /** The table's selection adds a column of checkboxes. */
-  hasBoxes?: boolean;
   /** The checkboxes in the first column while a phone selects several. */
   boxes?: Boxes;
 };
 
 type Boxes = {
-  /** The accounts the card lists, drawn or not: what its header checkbox speaks for. */
-  listed: Row[];
+  /**
+   * The selection, and the rows the card lists. A store, so that a tick draws the boxes it changed
+   * and no row: the columns stay as they are.
+   */
+  ticks: Ticks;
   /** The provider's name, for the header checkbox. */
   name: string;
-  selected: ReadonlySet<string>;
   setSelected: Dispatch<SetStateAction<Set<string>>>;
 };
 
@@ -86,13 +87,19 @@ const typeIcon = (item: DrawnItem) => (
 const typeWord = (item: DrawnItem) =>
   item.row ? planName(item.row.account) || t("accounts.columns.account") : t("accounts.type.key");
 
-function box({ selected, setSelected }: Boxes, rows: Row[], label: string) {
+/** The checkbox of the row `id`, or without one the header's, which speaks for every listed row. */
+function Box({ boxes, id, label }: { boxes: Boxes; id?: string; label: string }) {
+  const { ticks, setSelected } = boxes;
+  const idsNow = () => (id === undefined ? ticks.get().listed : [id]);
+  const value = useSyncExternalStore(ticks.subscribe, () =>
+    headerState(idsNow(), ticks.get().selected),
+  );
   return (
     <CheckboxInput
       label={label}
       isLabelHidden
-      value={headerState(rows, selected)}
-      onChange={(on) => setSelected((now) => tick(now, rows, on))}
+      value={value}
+      onChange={(on) => setSelected((now) => tick(now, idsNow(), on))}
     />
   );
 }
@@ -111,8 +118,12 @@ function NameCell({ item, props }: { item: DrawnItem; props: ColumnsProps }) {
     >
       {shape.isNarrow &&
         lead(
-          boxes && item.row ? box(boxes, [item.row], item.row.name) : typeIcon(item),
-          !!boxes && !!item.row,
+          boxes ? (
+            <Box boxes={boxes} id={item.id} label={item.row ? item.row.name : item.entry.name} />
+          ) : (
+            typeIcon(item)
+          ),
+          !!boxes,
         )}
       <StackItem size="fill">
         <VStack gap={1} hAlign="start">
@@ -120,9 +131,9 @@ function NameCell({ item, props }: { item: DrawnItem; props: ColumnsProps }) {
           {(shape.isNarrow || shape.isCompact) && (
             <HStack gap={2} vAlign="center" width="100%">
               <State item={item} cooling={shape.isNarrow ? "whole" : "short"} />
-              {item.row && (!shape.isNarrow || rowButtonOf(item.row) === "signIn") && (
+              {buttonOf(item) && (!shape.isNarrow || buttonOf(item) === "signIn") && (
                 <HStack xstyle={styles.fixed}>
-                  <RowLink row={item.row} page={page} />
+                  <RowLink item={item} page={page} />
                 </HStack>
               )}
             </HStack>
@@ -166,7 +177,9 @@ function narrowColumns(props: ColumnsProps): TableColumn<DrawnItem>[] {
       header: (
         <HStack vAlign="center">
           {lead(
-            boxes && box(boxes, boxes.listed, t("accounts.list.selectAll", { name: boxes.name })),
+            boxes && (
+              <Box boxes={boxes} label={t("accounts.list.selectAll", { name: boxes.name })} />
+            ),
             true,
           )}
           {t("accounts.columns.account")}
@@ -224,7 +237,7 @@ function requestsHeader({ minutes }: CardsPage) {
 
 /** The state, and at the end of its column the button for what it asks. */
 function StateWithButton({ item, page }: CellProps) {
-  const button = item.row && rowButtonOf(item.row) && <RowButton row={item.row} page={page} />;
+  const button = buttonOf(item) && <RowButton item={item} page={page} />;
   const state = <State item={item} cooling="short" />;
   if (!button) return state;
   return (
@@ -286,20 +299,10 @@ function wideColumns(props: ColumnsProps): TableColumn<DrawnItem>[] {
   ];
 }
 
-/** The checkbox column's place in a card that has no checkbox, so its names start where others do. */
-const noBoxes: TableColumn<DrawnItem> = {
-  key: "selection",
-  header: "",
-  width: pixel(layout.columns.cardSelect),
-  renderCell: () => null,
-};
-
 /**
- * The columns of a card; where it has checkboxes, the table's selection adds their column. New
- * columns draw every row again.
+ * The columns of a card; on a wide card the table's selection adds the checkboxes' one. New columns
+ * draw every row again.
  */
 export function columnsOf(props: ColumnsProps): TableColumn<DrawnItem>[] {
-  if (props.shape.isNarrow) return narrowColumns(props);
-  const columns = wideColumns(props);
-  return props.hasBoxes ? columns : [noBoxes, ...columns];
+  return props.shape.isNarrow ? narrowColumns(props) : wideColumns(props);
 }

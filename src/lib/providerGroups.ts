@@ -2,7 +2,7 @@
 // the overview counts and an excluded model reaches.
 import type { Config } from "./api/config.ts";
 import type { ApiKeyUsage } from "./api/observability.ts";
-import type { Buckets } from "./credentials.ts";
+import { coolingModels, type Buckets, type CoolingModel } from "./credentials.ts";
 
 /** The provider families the server's `api-keys` stores key groups under. */
 export const families = [
@@ -75,25 +75,68 @@ export const familyOfUsage = (provider: string): Family =>
 type KeyTraffic = Buckets & { times: string[] };
 
 /**
- * The usage report is keyed by provider (by lower-cased group name for OpenAI-compatible groups),
- * then by auth_index. Null when the server reported nothing for this key.
+ * A key's line in the usage report, which is keyed by provider (by lower-cased group name for
+ * OpenAI-compatible groups), then by auth_index.
  */
+function keyReport(usage: ApiKeyUsage | undefined, family: Family, group: Group, key: Key) {
+  const provider =
+    family === "openai-compatibility"
+      ? String(group.name ?? "").toLowerCase()
+      : (usageNames[family] ?? family);
+  const authIndex = key.auth_index ?? "";
+  return { provider, authIndex, hit: authIndex ? usage?.[provider]?.[authIndex] : undefined };
+}
+
+/** Null when the server reported nothing for this key. */
 export function keyTraffic(
   usage: ApiKeyUsage | undefined,
   family: Family,
   group: Group,
   key: Key,
 ): KeyTraffic | null {
-  const provider =
-    family === "openai-compatibility"
-      ? String(group.name ?? "").toLowerCase()
-      : (usageNames[family] ?? family);
-  const hit = key.auth_index ? usage?.[provider]?.[key.auth_index] : undefined;
+  const { hit } = keyReport(usage, family, group, key);
   if (!hit || !Array.isArray(hit.recent_requests)) return null;
   return {
     total: hit.recent_requests.map((b) => (b.success || 0) + (b.failed || 0)),
     failed: hit.recent_requests.map((b) => b.failed || 0),
     times: hit.recent_requests.map((b) => b.time),
+  };
+}
+
+/** What holds a key back: the whole of it, or some of its models. */
+export type KeyWait = {
+  /** The key as the usage report names it, which a reset is asked by. */
+  provider: string;
+  authIndex: string;
+  /** When the key as a whole is back; undefined while it serves and only models of it cool. */
+  until?: number;
+  models: CoolingModel[];
+};
+
+/** Undefined for a key that nothing holds back at `now`. */
+function keyWait(
+  usage: ApiKeyUsage | undefined,
+  family: Family,
+  group: Group,
+  key: Key,
+  now: number,
+): KeyWait | undefined {
+  const { provider, authIndex, hit } = keyReport(usage, family, group, key);
+  if (!hit) return undefined;
+  const { cooldowns } = hit;
+  // As an account's: a wait that is over by the page's clock is none, though the last report still
+  // lists it. recover_at is the upstream's own reset.
+  const whole = cooldowns
+    .filter((c) => c.scope !== "model")
+    .map((c) => Math.max(Date.parse(c.retry_at), Date.parse(c.recover_at || c.retry_at)))
+    .filter((back) => back > now);
+  const models = coolingModels({ cooldowns }, now);
+  if (!whole.length && !models.length) return undefined;
+  return {
+    provider,
+    authIndex,
+    until: whole.length ? Math.min(...whole) : undefined,
+    models,
   };
 }
 
@@ -103,7 +146,7 @@ export type Entry = {
   index: number;
   group: Group;
   name: string;
-  keys: { key: Key; traffic: KeyTraffic | null }[];
+  keys: { key: Key; traffic: KeyTraffic | null; wait?: KeyWait }[];
   /** Every key's traffic added up; null when no key has any reported. */
   traffic: KeyTraffic | null;
   /** Whether a usage report has been read: without one nothing says what the keys do. */
@@ -131,6 +174,7 @@ export function entriesOf(
   config: Config,
   usage: ApiKeyUsage | undefined,
   unnamed: (n: number) => string,
+  now = Date.now(),
 ): [Family, Entry[]][] {
   return families.flatMap((family): [Family, Entry[]][] => {
     const groups = groupsOf(storedGroups(config, family));
@@ -140,6 +184,7 @@ export function entriesOf(
       const keys = (group.keys ?? []).map((key) => ({
         key,
         traffic: keyTraffic(usage, family, group, key),
+        wait: keyWait(usage, family, group, key, now),
       }));
       return {
         family,
@@ -174,19 +219,24 @@ export const shows = [
   "someFailing",
   "errors",
   "failing",
+  "cooling",
   "noModels",
   "noKeys",
   "disabled",
 ] as const;
 export type Show = (typeof shows)[number];
 
-/** How many of the group's keys failed in the window: half or more of their requests failed. */
-const failingKeys = (entry: Pick<Entry, "keys">) =>
-  entry.keys.filter((k) => isFailing(k.traffic)).length;
+/** Whether the whole key waits, not only some of its models. */
+const isHeld = ({ wait }: Entry["keys"][number]) => wait?.until !== undefined;
+
+/** What holds back each key of the group that waits, as a whole or by some of its models. */
+export const waitsOf = (entry: Pick<Entry, "keys">): KeyWait[] =>
+  entry.keys.flatMap(({ wait }) => (wait ? [wait] : []));
 
 /**
- * Switched off, holding no key or no model, unknown while no usage report has been read, every key
- * failing, some failing, every key with a failed request but none failing, or serving. Only an
+ * Switched off, holding no key or no model, unknown while no usage report has been read. Where
+ * no key serves now: cooling down if one waits, else failing. Else some failing, every one with a
+ * failed request but none failing, or serving. Only an
  * OpenAI-compatible group needs a model list: the other families serve their provider's catalog
  * without one.
  */
@@ -196,16 +246,18 @@ export function showOf(entry: Pick<Entry, "family" | "group" | "keys" | "isRepor
   if (entry.family === "openai-compatibility" && !entry.group.models?.some((m) => m.name))
     return "noModels";
   if (!entry.isReported) return "unknown";
-  const failing = failingKeys(entry);
-  if (failing === entry.keys.length) return "failing";
+  const free = entry.keys.filter((k) => !isHeld(k));
+  const failing = free.filter((k) => isFailing(k.traffic)).length;
+  // None serves now; the first of those that wait is the next that will.
+  if (failing === free.length) return free.length === entry.keys.length ? "failing" : "cooling";
   if (failing) return "someFailing";
-  return allReportErrors(entry.keys) ? "errors" : "ready";
+  return allReportErrors(free) ? "errors" : "ready";
 }
 
 /**
  * How many provider keys there are, how many can serve, and how many are failing. A switched-off
- * group or key, and a group without a model, is neither. `ready` is null when it is unknown for a
- * key that is set up to serve.
+ * group or key, a key that cools down and a group without a model are neither. `ready` is null when
+ * it is unknown for a key that is set up to serve.
  */
 export function countKeys(entries: Entry[]) {
   const counts = { total: 0, ready: 0 as number | null, failing: 0 };
@@ -213,9 +265,10 @@ export function countKeys(entries: Entry[]) {
     const show = showOf(entry);
     counts.total += entry.keys.length;
     if (show === "disabled" || show === "noModels") continue;
-    for (const { key, traffic } of entry.keys) {
+    for (const item of entry.keys) {
+      const { key, traffic } = item;
       const own = key["excluded-models"];
-      if (Array.isArray(own) && own.includes("*")) continue;
+      if ((Array.isArray(own) && own.includes("*")) || isHeld(item)) continue;
       if (show === "unknown") counts.ready = null;
       else if (isFailing(traffic)) counts.failing++;
       else if (counts.ready !== null) counts.ready++;

@@ -69,6 +69,8 @@ export default {
     "logs.request.copyId": "复制 ID",
     "logs.request.copyFailed": "无法复制 ID。",
     "logs.request.account": "账号",
+    "logs.request.client": "客户端密钥",
+    "logs.request.deletedKey": "已删除的密钥",
     "logs.request.tokens": "Token",
     "logs.request.state": "{result}，{time}",
     "logs.request.firstToken": "{latency}，{first}后开始回复",

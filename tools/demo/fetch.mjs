@@ -5,7 +5,7 @@ import { handler } from "./node.mjs";
 
 // The API sits next to the page, as `base` in src/lib/api/client.ts has it.
 const folder = new URL(".", globalThis.location.href);
-const SERVED = /^(admin\/v0\/|v1\/|healthz$)/;
+const SERVED = /^(admin$|admin\/v0\/|v1\/|healthz$)/;
 const NO_BODY = [204, 304];
 const realFetch = globalThis.fetch;
 
@@ -14,7 +14,9 @@ let cookie = "";
 
 /** The mock's answer to one request. Its handler answers before it returns. */
 function serve(method, url, given, body = new Uint8Array()) {
-  const headers = cookie ? { ...given, cookie } : given;
+  // What a browser and a proxy in front of the server would add.
+  const address = { host: folder.host, "x-forwarded-proto": folder.protocol.slice(0, -1) };
+  const headers = { ...given, ...address, ...(cookie && { cookie }) };
   const headersDistinct = Object.fromEntries(
     Object.entries(headers).map(([name, value]) => [name, [value]]),
   );

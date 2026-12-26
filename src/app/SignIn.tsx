@@ -4,18 +4,23 @@ import { Button } from "@astryxdesign/core/Button";
 import { Card } from "@astryxdesign/core/Card";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
+import { Divider } from "@astryxdesign/core/Divider";
+import { Icon } from "@astryxdesign/core/Icon";
 import { HStack, StackItem, VStack } from "@astryxdesign/core/Layout";
 import { Heading, Text } from "@astryxdesign/core/Text";
+import { icons } from "../components/icons.ts";
 import { KeyField } from "../components/KeyField.tsx";
 import { StateText } from "../components/Titled.tsx";
 import { healthz } from "../lib/api/system.ts";
 import { t } from "../lib/i18n.ts";
+import { isCancelled } from "../lib/passkeyErrors.ts";
 import { layout } from "../themes/site/layout.ts";
 import { roles } from "../themes/site/roles.ts";
 import { BrandLogo } from "./Brand.tsx";
 import { preloadSignedIn } from "./chunks.ts";
 import { PreferenceMenus } from "./PreferenceMenus.tsx";
 import { useSession } from "./Session.tsx";
+import { useAbort } from "./useAbort.ts";
 import { useDocumentTitle } from "./useDocumentTitle.ts";
 
 /** Icon, host and whether GET /healthz answers; checked again every 10 s while the tab is shown. */
@@ -120,18 +125,86 @@ function useSubmit(input: RefObject<HTMLInputElement | null>) {
   return { failure, setFailure, busy, submit };
 }
 
-export function SignIn() {
+/** Sign in with a passkey: one prompt at a time, taken back by `stop` or when the page goes. */
+function usePasskey() {
+  const { signInWithPasskey } = useSession();
+  const { start, abort } = useAbort();
+  const [failure, setFailure] = useState("");
+  const [busy, setBusy] = useState(false);
+  // From the finish request until its result: aborting it could leave a session nobody sees.
+  const finishing = useRef(false);
+
+  const ask = async (remember: boolean) => {
+    const signal = start();
+    preloadSignedIn();
+    setBusy(true);
+    setFailure("");
+    try {
+      await signInWithPasskey(remember, signal, () => (finishing.current = true));
+    } catch (error) {
+      finishing.current = false;
+      // Whoever aborted it has said what the form shows now.
+      if (signal.aborted) return;
+      if (!isCancelled(error)) setFailure(error instanceof Error ? error.message : String(error));
+      setBusy(false);
+    }
+  };
+  const stop = () => {
+    abort();
+    setBusy(false);
+    setFailure("");
+  };
+  return { failure, busy, finishing, ask, stop };
+}
+
+/** The second way in, under the key's own button. */
+function PasskeyButton({
+  passkey,
+  isDisabled,
+  onPress,
+}: {
+  passkey: ReturnType<typeof usePasskey>;
+  /** While the key is being checked. */
+  isDisabled: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <>
+      <Divider label={t("app.signIn.or")} />
+      <Button
+        label={t("app.signIn.passkey")}
+        icon={<Icon icon={icons.passkey} size="sm" />}
+        variant="secondary"
+        size="lg"
+        width="100%"
+        isLoading={passkey.busy}
+        isDisabled={isDisabled}
+        onClick={onPress}
+      />
+      {passkey.failure && (
+        <VStack role="alert">
+          <StateText state="attention">{passkey.failure}</StateText>
+        </VStack>
+      )}
+    </>
+  );
+}
+
+export function SignIn({ offersPasskeys }: { offersPasskeys: boolean }) {
   const [secret, setSecret] = useState("");
   // Off on every load: the 30-day session is chosen each time.
   const [remember, setRemember] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const { failure, setFailure, busy, submit } = useSubmit(input);
+  const passkey = usePasskey();
   useDocumentTitle(t("app.document.signInTitle"));
 
   // A real submit, so the browser's password manager offers to save the key; the form unmounts on
   // success, which Chrome and Firefox take as a finished sign-in.
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
+    if (passkey.finishing.current) return;
+    passkey.stop();
     void submit(secret, remember);
   };
 
@@ -178,6 +251,16 @@ export function SignIn() {
               width="100%"
               type="submit"
             />
+            {offersPasskeys && (
+              <PasskeyButton
+                passkey={passkey}
+                isDisabled={busy}
+                onPress={() => {
+                  setFailure("");
+                  void passkey.ask(remember);
+                }}
+              />
+            )}
             <KeyHelp />
           </VStack>
         </Card>

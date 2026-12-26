@@ -26,14 +26,16 @@ export function stepOf(v: Pick<AccountRow, "low" | "state">): Step {
 }
 
 /**
- * partly: it serves, but some of its keys fail; unknown: no usage report says what it does.
+ * wait: every key cools down; partly: it serves, but some of its keys fail; unknown: no usage report
+ * says what it does.
  */
-export type KeyStep = "act" | "partly" | "serving" | "unknown" | "off";
+export type KeyStep = "act" | "wait" | "partly" | "serving" | "unknown" | "off";
 
 const keyStep: Record<KeyShow, KeyStep> = {
   noKeys: "act",
   noModels: "act",
   failing: "act",
+  cooling: "wait",
   errors: "serving",
   someFailing: "partly",
   ready: "serving",

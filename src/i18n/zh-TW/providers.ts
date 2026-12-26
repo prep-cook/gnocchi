@@ -28,6 +28,7 @@ export default {
     "providers.panel.otherKeys": "顯示其餘 {count, number} 個",
     "providers.panel.viewRequests": "檢視請求",
     "providers.status.disabled": "已停用",
+    "providers.status.keysCooling": "可用 · {count, number} 把金鑰冷卻中",
     "providers.status.failing": "全部金鑰失敗",
     "providers.status.noKeys": "沒有金鑰",
     "providers.status.serving": "可用",

@@ -6,6 +6,8 @@ import realConfig from "./vite.config.ts";
 
 const node = fileURLToPath(new URL("./tools/demo/node.mjs", import.meta.url));
 const mock = normalizePath(fileURLToPath(new URL("./tools/mock/server.mjs", import.meta.url)));
+const passkey = normalizePath(fileURLToPath(new URL("./src/lib/passkey.ts", import.meta.url)));
+const demoPasskey = fileURLToPath(new URL("./tools/demo/passkey.mjs", import.meta.url));
 const ENTRY = 'src="/src/main.tsx"';
 
 export default mergeConfig(
@@ -20,6 +22,8 @@ export default mergeConfig(
         name: "demo-page",
         // Node has these two without an import; the mock's first line is for the shell.
         transform(code, id) {
+          // No browser makes a passkey for a server that is not there.
+          if (id === passkey) return `export * from ${JSON.stringify(demoPasskey)};`;
           if (id !== mock) return;
           const globals = `import { Buffer, process } from ${JSON.stringify(node)};\n`;
           return globals + code.replace(/^#!.*/, "");

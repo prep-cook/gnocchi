@@ -4,6 +4,7 @@ import type { GroupAction } from "../../useGroupWrites.ts";
 import type { AccountProps } from "../../../features/accounts";
 import type { Row } from "../../../lib/accountRows.ts";
 import { recentMinutes } from "../../../lib/credentials.ts";
+import { entryId, type Entry, type KeyWait } from "../../../lib/providerGroups.ts";
 import type { AccountsState } from "./useAccountsPage.ts";
 
 /**
@@ -21,13 +22,21 @@ export function useCardsPage(page: AccountsState) {
   const { toggling } = groups.writes;
   /** The period that the server's history counts. */
   const minutes = recentMinutes([...rows.map((r) => r.buckets), ...entries.map((e) => e.traffic)]);
-  return useMemo(
-    () => ({
+  return useMemo(() => {
+    const press = (action: GroupAction) => latest.current.groups.writes.press(action);
+    return {
       ...{ minutes, quota, writes, setSelected, setFolded, touch, showMore },
-      groups: {
-        isBusy,
-        toggling,
-        press: (action: GroupAction) => latest.current.groups.writes.press(action),
+      groups: { isBusy, toggling, press },
+      /** What a key group's row, menu and details need; a batch keeps them waiting as well. */
+      propsOfGroup: (entry: Entry) => {
+        const id = entryId(entry);
+        return {
+          entry,
+          isBusy: isBusy || writes.busy,
+          press,
+          reset: (waits: KeyWait[]) => writes.resetKeys(id, entry.name, waits),
+          isResetting: writes.isBusy("cooldown", new Set([id])),
+        };
       },
       rowsNow: () => latest.current.rows,
       propsOf: (row: Row): AccountProps => ({
@@ -36,9 +45,8 @@ export function useCardsPage(page: AccountsState) {
         quota,
         writes,
       }),
-    }),
-    [minutes, quota, writes, isBusy, toggling, setSelected, setFolded, touch, showMore],
-  );
+    };
+  }, [minutes, quota, writes, isBusy, toggling, setSelected, setFolded, touch, showMore]);
 }
 
 export type CardsPage = ReturnType<typeof useCardsPage>;

@@ -1,14 +1,15 @@
 // Every write on Accounts, one at a time through the page's useAction (PAGE-MAP "Writes"). Each
 // batch acts on whole files, because the server deletes and toggles by file (REQUIREMENTS
-// intentional design). Deleting and switching is one request that changes all accounts or none;
-// refreshing and uploading rereads the list after each request so the table shows progress.
+// intentional design). Deleting and switching is one request that changes all accounts or none,
+// and one config write that changes all key groups or none; refreshing and uploading rereads the
+// list after each request so the table shows progress.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { ConfirmDialog } from "../../components/ConfirmDialog.tsx";
-import { serverKeys } from "../../app/serverQueries.ts";
+import { rereadConfig, serverKeys } from "../../app/serverQueries.ts";
 import { useAction } from "../../app/useAction.ts";
 import type { Row } from "../../lib/accountRows.ts";
-import { ApiError, ConnectionError } from "../../lib/api/client.ts";
+import { ApiError, ConnectionError, sessionMark } from "../../lib/api/client.ts";
 import {
   deleteCredentials,
   refreshCredential,
@@ -17,14 +18,34 @@ import {
   type Credential,
   type CredentialList,
 } from "../../lib/api/credentials.ts";
+import { resetKeyCooldown } from "../../lib/api/observability.ts";
 import { credName } from "../../lib/credentials.ts";
 import { list, t } from "../../lib/i18n.ts";
+import type { NoticeAction } from "../../lib/notify.ts";
+import { entryId, type KeyWait } from "../../lib/providerGroups.ts";
 import { serverErrorText } from "../../lib/serverErrors.ts";
-import { partialText, sendAtOnce, sendEach } from "./batch.ts";
+import {
+  countText,
+  offerOf,
+  partialText,
+  sendAtOnce,
+  sendEach,
+  sendParts,
+  type Part,
+} from "./batch.ts";
+import {
+  keyPart,
+  keysToSwitch,
+  namedKeys,
+  resetEach,
+  type KeyPage,
+  type PickedKeys,
+} from "./keys.ts";
 import { isFor, namedFiles, notShown, onePerFile, reach, toSwitch, type UnderWay } from "./rows.ts";
 import { checkUploads } from "./uploads.ts";
 
 const NONE: ReadonlySet<string> = new Set();
+const NO_KEYS: PickedKeys = { groups: [], shown: new Map() };
 
 /** A question before a destructive or far-reaching write. */
 type Ask = { title: string; description: string; actionLabel: string; run: () => void };
@@ -42,7 +63,7 @@ function report(done: string, failed: { name: string; why?: string }[]) {
 }
 
 /** What every write needs from the page: the one action, the list reread, and the question. */
-type Context = {
+type Context = KeyPage & {
   /** `keys` are the accounts it was asked for, whose buttons `id` show busy. */
   run: (
     id: string,
@@ -61,6 +82,10 @@ type Context = {
   repick: (accounts: Credential[]) => void;
   beforeDelete: (keys: string[]) => void;
   ask: (ask: Ask) => void;
+  /** Rereads the report on the keys, which says what waits. */
+  rereadUsage: () => Promise<unknown>;
+  /** Says that a write was stored, with what the notice offers to do about it. */
+  saved: (message: string, offer?: NoticeAction) => void;
 };
 
 /** The accounts a write changes: those of the selection it skips are not busy, those of one file are. */
@@ -71,27 +96,92 @@ const repicking = (c: Context, rows: Row[]) => ({
   repick: () => c.repick(rows.map((r) => r.account)),
 });
 
-/** Enable or disable every account the selection reaches, asking when others change too. */
-function setStatus(c: Context, rows: Row[], selected: ReadonlySet<string>, disabled: boolean) {
+/**
+ * Runs the parts of a batch of both kinds as one write of the page, `keys` naming the rows they are
+ * for; the notice, of success or of what failed, offers what the parts have by then.
+ */
+async function sendBatch(
+  c: Context,
+  id: string,
+  keys: string[],
+  parts: Part[],
+  before?: () => void,
+) {
+  const isSameSession = sessionMark();
+  let done = "";
+  const ok = await c.run(id, new Set(keys), async () => {
+    before?.();
+    done = await sendParts(isSameSession, parts);
+  });
+  if (ok) c.saved(done, offerOf(parts));
+}
+
+/**
+ * Enable or disable every account the selection reaches and every key group of `groups`, asking
+ * when other accounts change too.
+ */
+function setStatus(
+  c: Context,
+  rows: Row[],
+  selected: ReadonlySet<string>,
+  disabled: boolean,
+  picked: PickedKeys = NO_KEYS,
+) {
   const units = toSwitch(reach(rows, selected), selected, disabled);
   const also = units.filter((r) => !selected.has(r.key));
   const count = units.length;
   const accounts = onePerFile(units, selected);
+  const keys = keysToSwitch(picked.groups, disabled);
+  const parts: Part[] = [];
+  if (count)
+    parts.push({
+      names: units.map((r) => r.name),
+      done: disabled
+        ? t("accounts.batch.disabled", { count })
+        : t("accounts.batch.enabled", { count }),
+      send: () => sendAtOnce(repicking(c, units), () => switchCredentials(accounts, disabled)),
+    });
+  const said = (count: number) =>
+    disabled
+      ? t("accounts.batch.keysDisabled", { count })
+      : t("accounts.batch.keysEnabled", { count });
+  if (keys.length)
+    parts.push(keyPart(c, { ...picked, groups: keys }, (g) => [{ ...g, disabled }], said));
   const go = () =>
-    void c.run(
+    void sendBatch(
+      c,
       disabled ? "disable" : "enable",
-      keysOf(units),
-      () => sendAtOnce(repicking(c, units), () => switchCredentials(accounts, disabled)),
-      disabled ? t("accounts.batch.disabled", { count }) : t("accounts.batch.enabled", { count }),
+      [...keysOf(units), ...keys.map(entryId)],
+      parts,
     );
   if (!also.length) return go();
+  const what = countText(count, keys.length);
   c.ask({
     title: disabled
-      ? t("accounts.confirm.disableTitle", { count: units.length })
-      : t("accounts.confirm.enableTitle", { count: units.length }),
+      ? t("accounts.confirm.disableTitle", { what })
+      : t("accounts.confirm.enableTitle", { what }),
     description: t("accounts.confirm.sameFiles", { names: names(also) }),
     actionLabel: disabled ? t("accounts.actions.disable") : t("accounts.actions.enable"),
     run: go,
+  });
+}
+
+/** Ends the local cooldowns of these keys of a group, after the question an account's reset asks. */
+function resetKeys(c: Context, id: string, name: string, waits: KeyWait[]) {
+  const send = async () => {
+    try {
+      await resetEach(sessionMark(), waits, ({ provider, authIndex }) =>
+        resetKeyCooldown(provider, authIndex),
+      );
+    } finally {
+      await c.rereadUsage();
+    }
+  };
+  c.ask({
+    title: t("accounts.confirm.cooldownTitle", { name }),
+    description: t("accounts.confirm.cooldownDetail"),
+    actionLabel: t("accounts.actions.resetCooldown"),
+    run: () => void c.run("cooldown", new Set([id]), send, t("accounts.done.cooldownReset")),
   });
 }
 
@@ -116,21 +206,9 @@ function refresh(c: Context, files: Row[][], selected: ReadonlySet<string>) {
   );
 }
 
-/**
- * Delete whole files, after a question that names some of them with their accounts and counts the
- * rest and those that are not among the rows `shown`; `deleted` gets the keys of all.
- */
-function remove(
-  c: Context,
-  files: Row[][],
-  selected: ReadonlySet<string>,
-  shown: Row[],
-  deleted: (keys: string[]) => void,
-) {
-  const deletable = files.filter((g) => !g[0].account.runtime_only);
-  const accounts = onePerFile(deletable.flat(), selected);
-  const keys = keysOf(deletable.flat());
-  const { named, more } = namedFiles(deletable, selected);
+/** The files of a delete as its question names them, with how many of them are not shown. */
+function filesText(files: Row[][], selected: ReadonlySet<string>, shown: string[]) {
+  const { named, more } = namedFiles(files, selected);
   // A file of one account goes by the account's name; one that holds more is named with them all.
   const each = named.map((g) =>
     g.length > 1
@@ -138,26 +216,60 @@ function remove(
       : g[0].name,
   );
   if (more) each.push(t("accounts.confirm.more", { count: more }));
-  const send = async () => {
-    // A poll may take the rows before the answer comes.
-    c.beforeDelete([...keys]);
-    await deleteCredentials(accounts);
-    deleted([...keys]);
-  };
-  const go = () =>
-    void c.run(
-      "delete",
-      keys,
-      () => sendAtOnce(repicking(c, deletable.flat()), send),
-      t("accounts.batch.deleted", { count: deletable.length }),
-    );
+  return t("accounts.confirm.deleteFiles", {
+    count: files.length,
+    files: list(each),
+    hidden: notShown(keysOf(files.flat()), shown),
+  });
+}
+
+/**
+ * Delete whole files and the key groups of `groups`, after one question that counts both, names
+ * some of each and says how many are not among the rows `shown`; `deleted` gets the keys of all.
+ */
+function remove(
+  c: Context,
+  files: Row[][],
+  selected: ReadonlySet<string>,
+  shown: string[],
+  deleted: (keys: string[]) => void,
+  picked: PickedKeys = NO_KEYS,
+) {
+  const { groups } = picked;
+  const deletable = files.filter((g) => !g[0].account.runtime_only);
+  const rows = deletable.flat();
+  const accounts = onePerFile(rows, selected);
+  const keys = [...keysOf(rows)];
+  const ids = groups.map(entryId);
+  const parts: Part[] = [];
+  const about: string[] = [];
+  if (deletable.length) {
+    const send = async () => {
+      await deleteCredentials(accounts);
+      deleted(keys);
+    };
+    parts.push({
+      names: rows.map((r) => r.name),
+      done: t("accounts.batch.deleted", { count: deletable.length }),
+      send: () => sendAtOnce(repicking(c, rows), send),
+    });
+    about.push(filesText(deletable, selected, shown));
+  }
+  const said = (count: number) => t("accounts.batch.keysDeleted", { count });
+  if (groups.length) {
+    parts.push(keyPart(c, picked, () => [], said, deleted));
+    const hidden = notShown(new Set(ids), shown);
+    about.push(t("accounts.confirm.deleteKeys", { names: list(namedKeys(groups)), hidden }));
+  }
+  const all = [...keys, ...ids];
+  // A poll may take the rows before the answer comes.
+  const go = () => void sendBatch(c, "delete", all, parts, () => c.beforeDelete(all));
   c.ask({
-    title: t("accounts.confirm.deleteTitle", { count: keys.size }),
-    description: t("accounts.confirm.deleteFiles", {
-      count: deletable.length,
-      files: list(each),
-      hidden: notShown(keys, shown),
-    }),
+    title: t("accounts.confirm.deleteTitle", { what: countText(keys.length, ids.length) }),
+    description:
+      about.length > 1
+        ? t("accounts.confirm.both", { first: about[0], second: about[1] })
+        : about[0],
     actionLabel: t("accounts.actions.delete"),
     run: go,
   });
@@ -224,15 +336,17 @@ const writesOf = (c: Context, busy: boolean, underWay: UnderWay) => ({
   busy,
   /** The button `id` started the write under way, for one of `keys` when they are given. */
   isBusy: (id: string, keys?: ReadonlySet<string>) => busy && isFor(underWay, id, keys),
-  setStatus: (rows: Row[], selected: ReadonlySet<string>, disabled: boolean) =>
-    setStatus(c, rows, selected, disabled),
+  setStatus: (rows: Row[], selected: ReadonlySet<string>, disabled: boolean, picked?: PickedKeys) =>
+    setStatus(c, rows, selected, disabled, picked),
   refresh: (files: Row[][], selected: ReadonlySet<string>) => refresh(c, files, selected),
   remove: (
     files: Row[][],
     selected: ReadonlySet<string>,
-    shown: Row[],
+    shown: string[],
     deleted: (keys: string[]) => void,
-  ) => remove(c, files, selected, shown, deleted),
+    picked?: PickedKeys,
+  ) => remove(c, files, selected, shown, deleted, picked),
+  resetKeys: (id: string, name: string, waits: KeyWait[]) => resetKeys(c, id, name, waits),
   upload: (files: File[]) => upload(c, files),
 });
 
@@ -251,15 +365,17 @@ function useMounted() {
 }
 
 /**
- * `repick` hears of accounts whose documents were written, or shown anew after a refusal, and
- * `beforeDelete` of accounts about to be deleted while their rows still stand. `writes` stays one
+ * `repick` hears of accounts whose documents were written, or shown anew after a refusal,
+ * `wroteKeys` of such key groups, and `beforeDelete` of rows about to be deleted while they still
+ * stand. `writes` stays one
  * object until a write starts or ends, so that a poll does not draw the rows that hold it.
  */
 export function useWrites(
   repick: (accounts: Credential[]) => void,
   beforeDelete: (keys: string[]) => void,
+  wroteKeys: KeyPage["wroteKeys"],
 ) {
-  const { busy, run } = useAction("accounts");
+  const { busy, run, saved } = useAction("accounts");
   const queryClient = useQueryClient();
   const [underWay, setUnderWay] = useState<UnderWay>({ id: "", keys: NONE });
   const [question, setQuestion] = useState<Ask | null>(null);
@@ -288,8 +404,12 @@ export function useWrites(
       repick,
       beforeDelete,
       ask: setQuestion,
+      wroteKeys,
+      rereadConfig: () => rereadConfig(queryClient, false),
+      rereadUsage: () => queryClient.invalidateQueries({ queryKey: serverKeys.apiKeyUsage }),
+      saved,
     }),
-    [run, queryClient, isMounted, repick, beforeDelete],
+    [run, saved, queryClient, isMounted, repick, beforeDelete, wroteKeys],
   );
   const dialog = (
     <ConfirmDialog

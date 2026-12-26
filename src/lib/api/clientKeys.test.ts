@@ -7,8 +7,14 @@ const { connect } = await import("./client.ts");
 // The fake server must install location before the client reads its module-level base URL.
 const { ConfigChangedError, patchResource, readResource, replaceResource } =
   await import("./config.ts");
-const { createClientKey, deleteClientKey, listClientKeys, renameClientKey, revealClientKey } =
-  await import("./clientKeys.ts");
+const {
+  clientKeyUsage,
+  createClientKey,
+  deleteClientKey,
+  listClientKeys,
+  revealClientKey,
+  saveClientKey,
+} = await import("./clientKeys.ts");
 const { listClientModels } = await import("./proxy.ts");
 connect({ unauthorized() {}, server() {} });
 
@@ -39,7 +45,7 @@ test("ordinary client listing does not request a plaintext export", async () => 
 test("client creation and deletion use resource identity and revision", async () => {
   server.sent.length = 0;
   server.answer = ({ url }) => (isRevisionRead(url) ? revisions() : Response.json(written));
-  const id = await createClientKey("new-client-key");
+  const id = await createClientKey({ key: "new-client-key" });
   const creation = applies()[0].body as {
     ops: { kind: string; id: string; spec: unknown; if_absent: boolean }[];
   };
@@ -90,7 +96,7 @@ test("resource writes reject a stale revision without retry", async () => {
 test("masked or empty values cannot become a client credential", async () => {
   server.sent.length = 0;
   for (const key of ["", "$secret"]) {
-    await assert.rejects(createClientKey(key), ConfigChangedError);
+    await assert.rejects(createClientKey({ key }), ConfigChangedError);
     await assert.rejects(listClientModels(key), ConfigChangedError);
   }
   assert.equal(server.sent.length, 0);
@@ -113,18 +119,19 @@ test("masked provider switches patch by revision without revealing their spec", 
   });
 });
 
-test("a key is named when it is made, and renamed at its revision keeping the masked key", async () => {
+test("a key is named and limited when it is made, and saved at its revision", async () => {
   server.sent.length = 0;
   server.answer = ({ url }) => (isRevisionRead(url) ? revisions() : Response.json(written));
-  const id = await createClientKey("sk-new", "laptop");
-  await createClientKey("sk-other");
-  await renameClientKey(resource, "");
+  const limited = { key: "sk-new", limit: { tokens: 10, reset: "day" as const } };
+  const id = await createClientKey(limited, "laptop");
+  await createClientKey({ key: "sk-other" });
+  await saveClientKey(resource, { ...resource.spec, disabled: true }, "");
   const ops = applies().map(({ body }) => (body as { ops: Record<string, unknown>[] }).ops[0]);
   assert.deepEqual(ops[0], {
     op: "put",
     kind: "client-key",
     id,
-    spec: { key: "sk-new" },
+    spec: limited,
     description: "laptop",
     if_absent: true,
   });
@@ -133,8 +140,19 @@ test("a key is named when it is made, and renamed at its revision keeping the ma
     op: "put",
     kind: "client-key",
     id: resource.id,
-    spec: { key: "$secret" },
+    spec: { key: "$secret", disabled: true },
     description: "",
     if_rev: 3,
   });
+});
+
+test("the usage of the client keys is read without a page size", async () => {
+  server.sent.length = 0;
+  const report = { id: "client-stable", used: 7, limit: 8, resets_at: null, state: "ready" };
+  server.answer = () => Response.json({ client_keys: [report], links: [] });
+  assert.deepEqual(await clientKeyUsage(), [report]);
+  assert.deepEqual(
+    server.sent.map(({ url }) => `${url.pathname}${url.search}`),
+    ["/admin/v0/usage/client-keys"],
+  );
 });

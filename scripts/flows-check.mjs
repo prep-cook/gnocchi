@@ -10,10 +10,13 @@ import { mockServer, open, preview, stop, visit } from "./flows-kit.mjs";
 import { accountFlows } from "./flows-accounts.mjs";
 import { configFlows } from "./flows-config.mjs";
 import { connectFlows } from "./flows-connect.mjs";
+import { keyFlows } from "./flows-keys.mjs";
 import { moreFlows } from "./flows-more.mjs";
+import { passkeyFlows } from "./flows-passkeys.mjs";
 import { phoneFlows } from "./flows-phone.mjs";
 import { recordFlows } from "./flows-records.mjs";
 import { rowFlows } from "./flows-rows.mjs";
+import { selectionFlows } from "./flows-selection.mjs";
 import { settingsFlows } from "./flows-settings.mjs";
 import { shellFlows } from "./flows-shell.mjs";
 
@@ -22,11 +25,14 @@ const LIMIT = 30_000;
 const queue = Object.entries({
   ...shellFlows,
   ...accountFlows,
+  ...selectionFlows,
   ...connectFlows,
   ...configFlows,
+  ...keyFlows,
   ...recordFlows,
   ...rowFlows,
   ...settingsFlows,
+  ...passkeyFlows,
   ...moreFlows,
   ...phoneFlows,
 }).filter(([name]) => name.includes(process.argv[2] ?? ""));

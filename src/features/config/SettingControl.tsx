@@ -10,10 +10,15 @@ import { strategyName, type Strategy } from "../../lib/routing.ts";
 import { layout } from "../../themes/site/layout.ts";
 import { isValid, settingId, type Setting } from "./settings.ts";
 
+const textProblems = {
+  duration: () => t("config.row.duration"),
+  proxy: () => t("config.row.proxy"),
+  origin: () => t("config.row.origin"),
+};
+
 /** What `setting` accepts, for a value it does not. */
 function problemOf(setting: Setting) {
-  if (setting.kind === "text")
-    return setting.format === "proxy" ? t("config.row.proxy") : t("config.row.duration");
+  if (setting.kind === "text") return textProblems[setting.format ?? "duration"]();
   if (setting.kind !== "number" || setting.min === undefined) return t("config.row.integer");
   const { min, max } = setting;
   return max === undefined ? t("config.row.atLeast", { min }) : t("config.row.range", { min, max });

@@ -14,14 +14,14 @@
 const pageReady =
   "(() => { const m = document.querySelector('[role=main]'); const h = m && m.querySelector('h1, [aria-level=\"1\"]'); return !!h && h.textContent.trim().startsWith(ctx.title) && !m.querySelector('[aria-busy=\"true\"]') && !m.querySelector('.astryx-skeleton'); })()";
 
-/** Account rows of the Accounts cards: each has a selection checkbox beside its switch. */
+/** Rows of the Accounts cards: each has a selection checkbox beside its switch. */
 const box = "input[type=checkbox]:not([role=switch])";
 const rows = `[role=main] tbody tr:has(${box})`;
 // Each provider's card has a table of its own; "select all" is the first card's.
 const allRows = `[...(document.querySelector('[role=main] table')?.querySelectorAll('tbody ${box}') ?? [])]`;
 const counted =
   "[...document.querySelectorAll('[role=main] table')].reduce((n, t) => n + Number(t.getAttribute('aria-rowcount') ?? 0), 0)";
-const toolbar = '[role=main] [aria-label="Actions on the selected accounts"]';
+const toolbar = '[role=main] [aria-label="Actions on the selection"]';
 const panel = '[role=group][aria-label^="Details of "]';
 /** The tables count every account (aria-rowcount) and rows are painted. */
 const firstView = `(${pageReady}) && ${counted} >= ctx.n && !!document.querySelector('${rows}')`;

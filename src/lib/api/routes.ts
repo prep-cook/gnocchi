@@ -5,9 +5,18 @@ type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 export type Route = { readonly method: Method; readonly path: string };
 
 export const routes = {
+  apiVersions: { method: "GET", path: "/admin" },
+
   signIn: { method: "POST", path: "/admin/v0/session" },
   checkSession: { method: "GET", path: "/admin/v0/session" },
   signOut: { method: "DELETE", path: "/admin/v0/session" },
+  startPasskeySignIn: { method: "POST", path: "/admin/v0/session/passkey/options" },
+  finishPasskeySignIn: { method: "POST", path: "/admin/v0/session/passkey/finish" },
+
+  listPasskeys: { method: "GET", path: "/admin/v0/passkeys" },
+  startPasskey: { method: "POST", path: "/admin/v0/passkeys/register/options" },
+  finishPasskey: { method: "POST", path: "/admin/v0/passkeys/register/finish" },
+  deletePasskey: { method: "DELETE", path: "/admin/v0/passkeys/{id}" },
 
   readConfig: { method: "GET", path: "/admin/v0/config/effective" },
   applyConfig: { method: "POST", path: "/admin/v0/config/apply" },
@@ -33,6 +42,11 @@ export const routes = {
   callProvider: { method: "POST", path: "/admin/v0/probes" },
 
   apiKeyUsage: { method: "GET", path: "/admin/v0/usage/upstream-keys" },
+  resetKeyCooldown: {
+    method: "POST",
+    path: "/admin/v0/usage/upstream-keys/{provider}/{auth_index}/cooldown/reset",
+  },
+  clientKeyUsage: { method: "GET", path: "/admin/v0/usage/client-keys" },
   drainUsageQueue: { method: "POST", path: "/admin/v0/usage/queue/drain" },
   readLogs: { method: "GET", path: "/admin/v0/logs" },
   clearLogs: { method: "DELETE", path: "/admin/v0/logs" },

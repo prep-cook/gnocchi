@@ -131,9 +131,9 @@ test("the first paint holds the rows in view and the open one, wherever it is", 
   assert.deepEqual(paintedOf(drawn, -3), [drawn[3]]);
 });
 
-test("a header checkbox speaks for every account the card lists, and for no other", () => {
-  const list = rows(account("a"), account("b"), account("c"));
-  const picked = (...indexes: number[]) => new Set(indexes.map((i) => list[i].key));
+test("a header checkbox speaks for every row the card lists, and for no other", () => {
+  const list = ["a", "b", "claude:team"];
+  const picked = (...indexes: number[]) => new Set(indexes.map((i) => list[i]));
   assert.equal(headerState(list, picked()), false);
   assert.equal(headerState(list, picked(1)), "indeterminate");
   assert.equal(headerState(list, picked(0, 1, 2)), true);

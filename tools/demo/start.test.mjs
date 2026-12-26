@@ -48,6 +48,16 @@ test("the page starts signed in, under a sub-path, and reads the mock's accounts
   assert.deepEqual(passedOn, []);
 });
 
+test("passkeys work at the page's own address, and the list has one of another host", async () => {
+  assert.equal((await (await fetch(`${PAGE}admin`, { headers: DASHBOARD })).json()).passkeys, true);
+  const { passkeys } = await (await ask("passkeys")).json();
+  assert.deepEqual(
+    passkeys.map((p) => p.rp_id),
+    ["old.example.invalid", "static.example"],
+  );
+  assert.deepEqual(passedOn, []);
+});
+
 test("the next read shows a write", async () => {
   const [first] = await accounts();
   const answer = await ask(`credentials/${encodeURIComponent(first.id)}`, {

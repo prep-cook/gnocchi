@@ -51,7 +51,7 @@ export const moreFlows = {
 
   async "an alias that was added is undone from its toast"({ open }) {
     const page = await open("models");
-    await page.getByRole("button", { name: "Add alias" }).click();
+    await page.getByRole("button", { name: "Add alias", exact: true }).click();
     await dialog(page).getByRole("textbox", { name: "Model" }).fill("claude-opus-4-1");
     await dialog(page).getByRole("textbox", { name: "Alias" }).fill("flow-undone");
     await dialog(page).getByRole("button", { name: "Add", exact: true }).click();

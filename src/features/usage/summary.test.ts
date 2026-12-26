@@ -20,8 +20,8 @@ test("sources: accounts summed per provider, keys per provider, busiest first, u
   ];
   const usage = {
     codex: {
-      "u|k1": { success: 0, failed: 0, recent_requests: bucketsOf([5, 0], [0, 0]) },
-      "u|k2": { success: 0, failed: 0, recent_requests: bucketsOf([0, 0], [2, 2]) },
+      "u|k1": { success: 0, failed: 0, cooldowns: [], recent_requests: bucketsOf([5, 0], [0, 0]) },
+      "u|k2": { success: 0, failed: 0, cooldowns: [], recent_requests: bucketsOf([0, 0], [2, 2]) },
     },
   };
   const rows = sources(files, usage, at);
@@ -40,7 +40,9 @@ test("sources: accounts summed per provider, keys per provider, busiest first, u
 
 test("sources: an unread source adds no rows", () => {
   assert.deepEqual(sources(null, null, at), []);
-  const keys = { "u|k": { success: 0, failed: 0, recent_requests: bucketsOf([0, 0]) } };
+  const keys = {
+    "u|k": { success: 0, failed: 0, cooldowns: [], recent_requests: bucketsOf([0, 0]) },
+  };
   const rows = sources(null, { gemini: keys }, at);
   assert.deepEqual(
     rows.map((r) => r.via),
@@ -53,7 +55,7 @@ test("the chart takes its times from the key usage when there are no account fil
     { time: "14:40-14:50", success: 1, failed: 0 },
     { time: "14:50-15:00", success: 0, failed: 0 },
   ];
-  const usage = { claude: { a: { success: 1, failed: 0, recent_requests } } };
+  const usage = { claude: { a: { success: 1, failed: 0, cooldowns: [], recent_requests } } };
   const spans = ["14:40-14:50", "14:50-15:00"];
   assert.deepEqual(trafficOf(sources([], usage, at), "")?.times, spans);
   assert.deepEqual(trafficOf(sources(null, usage, at), "")?.times, spans);
@@ -62,9 +64,15 @@ test("the chart takes its times from the key usage when there are no account fil
 
 test("a source is failing at half of its requests, and failing sources come first", () => {
   const usage = {
-    gemini: { k: { success: 0, failed: 0, recent_requests: bucketsOf([1, 0], [0, 1]) } },
-    codex: { k: { success: 0, failed: 0, recent_requests: bucketsOf([5, 4], [0, 0]) } },
-    claude: { k: { success: 0, failed: 0, recent_requests: bucketsOf([1, 3], [0, 0]) } },
+    gemini: {
+      k: { success: 0, failed: 0, cooldowns: [], recent_requests: bucketsOf([1, 0], [0, 1]) },
+    },
+    codex: {
+      k: { success: 0, failed: 0, cooldowns: [], recent_requests: bucketsOf([5, 4], [0, 0]) },
+    },
+    claude: {
+      k: { success: 0, failed: 0, cooldowns: [], recent_requests: bucketsOf([1, 3], [0, 0]) },
+    },
   };
   // As the server answers: every history has the same buckets.
   const files = [account("a", { recent_requests: bucketsOf([20, 0], [0, 0]) })];
@@ -86,7 +94,7 @@ test("reads a bucket apart are on the same buckets", () => {
     { time: "t1", success: 3, failed: 0 },
     { time: "t2", success: 4, failed: 0 },
   ];
-  const usage = { gemini: { k: { success: 0, failed: 0, recent_requests: later } } };
+  const usage = { gemini: { k: { success: 0, failed: 0, cooldowns: [], recent_requests: later } } };
   const rows = sources(files, usage, { files: 1, usage: 2 });
   assert.deepEqual(trafficOf(rows, "accounts:codex")?.total, [2, 0]);
   assert.deepEqual(trafficOf(rows, ""), { total: [5, 4], failed: [0, 0], times: ["t1", "t2"] });
@@ -94,7 +102,7 @@ test("reads a bucket apart are on the same buckets", () => {
 
 test("a kept key report counts while the buckets reach it, as on Overview, and then has no rows", () => {
   const files = [account("a", { recent_requests: bucketsOf([1, 0], [2, 0]) })];
-  const kept = { success: 0, failed: 0, recent_requests: bucketsOf([3, 0], [4, 1]) };
+  const kept = { success: 0, failed: 0, cooldowns: [], recent_requests: bucketsOf([3, 0], [4, 1]) };
   const usage = { gemini: { k: kept } };
   const listed = (age: number) => {
     const rows = sources(files, usage, { files: now, usage: now - age });
@@ -111,7 +119,7 @@ test("a kept key report that shares no bucket with the ones shown has no rows, t
   const files = [account("a", { recent_requests: bucketsOf([1, 0], [2, 0]) })];
   const listed = (...spans: string[]) => {
     const recent_requests = spans.map((time) => ({ time, success: 5, failed: 0 }));
-    const usage = { gemini: { k: { success: 0, failed: 0, recent_requests } } };
+    const usage = { gemini: { k: { success: 0, failed: 0, cooldowns: [], recent_requests } } };
     const rows = sources(files, usage, { files: now, usage: now - 11 * 60_000 });
     return rows.map((r) => r.key);
   };
@@ -126,7 +134,7 @@ test("a source without a history counts as unknown, one that had no request coun
     account("a", { provider: "claude", recent_requests: undefined as never }),
     account("b", { recent_requests: bucketsOf([0, 0], [0, 0]) }),
   ];
-  const usage = { gemini: { k: { success: 0, failed: 0, recent_requests: [] } } };
+  const usage = { gemini: { k: { success: 0, failed: 0, cooldowns: [], recent_requests: [] } } };
   const rows = sources(files, usage, at);
   assert.deepEqual(
     rows.map((r) => [r.key, r.total, r.failed]),

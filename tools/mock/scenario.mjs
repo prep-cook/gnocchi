@@ -293,6 +293,7 @@ const KEY_GROUPS = [
     ],
     { "base-url": "https://relay.example.invalid/v1" },
   ],
+  ["codex", "relay-backup", [[5, "cooling"]], { "base-url": "https://backup.example.invalid/v1" }],
   // Both Gemini groups list their models, so no key serves the other models of AI Studio.
   ["gemini", "studio", [[7, "failing"]], { models: [{ name: "gemini-2.5-pro" }] }],
   ["gemini", "studio-flash", [[6, "ready"]], { models: [{ name: "gemini-2.5-flash" }] }],
@@ -333,6 +334,39 @@ export function scenarioKeyGroups() {
       keys: keys.map((_, i) => ({ "api-key": `sk-${name}-${i + 1}` })),
     });
   return groups;
+}
+
+const DAY = 86_400_000;
+// name, the key's end, the tokens of its limit, those used, the period, days to its expiry, off.
+const CLIENT_KEYS = [
+  ["Claude Code", "abcd", 5_000_000, 1_200_000, "month", 12],
+  ["Codex CLI", "bcde", 2_000_000, 1_840_000, "week"],
+  ["CI pipeline", "cdef", 1_000_000, 1_000_000, "never", 80],
+  ["Old laptop", "def0", undefined, 0, undefined, -3],
+  ["Intern", "ef01", 500_000, 120_000, "day", 25, true],
+  ["", "f012"],
+];
+
+/** The config's client keys, one of each state, and the tokens each used, by id. */
+export function scenarioClientKeys(now) {
+  const entries = CLIENT_KEYS.map(([name, end, tokens, , reset, days, disabled], i) => ({
+    "@id": `key-${i + 1}`,
+    key: `sk-mock-client-key-${end}`,
+    ...(name && { "@description": name }),
+    ...(tokens && { limit: { tokens, reset } }),
+    ...(days && { "expires-at": new Date(now + days * DAY).toISOString() }),
+    ...(disabled && { disabled }),
+  }));
+  const used = new Map(CLIENT_KEYS.map(([, , , tokens = 0], i) => [`key-${i + 1}`, tokens]));
+  return { entries, used };
+}
+
+/** What holds a key back: two hours over its quota for one that cools, else nothing. */
+export function scenarioKeyWaits(group, index, now) {
+  const state = KEY_GROUPS.find(([, name]) => name === group)?.[2][index]?.[1];
+  if (state !== "cooling") return [];
+  const [retry_at, remaining_seconds] = [iso(now + 7_200_000), 7200];
+  return [{ scope: "credential", reason: "quota", retry_at, remaining_seconds, http_status: 429 }];
 }
 
 /** A key's [succeeded, failed] per ten minutes, oldest first; undefined for one added since. */

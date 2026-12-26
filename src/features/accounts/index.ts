@@ -10,10 +10,12 @@ export {
 export { Filters } from "./Filters.tsx";
 export * from "./list.ts";
 export { useListActions } from "./listActions.tsx";
+export { shownAfter, type Shown } from "./keys.ts";
 export { cardsOf, type ProviderCard } from "./providers.ts";
 export {
   asPicked,
   pickHashes,
+  pickShown,
   pruneSelection,
   stateFilterOf,
   tellApart,

@@ -34,6 +34,12 @@ export default {
     "app.signIn.helpTitle": "Where is the management key?",
     "app.signIn.connect": "Sign in",
     "app.signIn.connecting": "Signing in…",
+    "app.signIn.or": "or",
+    "app.signIn.passkey": "Sign in with a passkey",
+    "app.signIn.passkeyRefused":
+      "This passkey is not accepted here. Sign in with the management key.",
+    "app.signIn.passkeyFailed":
+      "Could not sign in with a passkey. Try again, or use the management key.",
     "app.signIn.remember": "Remember on this device",
     "app.signIn.rememberDays": "No need to enter the key again for 30 days.",
     "app.signIn.apiOff":

@@ -68,7 +68,7 @@ const signIn = async () => {
   await go("accounts");
   await row("claude-setup.json").waitFor();
 };
-const toolbar = () => page.getByRole("toolbar", { name: "Actions on the selected accounts" });
+const toolbar = () => page.getByRole("toolbar", { name: "Actions on the selection" });
 // A batch that reaches unselected accounts, and every delete, asks first.
 const batch = async (name, confirm) => {
   await toolbar().getByRole("button", { name, exact: true }).click();

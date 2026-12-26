@@ -7,10 +7,13 @@ import {
   type SessionHooks,
 } from "./api/client.ts";
 import type { components } from "./api/openapi.gen.ts";
+import { startPasskeySignIn } from "./api/passkeys.ts";
 import { routes } from "./api/routes.ts";
 import { t } from "./i18n.ts";
 import { forget } from "./keyStore.ts";
 import { dismissNotice, notify } from "./notify.ts";
+import { getPasskey } from "./passkey.ts";
+import { isCancelled, passkeyErrorText } from "./passkeyErrors.ts";
 
 /** Sign-in failed; `message` says what to do about it. */
 export class SignInError extends Error {}
@@ -65,25 +68,70 @@ function endSession(before: Promise<unknown> = Promise.resolve()) {
 }
 
 /**
+ * The session a sign-in asks for: 30 days instead of 7 with `remember`, and a cookie scoped to the
+ * dashboard's own path, which a reverse proxy may prefix.
+ */
+const terms = (remember: boolean): components["schemas"]["SignIn"] => ({
+  remember,
+  path: new URL(".", location.href).pathname,
+});
+
+/**
  * Sign in with `secret`: the key goes once, in the header of the session request, and the server
  * answers with an HttpOnly cookie that every later request carries. No copy of the key is kept.
- * `remember` asks for 30 days instead of 7. Aborting `signal` gives up the check, which counts as a
- * server that could not be reached. A sign-out elsewhere during the check cancels it and ends the
- * session this sign-in opened.
+ * Aborting `signal` gives up the check, which counts as a server that could not be reached.
  */
-export async function openSession(
+export function openSession(
   secret: string,
   remember: boolean,
   hooks: SessionHooks,
   signal?: AbortSignal,
 ) {
+  const call = { body: terms(remember), signal, outside: { key: secret } };
+  return exchange(signOuts, () => request(routes.signIn, call), hooks, signal);
+}
+
+/**
+ * Sign in with a passkey: the server's options, the browser's prompt, then its answer for the same
+ * cookie a key gets. A cancelled prompt rejects with the browser's own error (`isCancelled`).
+ * `finishing` runs as that answer is asked for: from then on the server may open a session.
+ */
+export async function openPasskeySession(
+  remember: boolean,
+  hooks: SessionHooks,
+  signal: AbortSignal,
+  finishing: () => void,
+) {
   const at = signOuts;
-  await revoking;
-  // The cookie is scoped to the dashboard's own path, which a reverse proxy may prefix.
-  const path = new URL(".", location.href).pathname;
-  const body: components["schemas"]["SignIn"] = { remember, path };
+  let body: components["schemas"]["PasskeyAssertion"];
   try {
-    await request(routes.signIn, { body, signal, outside: { key: secret } });
+    const { ceremony_id, public_key } = await startPasskeySignIn(terms(remember), signal);
+    stopIfSignedOut(at);
+    body = { ceremony_id, credential: await getPasskey(public_key, signal) };
+  } catch (e) {
+    throw isCancelled(e) ? e : failure(e, at, signal);
+  }
+  const finish = () => {
+    finishing();
+    return request(routes.finishPasskeySignIn, { body, signal, outside: {} });
+  };
+  await exchange(at, finish, hooks, signal);
+}
+
+/**
+ * Trade a proof for the session cookie with `ask`, then start this tab's session. A sign-out
+ * elsewhere since `at`, the count when the sign-in began, cancels it and ends the session it opened.
+ */
+async function exchange(
+  at: number,
+  ask: () => Promise<unknown>,
+  hooks: SessionHooks,
+  signal?: AbortSignal,
+) {
+  await revoking;
+  stopIfSignedOut(at);
+  try {
+    await ask();
   } catch (e) {
     throw failure(e, at, signal);
   }
@@ -119,13 +167,17 @@ async function enter(
     throw failure(e, at, signal);
   }
   // The tab that signed out ended the session; this one only stops.
-  if (at !== signOuts) throw new SignInError(t("app.signIn.signedOutElsewhere"));
+  stopIfSignedOut(at);
   if (rejected !== null) dismissNotice(rejected);
   rejected = null;
   connect(hooks);
 }
 
 export const closeSession = disconnect;
+
+function stopIfSignedOut(at: number) {
+  if (at !== signOuts) throw new SignInError(t("app.signIn.signedOutElsewhere"));
+}
 
 function failure(e: unknown, at: number, signal?: AbortSignal) {
   if (at !== signOuts) return new SignInError(t("app.signIn.signedOutElsewhere"));
@@ -145,8 +197,17 @@ export const restoreRefusal = (e: unknown) =>
     ? e.message
     : "";
 
-/** What to do about a failed sign-in. */
-function signInHelp(e: unknown): string {
+/** What a refused passkey sign-in says; the management key gets past the first two. */
+function passkeyHelp(e: ApiError) {
+  if (e.code === "passkey_refused") return t("app.signIn.passkeyRefused");
+  if (e.code === "store_failed") return t("app.signIn.passkeyFailed");
+  return passkeyErrorText(e);
+}
+
+/** What to do about a failed sign-in, or a management key refused elsewhere. */
+export function signInHelp(e: unknown): string {
+  // The browser's own refusal, in its own words and language.
+  if (e instanceof DOMException) return t("app.signIn.passkeyFailed");
   if (e instanceof ConnectionError)
     return e.reason === "timeout" ? t("app.connection.timeout") : t("app.connection.unreachable");
   if (!(e instanceof ApiError)) return e instanceof Error ? e.message : String(e);
@@ -154,6 +215,7 @@ function signInHelp(e: unknown): string {
   if (/key not set/.test(m)) return t("app.signIn.apiOff");
   if (/remote management disabled/.test(m)) return t("app.signIn.remoteDisabled");
   if (/banned/i.test(m)) return t("app.signIn.banned", { message: m });
+  if (e.path.includes("/passkey")) return passkeyHelp(e) ?? m;
   if (e.status === 401) return t("app.signIn.wrongKey");
   return m;
 }

@@ -23,7 +23,9 @@ test("traffic: accounts and provider keys add up per bucket; nothing reported is
     account("c", { provider: "claude", recent_requests: undefined as never }),
   ];
   const usage = {
-    openrouter: { "u|k1": { success: 0, failed: 0, recent_requests: bucketsOf([4, 2], [0, 0]) } },
+    openrouter: {
+      "u|k1": { success: 0, failed: 0, cooldowns: [], recent_requests: bucketsOf([4, 2], [0, 0]) },
+    },
   };
   assert.deepEqual(totalTraffic([reportOf(now, files), reportOf(now, keysOf(usage))]), {
     total: [9, 3],
@@ -116,7 +118,9 @@ test("failures: none without requests, else the failed share", () => {
 
 test("key-only traffic supplies bucket times without OAuth accounts", () => {
   const history = bucketsOf([4, 1], [2, 0]);
-  const usage = { openrouter: { key: { success: 6, failed: 1, recent_requests: history } } };
+  const usage = {
+    openrouter: { key: { success: 6, failed: 1, cooldowns: [], recent_requests: history } },
+  };
   const keys = reportOf(now, keysOf(usage));
   assert.deepEqual(totalTraffic([reportOf(now, []), keys])?.times, ["t0", "t1"]);
   // Nor does an account whose history is empty or shorter take them away.

@@ -23,10 +23,10 @@ export type AccountProps = {
   row: Row;
   /**
    * The page as it is at the press. `rows`: every account, whatever the page lists, as a file can
-   * hold several. `shown`: the accounts drawn, not those filtered out, past a card's cut or in a
-   * folded card. `onDeleted`: unticks the deleted accounts and closes the details of one of them.
+   * hold several. `shown`: the ids of the rows drawn, not those filtered out, past a card's cut or
+   * in a folded card. `onDeleted`: unticks the deleted rows and closes the details of one of them.
    */
-  atPress: () => { rows: Row[]; shown: Row[]; onDeleted: (keys: string[]) => void };
+  atPress: () => { rows: Row[]; shown: string[]; onDeleted: (keys: string[]) => void };
   quota: ReturnType<typeof useQuota>;
   writes: Writes;
 };

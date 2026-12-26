@@ -91,6 +91,8 @@ test("selection drops disappeared accounts and keeps the others", () => {
   assert.deepEqual([...pruned], [hidden.key]);
   assert.equal(pruneSelection([hidden], pruned), pruned);
   assert.equal(pruneSelection([], pruned).size, 0);
+  const mixed = new Set([hidden.key, "claude:a", "claude:gone"]);
+  assert.deepEqual([...pruneSelection([hidden], mixed, ["claude:a"])], [hidden.key, "claude:a"]);
 });
 
 test("saving a note sends only fields changed from the form snapshot", () => {
@@ -173,11 +175,12 @@ test("needs handling sorts first, then the soonest back, then the rest by name, 
 
 test("ticking all adds the rows shown and unticking removes only those", () => {
   const list = rows(["ada-1", "ada-2", "bob-1"].map((name) => ({ name, auth_index: name })));
-  const search = (text: string) => list.filter((r) => matches(r, text));
+  const search = (text: string) => list.filter((r) => matches(r, text)).map((r) => r.key);
+  const all = list.map((r) => r.key);
   const both = tick(tick(new Set(), search("ada"), true), search("bob"), true);
   assert.deepEqual(both, pick(list, "ada-1", "ada-2", "bob-1"));
   assert.equal(notShown(both, search("bob")), 2);
-  assert.equal(notShown(both, list), 0);
+  assert.equal(notShown(both, all), 0);
   assert.deepEqual(tick(both, search("bob"), false), pick(list, "ada-1", "ada-2"));
 });
 

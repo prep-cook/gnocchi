@@ -2,12 +2,14 @@
 // Mock Management and admin config APIs. Zero dependencies, deterministic for a seed.
 //
 //   node server.mjs [--port 0] [--accounts 1000] [--seed 1] [--key mock] [--release v0.0.0-mock]
-//                   [--scenario cases] [--no-key-usage]
+//                   [--scenario cases] [--no-key-usage] [--no-passkeys]
 //
 // --release none answers the release check as the server does for a repository with no release yet.
 // --scenario cases serves the 40 hand-written accounts of scenario.mjs in place of generated ones,
 // which do not change by themselves, and its key groups: every state the pages draw is on screen at once.
 // --no-key-usage makes the provider-key usage fail, so what the key groups do is unknown.
+// --no-passkeys leaves management.passkey-origin empty; otherwise it becomes the address of the first
+// request that names a host, so passkeys work at http://localhost:<port> and not at an IP address.
 //
 // Response shapes follow cooker's management handlers. State lives in memory: write routes
 // answer like the real server and change what the next read returns. GET /credentials changes about
@@ -18,7 +20,15 @@ import http from "node:http";
 import { readFileSync } from "node:fs";
 import { parseArgs, isDeepStrictEqual } from "node:util";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { scenarioAccounts, scenarioKeyGroups, scenarioKeyTraffic } from "./scenario.mjs";
+import { addPasskeyRoutes } from "./passkeys.mjs";
+import { checkClientKey, clientKeyUsage, refusalOf } from "./clientKeys.mjs";
+import {
+  scenarioAccounts,
+  scenarioClientKeys,
+  scenarioKeyGroups,
+  scenarioKeyTraffic,
+  scenarioKeyWaits,
+} from "./scenario.mjs";
 
 const { values: opt } = parseArgs({
   options: {
@@ -32,6 +42,7 @@ const { values: opt } = parseArgs({
     release: { type: "string", default: "v0.0.0-mock" },
     scenario: { type: "string", default: "" },
     "no-key-usage": { type: "boolean", default: false },
+    "no-passkeys": { type: "boolean", default: false },
   },
 });
 if (!["", "cases"].includes(opt.scenario)) throw new Error(`unknown --scenario ${opt.scenario}`);
@@ -284,13 +295,13 @@ const find = (name, index) =>
 
 // ---------------------------------------------------------------------------------------------
 // Configuration (kebab-case, as GET /admin/v0/config/effective returns it)
-const apiKey = () => `sk-${hex(48)}`;
+const clientKeys = scenarioClientKeys(startedAt);
 let configVersion = 1;
 let config = {
   "config-version": 8,
   server: { host: "", port: 8317, tls: { enable: false } },
   management: { "allow-remote": false, "secret-key": KEY, "disable-auto-update-panel": false },
-  access: { "api-keys": [apiKey(), apiKey()] },
+  access: { "api-keys": clientKeys.entries },
   routing: { strategy: "soonest-reset", retry: { "request-retry": 3, "max-retry-interval": 30 }, "session-affinity": true },
   requests: {
     "proxy-url": "",
@@ -436,8 +447,8 @@ function resources(document) {
     add("provider", id, { ...spec, type: family }, ord, keys.length ? { keys } : {});
   });
   (document.access?.["api-keys"] || []).forEach((entry, ord) => {
-    add("client-key", entry["@id"], { key: entry.key }, ord);
-    list.at(-1).description = entry["@description"] ?? "";
+    const { "@id": id, "@description": description = "", ...spec } = entry;
+    add("client-key", id, spec, ord, { description });
   });
   (document["model-routers"] || []).forEach(({ "@id": id, ...spec }, ord) => add("router", id, spec, ord));
   return list;
@@ -455,13 +466,13 @@ const shownResource = (resource) => ({
   spec: mask(resource.spec),
 });
 function replaceClientKey(document, id, spec, description, deleting) {
-  if (!deleting && (typeof spec?.key !== "string" || !spec.key.trim() || Object.keys(spec).length !== 1)) throw new Error("client key must have a non-empty key");
   document.access ??= {};
   const list = document.access["api-keys"] ??= [];
+  if (!deleting) checkClientKey(spec, list.filter((entry) => entry["@id"] !== id));
   const index = list.findIndex((entry) => entry["@id"] === id);
   if (deleting) list.splice(index, 1);
   else {
-    const entry = { "@id": id, key: spec.key, ...(description && { "@description": description }) };
+    const entry = { "@id": id, ...spec, ...(description && { "@description": description }) };
     if (index < 0) list.push(entry);
     else list[index] = entry;
   }
@@ -561,12 +572,15 @@ function usagePayload(url) {
 // ---------------------------------------------------------------------------------------------
 // HTTP
 const routes = [];
-const on = (method, pattern, handler) => routes.push({ method, re: new RegExp(`^${pattern}$`), handler });
+const on = (method, pattern, handler, isPublic = false) => routes.push({ method, re: new RegExp(`^${pattern}$`), handler, isPublic });
 // The one error shape of /admin.
-const adminError = (status, code, detail = code) => ({
-  errors: [{ request_id: randomUUID(), code, status, title: code, detail, links: [] }],
+const adminError = (status, code, detail = code, pointer) => ({
+  errors: [{ request_id: randomUUID(), code, status, title: code, detail, links: [], ...(pointer && { pointer }) }],
 });
-const refuse = (status, code, detail) => ({ status, body: adminError(status, code, detail) });
+const refuse = (status, code, detail, pointer) => ({ status, body: adminError(status, code, detail, pointer) });
+// A refusal with a status of its own, else the path that could not be applied.
+const refusedOperation = (error) =>
+  error.status ? refuse(error.status, error.code, error.message, error.pointer) : refuse(400, "invalid_path", error.message);
 const ok = (body = { status: "ok" }, status = 200) => ({ status, body });
 const text = (status, body, type = "text/plain; charset=utf-8", headers = {}) => ({ status, raw: body, type, headers });
 
@@ -579,6 +593,23 @@ function obj(ctx) {
   }
 }
 const str = (v) => (typeof v === "string" ? v.trim() : "");
+
+/** Starts a dashboard session as `terms` ask and answers with its cookie. */
+function startSession(terms) {
+  const fresh = randomBytes(32).toString("base64url");
+  dashboardSessions.add(fresh);
+  const age = terms.remember ? 30 * 86400 : 7 * 86400;
+  const path = typeof terms.path === "string" && terms.path.startsWith("/") ? terms.path : "/";
+  return `cooker_session=${fresh}; Path=${path}; Max-Age=${age}; HttpOnly; SameSite=Strict`;
+}
+const openedAt = addPasskeyRoutes({
+  ...{ on, ok, refuse, obj, startSession },
+  endSessions: () => dashboardSessions.clear(),
+  version: API_VERSION,
+  isOff: opt["no-passkeys"],
+  hasSome: IS_CASES,
+  management: () => config.management,
+});
 
 // Config: each operation observes earlier operations, but failures publish none of them.
 on("GET", "/admin/v0/config/effective", () => ok(shownConfig(config)));
@@ -679,12 +710,12 @@ function replaceAll(ctx, shown) {
 /** The configuration tree an export's resources stand for. */
 function documentOf(items) {
   const document = { "config-version": config["config-version"], "api-keys": {}, "model-routers": [], access: {} };
-  for (const { kind, id, spec } of [...items].sort((a, b) => (a.ord ?? 0) - (b.ord ?? 0))) {
+  for (const { kind, id, spec, description } of [...items].sort((a, b) => (a.ord ?? 0) - (b.ord ?? 0))) {
     if (kind === "setting") document[id] = id === "access" ? { ...spec, ...document.access } : spec;
     else if (kind === "provider") {
       const { type, ...rest } = spec;
       (document["api-keys"][type] ??= []).push({ "@id": id, ...rest });
-    } else if (kind === "client-key") (document.access["api-keys"] ??= []).push({ "@id": id, key: spec.key });
+    } else if (kind === "client-key") (document.access["api-keys"] ??= []).push({ "@id": id, ...spec, ...(description && { "@description": description }) });
     else document["model-routers"].push({ "@id": id, ...spec });
   }
   for (const family of Object.keys(config["api-keys"])) document["api-keys"][family] ??= [];
@@ -724,7 +755,7 @@ on("POST", "/admin/v0/config/apply", (ctx) => {
       if (result.error) return result.error;
       next = result.document;
     } catch (error) {
-      return refuse(400, "invalid_path", error.message);
+      return refusedOperation(error);
     }
   }
   for (const path of ["credentials/concurrency/lifecycle-config-revision", "credentials/concurrency/observation-barrier-revision"]) {
@@ -920,6 +951,7 @@ on("GET", "/admin/v0/server/latest-version", () =>
 );
 
 // Usage
+const keysReset = new Set();
 on("GET", "/admin/v0/usage/upstream-keys", () => {
   if (opt["no-key-usage"]) return refuse(502, "usage_unavailable", "usage store is not reachable");
   const generated = Array.from({ length: 20 }, (_, i) => [(i * 7) % 11, i % 9 === 0 ? 1 : 0]);
@@ -928,7 +960,9 @@ on("GET", "/admin/v0/usage/upstream-keys", () => {
       (group.keys || []).map((k, i) => {
         const history = (IS_CASES && scenarioKeyTraffic(group.name, i)) || generated;
         const recent_requests = history.map(([success, failed], b) => ({ time: bucketLabel(19 - b), success, failed }));
-        return [k.auth_index, { success: 120, failed: 3, recent_requests }];
+        const isWaiting = IS_CASES && !keysReset.has(k.auth_index);
+        const cooldowns = isWaiting ? scenarioKeyWaits(group.name, i, Date.now()) : [];
+        return [k.auth_index, { success: 120, failed: 3, recent_requests, cooldowns }];
       }),
     );
   const body = {};
@@ -945,7 +979,19 @@ on("GET", "/admin/v0/usage/upstream-keys", () => {
   );
   return ok({ upstream_keys, links: [] });
 });
+on("POST", "/admin/v0/usage/upstream-keys/([^/]+)/([^/]+)/cooldown/reset", (ctx) => {
+  keysReset.add(ctx.m[2]);
+  return ok({ models: [] });
+});
 const FAILURE = JSON.stringify({ type: "error", error: { type: "api_error", message: "Upstream is overloaded. Try again shortly." } }, null, 2);
+on("GET", "/admin/v0/usage/client-keys", () =>
+  ok({ client_keys: clientKeyUsage(config.access?.["api-keys"] ?? [], clientKeys.used), links: [] }),
+);
+// A record names the client key that asked by its resource id.
+const drainedKey = () => {
+  const keys = config.access?.["api-keys"] ?? [];
+  return keys.length ? pick(keys)["@id"] : "";
+};
 on("POST", "/admin/v0/usage/queue/drain", (ctx) => {
   const raw = str(ctx.q.get("count"));
   const count = raw ? Number(raw) : 1;
@@ -959,6 +1005,7 @@ on("POST", "/admin/v0/usage/queue/drain", (ctx) => {
       request_id: hex(8),
       provider: a?.provider || "claude",
       auth_index: a?.auth_index || "",
+      api_key: drainedKey(),
       model: pick(MODELS[a?.provider] || ["claude-sonnet-4-5"]),
       latency_ms: int(300, 9000),
       ttft_ms: int(80, 1500),
@@ -1031,12 +1078,14 @@ on("GET", "/admin/v0/logs/requests/([^/]+)", (ctx) => {
 });
 
 // ---------------------------------------------------------------------------------------------
-// The proxy's model list for a client key; an unknown key gets 401, as from the proxy.
+// The proxy's model list for a client key; an unknown, off or expired key gets 401, as from the proxy.
 function clientModels(req, send) {
   const given = (req.headers.authorization || "").replace(/^Bearer\s+/i, "") || String(req.headers["x-api-key"] || "");
   const keys = config.access?.["api-keys"] || [];
   const type = { "Content-Type": "application/json; charset=utf-8" };
-  if (!given || !keys.some((entry) => entry.key === given)) return send(401, type, '{"error":{"message":"invalid api key","type":"authentication_error"}}'), 401;
+  const entry = given && keys.find((stored) => stored.key === given);
+  const refused = entry ? refusalOf(entry) : "invalid api key";
+  if (refused) return send(401, type, JSON.stringify({ error: { message: refused, type: "authentication_error" } })), 401;
   const ids = [...new Set(Object.values(MODELS).flat())];
   send(200, type, JSON.stringify({ object: "list", data: ids.map((id) => ({ id, object: "model", created: 0, owned_by: "cooker" })) }));
   return 200;
@@ -1056,7 +1105,8 @@ const server = http.createServer((req, res) => {
     try {
       if (url.pathname === "/healthz") return (status = 200), send(200, { "Content-Type": "application/json" }, '{"status":"ok"}');
       if (url.pathname === "/v1/models" && req.method === "GET") return (status = clientModels(req, send));
-      if (!/^\/admin\/v0(\/|$)/.test(url.pathname)) return send(404, {}, "");
+      if (!/^\/admin(\/v0(\/.*)?)?$/.test(url.pathname)) return send(404, {}, "");
+      openedAt(req);
       const exposed = req.method !== "OPTIONS" ? [EXPOSED_HEADERS, "X-Ck-Revision, X-Ck-Published-Revision"] : EXPOSED_HEADERS;
       const headers = { "X-Ck-Version": VERSION, "X-Ck-Commit": "0000000", "X-Ck-Build-Date": BUILD_DATE, "Cache-Control": "no-store", "X-Ck-Revision": String(configVersion), "X-Ck-Published-Revision": String(configVersion), "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS", "Access-Control-Allow-Headers": "*", "Access-Control-Expose-Headers": exposed };
       const versioned = url.pathname.startsWith("/admin/v0/");
@@ -1088,20 +1138,16 @@ const server = http.createServer((req, res) => {
         } catch {
           return refused(400, "invalid_body", "invalid session request");
         }
-        const fresh = randomBytes(32).toString("base64url");
-        dashboardSessions.add(fresh);
-        const age = body.remember ? 30 * 86400 : 7 * 86400;
-        const path = typeof body.path === "string" && body.path.startsWith("/") ? body.path : "/";
-        return (status = 204), send(204, { ...headers, "Set-Cookie": `cooker_session=${fresh}; Path=${path}; Max-Age=${age}; HttpOnly; SameSite=Strict` }, "");
+        return (status = 204), send(204, { ...headers, "Set-Cookie": startSession(body) }, "");
       }
       // As the server: an unknown route answers 404 before any credential is looked at.
       const route = routes.find((r) => r.method === req.method && r.re.test(url.pathname));
       if (!route) return (status = 404), send(404, headers, JSON.stringify(adminError(404, "unknown_route")));
       if (!given && cookie && !dashboard) return (status = 403), send(403, headers, "");
       const unauthorized = (message) => send(401, { ...headers, "Content-Type": "application/json; charset=utf-8" }, JSON.stringify(adminError(401, "unauthorized", message)));
-      if (!given && !cookie) return (status = 401), unauthorized("missing management key");
+      if (!given && !cookie && !route.isPublic) return (status = 401), unauthorized("missing management key");
       if (given && given !== KEY) return (status = 401), unauthorized("invalid management key");
-      const out = route.handler({ req, q: url.searchParams, body: Buffer.concat(chunks), m: route.re.exec(url.pathname) });
+      const out = route.handler({ req, hasSession: cookie, hasKey: Boolean(given), q: url.searchParams, body: Buffer.concat(chunks), m: route.re.exec(url.pathname) });
       status = out.status;
       if (out.raw !== undefined) {
         const type = out.type === "json" ? "application/json; charset=utf-8" : out.type;

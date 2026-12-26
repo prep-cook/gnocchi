@@ -76,6 +76,7 @@ export const recordFlows = {
     await rows(page).first().getByRole("link").click();
     await page.getByRole("heading", { level: 3, name: model }).waitFor();
     await shows(page, "Request ID");
+    await page.getByText("Client key", { exact: true }).waitFor();
     await page.getByRole("button", { name: "Download log" }).waitFor();
     await page.getByRole("button", { name: "Close details" }).click();
     await resume.click();

@@ -131,6 +131,13 @@ test("a setting put back is out of the draft, so a refused write does not bring 
   );
 });
 
+test("the passkey address may be empty, and is refused as anything but an origin", () => {
+  const origin = setting("management/passkey-origin");
+  for (const right of ["", "https://router.example"]) assert.equal(isValid(origin, right), true);
+  for (const wrong of ["router.example", "https://10.0.0.2"])
+    assert.equal(isValid(origin, wrong), false, wrong);
+});
+
 test("every card, setting and unit has its names in the catalog", () => {
   const listed = new Set(dynamicKeys);
   const wanted = [

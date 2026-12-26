@@ -20,11 +20,11 @@ import {
   rowButtonOf,
 } from "../../../features/accounts";
 import { GroupMenu, GroupRowActions, KeyState } from "../../../features/providers";
-import type { Row } from "../../../lib/accountRows.ts";
 import { routes } from "../../../lib/api/routes.ts";
 import { sum } from "../../../lib/credentials.ts";
 import { icons } from "../../../components/icons.ts";
 import { t } from "../../../lib/i18n.ts";
+import { showOf, waitsOf } from "../../../lib/providerGroups.ts";
 import { ago } from "../../../lib/time.ts";
 import { canConnect } from "../../../lib/signInProviders.ts";
 import { barVariant } from "../../../lib/triage.ts";
@@ -90,7 +90,7 @@ export function State({
   return item.row ? (
     <AccountState row={item.row} now={now} cooling={cooling} isInRow />
   ) : (
-    <KeyState entry={item.entry} />
+    <KeyState entry={item.entry} now={now} cooling={cooling} isInRow />
   );
 }
 
@@ -171,24 +171,43 @@ export function Requests({ item }: { item: DrawnItem }) {
   );
 }
 
-/** What the row asks for, as a link on the line of its state. */
-export function RowLink({ row, page }: { row: Row; page: CardsPage }) {
-  const connect = useConnectAccount();
+/** The one button a row asks for: an account's, or a key group's whose every key waits. */
+export const buttonOf = (item: DrawnItem) => {
+  if (item.row) return rowButtonOf(item.row);
+  return showOf(item.entry) === "cooling" ? "cooldown" : null;
+};
+
+/** The reset that a row's button or link starts, with the question it asks first. */
+function useReset({ item, page }: CellProps) {
   const isAvailable = useAvailable();
-  const button = rowButtonOf(row);
+  const route = item.row ? routes.resetCooldown : routes.resetKeyCooldown;
+  return {
+    isDisabled: page.writes.busy || !isAvailable(route),
+    ask: () => {
+      if (item.row) askCooldownReset(page.propsOf(item.row));
+      else page.propsOfGroup(item.entry).reset(waitsOf(item.entry));
+    },
+  };
+}
+
+/** What the row asks for, as a link on the line of its state. */
+export function RowLink({ item, page }: CellProps) {
+  const connect = useConnectAccount();
+  const reset = useReset({ item, page });
+  const button = buttonOf(item);
   if (!button) return null;
   const isSignIn = button === "signIn";
   const action = isSignIn ? t("accounts.actions.signIn") : t("accounts.actions.resetCooldown");
+  const name = item.row ? item.row.name : item.entry.name;
+  const provider = item.row?.provider;
   return (
     <Link
       isStandalone
       type={roles.textType.supporting}
-      label={t("app.row.action", { action, name: row.name })}
-      isDisabled={!isSignIn && (page.writes.busy || !isAvailable(routes.resetCooldown))}
+      label={t("app.row.action", { action, name })}
+      isDisabled={!isSignIn && reset.isDisabled}
       onClick={() =>
-        isSignIn
-          ? connect(canConnect(row.provider) ? row.provider : undefined)
-          : askCooldownReset(page.propsOf(row))
+        isSignIn ? connect(provider && canConnect(provider) ? provider : undefined) : reset.ask()
       }
     >
       {action}
@@ -197,17 +216,18 @@ export function RowLink({ row, page }: { row: Row; page: CardsPage }) {
 }
 
 /** A button only where the row asks for something to be done. */
-export function RowButton({ row, page }: { row: Row; page: CardsPage }) {
+export function RowButton({ item, page }: CellProps) {
   const connect = useConnectAccount();
-  const isAvailable = useAvailable();
-  const button = rowButtonOf(row);
+  const reset = useReset({ item, page });
+  const button = buttonOf(item);
+  const provider = item.row?.provider;
   if (button === "signIn")
     return (
       <Button
         label={t("accounts.actions.signIn")}
         icon={<Icon icon={icons.signIn} size="sm" />}
         size={roles.rowAction.size}
-        onClick={() => connect(canConnect(row.provider) ? row.provider : undefined)}
+        onClick={() => connect(provider && canConnect(provider) ? provider : undefined)}
       />
     );
   if (button === "cooldown")
@@ -216,22 +236,22 @@ export function RowButton({ row, page }: { row: Row; page: CardsPage }) {
         label={t("accounts.actions.resetCooldown")}
         icon={<Icon icon={icons.resetCooldown} size="sm" />}
         size={roles.rowAction.size}
-        isLoading={page.writes.isBusy("cooldown", new Set([row.key]))}
-        isDisabled={page.writes.busy || !isAvailable(routes.resetCooldown)}
-        onClick={() => askCooldownReset(page.propsOf(row))}
+        isLoading={page.writes.isBusy("cooldown", new Set([item.id]))}
+        isDisabled={reset.isDisabled}
+        onClick={reset.ask}
       />
     );
   return null;
 }
 
-/** An account's switch; keys switch only where the server can switch a group. */
+/** An account's or a key group's switch. */
 export function OnOff({ item, page }: CellProps) {
   const isAvailable = useAvailable();
   const { row, entry } = item;
-  if (entry && entry.family !== "openai-compatibility") return null;
-  const only = new Set([row?.key ?? ""]);
+  const only = new Set([item.id]);
   const id = entry?.group["@id"];
   const { writes, groups } = page;
+  const isCannot = row ? !isAvailable(routes.batchCredentials) : groups.isBusy || !id;
   return (
     <Switch
       label={t("accounts.actions.use", { name: row ? row.name : entry.name })}
@@ -239,11 +259,11 @@ export function OnOff({ item, page }: CellProps) {
       size="sm"
       value={!isOff(item)}
       isLoading={
-        row
-          ? writes.isBusy("enable", only) || writes.isBusy("disable", only)
-          : groups.toggling === id
+        writes.isBusy("enable", only) ||
+        writes.isBusy("disable", only) ||
+        (!!id && groups.toggling === id)
       }
-      isDisabled={row ? writes.busy || !isAvailable(routes.batchCredentials) : groups.isBusy || !id}
+      isDisabled={writes.busy || isCannot}
       onChange={(on) => {
         if (row) writes.setStatus(page.rowsNow(), only, !on);
         else if (id) groups.press({ kind: "toggle", family: entry.family, id });
@@ -258,11 +278,7 @@ export function RowMenu({ item, page, shape }: CellProps & { shape: Shape }) {
     location.hash = item.href;
   };
   if (item.entry) {
-    const group = {
-      entry: item.entry,
-      isBusy: page.groups.isBusy,
-      press: page.groups.press,
-    };
+    const group = page.propsOfGroup(item.entry);
     return shape.isNarrow ? (
       <GroupMenu {...group} showDetails={showDetails} />
     ) : (

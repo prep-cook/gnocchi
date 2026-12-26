@@ -13,8 +13,8 @@ export interface paths {
         };
         /**
          * API version
-         * @description Each version that this server speaks, with its `0.N`. Needs no key. Answers 404 while
-         *     management is disabled.
+         * @description Each version that this server speaks, with its `0.N`, and whether a sign-in page at this
+         *     address can offer passkeys. Needs no key. Answers 404 while management is disabled.
          */
         get: operations["getApiVersion"];
         put?: never;
@@ -581,6 +581,97 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/v0/passkeys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the passkeys
+         * @description The passkeys that can sign in to the dashboard, oldest first. All of them without `limit`.
+         */
+        get: operations["listPasskeys"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v0/passkeys/register/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Finish adding a passkey
+         * @description Stores the passkey that the browser created. Needs the session that asked for the options,
+         *     which stand for the management key this once. An attempt is spent by its first answer, right
+         *     or wrong; 401 `passkey_refused` says to start again. A 409 says that the passkey is there
+         *     already or that 16 are. After a 503 the passkey is not confirmed and may still appear later:
+         *     look at the list before adding it again. No precondition applies: the passkey is new.
+         */
+        post: operations["finishPasskeyEnrolment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v0/passkeys/register/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start adding a passkey
+         * @description Answers the options with which the browser creates a passkey. Needs a live session and, beside
+         *     it, the management key again as `Authorization: Bearer <key>`; a wrong or missing key counts
+         *     toward the ban of the address. Only the page at `management.passkey-origin` may ask, and 404
+         *     `passkeys_disabled` says that the setting is empty. An address may have 8 attempts under way.
+         *     No precondition applies: nothing is stored yet.
+         */
+        post: operations["startPasskeyEnrolment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v0/passkeys/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a passkey
+         * @description The passkey signs in no more. Needs a live session and, beside it, the management key again,
+         *     as adding one does. Every dashboard session ends, the caller's too, and so does every passkey
+         *     sign-in or enrolment under way, because one of them may be the lost device's. That holds after
+         *     a 503 as well, when the deletion itself is not confirmed. Works while passkeys are off.
+         */
+        delete: operations["deletePasskey"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/v0/probes": {
         parameters: {
             query?: never;
@@ -663,6 +754,55 @@ export interface paths {
          *     precondition applies.
          */
         delete: operations["deleteSession"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v0/session/passkey/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sign in with a passkey
+         * @description Checks the browser's answer and sets the session cookie, as `POST /admin/v0/session` does. It
+         *     replaces the session whose cookie the request carries. An attempt is spent by its first
+         *     answer, right or wrong. 401 `passkey_refused` is the one refusal, for an unknown passkey as for
+         *     a wrong signature; it counts toward no ban, and the management key signs in as before. After a
+         *     503 no session is open. No precondition applies.
+         */
+        post: operations["finishPasskeySignIn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v0/session/passkey/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start signing in with a passkey
+         * @description Answers the options with which the browser uses a passkey, and a cookie that the answer has to
+         *     come back with. They are the same whether or not a passkey exists. Needs no key and no
+         *     session; only the page at `management.passkey-origin` may ask, and 404 `passkeys_disabled`
+         *     says that the setting is empty. An address may send 30 of these requests and of those that
+         *     finish a sign-in a minute, all addresses 300 together, and an address may have 8 attempts under
+         *     way. The management key signs in as before, whatever happens here. No precondition applies.
+         */
+        post: operations["startPasskeySignIn"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -785,6 +925,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/v0/usage/client-keys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Usage per client key
+         * @description How many tokens each client key with a limit used, and whether the server serves the key.
+         *     Answered from memory.
+         */
+        get: operations["getClientKeyUsage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/v0/usage/queue/drain": {
         parameters: {
             query?: never;
@@ -816,11 +977,33 @@ export interface paths {
         };
         /**
          * Usage per upstream key
-         * @description How many requests each configured upstream API key served and failed.
+         * @description How many requests each configured upstream API key served and failed, and the cooldowns
+         *     that keep it out of service.
          */
         get: operations["getUpstreamKeyUsage"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v0/usage/upstream-keys/{provider}/{auth_index}/cooldown/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * End the cooldowns of an upstream key
+         * @description Lets an upstream API key and its models be chosen again. Needs no precondition: it ends
+         *     waiting in memory and changes no document.
+         */
+        post: operations["resetUpstreamKeyCooldown"];
         delete?: never;
         options?: never;
         head?: never;
@@ -844,6 +1027,11 @@ export interface components {
         };
         /** @description The versions of the management API that this server speaks. */
         AdminVersions: {
+            /**
+             * @description Whether the dashboard can use passkeys at the address of this request: it is the one that
+             *     `management.passkey-origin` names. Says nothing about whether a passkey exists.
+             */
+            passkeys: boolean;
             /** @description One entry per version. */
             versions: components["schemas"]["AdminVersion"][];
         };
@@ -851,7 +1039,7 @@ export interface components {
          * @description The version of `/admin/v0`: `0.N`.
          * @enum {string}
          */
-        ApiVersion: "0.10";
+        ApiVersion: "0.11";
         /** @description What a batch did. */
         BatchResult: {
             /** @description Number of deleted credentials. */
@@ -875,6 +1063,36 @@ export interface components {
             removed: number;
             /** @description Always true. */
             success: boolean;
+        };
+        /** @description Where one client key stands. */
+        ClientKeyUsage: {
+            /** @description Id of its `client-key` resource. Not the key itself. */
+            id: string;
+            /**
+             * Format: int64
+             * @description Tokens the key may use in a period; null for no limit.
+             */
+            limit?: number | null;
+            /** @description When the count starts anew; null for never. */
+            resets_at?: string | null;
+            /**
+             * @description `ready`, `limit_reached`, `expired` or `disabled`: whether a new request with the key is
+             *     served, and if not, why.
+             */
+            state: string;
+            /**
+             * Format: int64
+             * @description Input and output tokens used in the current period; null without a limit, as such a key
+             *     is not counted.
+             */
+            used?: number | null;
+        };
+        /** @description What the client keys used. */
+        ClientKeys: {
+            /** @description One entry per client key, in the order of the configuration. */
+            client_keys: components["schemas"]["ClientKeyUsage"][];
+            /** @description `next`: the following page, while there is one. */
+            links: components["schemas"]["Link"][];
         };
         /** @description Operations committed together as one revision. */
         ConfigApply: {
@@ -1418,6 +1636,32 @@ export interface components {
             /** @description When the server read them. */
             observed_at: string;
         };
+        /** @description A passkey of the dashboard. The credential itself is not shown. */
+        DashboardPasskey: {
+            /** @description When it was added, RFC 3339. */
+            created_at: string;
+            /** @description Id of the passkey here; not the id its authenticator knows it by. */
+            id: string;
+            /** @description What the owner called it. */
+            label: string;
+            /**
+             * Format: int64
+             * @description Its revision, which a deletion names in `If-Match`. A sign-in does not change it.
+             */
+            rev: number;
+            /**
+             * @description The host name it was made for. It signs in at `management.passkey-origin` only while
+             *     that has this host name.
+             */
+            rp_id: string;
+        };
+        /** @description Passkeys, oldest first. */
+        DashboardPasskeys: {
+            /** @description `next`, when more follow. */
+            links: components["schemas"]["Link"][];
+            /** @description The passkeys of this page. */
+            passkeys: components["schemas"]["DashboardPasskey"][];
+        };
         /** @description Records taken off the usage queue. */
         DrainedUsage: {
             /**
@@ -1642,6 +1886,36 @@ export interface components {
             min?: number;
             /** @description Whether a budget of zero is accepted. */
             zero_allowed?: boolean;
+        };
+        /** @description The browser's answer to the options of a sign-in. */
+        PasskeyAssertion: {
+            /** @description The `ceremony_id` that came with the options. */
+            ceremony_id: string;
+            /** @description The `toJSON()` form of the credential that `navigator.credentials.get()` gave. */
+            credential: unknown;
+        };
+        /** @description What a browser needs to create or use a passkey. */
+        PasskeyCeremony: {
+            /** @description Names this attempt in the request that finishes it. Good for one answer within 5 minutes. */
+            ceremony_id: string;
+            /**
+             * @description The options for the browser, in the JSON form of WebAuthn: the argument of
+             *     `PublicKeyCredential.parseCreationOptionsFromJSON()` for a new passkey, and of
+             *     `parseRequestOptionsFromJSON()` for a sign-in.
+             */
+            public_key: unknown;
+        };
+        /** @description The browser's answer to the options of a new passkey. */
+        PasskeyCreation: {
+            /** @description The `ceremony_id` that came with the options. */
+            ceremony_id: string;
+            /** @description The `toJSON()` form of the credential that `navigator.credentials.create()` gave. */
+            credential: unknown;
+        };
+        /** @description A passkey to add. */
+        PasskeyEnrolment: {
+            /** @description A name to tell it from the others, such as the device's. From 1 to 64 characters. */
+            label: string;
         };
         /** @description The address the browser ended on. */
         PastedCallback: {
@@ -1895,10 +2169,15 @@ export interface components {
             /** @description Ids of the stored credentials. */
             saved: string[];
         };
-        /** @description The requests of one upstream API key since the server started. */
+        /** @description One upstream API key: its requests since the server started, and its cooldowns. */
         UpstreamKeyUsage: {
             /** @description Index of the key, as `auth_index` in the list of credentials. Not the key itself. */
             auth_index: string;
+            /**
+             * @description Why the server does not choose the key now, and until when; empty when nothing holds it
+             *     back. One of scope `model` holds back that model alone.
+             */
+            cooldowns: components["schemas"]["Cooldown"][];
             /**
              * Format: int64
              * @description Requests that failed.
@@ -3362,6 +3641,162 @@ export interface operations {
             503: components["responses"]["Errors"];
         };
     };
+    listPasskeys: {
+        parameters: {
+            query?: {
+                /** @description How many passkeys to answer at most. */
+                limit?: number;
+                /** @description Answer the passkeys after the one with this id. */
+                marker?: string;
+            };
+            header?: {
+                /** @description The version the client speaks. Another value, or several, is refused with 406 and `api.version_mismatch`; a request without the header claims none. */
+                "Ck-API-Version"?: components["parameters"]["ApiVersion"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The passkeys. */
+            200: {
+                headers: {
+                    "Ck-API-Version": components["headers"]["ApiVersion"];
+                    /** @description Id of this request, also in the access log. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardPasskeys"];
+                };
+            };
+            400: components["responses"]["Errors"];
+            401: components["responses"]["Errors"];
+            403: components["responses"]["Errors"];
+            406: components["responses"]["Errors"];
+            413: components["responses"]["Errors"];
+            503: components["responses"]["Errors"];
+        };
+    };
+    finishPasskeyEnrolment: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The version the client speaks. Another value, or several, is refused with 406 and `api.version_mismatch`; a request without the header claims none. */
+                "Ck-API-Version"?: components["parameters"]["ApiVersion"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The browser's answer, at most 32 KiB. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasskeyCreation"];
+            };
+        };
+        responses: {
+            /** @description The passkey is stored. */
+            201: {
+                headers: {
+                    "Ck-API-Version": components["headers"]["ApiVersion"];
+                    /** @description The passkey, relative to the URL of this request. */
+                    Location?: string;
+                    /** @description Id of this request, also in the access log. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardPasskey"];
+                };
+            };
+            400: components["responses"]["Errors"];
+            401: components["responses"]["Errors"];
+            403: components["responses"]["Errors"];
+            404: components["responses"]["Errors"];
+            406: components["responses"]["Errors"];
+            409: components["responses"]["Errors"];
+            413: components["responses"]["Errors"];
+            503: components["responses"]["Errors"];
+        };
+    };
+    startPasskeyEnrolment: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The version the client speaks. Another value, or several, is refused with 406 and `api.version_mismatch`; a request without the header claims none. */
+                "Ck-API-Version"?: components["parameters"]["ApiVersion"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The passkey to add. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasskeyEnrolment"];
+            };
+        };
+        responses: {
+            /** @description The options for the browser. */
+            200: {
+                headers: {
+                    "Ck-API-Version": components["headers"]["ApiVersion"];
+                    /** @description Id of this request, also in the access log. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasskeyCeremony"];
+                };
+            };
+            400: components["responses"]["Errors"];
+            401: components["responses"]["Errors"];
+            403: components["responses"]["Errors"];
+            404: components["responses"]["Errors"];
+            406: components["responses"]["Errors"];
+            409: components["responses"]["Errors"];
+            413: components["responses"]["Errors"];
+            429: components["responses"]["Errors"];
+            503: components["responses"]["Errors"];
+        };
+    };
+    deletePasskey: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The passkey's `rev` as an ETag, such as `"1"`. */
+                "If-Match": string;
+                /** @description The version the client speaks. Another value, or several, is refused with 406 and `api.version_mismatch`; a request without the header claims none. */
+                "Ck-API-Version"?: components["parameters"]["ApiVersion"];
+            };
+            path: {
+                /** @description Id of the passkey. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The passkey is gone and every session has ended. */
+            204: {
+                headers: {
+                    "Ck-API-Version": components["headers"]["ApiVersion"];
+                    /** @description Id of this request, also in the access log. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Errors"];
+            401: components["responses"]["Errors"];
+            403: components["responses"]["Errors"];
+            404: components["responses"]["Errors"];
+            406: components["responses"]["Errors"];
+            412: components["responses"]["Errors"];
+            413: components["responses"]["Errors"];
+            428: components["responses"]["Errors"];
+            503: components["responses"]["Errors"];
+        };
+    };
     createProbe: {
         parameters: {
             query?: never;
@@ -3525,6 +3960,85 @@ export interface operations {
             403: components["responses"]["Errors"];
             406: components["responses"]["Errors"];
             413: components["responses"]["Errors"];
+            503: components["responses"]["Errors"];
+        };
+    };
+    finishPasskeySignIn: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The version the client speaks. Another value, or several, is refused with 406 and `api.version_mismatch`; a request without the header claims none. */
+                "Ck-API-Version"?: components["parameters"]["ApiVersion"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The browser's answer, at most 32 KiB. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasskeyAssertion"];
+            };
+        };
+        responses: {
+            /** @description Signed in. */
+            204: {
+                headers: {
+                    "Ck-API-Version": components["headers"]["ApiVersion"];
+                    /** @description The session cookie, `cooker_session`. `cooker_passkey` is cleared unless another sign-in of the browser waits. */
+                    "Set-Cookie"?: string;
+                    /** @description Id of this request, also in the access log. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Errors"];
+            401: components["responses"]["Errors"];
+            403: components["responses"]["Errors"];
+            404: components["responses"]["Errors"];
+            406: components["responses"]["Errors"];
+            413: components["responses"]["Errors"];
+            429: components["responses"]["Errors"];
+            503: components["responses"]["Errors"];
+        };
+    };
+    startPasskeySignIn: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The version the client speaks. Another value, or several, is refused with 406 and `api.version_mismatch`; a request without the header claims none. */
+                "Ck-API-Version"?: components["parameters"]["ApiVersion"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The options of the session. An empty body leaves each at its default. */
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["SignIn"];
+            };
+        };
+        responses: {
+            /** @description The options for the browser. */
+            200: {
+                headers: {
+                    "Ck-API-Version": components["headers"]["ApiVersion"];
+                    /** @description The cookie of this attempt, `cooker_passkey`, for 5 minutes. */
+                    "Set-Cookie"?: string;
+                    /** @description Id of this request, also in the access log. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasskeyCeremony"];
+                };
+            };
+            400: components["responses"]["Errors"];
+            403: components["responses"]["Errors"];
+            404: components["responses"]["Errors"];
+            406: components["responses"]["Errors"];
+            413: components["responses"]["Errors"];
+            429: components["responses"]["Errors"];
             503: components["responses"]["Errors"];
         };
     };
@@ -3805,6 +4319,43 @@ export interface operations {
             503: components["responses"]["Errors"];
         };
     };
+    getClientKeyUsage: {
+        parameters: {
+            query?: {
+                /** @description Most entries to answer, at least 1; all of them when absent. */
+                limit?: number;
+                /** @description `marker` of a `next` link: answers the entries after that one. */
+                marker?: string;
+            };
+            header?: {
+                /** @description The version the client speaks. Another value, or several, is refused with 406 and `api.version_mismatch`; a request without the header claims none. */
+                "Ck-API-Version"?: components["parameters"]["ApiVersion"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The counts. */
+            200: {
+                headers: {
+                    "Ck-API-Version": components["headers"]["ApiVersion"];
+                    /** @description Id of this request, also in the access log. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientKeys"];
+                };
+            };
+            400: components["responses"]["Errors"];
+            401: components["responses"]["Errors"];
+            403: components["responses"]["Errors"];
+            406: components["responses"]["Errors"];
+            413: components["responses"]["Errors"];
+            503: components["responses"]["Errors"];
+        };
+    };
     drainUsageQueue: {
         parameters: {
             query?: {
@@ -3877,6 +4428,43 @@ export interface operations {
             503: components["responses"]["Errors"];
         };
     };
+    resetUpstreamKeyCooldown: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The version the client speaks. Another value, or several, is refused with 406 and `api.version_mismatch`; a request without the header claims none. */
+                "Ck-API-Version"?: components["parameters"]["ApiVersion"];
+            };
+            path: {
+                /** @description Its `provider`, as the report writes it. */
+                provider: string;
+                /** @description Its `auth_index`. */
+                auth_index: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What the reset covered. */
+            200: {
+                headers: {
+                    "Ck-API-Version": components["headers"]["ApiVersion"];
+                    /** @description Id of this request, also in the access log. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CooldownReset"];
+                };
+            };
+            401: components["responses"]["Errors"];
+            403: components["responses"]["Errors"];
+            404: components["responses"]["Errors"];
+            406: components["responses"]["Errors"];
+            413: components["responses"]["Errors"];
+            503: components["responses"]["Errors"];
+        };
+    };
 }
 type FlattenedDeepRequired<T> = {
     [K in keyof T]-?: FlattenedDeepRequired<T[K] extends unknown[] | undefined | null ? Extract<T[K], unknown[]>[number] : T[K]>;
@@ -3886,7 +4474,7 @@ type ReadonlyArray<T> = [
 ] extends [
     unknown[]
 ] ? Readonly<Exclude<T, undefined>> : Readonly<Exclude<T, undefined>[]>;
-export const apiVersionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ApiVersion"]> = ["0.10"];
+export const apiVersionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ApiVersion"]> = ["0.11"];
 export const configOperationOneOf0OpValues: ReadonlyArray<Extract<FlattenedDeepRequired<components>["schemas"]["ConfigOperation"], {
     op: unknown;
 }>["op"]> = ["check"];

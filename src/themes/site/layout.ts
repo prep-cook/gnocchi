@@ -26,8 +26,8 @@ export const layout = {
   choiceRow: "var(--spacing-6)",
   // The narrowest card a tool's name fits on one line.
   toolCardMin: 200,
-  // Provider tiles: two in a row on a phone, three beside the rail.
-  tileMin: 160,
+  // Provider tiles: one in a row on a phone, two beside the rail.
+  tileMin: 280,
   // A provider's requests as bars on small axes.
   spark: { height: 96 },
   // The mark before a list row, while the row is on its way.
@@ -68,9 +68,15 @@ export const layout = {
     percent: 40,
     // The attention mark, a gap and 100.0%.
     rate: 120,
-    // Copy, set up and three icons, with the last column's inset.
-    actions: 328,
-    actionsNarrow: 224,
+    // A key's row: copy, set up, the switch and three icons, with the last column's inset; the same
+    // with copy and set up as icons; a phone's switch and menu.
+    actions: 388,
+    actionsIcons: 264,
+    actionsNarrow: 104,
+    // A day written out.
+    expiry: 128,
+    // "100 萬 / 500 萬 Token", so every row's bar ends on one line.
+    limitWords: 144,
     // "Output tokens", with the last column's inset.
     tokens: 136,
     requestId: 120,
@@ -91,7 +97,11 @@ export const layout = {
   // The widths below which a table draws a phone's rows: its columns and its actions no longer fit.
   modelsNarrowBelow: 600,
   rulesNarrowBelow: 560,
-  keysNarrowBelow: 600,
+  keysNarrowBelow: 700,
+  // Below this the key table has no room for copy and set up in words, or an expiry column.
+  keysTightBelow: 1100,
+  // The narrowest field of a key's limits before two stack.
+  limitFieldMin: 140,
   // The width of the logs below which every tab draws a phone's rows.
   logNarrowBelow: 720,
   // The tile a provider's mark sits on in its card's heading.

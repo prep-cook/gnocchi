@@ -33,13 +33,16 @@ function useReplace(action: Action) {
     next: Group[],
     success: string,
     reworded?: (error: unknown) => unknown,
+    stored?: (revision: number) => void,
   ) => {
     const path = `api-keys/${family}`;
-    const provider = { id, shown: config["@revision"] };
+    const providers = [{ id, shown: config["@revision"] }];
     return apply(
-      () => [{ path, before: storedValue(config, path), next, unset: absent, provider }],
+      () => [{ path, before: storedValue(config, path), next, unset: absent, providers }],
       success,
       reworded,
+      false,
+      stored,
     );
   };
 }
@@ -55,13 +58,15 @@ export function useAddGroup(action: Action) {
 /**
  * The page's group writes replace `api-keys/<family>` with a server-checked precondition,
  * retaining each existing group's and nested key's `@id`.
- * `beforeDelete` hears of a group about to be deleted while its row still stands. A
+ * `beforeDelete` hears of a group about to be deleted while its row still stands, and
+ * `onWritten` of one that was switched or edited here, with the revision that wrote it. A
  * press while a write is pending is rejected before it touches any state.
  */
 export function useGroupWrites(
   action: Action,
   nameOf: (family: Family, index: number) => string,
   beforeDelete: (family: Family, id: string) => void,
+  onWritten: (family: Family, id: string, revision: number) => void,
 ) {
   const replace = useReplace(action);
   const config = useConfig().data;
@@ -81,6 +86,8 @@ export function useGroupWrites(
       from,
       current.map((g) => (g["@id"] === from.id ? { ...g, disabled } : g)),
       disabled ? t("providers.toggle.disabled") : t("providers.toggle.enabled"),
+      undefined,
+      (revision) => onWritten(from.family, from.id, revision),
     );
     setToggling(null);
   };
@@ -88,7 +95,9 @@ export function useGroupWrites(
   /** Rewrites the open group; a failed save leaves the form on what the server holds now. */
   const edit = async (from: Snapshot, change: (group: Group) => Group) => {
     const next = groupsIn(from).map((g) => (g["@id"] === from.id ? change(g) : g));
-    const ok = await replace(from, next, t("providers.edit.saved"), refusedEdit);
+    const ok = await replace(from, next, t("providers.edit.saved"), refusedEdit, (revision) =>
+      onWritten(from.family, from.id, revision),
+    );
     const latest = queryClient.getQueryData<Config>(serverKeys.config);
     if (!ok && latest) setEditing((open) => open && { ...open, config: latest });
     return ok;

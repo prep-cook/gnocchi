@@ -24,6 +24,12 @@ let connected = false;
 let revision = 0;
 let hooks: SessionHooks = { unauthorized() {}, server() {} };
 
+/** Tells later whether the session that stands now still does. */
+export function sessionMark() {
+  const at = revision;
+  return () => at === revision;
+}
+
 export function connect(sessionHooks: SessionHooks) {
   connected = true;
   hooks = sessionHooks;
@@ -37,7 +43,12 @@ export function disconnect() {
   resetCapabilities();
 }
 
-type ErrorDetails = { resource?: string; pointer?: string; pointers?: string[] };
+type ErrorDetails = {
+  resource?: string;
+  pointer?: string;
+  pointers?: string[];
+  retryAfter?: number;
+};
 
 function errorDetails(value: unknown): ErrorDetails {
   if (!value || typeof value !== "object") return {};
@@ -72,6 +83,8 @@ export class ApiError extends Error {
   readonly resource: string | undefined;
   readonly pointer: string | undefined;
   readonly pointers: readonly string[];
+  /** Seconds until the server takes the request again, where it says so (429). */
+  readonly retryAfter: number | undefined;
   constructor(
     message: string,
     status: number,
@@ -87,6 +100,7 @@ export class ApiError extends Error {
     this.resource = details.resource;
     this.pointer = details.pointer;
     this.pointers = details.pointers ?? (details.pointer ? [details.pointer] : []);
+    this.retryAfter = details.retryAfter;
   }
   /**
    * The server does not implement this route or method: 501, 405, an empty 404, or the
@@ -143,6 +157,11 @@ export type Call = {
   ifMatch?: number;
   /** Sent while signed out: the session routes. `key` goes only with the sign-in itself. */
   outside?: { key?: string };
+  /**
+   * The management key typed again, sent beside the session cookie. A 401 may then mean the key, so
+   * it does not end the session here: the caller finds out which it was.
+   */
+  key?: string;
 };
 
 function url(route: Route, call: Call) {
@@ -159,14 +178,16 @@ function url(route: Route, call: Call) {
 }
 
 /**
- * The key goes only with the sign-in request; everything else rides the session cookie. The server
- * accepts the cookie only with X-Ck-Dashboard, which an image, form or other origin cannot send.
+ * The key goes only with the sign-in request and the two passkey writes that ask for it again;
+ * everything else rides the session cookie. The server accepts the cookie only with X-Ck-Dashboard,
+ * which an image, form or other origin cannot send.
  */
 function headersFor(path: string, call: Call) {
   const headers: Record<string, string> = { ...call.headers, "X-Ck-Dashboard": "1" };
   if (path.startsWith("/admin/v0/")) headers["Ck-API-Version"] = apiVersion;
   if (call.ifMatch !== undefined) headers["If-Match"] = `"${call.ifMatch}"`;
-  if (call.outside?.key !== undefined) headers.Authorization = `Bearer ${call.outside.key}`;
+  const key = call.key ?? call.outside?.key;
+  if (key !== undefined) headers.Authorization = `Bearer ${key}`;
   if (call.body !== undefined && !(call.body instanceof FormData))
     headers["Content-Type"] = "application/json";
   return headers;
@@ -211,6 +232,10 @@ async function send(route: Route, call: Call) {
   return response;
 }
 
+/** Whether an answer says the session is over: a refused passkey or key says nothing about it. */
+const endsSession = (status: number, code: string | undefined, call: Call) =>
+  status === 401 && code !== "passkey_refused" && !call.outside && call.key === undefined;
+
 /** One management request. Errors are ApiError (the server answered) or ConnectionError. */
 export async function request<T>(route: Route, call: Call = {}): Promise<T> {
   const at = revision;
@@ -242,14 +267,14 @@ export async function request<T>(route: Route, call: Call = {}): Promise<T> {
     call.onHeaders?.(response.headers);
     return value as T;
   }
-  if (response.status === 401 && !call.outside) hooks.unauthorized();
   const { message, code, details } = failure(value as Failure | null);
+  if (endsSession(response.status, code, call)) hooks.unauthorized();
   const error = new ApiError(
     String(message || `HTTP ${response.status}`),
     response.status,
     String(code || ""),
     route,
-    details,
+    { ...details, retryAfter: Number(response.headers.get("retry-after")) || undefined },
   );
   if (error.notImplemented && !missing.has(routeId(route))) {
     missing.add(routeId(route));

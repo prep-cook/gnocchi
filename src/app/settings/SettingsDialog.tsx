@@ -38,6 +38,7 @@ import {
   settingsGroups,
   useSettingsDraft,
 } from "../../features/config";
+import { usePasskeyEntries } from "../../features/passkeys";
 import { useAbout } from "../../features/system";
 import { t } from "../../lib/i18n.ts";
 import { notify } from "../../lib/notify.ts";
@@ -61,9 +62,13 @@ function useSettings() {
   const draft = useSettingsDraft();
   const about = useAbout();
   const appearance = useAppearance();
+  const isSearching = term.trim() !== "";
+  const open: SectionId = isSection(params.section) ? params.section : "routing";
+  const passkeys = usePasskeyEntries(draft, isSearching || open === "access");
+  const [management, passkeyCard] = settingsGroups("access", draft);
   const groups: Record<SectionId, SettingsGroup[]> = {
     routing: settingsGroups("routing", draft),
-    access: settingsGroups("access", draft),
+    access: [management, { ...passkeyCard, entries: [...passkeyCard.entries, ...passkeys] }],
     network: settingsGroups("network", draft),
     requests: settingsGroups("requests", draft),
     logs: settingsGroups("logs", draft),
@@ -71,8 +76,6 @@ function useSettings() {
     appearance,
     about,
   };
-  const isSearching = term.trim() !== "";
-  const open: SectionId = isSection(params.section) ? params.section : "routing";
   return {
     ...{ draft, open, term, setTerm, isSearching },
     /** The setting the address names. */

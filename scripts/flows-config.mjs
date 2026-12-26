@@ -12,7 +12,7 @@ const rulesTab = async (page) => {
 export const configFlows = {
   async "an alias is added, and removed after a question"({ open }) {
     const page = await open("models");
-    await page.getByRole("button", { name: "Add alias" }).click();
+    await page.getByRole("button", { name: "Add alias", exact: true }).click();
     await dialog(page).getByRole("textbox", { name: "Model" }).fill("claude-opus-4-1");
     await dialog(page).getByRole("textbox", { name: "Alias" }).fill("flow-opus");
     await dialog(page).getByRole("button", { name: "Add", exact: true }).click();
@@ -115,10 +115,15 @@ export const configFlows = {
     await dialog(page).getByRole("button", { name: "Add and copy" }).click();
     await gone(page);
     const row = rows(page).filter({ hasText: "flow laptop" });
-    // The masked key stands under the name.
+    // The masked key stands beside the name.
     await row.filter({ hasText: "…" }).waitFor();
-    await row.getByRole("button", { name: /^Rename: flow laptop/ }).click();
+    await row.getByRole("button", { name: /^Edit: flow laptop/ }).click();
     sent.length = 0;
+    // The key is not on the screen, and still no name may hold it.
+    await name.fill(`my ${key}`);
+    await dialog(page).getByRole("button", { name: "Save" }).click();
+    await shows(page, "A name cannot contain a key.");
+    assert.deepEqual(sent, []);
     await name.fill("flow desktop");
     await dialog(page).getByRole("button", { name: "Save" }).click();
     await gone(page);

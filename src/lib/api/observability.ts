@@ -1,13 +1,18 @@
-import type { RequestBucket } from "./credentials.ts";
+import type { Cooldown, RequestBucket } from "./credentials.ts";
 import { request } from "./client.ts";
 import type { components } from "./openapi.gen.ts";
 import { routes } from "./routes.ts";
 
-/** Per provider, then per runtime auth_index, lifetime and recent counts. */
-export type ApiKeyUsage = Record<
-  string,
-  Record<string, { success: number; failed: number; recent_requests: RequestBucket[] }>
->;
+type KeyReport = {
+  success: number;
+  failed: number;
+  recent_requests: RequestBucket[];
+  /** What holds the key back now; empty where nothing does. */
+  cooldowns: Cooldown[];
+};
+
+/** Per provider, then per runtime auth_index. */
+export type ApiKeyUsage = Record<string, Record<string, KeyReport>>;
 
 export async function apiKeyUsage(signal?: AbortSignal) {
   const { upstream_keys } = await request<components["schemas"]["UpstreamKeys"]>(
@@ -17,9 +22,16 @@ export async function apiKeyUsage(signal?: AbortSignal) {
   // No prototype: a provider may be named like an Object member, such as `constructor`.
   const usage = Object.create(null) as ApiKeyUsage;
   for (const { provider, auth_index, ...counts } of upstream_keys)
-    (usage[provider] ??= {})[auth_index] = counts;
+    // The contract types a cooldown's scope and reason as any string.
+    (usage[provider] ??= {})[auth_index] = counts as KeyReport;
   return usage;
 }
+
+/** Ends the local cooldowns of one upstream key, named as the usage report names it. */
+export const resetKeyCooldown = (provider: string, authIndex: string) =>
+  request<{ models: string[] }>(routes.resetKeyCooldown, {
+    params: { provider, auth_index: authIndex },
+  });
 
 /** One finished request. Records also carry the client key, client IP and headers; the server sends more fields. */
 export type UsageRecord = {
