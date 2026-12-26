@@ -1,6 +1,6 @@
 // Accounts: every account and API key group on one page, a collapsible card per provider, after the
 // Astryx `table-collapsible` template.
-import { useRef, useState, type Ref } from "react";
+import { useRef, type Ref } from "react";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { useMediaQuery } from "@astryxdesign/core/hooks";
@@ -26,8 +26,7 @@ import { useAccountsPage, type AccountsState } from "./accounts/useAccountsPage.
 
 /** A phone selects several after its menu says so, until it is done. */
 function usePicking(page: AccountsState, isNarrow: boolean) {
-  const [isSelecting, setSelecting] = useState(false);
-  const { selected, setSelected } = page.selection;
+  const { isSelecting, setSelecting, selected, setSelected } = page.selection;
   return {
     isPicking: isNarrow && (isSelecting || selected.size > 0),
     start: () => setSelecting(true),

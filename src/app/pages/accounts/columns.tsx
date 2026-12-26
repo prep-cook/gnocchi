@@ -87,21 +87,35 @@ function box(props: ColumnsProps, rows: Row[], label: string) {
   );
 }
 
-/** The name of a phone's row, with its state and a sign-in under it. */
-function NarrowName({ item, props }: { item: Item; props: ColumnsProps }) {
+/**
+ * The name, and under it on a phone its state and a sign-in, or where the card is narrow the state
+ * and its button. The link stays the same element in all three, so that it keeps the focus when the
+ * details open or close and the card changes its width.
+ */
+function NameCell({ item, props }: { item: Item; props: ColumnsProps }) {
   const { page, shape } = props;
   return (
-    <HStack vAlign="start">
-      {lead(
-        shape.isPicking && item.row ? box(props, [item.row], item.row.name) : typeIcon(item),
-        shape.isPicking && !!item.row,
-      )}
+    <HStack
+      vAlign={shape.isNarrow ? "start" : "center"}
+      xstyle={shape.isNarrow ? undefined : styles.underName}
+    >
+      {shape.isNarrow &&
+        lead(
+          shape.isPicking && item.row ? box(props, [item.row], item.row.name) : typeIcon(item),
+          shape.isPicking && !!item.row,
+        )}
       <StackItem size="fill">
         <VStack gap={1} hAlign="start">
           <Name item={item} page={page} />
-          <State item={item} page={page} />
-          {item.row && rowButtonOf(item.row) === "signIn" && (
+          {shape.isNarrow && <State item={item} page={page} />}
+          {shape.isNarrow && item.row && rowButtonOf(item.row) === "signIn" && (
             <RowButton row={item.row} page={page} />
+          )}
+          {shape.isCompact && (
+            <HStack gap={2} vAlign="center" wrap="wrap">
+              <State item={item} page={page} cooling="short" />
+              {item.row && <RowButton row={item.row} page={page} />}
+            </HStack>
           )}
         </VStack>
       </StackItem>
@@ -147,7 +161,7 @@ function narrowColumns(props: ColumnsProps): TableColumn<Item>[] {
         </HStack>
       ),
       width: proportional(1),
-      renderCell: (item) => <NarrowName item={item} props={props} />,
+      renderCell: (item) => <NameCell item={item} props={props} />,
     },
     {
       key: "left",
@@ -213,24 +227,6 @@ function StateWithButton({ item, page }: CellProps) {
   );
 }
 
-/**
- * The name, and where the card is narrow the state and its button under it. The link stays the same
- * element in both, so that it keeps the focus when the details close and the card widens.
- */
-function NameCell({ item, page, isCompact }: CellProps & { isCompact: boolean }) {
-  return (
-    <VStack gap={1} hAlign="start">
-      <Name item={item} page={page} />
-      {isCompact && (
-        <HStack gap={2} vAlign="center" wrap="wrap">
-          <State item={item} page={page} cooling="short" />
-          {item.row && <RowButton row={item.row} page={page} />}
-        </HStack>
-      )}
-    </VStack>
-  );
-}
-
 const fluid = (share: number, minWidth: number = layout.columns.cardFluid) =>
   proportional(share, { minWidth });
 
@@ -248,13 +244,7 @@ function wideColumns(props: ColumnsProps): TableColumn<Item>[] {
     header: <HStack xstyle={styles.underName}>{t("accounts.columns.account")}</HStack>,
     // Of the free width, the name takes more than the quota bar.
     width: fluid(shape.isCompact ? 1 : 7),
-    renderCell: (item) => (
-      <HStack vAlign="center" xstyle={styles.underName}>
-        <StackItem size="fill">
-          <NameCell item={item} page={page} isCompact={shape.isCompact} />
-        </StackItem>
-      </HStack>
-    ),
+    renderCell: (item) => <NameCell item={item} props={props} />,
   };
   const state: TableColumn<Item> = {
     key: "state",

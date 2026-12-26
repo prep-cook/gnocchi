@@ -131,11 +131,11 @@ function OtherActions({
 }) {
   if (isNarrow) {
     const running = actions.find((action) => action.isLoading);
-    const items = actions.map(({ label, icon, onClick, isDisabled }) => ({
+    const items = actions.map(({ label, icon, onClick, isDisabled, isLoading }) => ({
       label,
       icon,
       onClick,
-      isDisabled,
+      isDisabled: isDisabled || isLoading,
     }));
     return (
       <ActionMenu

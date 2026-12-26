@@ -185,7 +185,13 @@ function Rows({
       <Table<Item>
         data={drawn}
         columns={columnsOf({ page, shape, listed, name, hasOnlyKeys: !listed.length })}
-        plugins={hasBoxes ? { selection, boxed } : undefined}
+        // Without boxes the selection keeps its wrapper: the table is not drawn anew where the card
+        // narrows, and the focused link stays.
+        plugins={
+          hasBoxes
+            ? { selection, boxed }
+            : { selection: { transformTableContext: selection.transformTableContext } }
+        }
         idKey="id"
         rowCount={items.length}
         density={shape.isNarrow ? roles.table.density : "spacious"}

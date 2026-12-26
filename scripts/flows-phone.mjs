@@ -77,6 +77,23 @@ export const phoneFlows = {
     await page.getByRole("button", { name: "Add account" }).waitFor();
   },
 
+  async "phone: selecting several ends when the selected accounts are deleted"({ open }) {
+    const first = await open("accounts", phone);
+    const name = await email(rowsOf(card(first, "Claude")).filter({ hasText: "@" }).first());
+    const page = await open(`accounts?q=${encodeURIComponent(name)}`, phone);
+    await page.getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("menuitem", { name: "Select several" }).click();
+    await rowsOf(card(page, "Claude")).getByRole("checkbox").check();
+    await page.getByRole("button", { name: "More batch actions" }).click();
+    await page.getByRole("menuitem", { name: "Delete" }).click();
+    await dialog(page).getByRole("button", { name: "Delete" }).focus();
+    await page.keyboard.press("Enter");
+    await card(page, "Claude").waitFor({ state: "detached" });
+    const add = page.getByRole("button", { name: "Add account" });
+    await until(() => add.evaluate((e) => e === document.activeElement), "Add account focused");
+    assert.equal(await page.getByRole("button", { name: "Done", exact: true }).count(), 0);
+  },
+
   async "phone: Search in the drawer finds a setting and opens it at its field"({ open }) {
     const page = await open("overview", phone);
     await page.getByRole("button", { name: "Open navigation" }).click();

@@ -334,13 +334,57 @@ export const accountFlows = {
     await page.keyboard.press("Enter");
     const confirm = dialog(page).getByRole("button", { name: "Delete" });
     await confirm.waitFor();
-    const release = await hold(page, "/admin/v0/credentials/**");
+    // The server deletes, and its answer comes after a poll has taken the row.
+    let release;
+    const released = new Promise((resolve) => (release = resolve));
+    await page.route("**/admin/v0/credentials/**", async (route) => {
+      if (route.request().method() === "GET") return route.fallback();
+      const response = await route.fetch();
+      await released;
+      await route.fulfill({ response });
+    });
     await confirm.focus();
     await page.keyboard.press("Enter");
     await page.locator("dialog[open]").waitFor({ state: "detached" });
+    await row.waitFor({ state: "detached", timeout: 15_000 });
     release();
-    await row.waitFor({ state: "detached" });
     await until(() => next.evaluate((e) => e === document.activeElement), "the next name focused");
+  },
+
+  async "a deletion passes over a folded card's rows with the focus"({ open }) {
+    const page = await open("accounts?type=account");
+    const claude = card(page, "Claude");
+    await accountRows(claude).first().waitFor();
+    await card(page, "Codex")
+      .getByRole("button", { name: /^Codex / })
+      .click();
+    const row = rowsOf(claude).filter({ hasText: await email(accountRows(claude).last()) });
+    await actionOf(row, "Delete").focus();
+    await page.keyboard.press("Enter");
+    await dialog(page).getByRole("button", { name: "Delete" }).focus();
+    await page.keyboard.press("Enter");
+    await row.waitFor({ state: "detached" });
+    await until(
+      () =>
+        page.evaluate(() => {
+          const at = document.activeElement;
+          return at.matches("a[data-row]") && at.checkVisibility();
+        }),
+      "a shown row's name focused",
+    );
+  },
+
+  async "an account opened by the keyboard keeps the focus when its card narrows"({ open }) {
+    const page = await open("accounts");
+    await page.setViewportSize({ width: 1100, height: 900 });
+    const { name, row } = await firstOf(card(page, "Claude"));
+    const link = await row.getByRole("link", { name }).elementHandle();
+    await link.focus();
+    await page.keyboard.press("Enter");
+    await page.getByRole("heading", { level: 3, name }).waitFor();
+    // Beside the details the row has a phone's menu.
+    await row.getByRole("button", { name: /^Actions for / }).waitFor();
+    assert.ok(await link.evaluate((e) => e === document.activeElement), "the link lost focus");
   },
 
   async "a key group opens its details, its form and its delete question"({ open }) {

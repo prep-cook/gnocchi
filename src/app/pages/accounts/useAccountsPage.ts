@@ -38,13 +38,28 @@ function useSelection(rows: Row[]) {
   // A batch names each document as it was when the account was selected, whatever a later poll shows.
   const hashes = pickHashes(picked, rows, present);
   if (hashes !== picked) setPicked(hashes);
+  // Whether a phone's menu has said to select several.
+  const [isSelecting, setSelecting] = useState(false);
   return {
+    isSelecting,
+    setSelecting,
     selected,
     setSelected,
     /** Every account, the selected ones naming the documents they were selected with. */
     asPicked: asPicked(rows, picked),
     repick: (accounts: Parameters<typeof unpick>[1]) => setPicked((p) => unpick(p, accounts)),
   };
+}
+
+/** Selecting ends with the accounts it selected; a selection that stays keeps it on by itself. */
+function useAccountWrites(
+  selection: ReturnType<typeof useSelection>,
+  beforeDelete: (keys: string[]) => void,
+) {
+  return useWrites(selection.repick, (keys) => {
+    selection.setSelecting(false);
+    beforeDelete(keys);
+  });
 }
 
 /** The folded cards. Choosing a provider unfolds its card once. */
@@ -70,20 +85,31 @@ const linkOf = (id: string) => rowLinks().find((link) => link.dataset.row === id
 function useFocusAfterDelete(fallback: () => void) {
   const pending = useRef<{ ids: string[]; near?: string }>(null);
   useEffect(() => {
-    const going = pending.current;
-    if (!going || going.ids.some(linkOf)) return;
-    const at = document.activeElement;
-    // A closing dialog still holds the focus; a move made on purpose stays.
-    if (at?.closest("dialog")) return;
-    pending.current = null;
-    // A closed dialog whose button is gone hands the focus to what held it, around the rows.
-    if (at && at !== document.body && !rowLinks().some((link) => at.contains(link))) return;
-    const near = going.near === undefined ? undefined : linkOf(going.near);
-    if (near) near.focus();
-    else fallback();
+    const move = () => {
+      const going = pending.current;
+      // Nothing outside a modal dialog takes the focus, also while the dialog is closing.
+      if (!going || going.ids.some(linkOf) || document.querySelector("dialog:modal")) return;
+      pending.current = null;
+      // A closed dialog whose button is gone hands the focus to what held it: around the rows, or
+      // where no row is left, the page's content. A move made on purpose stays.
+      const at = document.activeElement;
+      const isHolder = (node: Element) =>
+        node.matches('div[tabindex="-1"]') || rowLinks().some((link) => node.contains(link));
+      if (at && at !== document.body && !isHolder(at)) return;
+      const near = going.near === undefined ? undefined : linkOf(going.near);
+      if (near) near.focus();
+      else fallback();
+    };
+    move();
+    // A dialog that closes after the rows have gone draws nothing anew.
+    addEventListener("close", move, true);
+    return () => removeEventListener("close", move, true);
   });
   return (ids: string[]) => {
-    const rows = rowLinks().map((link) => link.dataset.row ?? "");
+    const rows = rowLinks()
+      // A folded card keeps its rows in the page.
+      .filter((link) => ids.includes(link.dataset.row ?? "") || link.checkVisibility())
+      .map((link) => link.dataset.row ?? "");
     const first = rows.findIndex((id) => ids.includes(id));
     const stays = (id: string) => !ids.includes(id);
     const near =
@@ -159,7 +185,7 @@ export function useAccountsPage(fallback: () => void) {
   const groups = useGroups(focusAfterDelete);
   const { entries } = groups;
   const selection = useSelection(rows);
-  const writes = useWrites(selection.repick);
+  const writes = useAccountWrites(selection, focusAfterDelete);
   const [folded, setFolded] = useFolded(params.provider ?? "");
   const all = cardsOf(rows, entries);
   const view = {
@@ -212,7 +238,6 @@ export function useAccountsPage(fallback: () => void) {
     location.hash = accountsHref({ ...parseHash(location.hash).params, open: "" });
   };
   const onDeleted = (keys: string[]) => {
-    focusAfterDelete(keys);
     selection.setSelected((s) => new Set([...s].filter((k) => !keys.includes(k))));
     // The answer may come once another page or row is open: that one stays.
     const at = parseHash(location.hash);

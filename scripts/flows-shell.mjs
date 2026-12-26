@@ -1,7 +1,7 @@
 // The flows of flows-check.mjs in the frame around every page: side nav, title row, sign-in and a
 // lost server.
 import assert from "node:assert/strict";
-import { KEY, dialog, shows, until } from "./flows-kit.mjs";
+import { KEY, dialog, hold, shows, until } from "./flows-kit.mjs";
 import { pageTitle } from "./page-title.mjs";
 import { signIn } from "./sign-in.mjs";
 
@@ -101,7 +101,7 @@ export const shellFlows = {
     // A row's tooltip does not stay behind once the pointer has left its button.
     const rows = await open("accounts");
     await rows.locator("a[data-row]").first().waitFor();
-    const icons = rows.locator('[role=main] tbody button[aria-label*=": "]:not([aria-disabled])');
+    const icons = rows.locator('[role=main] tbody button[aria-label*=": "]');
     const tooltip = rows.getByRole("tooltip").filter({ visible: true });
     // The filters' own popovers come with the cards.
     await rows.getByRole("combobox").first().waitFor();
@@ -121,6 +121,26 @@ export const shellFlows = {
     await icons.first().focus();
     await rows.keyboard.press("Tab");
     await tooltip.first().waitFor();
+
+    // Nor behind a button that is disabled, here by a write under way. Pressed without focus.
+    await rows.reload();
+    await rows.locator("a[data-row]").first().waitFor();
+    await rows.getByRole("combobox").first().waitFor();
+    await hold(rows, "/admin/v0/credentials/**");
+    await rows
+      .getByRole("button", { name: /^Refresh token: / })
+      .first()
+      .evaluate((e) => e.click());
+    const off = rows.locator('[role=main] tbody button[aria-label^="Delete: "][aria-disabled=true]');
+    await off.nth(2).waitFor();
+    await rows.waitForTimeout(500);
+    const held = await layers(rows);
+    for (let i = 0; i < 3; i++) {
+      await off.nth(i).hover();
+      await tooltip.first().waitFor();
+      await rows.mouse.move(0, 0);
+    }
+    await until(async () => (await layers(rows)) <= held, "no tooltip left by a disabled button");
   },
 
   async "a banner says that the server is gone, and leaves when it answers"({ open }) {
@@ -194,7 +214,7 @@ export const shellFlows = {
       ["clients", "tbody button"],
       ["models", "a[data-model]"],
       ["models?tab=rules", "tbody button"],
-      ["activity", "tbody tr"],
+      ["activity", "tbody a"],
       ["activity?view=logs&tab=app", "a[data-log]"],
     ]) {
       const page = await open(hash);

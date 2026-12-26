@@ -59,6 +59,7 @@ type Context = {
   current: () => Credential[];
   /** Selected accounts of these name the document that the reread list shows. */
   repick: (accounts: Credential[]) => void;
+  beforeDelete: (keys: string[]) => void;
   ask: (ask: Ask) => void;
 };
 
@@ -138,6 +139,8 @@ function remove(
   );
   if (more) each.push(t("accounts.confirm.more", { count: more }));
   const send = async () => {
+    // A poll may take the rows before the answer comes.
+    c.beforeDelete([...keys]);
     await deleteCredentials(accounts);
     deleted([...keys]);
   };
@@ -212,8 +215,14 @@ function upload(c: Context, files: File[]) {
 
 export type Writes = ReturnType<typeof useWrites>;
 
-/** `repick` hears of accounts whose documents were written, or shown anew after a refusal. */
-export function useWrites(repick: (accounts: Credential[]) => void) {
+/**
+ * `repick` hears of accounts whose documents were written, or shown anew after a refusal, and
+ * `beforeDelete` of accounts about to be deleted while their rows still stand.
+ */
+export function useWrites(
+  repick: (accounts: Credential[]) => void,
+  beforeDelete: (keys: string[]) => void,
+) {
   const action = useAction("accounts");
   const queryClient = useQueryClient();
   const [underWay, setUnderWay] = useState<UnderWay>({ id: "", keys: NONE });
@@ -244,6 +253,7 @@ export function useWrites(repick: (accounts: Credential[]) => void) {
     current: () =>
       queryClient.getQueryData<CredentialList>(serverKeys.credentials)?.credentials ?? [],
     repick,
+    beforeDelete,
     ask: setQuestion,
   };
   const dialog = (

@@ -30,21 +30,25 @@ export function RowAction({ label, name, icon, ...button }: RowActionProps) {
     const back = setTimeout(() => setSpent(false));
     return () => clearTimeout(back);
   }, [isSpent]);
-  const rest = ({ currentTarget }: SyntheticEvent) =>
-    void setTimeout(() => {
-      if (!currentTarget.matches(":hover, :focus")) setSpent(true);
+  const rest = ({ currentTarget }: SyntheticEvent) => {
+    // The library draws a shown tooltip elsewhere in the page; with none there, none is left.
+    if (!document.querySelector("[role=tooltip]")) return;
+    setTimeout(() => {
+      if (!currentTarget.matches(":hover, :focus-within")) setSpent(true);
     }, LEAVE_MS);
+  };
+  // Heard around the button: the library drops a caller's pointer handlers on a disabled one.
   return (
-    <IconButton
-      {...button}
-      label={t("app.row.action", { action: label, name })}
-      tooltip={isSpent ? undefined : label}
-      onPointerLeave={rest}
-      onBlur={rest}
-      variant={roles.rowAction.variant}
-      size={roles.rowAction.size}
-      icon={<Icon icon={icon} size="sm" />}
-    />
+    <HStack onPointerLeave={rest} onBlur={rest}>
+      <IconButton
+        {...button}
+        label={t("app.row.action", { action: label, name })}
+        tooltip={isSpent ? undefined : label}
+        variant={roles.rowAction.variant}
+        size={roles.rowAction.size}
+        icon={<Icon icon={icon} size="sm" />}
+      />
+    </HStack>
   );
 }
 
