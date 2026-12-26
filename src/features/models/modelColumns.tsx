@@ -165,7 +165,11 @@ export function modelColumns(
         </Beside>
       );
     }
-    const reason = <StateText state={stateOf(row)}>{reasonOf(row)}</StateText>;
+    const reason = (
+      <StateText state={stateOf(row)} isOneLine={!isNarrow}>
+        {reasonOf(row)}
+      </StateText>
+    );
     if (!isNarrow) return <Beside name={name(row)}>{reason}</Beside>;
     return (
       <VStack gap={1}>

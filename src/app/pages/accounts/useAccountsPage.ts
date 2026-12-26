@@ -96,7 +96,11 @@ function useFocusAfterDelete(fallback: () => void) {
       const isHolder = (node: Element) =>
         node.matches('div[tabindex="-1"]') || rowLinks().some((link) => node.contains(link));
       if (at && at !== document.body && !isHolder(at)) return;
-      const near = going.near === undefined ? undefined : linkOf(going.near);
+      // Where no other row was drawn, the one that a cut list draws in their place.
+      const near =
+        going.near === undefined
+          ? rowLinks().find((link) => link.checkVisibility())
+          : linkOf(going.near);
       if (near) near.focus();
       else fallback();
     };
