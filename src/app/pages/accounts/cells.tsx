@@ -11,7 +11,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { AccountState } from "../../../components/AccountState.tsx";
-import { resetLine } from "../../../components/accountWords.ts";
+import { Beside } from "../../../components/Beside.tsx";
 import { quotaWhy } from "../../../components/QuotaWindow.tsx";
 import {
   AccountMenu,
@@ -53,7 +53,7 @@ const isOff = (item: Item) =>
   item.row ? !!item.row.account.disabled : !!item.entry.group.disabled;
 export const tone = (item: Item) => (isOff(item) ? "secondary" : "primary");
 
-/** The name's link; under a name that another account of the card has, what tells them apart. */
+/** The name's link; beside a name that another account of the card has, what tells them apart. */
 export function Name({ item, page }: CellProps) {
   const apart = item.row && page.apart.get(item.row.key);
   const link = (
@@ -70,10 +70,9 @@ export function Name({ item, page }: CellProps) {
   );
   if (!apart) return link;
   return (
-    <VStack hAlign="start">
-      {link}
+    <Beside name={link}>
       <Quiet>{apart}</Quiet>
-    </VStack>
+    </Beside>
   );
 }
 
@@ -83,7 +82,7 @@ export function State({
   cooling,
 }: CellProps & { cooling?: "whole" | "short" | "tooltip" }) {
   return item.row ? (
-    <AccountState row={item.row} now={page.now} cooling={cooling} />
+    <AccountState row={item.row} now={page.now} cooling={cooling} isInRow />
   ) : (
     <KeyState entry={item.entry} />
   );
@@ -136,9 +135,8 @@ export function Left({ item, page, isNarrow }: CellProps & { isNarrow: boolean }
         <VisuallyHidden>{age}</VisuallyHidden>
       </HStack>,
     );
-  const reset = resetLine(item.row.view, page.now);
   const name = t("accounts.table.leftOf", { name: item.row.name });
-  const bar = (
+  return dated(
     <HStack gap={3} vAlign="center">
       <StackItem size="fill">
         <ProgressBar
@@ -152,17 +150,7 @@ export function Left({ item, page, isNarrow }: CellProps & { isNarrow: boolean }
       <VStack width={layout.columns.percent} hAlign="end">
         {percent}
       </VStack>
-    </HStack>
-  );
-  if (!reset) return dated(bar);
-  // The reset stands under the bar and the percent, so that every bar has one length.
-  return dated(
-    <VStack gap={0.5}>
-      {bar}
-      <HStack hAlign="end">
-        <Quiet>{reset}</Quiet>
-      </HStack>
-    </VStack>,
+    </HStack>,
   );
 }
 
@@ -174,6 +162,31 @@ export function Requests({ item }: { item: Item }) {
         ? t("accounts.table.count", { count: sum(buckets.total) })
         : t("accounts.table.none")}
     </Text>
+  );
+}
+
+/** What the row asks for, as a link on the line of its state. */
+export function RowLink({ row, page }: { row: Row; page: AccountsState }) {
+  const connect = useConnectAccount();
+  const isAvailable = useAvailable();
+  const button = rowButtonOf(row);
+  if (!button) return null;
+  const isSignIn = button === "signIn";
+  const action = isSignIn ? t("accounts.actions.signIn") : t("accounts.actions.resetCooldown");
+  return (
+    <Link
+      isStandalone
+      type={roles.textType.supporting}
+      label={t("app.row.action", { action, name: row.name })}
+      isDisabled={!isSignIn && (page.writes.busy || !isAvailable(routes.resetCooldown))}
+      onClick={() =>
+        isSignIn
+          ? connect(canConnect(row.provider) ? row.provider : undefined)
+          : askCooldownReset(page.propsOf(row))
+      }
+    >
+      {action}
+    </Link>
   );
 }
 

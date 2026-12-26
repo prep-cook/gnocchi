@@ -1,5 +1,6 @@
 // Client keys: one flat table, one row a key, under the page's title, its add button and a search.
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
+import * as stylex from "@stylexjs/stylex";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { useMediaQuery } from "@astryxdesign/core/hooks";
@@ -28,28 +29,39 @@ import { KeyActions, type Revealed } from "./KeyActions.tsx";
 import { RenameKeyDialog } from "./RenameKeyDialog.tsx";
 import { RevokeKeyDialog } from "./RevokeKeyDialog.tsx";
 
+const styles = stylex.create({
+  // The name is what gives way.
+  fixed: { flexShrink: 0 },
+});
+
 type Asked = { resource: ClientKey; name: string };
 /** A rename also gets the keys the table shows in full. */
 type Renamed = Asked & { held: string[] };
 
-/** The name over the masked key, or the masked key alone; a shown key takes its place. */
-function KeyCell({ resource, shown }: { resource: ClientKey; shown: ReactNode }) {
+/** The masked key beside the name, or alone; a key shown in full stands under the name. */
+function KeyCell({ resource, full }: { resource: ClientKey; full: string | undefined }) {
   const name = resource.description?.trim();
   const key = (
     <Text
       type={roles.textType.identifier}
       color={name ? "secondary" : undefined}
-      wordBreak="break-word"
+      wordBreak={full ? "break-word" : undefined}
     >
-      {shown}
+      {full ?? resource.masked_key}
     </Text>
   );
   if (!name) return key;
-  return (
+  const named = <Text maxLines={1}>{name}</Text>;
+  return full ? (
     <VStack gap={1}>
-      <Text wordBreak="break-word">{name}</Text>
+      {named}
       {key}
     </VStack>
+  ) : (
+    <HStack gap={2} vAlign="center">
+      {named}
+      <HStack xstyle={styles.fixed}>{key}</HStack>
+    </HStack>
   );
 }
 
@@ -69,9 +81,7 @@ function useKeyColumns(
       key: "key",
       header: t("keys.table.key"),
       width: proportional(1, { minWidth: layout.columns.word }),
-      renderCell: (resource) => (
-        <KeyCell resource={resource} shown={fullOf(resource) ?? resource.masked_key} />
-      ),
+      renderCell: (resource) => <KeyCell resource={resource} full={fullOf(resource)} />,
     },
     {
       key: "actions",

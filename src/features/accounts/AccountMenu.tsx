@@ -163,7 +163,7 @@ export function AccountRowActions(props: AccountProps) {
   );
 }
 
-/** What a phone's row holds beside its switch and, under the name, the button to sign in again. */
+/** What a phone's row holds beside its switch and, under the name, the link to sign in again. */
 export function AccountMenu({ showDetails, ...props }: AccountProps & { showDetails: () => void }) {
   const { quota, refresh, cooldown, download, remove } = useAccountActions(props);
   const hasReset = rowButtonOf(props.row) === "cooldown" || hasModelsCooling(props.row);

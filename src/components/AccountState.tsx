@@ -10,18 +10,19 @@ import { StateText } from "./Titled.tsx";
  * An account's state on one line; the exact time and the upstream's own words are in the tooltip.
  * A ready account says how many of its models cool; `cooling` is how much of that the line has
  * room for, and what it leaves out is in the tooltip.
- * `hasReset`: with when a low quota comes back, where no quota column says it.
+ * `isInRow`: a table's one line, cut where it does not fit, with when a low quota comes back unless
+ * the line already says what the account waits for; the tooltip then has it.
  */
 export function AccountState({
   row,
   now,
   cooling = "whole",
-  hasReset = false,
+  isInRow = false,
 }: {
   row: Row;
   now: number;
   cooling?: "whole" | "short" | "tooltip";
-  hasReset?: boolean;
+  isInRow?: boolean;
 }) {
   const { state, modelsCooling: count } = row.view.state;
   const whole = state === "ready" && count ? t("accounts.state.readyCooling", { count }) : "";
@@ -31,12 +32,19 @@ export function AccountState({
     tooltip: "",
   };
   const word = words[cooling] || stateLine(row.view, now);
+  const { until } = row.view.state;
+  const reset = isInRow ? resetLine(row.view, now) : "";
+  const isTaken = !!whole || state === "signIn" || (!!until && until > now);
   const rest = cooling === "whole" ? "" : whole;
-  const hint = [rest, stateHint(row.view, row.account, now)].filter(Boolean).join(" · ");
-  const line = [word, hasReset && resetLine(row.view, now)];
+  const hint = [rest, isTaken ? reset : "", stateHint(row.view, row.account, now)]
+    .filter(Boolean)
+    .join(" · ");
+  const line = [word, isTaken ? "" : reset];
   return (
     <Tooltip content={hint} isEnabled={!!hint} hasHoverIndication={false}>
-      <StateText state={stepState[stepOf(row.view)]}>{line.filter(Boolean).join(" · ")}</StateText>
+      <StateText state={stepState[stepOf(row.view)]} isOneLine={isInRow}>
+        {line.filter(Boolean).join(" · ")}
+      </StateText>
     </Tooltip>
   );
 }

@@ -6,6 +6,7 @@ import { Link } from "@astryxdesign/core/Link";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { ActionMenu } from "../../components/ActionMenu.tsx";
+import { Beside } from "../../components/Beside.tsx";
 import { actionsColumn } from "../../components/actionsColumn.tsx";
 import { icons } from "../../components/icons.ts";
 import { providerIcon } from "../../components/ProviderIcon.tsx";
@@ -55,6 +56,7 @@ function ModelLink({
     <Link
       href={`#models?model=${encodeURIComponent(row.key)}`}
       color="primary"
+      maxLines={1}
       data-model={row.key}
       aria-current={isOpen ? true : undefined}
       onClick={open}
@@ -149,26 +151,26 @@ export function modelColumns(
   const name = (row: ModelItem) => (
     <ModelLink row={row} isOpen={row.key === openKey} onOpen={() => actions.onOpen(row)} />
   );
-  // The group already says that a model works; only what stops one is written out, in place of its
-  // other names.
-  const note = (row: ModelItem) => {
-    if (stateOf(row) !== "ready")
-      return <StateText state={stateOf(row)}>{reasonOf(row)}</StateText>;
-    const others = [row.upstream, ...row.aliases].filter(Boolean).join(", ");
-    if (!others) return null;
-    return (
-      <Text type="supporting" color="secondary">
-        {others}
-      </Text>
-    );
-  };
+  // The group already says that a model works; its other names stand beside its own. What stops a
+  // model is written in their place, under the name on a phone.
   const nameCell = (row: ModelItem) => {
-    const second = note(row);
-    if (!second) return name(row);
+    if (stateOf(row) === "ready") {
+      const others = [row.upstream, ...row.aliases].filter(Boolean).join(", ");
+      if (!others) return name(row);
+      return (
+        <Beside name={name(row)}>
+          <Text type="supporting" color="secondary" maxLines={1}>
+            {others}
+          </Text>
+        </Beside>
+      );
+    }
+    const reason = <StateText state={stateOf(row)}>{reasonOf(row)}</StateText>;
+    if (!isNarrow) return <Beside name={name(row)}>{reason}</Beside>;
     return (
       <VStack gap={1}>
         {name(row)}
-        {second}
+        {reason}
       </VStack>
     );
   };

@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import * as stylex from "@stylexjs/stylex";
 import { Icon, type IconProps } from "@astryxdesign/core/Icon";
 import { HStack } from "@astryxdesign/core/Layout";
 import { Text } from "@astryxdesign/core/Text";
@@ -14,6 +15,9 @@ export function Titled({ icon, children }: { icon: IconProps["icon"]; children: 
   );
 }
 
+// Lets a line in a row give way, so that what follows the state stays whole.
+const styles = stylex.create({ cut: { minWidth: 0 } });
+
 const colors = {
   attention: "error",
   waiting: "warning",
@@ -24,11 +28,20 @@ const colors = {
 export type State = keyof typeof colors;
 
 /** A state as icon and words, so it does not rest on colour alone. */
-export function StateText({ state, children }: { state: State; children: string }) {
+export function StateText({
+  state,
+  isOneLine,
+  children,
+}: {
+  state: State;
+  /** Cut where it does not fit, as in a table's row. */
+  isOneLine?: boolean;
+  children: string;
+}) {
   return (
-    <HStack gap={2} vAlign="center">
+    <HStack gap={2} vAlign="center" xstyle={isOneLine && styles.cut}>
       <Icon icon={icons[state]} size="sm" color={colors[state]} />
-      <Text type="supporting" color="secondary">
+      <Text type="supporting" color="secondary" maxLines={isOneLine ? 1 : 0}>
         {children}
       </Text>
     </HStack>

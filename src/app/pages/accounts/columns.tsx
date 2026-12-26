@@ -21,6 +21,7 @@ import {
   OnOff,
   Requests,
   RowButton,
+  RowLink,
   RowMenu,
   State,
   tone,
@@ -88,8 +89,8 @@ function box(props: ColumnsProps, rows: Row[], label: string) {
 }
 
 /**
- * The name, and under it on a phone its state and a sign-in, or where the card is narrow the state
- * and its button. The link stays the same element in all three, so that it keeps the focus when the
+ * The name, and on a phone or where the card is narrow its state under it, followed by what the
+ * state asks for: on a phone only a sign-in, as the menu holds the rest. The link stays the same element in all three, so that it keeps the focus when the
  * details open or close and the card changes its width.
  */
 function NameCell({ item, props }: { item: Item; props: ColumnsProps }) {
@@ -107,14 +108,14 @@ function NameCell({ item, props }: { item: Item; props: ColumnsProps }) {
       <StackItem size="fill">
         <VStack gap={1} hAlign="start">
           <Name item={item} page={page} />
-          {shape.isNarrow && <State item={item} page={page} />}
-          {shape.isNarrow && item.row && rowButtonOf(item.row) === "signIn" && (
-            <RowButton row={item.row} page={page} />
-          )}
-          {shape.isCompact && (
-            <HStack gap={2} vAlign="center" wrap="wrap">
-              <State item={item} page={page} cooling="short" />
-              {item.row && <RowButton row={item.row} page={page} />}
+          {(shape.isNarrow || shape.isCompact) && (
+            <HStack gap={2} vAlign="center" width="100%">
+              <State item={item} page={page} cooling={shape.isNarrow ? "whole" : "short"} />
+              {item.row && (!shape.isNarrow || rowButtonOf(item.row) === "signIn") && (
+                <HStack xstyle={styles.fixed}>
+                  <RowLink row={item.row} page={page} />
+                </HStack>
+              )}
             </HStack>
           )}
         </VStack>

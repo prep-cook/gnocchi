@@ -163,8 +163,7 @@ export const shellFlows = {
   async "no table is wider than its place, also beside the details"({ open }) {
     // The tables that scroll sideways, but for a chart's own, which only a screen reader meets.
     const wide = (page) =>
-      page.evaluate(async () => {
-        await new Promise((done) => setTimeout(done, 150));
+      page.evaluate(() => {
         return [...document.querySelectorAll("[role=main] *")]
           .filter((e) => e.querySelector("table") && /auto|scroll/.test(getComputedStyle(e).overflowX))
           .filter((e) => e.scrollWidth > e.clientWidth && e.parentElement.clientWidth > 1)
@@ -181,7 +180,9 @@ export const shellFlows = {
             ? page.getByRole("button", { name: "Close details" })
             : page.getByRole("dialog", { name: details })
           ).waitFor();
-        assert.deepEqual(await wide(page), [], `${what} at ${width} px`);
+        // The page takes a moment to be drawn for the new width.
+        await page.waitForTimeout(150);
+        await until(async () => !(await wide(page)).length, `${what} to fit at ${width} px`);
       }
     };
     const hashes = ["accounts", "clients", "models", "activity", "activity?view=logs&tab=app"];
