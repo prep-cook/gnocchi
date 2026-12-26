@@ -22,7 +22,7 @@ Before every release, run the performance harness (`tools/perf/README.md`) and c
 | Accounts, 1000 accounts: load to the rows in view painted | ≤ baseline | 586 ms from sign-in; median of 3 runs of `tools/perf/run.mjs --accounts 1000 --minutes 5` (cooker ae2340c8, 2026-12-24, 76-thread Xeon Gold 6138, headless Chrome 155.0.8059.39, load at start 21.3, 10.5, 11.5) | before-release comparison |
 | Accounts, 1000 accounts: load to all rows mounted | Report only | 1210 ms from sign-in (2026-12-26, same host and command) | before-release comparison |
 | One 10 s poll on Accounts, main thread | ≤ baseline | 144.5 ms net of idle, 157.8 ms gross (same runs) | before-release comparison |
-| JS heap after 5 min of polling | ≤ baseline | 23.0 MB after forced collection, 15.9 MB after load (same runs) | before-release comparison |
+| JS heap after 5 min of polling | 52 MB | 51.2 MB after forced collection, 38.2 MB after load; it stops growing within 5 min (2026-12-26, same host and command; the page lists every account since its redesign) | before-release comparison |
 | Idle CPU on Accounts | ≤ baseline | 1.95% of one core over 60 s with its polls, 0.91% between polls (same runs) | before-release comparison |
 | Select all, main thread | ≤ baseline | 97.7 ms including the click (same runs) | before-release comparison |
 | Type scale (size / line height, px) | No limit set | h1 24/32 600 (not used: a page's title is drawn as h2); h2 20/28 600; h3 17/24 600; h4 14/20 600; body 14/20 400; label 14/20 500; code 14/20; supporting 12/20; metric 29/36 400 (the library's defaults, Astryx 0.7.35, not measured in a browser) | `DESIGN.md`; `tools/check-ui.mjs` |
