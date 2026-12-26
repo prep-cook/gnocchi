@@ -190,29 +190,43 @@ export const recordFlows = {
     const page = await open("overview", {
       prepare: async (p) => {
         await answer(p, "/admin/v0/usage/upstream-keys", (body) => ({ ...body, upstream_keys: [] }));
-        // One Claude account with two served and one failed request in every bucket, the rest idle.
+        // One Claude account with requests in the first and the last of the five bars, the rest idle.
         await accounts(p, (list) =>
           list.map((a) => {
             if (a.provider !== "claude") return a;
             busy ??= a.id;
-            const of = a.id === busy ? { success: 2, failed: 1 } : { success: 0, failed: 0 };
-            return { ...a, recent_requests: a.recent_requests.map((b) => ({ ...b, ...of })) };
+            const of = (i) => {
+              if (a.id !== busy || (i > 0 && i < 19)) return { success: 0, failed: 0 };
+              return i ? { success: 30, failed: 10 } : { success: 10, failed: 10 };
+            };
+            return { ...a, recent_requests: a.recent_requests.map((b, i) => ({ ...b, ...of(i) })) };
           }),
         );
       },
     });
     const claude = page.getByRole("link", { name: /^Claude, .*60 requests, 20 failed/ });
     const tile = page.locator(".astryx-clickable-card").filter({ has: claude });
-    for (const figure of ["60", "20 · 33.3%", "12"])
-      await tile.getByText(figure, { exact: true }).first().waitFor();
+    for (const figure of ["60", "20 · 33.3%"])
+      await tile.getByText(figure, { exact: true }).waitFor();
 
     const bars = tile.locator(".recharts-surface");
-    await bars.hover();
-    await tile.getByText(/^\d\d:\d\d-\d\d:\d\d$/).waitFor();
-    await tile.getByText("Requests 12", { exact: true }).waitFor();
-    await tile.getByText("Failed 4", { exact: true }).waitFor();
-    // The served part, the failed part and the numbers of the bars.
-    assert.equal(await tile.locator(".recharts-bar").count(), 3);
+    await bars.waitFor();
+    assert.deepEqual(await bars.locator("text").allTextContents(), ["20", "0", "0", "0", "40"]);
+    const { width: plot } = await bars.boundingBox();
+    for (const [x, requests] of [
+      [4, 20],
+      [plot - 8, 40],
+    ]) {
+      await bars.hover({ position: { x, y: 40 } });
+      await tile.getByText(/^\d\d:\d\d-\d\d:\d\d$/).waitFor();
+      await tile.getByText(`Requests ${requests}`, { exact: true }).waitFor();
+      await tile.getByText("Failed 10", { exact: true }).waitFor();
+    }
+    // The failed part stands on the served one, not beside it.
+    const part = (i) => tile.locator(".recharts-bar").nth(i).locator("path").first().boundingBox();
+    const [served, lost] = await Promise.all([part(0), part(1)]);
+    assert.equal(served.x, lost.x);
+    assert.ok(Math.abs(lost.y + lost.height - served.y) < 1, JSON.stringify([served, lost]));
 
     // The line on what comes back is whole at each width.
     const lines = page.locator(".astryx-clickable-card").getByText(/^1 more usable$|^Quota resets$/);

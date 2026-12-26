@@ -138,10 +138,16 @@ export function SparkPlot({ traffic, height }: { traffic: Traffic; height: numbe
         )}
         <Bar dataKey="served" stackId="bucket" fill={series.total} isAnimationActive={false} />
         <Bar dataKey="failed" stackId="bucket" fill={series.failed} isAnimationActive={false} />
-        {/* The numbers hang on a clear bar over the stack: recharts labels no part that is 0. */}
+        {/* The numbers hang on a clear bar over the stack; a bar without a height has no label. */}
         <XAxis dataKey="time" hide />
         <XAxis xAxisId="numbers" dataKey="time" hide />
-        <Bar dataKey="total" xAxisId="numbers" fill="transparent" isAnimationActive={false}>
+        <Bar
+          dataKey="total"
+          xAxisId="numbers"
+          fill="transparent"
+          minPointSize={1}
+          isAnimationActive={false}
+        >
           <LabelList dataKey="total" position="top" formatter={(n) => short(Number(n))} {...tick} />
         </Bar>
       </BarChart>

@@ -80,11 +80,15 @@ function figuresOf(p: Provider, now: number): Figure[] {
   ];
 }
 
-/** The failures, and where there are any their share of the requests. */
-const failedOf = ({ failed, total }: Requests) =>
-  failed
-    ? t("overview.tile.failedShare", { failed, share: failed / total })
-    : t("overview.tile.count", { count: failed });
+/**
+ * The failures, and where there are any their share of the requests, which is 100% only when all
+ * failed and never 0%.
+ */
+function failedOf({ failed, total }: Requests) {
+  if (!failed) return t("overview.tile.count", { count: failed });
+  const share = failed === total ? 1 : Math.min(0.999, Math.max(0.001, failed / total));
+  return t("overview.tile.failedShare", { failed, share });
+}
 
 /** The tile's parts, so that the one on its way has the same ones. */
 function TileBody(props: { icon: ReactNode; name: ReactNode; figures: Figure[]; bars: ReactNode }) {

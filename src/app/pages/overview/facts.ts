@@ -7,7 +7,7 @@ import { familyOfUsage, type Entry } from "../../../lib/providerGroups.ts";
 import {
   axisOf,
   failures,
-  isCounted,
+  isRecent,
   keysOf,
   periodMinutes,
   reportOf,
@@ -120,10 +120,12 @@ export function providersOf(
   return cards.map((card) => {
     const accounts = own.get(card.id) ?? [];
     const ofKeys = reportOf(usageAt, keys.get(card.id) ?? []);
-    // A card that counts more than its accounts has key groups, whose traffic the report holds. One
-    // that is older than the period says nothing of it.
-    const isStale = ofKeys.histories.length > 0 && !isCounted(ofKeys, axis);
-    const isUnread = (!usage && card.total > accounts.length) || isStale;
+    // A card that counts more than its accounts has key groups. Where a read it needs is missing or
+    // older than the period, its requests are not known.
+    const hasKeys = card.total > accounts.length;
+    const isUnread =
+      (hasKeys && !(usage && isRecent(usageAt, axis))) ||
+      (accounts.length > 0 && !isRecent(now, axis));
     const ofAccounts = reportOf(
       now,
       accounts.map((r) => r.account),

@@ -50,7 +50,7 @@ test("the mean quota leaves out what is unread, stale or switched off", () => {
   assert.equal(leftOf(rowsOf({ name: "unread" })), null);
 });
 
-test("next is the soonest recovery with how many cool; without one, the soonest reset", () => {
+test("next is the soonest recovery; without one, the soonest reset", () => {
   const resets = [
     { name: "a", used: 10, reset: 1 },
     { name: "b", used: 90, reset: 5 },
@@ -116,18 +116,27 @@ test("a compatible group named like a native provider keeps its requests", () =>
   );
 });
 
-test("the requests of keys last read before the period are unknown, not 0", () => {
+test("requests are unknown, not 0, where a read they need is older than the period", () => {
   const history = (time: string) => [{ time, success: 1, failed: 0 }];
   const rows = rowsOf({ name: "a" }).map((r) => ({
     ...r,
     account: { ...r.account, recent_requests: history("04:00-04:10") },
   }));
   const usage = {
-    codex: { key: { success: 1, failed: 0, recent_requests: history("00:00-00:10") } },
+    claude: { key: { success: 1, failed: 0, recent_requests: history("00:00-00:10") } },
   };
-  const card = { id: "codex", total: 1, ready: 1, unknown: 0, act: 0, wait: 0 };
-  const reads = { rows, usage, entries: [], now, usageAt: now - 4 * 3_600_000 };
-  assert.equal(providersOf([card], reads)[0].requests, null);
+  const old = now - 4 * 3_600_000;
+  const card = { id: "claude", total: 2, ready: 1, unknown: 0, act: 0, wait: 0 };
+  const requestsOf = (reads: object, total = 2) =>
+    providersOf([{ ...card, total }], { rows, usage, entries: [], now, usageAt: now, ...reads })[0]
+      .requests?.total ?? null;
+  assert.equal(requestsOf({ usageAt: old }), null);
+  // A key added since the old report, which was empty.
+  assert.equal(requestsOf({ usageAt: old, usage: {} }), null);
+  // The accounts' read is the old one.
+  assert.equal(requestsOf({ now: old, usageAt: now }), null);
+  // Without a key group the keys' read is not needed.
+  assert.equal(requestsOf({ usageAt: old, usage: {} }, 1), 1);
 });
 
 test("a card adds up the period's requests and failures, of accounts and keys together", () => {
