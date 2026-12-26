@@ -1,17 +1,18 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { toRows } from "../../lib/accountRows.ts";
+import { required } from "../../lib/api/credential.testSupport.ts";
 import type { Credential } from "../../lib/api/credentials.ts";
 import type { Entry, Family } from "../../lib/providerGroups.ts";
 import { drawnOf, headerState, itemsOf, limitOf, nextOf, paintedOf, type Item } from "./list.ts";
 
 const account = (name: string, fields: Partial<Credential> = {}) =>
   ({
+    ...required,
     id: name,
     name,
     auth_index: "",
     status: "active",
-    provider: "claude",
     ...fields,
   }) as Credential;
 const rows = (...list: Credential[]) =>

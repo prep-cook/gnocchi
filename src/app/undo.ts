@@ -13,7 +13,6 @@ const SECRET_FIELDS = new Set([
   "api-key",
   "key",
   "secret-key",
-  "github-token",
   "credential",
   "username",
   "password",

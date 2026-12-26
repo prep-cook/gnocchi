@@ -27,7 +27,6 @@
     "src/lib/credentials.ts": 1,
     "src/lib/quotaWindows.ts": 3,
     "src/lib/usage.ts": 1,
-    "tools/contract.mjs": 2,
     "tools/mock/server.mjs": 2,
     "tools/perf/run.mjs": 2
   },

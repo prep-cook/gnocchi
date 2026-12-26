@@ -1,6 +1,7 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { toRows, type Row } from "./accountRows.ts";
+import { required } from "./api/credential.testSupport.ts";
 import type { Credential } from "./api/credentials.ts";
 import { LOW_FROM, type AccountRow, type CredState, type Limits } from "./credentials.ts";
 import { barVariant, stepOf } from "./triage.ts";
@@ -20,7 +21,7 @@ function rowsOf(...accounts: Fields[]): Row[] {
       : { windows: [{ label: { name: "session" }, used: n, reset: at(60 * MIN) }], at: now };
   };
   const list = accounts.map(
-    (a) => ({ id: a.name, auth_index: "", status: "active", ...a }) as Credential,
+    (a) => ({ ...required, id: a.name, auth_index: "", status: "active", ...a }) as Credential,
   );
   return toRows(list, { limits, hasSource: () => false }, now);
 }

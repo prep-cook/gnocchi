@@ -205,7 +205,7 @@ export function fieldPatch(saved: FieldValues, values: FieldValues): CredentialF
   const patch: CredentialFields = {};
   if (values.note.trim() !== saved.note.trim()) patch.note = values.note.trim();
   for (const k of numberFields) {
-    // An emptied field clears the override (Go deletes the key on null).
+    // An emptied field clears the override (the server deletes the key on null).
     if (values[k] !== saved[k]) patch[k] = values[k];
   }
   return patch;

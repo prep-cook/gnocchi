@@ -101,7 +101,8 @@ test("a refused token keeps its status code next to the last known limits", asyn
 });
 
 test("a failed read is a code with its status, never a sentence", async () => {
-  const list = [account("g"), account("h", { provider: "codex" })];
+  const codex = { provider: "codex", id_token: { chatgpt_account_id: "acct-h" } };
+  const list = [account("g"), account("h", codex)];
   const checker = createQuotaChecker({ credentials: () => list });
   server.answer = (s) =>
     Response.json({
@@ -109,7 +110,10 @@ test("a failed read is a code with its status, never a sentence", async () => {
       header: {},
       body: "",
     });
+  const before = server.sent.length;
   await checker.checkAll(list);
+  const sent = server.sent[before + 1].body as { header: Record<string, string> };
+  assert.equal(sent.header["Chatgpt-Account-Id"], "acct-h");
   assert.deepEqual(checker.reading(list[0])?.error, { reason: "usageDenied", status: 403 });
   assert.deepEqual(checker.reading(list[1])?.error, { reason: "status", status: 500 });
 });

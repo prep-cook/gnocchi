@@ -1,13 +1,22 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { toRows } from "../../lib/accountRows.ts";
+import { required } from "../../lib/api/credential.testSupport.ts";
 import type { Credential } from "../../lib/api/credentials.ts";
 import type { Entry, Family } from "../../lib/providerGroups.ts";
 import { cardsOf } from "./providers.ts";
 
 const now = Date.parse("2026-12-25T12:00:00Z");
 const account = (id: string, provider: string, fields: Partial<Credential> = {}) =>
-  ({ id, name: id, auth_index: "", status: "active", provider, ...fields }) as Credential;
+  ({
+    ...required,
+    id,
+    name: id,
+    auth_index: "",
+    status: "active",
+    provider,
+    ...fields,
+  }) as Credential;
 const rows = (...list: Credential[]) =>
   toRows(list, { limits: () => null, hasSource: () => false }, now);
 const entry = (family: Family, disabled = false, isReported = true): Entry => ({

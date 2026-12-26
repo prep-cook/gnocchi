@@ -145,7 +145,7 @@ export default {
     "config.hint.host":
       "127.0.0.1 accepts this computer only. Empty: this computer only until there is a client key, then every network interface.",
     "config.label.port": "Port",
-    "config.hint.port": "0, the default, lets the system pick a free port.",
+    "config.hint.port": "8317 by default. 0 lets the system pick a free port at each start.",
     "config.label.enable": "Use HTTPS",
     "config.label.cert": "Certificate file",
     "config.label.key": "Key file",

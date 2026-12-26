@@ -1,5 +1,5 @@
 // Flat config. Every rule is an error. tools/lint.mjs runs it and accepts only the per-rule
-// counts recorded in tools/lint-ratchet.json (legacy debt); any other finding fails.
+// counts recorded in tools/lint-ratchet.json (existing excess); any other finding fails.
 import { existsSync, readdirSync } from "node:fs";
 import js from "@eslint/js";
 import { defineConfig } from "eslint/config";

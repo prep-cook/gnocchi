@@ -1,6 +1,7 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { toRows } from "../../../lib/accountRows.ts";
+import { required } from "../../../lib/api/credential.testSupport.ts";
 import type { Credential } from "../../../lib/api/credentials.ts";
 import type { Limits } from "../../../lib/credentials.ts";
 import { entriesOf } from "../../../lib/providerGroups.ts";
@@ -16,10 +17,10 @@ function rowsOf(...given: Given[]) {
   const list = given.map(
     ({ name, back, disabled }) =>
       ({
+        ...required,
         id: name,
         auth_index: name,
         name,
-        provider: "claude",
         status: "active",
         disabled: !!disabled,
         cooldowns: back ? [{ scope: "credential", retry_at: after(back), recover_at: "" }] : [],

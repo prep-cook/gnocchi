@@ -1,5 +1,6 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
+import { required } from "./api/credential.testSupport.ts";
 import { accountRow, buckets, coolingModels, credName, credState, label, planName, recentMinutes, sumBuckets, upstreamMessage, type Limits } from "./credentials.ts";
 import type { Window, WindowLabel } from "./quotaWindows.ts";
 
@@ -15,10 +16,10 @@ test("credential state: disabled wins, only live cooldowns count, model cooldown
   const model = credState({ status: "active", cooldowns: [{ scope: "model", model_key: "x", retry_at: at(60_000) }] }, now);
   assert.deepEqual([model.lamp, model.state, model.modelsCooling], ["ok", "ready", 1]);
   // Unavailable with a retry time is a cooldown; without one it is a failure.
-  const unavailable = credState({ status: "error", unavailable: true, next_retry_after: at(90_000) }, now);
+  const unavailable = credState({ ...required, status: "error", unavailable: true, next_retry_after: at(90_000) }, now);
   assert.deepEqual([unavailable.state, unavailable.until], ["cooling", now + 90_000]);
-  assert.equal(credState({ status: "error", unavailable: true }, now).lamp, "bad");
-  assert.equal(credState({ status: "error", status_message: "bad token" }, now).detail, "bad token");
+  assert.equal(credState({ ...required, status: "error", unavailable: true }, now).lamp, "bad");
+  assert.equal(credState({ ...required, status: "error", status_message: "bad token" }, now).detail, "bad token");
   // A cut stated reset: limited until it, next check at retry_at (or on the next request, when due).
   const cut = credState(
     { status: "active", cooldowns: [{ scope: "credential", retry_at: at(30 * 60_000), recover_at: at(6 * 86_400_000) }] },
@@ -27,13 +28,10 @@ test("credential state: disabled wins, only live cooldowns count, model cooldown
   assert.deepEqual([cut.state, cut.until, cut.nextCheck], ["limited", now + 6 * 86_400_000, now + 30 * 60_000]);
   const due = credState({ status: "active", cooldowns: [{ scope: "credential", retry_at: at(-1000), recover_at: at(86_400_000) }] }, now);
   assert.deepEqual([due.state, due.nextCheck, due.lamp], ["limited", null, "warn"]);
-  // Rust reports cooldowns: null today.
-  assert.equal(credState({ status: "active", cooldowns: null }, now).state, "ready");
-  assert.deepEqual(credState({ status: "pending" }, now), { lamp: "off", state: "other", status: "pending", detail: "", modelsCooling: 0 });
+  assert.deepEqual(credState({ ...required, status: "pending" }, now), { lamp: "off", state: "other", status: "pending", detail: "", modelsCooling: 0 });
 });
 
 test("traffic buckets: absent history stays absent; sums align to the newest bucket", () => {
-  assert.equal(buckets({ name: "rust.json" }), null);
   assert.equal(sumBuckets([null, null]), null);
   const a = buckets({ recent_requests: [{ success: 1 }, { success: 2, failed: 1 }, { success: 3 }] });
   const b = buckets({ recent_requests: [{ success: 10 }, { failed: 20 }] });
@@ -42,17 +40,17 @@ test("traffic buckets: absent history stays absent; sums align to the newest buc
 });
 
 test("expired sign-ins ask for a new sign-in; other errors stay errors", () => {
-  assert.equal(credState({ status: "error", status_message: "refresh token was revoked" }, now).state, "signIn");
-  assert.equal(credState({ status: "error", status_message: "upstream returned 401" }, now).state, "signIn");
-  assert.equal(credState({ status: "error", status_message: "context window 4010 tokens over" }, now).state, "error");
-  assert.equal(credState({ unavailable: true, status_message: "upstream 503" }, now).state, "unavailable");
+  assert.equal(credState({ ...required, status: "error", status_message: "refresh token was revoked" }, now).state, "signIn");
+  assert.equal(credState({ ...required, status: "error", status_message: "upstream returned 401" }, now).state, "signIn");
+  assert.equal(credState({ ...required, status: "error", status_message: "context window 4010 tokens over" }, now).state, "error");
+  assert.equal(credState({ ...required, unavailable: true, status_message: "upstream 503" }, now).state, "unavailable");
 });
 
 test("account rows: honest unknowns, low, what is left and weekly order", () => {
   const w = (label: WindowLabel, used: number, inMs = 3_600_000) => ({ label, used, reset: at(inMs) });
   const session = { name: "session" } as const;
   const checked = (windows: Window[]) => ({ windows, at: now });
-  const row = (a: object, q: Limits = null, source = true) => accountRow({ status: "active", ...a }, q, source, now);
+  const row = (a: object, q: Limits = null, source = true) => accountRow({ ...required, status: "active", ...a }, q, source, now);
 
   // Unknown quota says why and is never a number.
   assert.deepEqual([row({}).why, row({}).left], ["notChecked", null]);
@@ -111,7 +109,7 @@ test("the usage report's name for an Interactions key reads as the family does",
 });
 
 test("an account switched off by the server needs a person; one the operator switched off does not", () => {
-  const off = (status_message?: string) => credState({ disabled: true, status_message }, now);
+  const off = (status_message?: string) => credState({ ...required, disabled: true, status_message }, now);
   assert.equal(off().state, "disabled");
   assert.equal(off("disabled via management API").state, "disabled");
   assert.deepEqual(off("account suspended"), { lamp: "bad", state: "suspended", detail: "account suspended" });

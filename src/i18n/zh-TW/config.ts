@@ -59,7 +59,7 @@ export default {
     "config.hint.host":
       "127.0.0.1 只接受本機連線。留空時，沒有用戶端金鑰就限本機，有金鑰後監聽所有網路介面。",
     "config.label.port": "連接埠",
-    "config.hint.port": "預設為 0，由系統挑選可用的連接埠。",
+    "config.hint.port": "預設為 8317。設為 0 時，每次啟動由系統挑選可用的連接埠。",
     "config.label.enable": "使用 HTTPS",
     "config.label.cert": "憑證檔",
     "config.label.key": "私密金鑰檔",

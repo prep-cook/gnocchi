@@ -112,7 +112,7 @@ test("matchesQuery looks at every text, ignoring case and outer spaces", () => {
 
 test("an alias is offered for the families that have a signed-in account", () => {
   assert.equal(signedIn(undefined), undefined);
-  const usable = signedIn([{ provider: "codex" }, { type: "anthropic" }] as never[]);
+  const usable = signedIn([{ provider: "codex" }, { provider: "anthropic" }] as never[]);
   assert.deepEqual([...(usable ?? [])], ["codex", "claude"]);
   const only = new Set(["codex"]);
   assert.equal(aliasStart({ channel: "claude" }, only), "codex");

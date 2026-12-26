@@ -14,7 +14,7 @@ import { findFew } from "./search.ts";
 export interface Row extends Record<string, unknown> {
   /** Id and auth index: two files can share a name. Selection is kept by this key. */
   key: string;
-  /** Go's credential id, which every per-credential route accepts; the open row in the hash. */
+  /** The credential id, which every per-credential route accepts; the open row in the hash. */
   id: string;
   account: Credential;
   provider: string;

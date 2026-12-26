@@ -51,7 +51,7 @@ const reasons: Record<Cooldown["reason"], () => string> = {
 
 /** Why the whole account waits, with the HTTP status that started it when the server kept one. */
 function cooldownReason(a: Credential) {
-  const c = (a.cooldowns ?? []).find((x) => x.scope !== "model");
+  const c = a.cooldowns.find((x) => x.scope !== "model");
   if (!c) return "";
   const reason = (reasons[c.reason] ?? reasons.unknown)();
   return c.http_status

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { toRows, type Row } from "../../lib/accountRows.ts";
+import { required } from "../../lib/api/credential.testSupport.ts";
 import type { Credential } from "../../lib/api/credentials.ts";
 import {
   asPicked,
@@ -27,7 +28,13 @@ import {
 } from "./rows.ts";
 
 const account = (fields: Partial<Credential>) =>
-  ({ id: fields.name ?? "", auth_index: "", status: "active", ...fields }) as Credential;
+  ({
+    ...required,
+    id: fields.name ?? "",
+    auth_index: "",
+    status: "active",
+    ...fields,
+  }) as Credential;
 const quota = { limits: () => null, hasSource: () => false };
 const rows = (list: Partial<Credential>[]) => toRows(list.map(account), quota, 0);
 const keys = (list: Row[]) => list.map((r) => r.account.auth_index);
