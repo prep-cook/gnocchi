@@ -141,6 +141,7 @@ export default {
     "app.action.draftKept":
       "此设置已在服务器上更改，未写入任何内容。你的更改仍保留，请核对服务器上的值后再次保存。",
     "app.clientKey.spaces": "请输入不含空格的密钥。",
+    "app.restart.pending": "部分更改在重启服务器后生效。",
     "app.settingOff.description": "在设置的“日志”中开启后，此处就会有数据。",
     "app.settingOff.open": "前往设置",
     "app.serverError.tooLarge": "请求超过服务器允许的大小。",

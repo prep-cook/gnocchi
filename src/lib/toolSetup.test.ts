@@ -27,6 +27,14 @@ test("tool setup points at this server with the chosen key", () => {
     assert.ok(snippet(tool, base, "sk-secret-key", "m").includes("sk-secret-key"), tool);
 });
 
+test("without a model to name, the CLI tools keep their own default", () => {
+  const setup = (tool: "Claude Code" | "Codex CLI" | "OpenAI SDK") =>
+    snippet(tool, "http://127.0.0.1:8317", "sk-k", "");
+  assert.ok(!setup("Claude Code").includes("ANTHROPIC_MODEL"));
+  assert.ok(!/^model =/m.test(setup("Codex CLI")));
+  assert.ok(setup("OpenAI SDK").includes('model="MODEL_ID"'));
+});
+
 test("tool setup survives keys with shell and string metacharacters", (t) => {
   // Each language reads the value back itself; the expectation is the raw key, not our escaping.
   const key = `sk-'a"$HOME\`id\`\\n$(x)`;
@@ -42,8 +50,10 @@ test("tool setup survives keys with shell and string metacharacters", (t) => {
   };
   const claude = snippet("Claude Code", base, key, model).replace(/\nclaude$/, "");
   assert.equal(
-    sh(`${claude}\nprintf '%s|%s' "$ANTHROPIC_BASE_URL" "$ANTHROPIC_AUTH_TOKEN"`),
-    `${base}|${key}`,
+    sh(
+      `${claude}\nprintf '%s|%s|%s' "$ANTHROPIC_BASE_URL" "$ANTHROPIC_AUTH_TOKEN" "$ANTHROPIC_MODEL"`,
+    ),
+    `${base}|${key}|${model}`,
   );
   const codex = snippet("Codex CLI", base, key, model);
   const exportLine = codex.split("\n").find((l) => l.startsWith("export "))!;
@@ -79,6 +89,7 @@ print(json.dumps({k.arg: k.value.value for n in ast.walk(ast.parse(sys.stdin.rea
     toml,
   );
   assert.equal(parsed.model_providers["cooker"].base_url, `${base}/v1`);
+  assert.equal((parsed as { model: string }).model, model);
   const odd = run(
     "import json, sys, tomllib; print(json.dumps(tomllib.loads(sys.stdin.read())))",
     snippet("Codex CLI", `http://h/p"\\q`, key, model).split("# then")[0],

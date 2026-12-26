@@ -15,7 +15,8 @@
 // answer like the real server and change what the next read returns. GET /credentials changes about
 // 5% of the accounts per call (request counts, last-used bucket) so the dashboard sees live traffic;
 // every other account serialises to identical bytes. Unknown routes answer an empty 404.
-// GET /v1/models answers a client key from access.api-keys as the proxy does, for the Use page's test.
+// GET /v1/models answers a client key from access.api-keys as the proxy does, for the Use page's test,
+// and anyone while there is none.
 import http from "node:http";
 import { readFileSync } from "node:fs";
 import { parseArgs, isDeepStrictEqual } from "node:util";
@@ -43,6 +44,8 @@ const { values: opt } = parseArgs({
     scenario: { type: "string", default: "" },
     "no-key-usage": { type: "boolean", default: false },
     "no-passkeys": { type: "boolean", default: false },
+    keyless: { type: "boolean", default: false },
+    version: { type: "string", default: "cooker-mock" },
   },
 });
 if (!["", "cases"].includes(opt.scenario)) throw new Error(`unknown --scenario ${opt.scenario}`);
@@ -50,7 +53,7 @@ const IS_CASES = opt.scenario === "cases";
 const N = IS_CASES ? 0 : Math.max(0, Number(opt.accounts));
 const CHURN = IS_CASES ? 0 : Number(opt.churn);
 const KEY = opt.key;
-const VERSION = "cooker-mock";
+const VERSION = opt.version;
 const EXPOSED_HEADERS = "X-Ck-Trace-Id, X-Ck-Version, X-Ck-Commit, X-Ck-Build-Date, X-SERVER-VERSION, X-SERVER-BUILD-DATE, Location, Retry-After, ETag, X-Request-Id, OpenAI-Request-Id";
 // The version of /admin/v0, as the server's committed document names it.
 const API_VERSION = JSON.parse(readFileSync(new URL("../../contract/openapi.json", import.meta.url), "utf8")).info.version;
@@ -297,11 +300,16 @@ const find = (name, index) =>
 // Configuration (kebab-case, as GET /admin/v0/config/effective returns it)
 const clientKeys = scenarioClientKeys(startedAt);
 let configVersion = 1;
+/** The stored management key, which `--key` is until it is changed. */
+const managementKey = () => config.management?.["secret-key"];
+/** As the server: a stored value that looks like a bcrypt hash is taken for one, so no key matches it. */
+const isManagementKey = (given) => given === managementKey() && !/^\$2[aby]\$./.test(given);
 let config = {
   "config-version": 8,
-  server: { host: "", port: 8317, tls: { enable: false } },
+  // --keyless is a fresh installation: no client key and no written host.
+  server: { ...(!opt.keyless && { host: "" }), port: 8317, tls: { enable: false } },
   management: { "allow-remote": false, "secret-key": KEY },
-  access: { "api-keys": clientKeys.entries },
+  access: { "api-keys": opt.keyless ? [] : clientKeys.entries },
   routing: { strategy: "soonest-reset", retry: { "request-retry": 3, "max-retry-interval": 30 }, "session-affinity": true },
   requests: {
     "proxy-url": "",
@@ -624,7 +632,11 @@ on("GET", "/admin/v0/config/resources/([^/]+)", (ctx) => {
 });
 on("GET", "/admin/v0/config/resources/([^/]+)/([^/]+)", (ctx) => {
   const resource = readResources().find((entry) => entry.kind === decodeURIComponent(ctx.m[1]) && entry.id === decodeURIComponent(ctx.m[2]));
-  return resource ? { ...ok(shownResource(resource)), headers: { ETag: `"${resource.rev}"` } } : refuse(404, "not_found");
+  if (!resource) return refuse(404, "not_found");
+  const include = ctx.q.get("include_secrets");
+  if (include !== null && !["true", "false"].includes(include)) return refuse(400, "invalid_query");
+  const shown = shownResource(resource);
+  return { ...ok(include === "true" ? { ...shown, spec: resource.spec } : shown), headers: { ETag: `"${resource.rev}"` } };
 });
 on("GET", "/admin/v0/config/export", (ctx) => {
   const include = ctx.q.get("include_secrets");
@@ -669,10 +681,24 @@ function publishConfig(next) {
     const key = resourceKey(resource);
     if (!isDeepStrictEqual(before.get(key), resource)) resourceRevisions.set(key, { rev: configVersion + 1, created_rev: resourceRevisions.get(key)?.created_rev ?? configVersion + 1 });
   }
+  // As the server: another management key ends every dashboard session.
+  if (next.management?.["secret-key"] !== managementKey()) dashboardSessions.clear();
   config = next;
   configVersion++;
   history.set(configVersion, structuredClone(config));
 }
+/**
+ * What the server reads only when it starts. Without a written host and without a client key it
+ * listens on this computer only.
+ */
+function startupSettings(document) {
+  const { host, port = 8317, tls, "trusted-proxies": proxies } = document.server ?? {};
+  const listens = host ?? (document.access?.["api-keys"]?.length ? "" : "127.0.0.1");
+  return [listens, port, tls, proxies];
+}
+const startup = startupSettings(config);
+const needsRestart = (next) => !isDeepStrictEqual(startupSettings(next), startup);
+
 /** The stored configuration after each revision, for a restore. */
 const history = new Map([[configVersion, structuredClone(config)]]);
 
@@ -707,7 +733,7 @@ function replaceAll(ctx, shown) {
   const changes = changesBetween(next);
   const written = !dryRun && changes.length > 0;
   if (written) publishConfig(next);
-  return ok({ revision: configVersion, written, dry_run: dryRun, changes, restart_required: false });
+  return ok({ revision: configVersion, written, dry_run: dryRun, changes, restart_required: needsRestart(next) });
 }
 
 /** The configuration tree an export's resources stand for. */
@@ -764,9 +790,8 @@ on("POST", "/admin/v0/config/apply", (ctx) => {
   const unknown = Object.keys(next).find((name) => !SECTIONS.has(name));
   if (unknown !== undefined) return refuse(422, "invalid_config", `unknown setting config.${unknown}`);
   const written = !dryRun && !isDeepStrictEqual(config, next);
-  const restartRequired = ["host", "port", "tls", "trusted-proxies"].some((key) => !isDeepStrictEqual(config.server?.[key], next.server?.[key]));
   if (written) publishConfig(next);
-  return ok({ revision: configVersion, written, dry_run: dryRun, changes: [], restart_required: restartRequired });
+  return ok({ revision: configVersion, written, dry_run: dryRun, changes: [], restart_required: needsRestart(next) });
 });
 
 // Credentials
@@ -1080,13 +1105,14 @@ on("GET", "/admin/v0/logs/requests/([^/]+)", (ctx) => {
 });
 
 // ---------------------------------------------------------------------------------------------
-// The proxy's model list for a client key; an unknown, off or expired key gets 401, as from the proxy.
+// The proxy's model list for a client key; an unknown, off or expired key gets 401, as from the proxy,
+// and with no key stored every caller is served.
 function clientModels(req, send) {
   const given = (req.headers.authorization || "").replace(/^Bearer\s+/i, "") || String(req.headers["x-api-key"] || "");
   const keys = config.access?.["api-keys"] || [];
   const type = { "Content-Type": "application/json; charset=utf-8" };
   const entry = given && keys.find((stored) => stored.key === given);
-  const refused = entry ? refusalOf(entry) : "invalid api key";
+  const refused = keys.length && (entry ? refusalOf(entry) : "invalid api key");
   if (refused) return send(401, type, JSON.stringify({ error: { message: refused, type: "authentication_error" } })), 401;
   const ids = [...new Set(Object.values(MODELS).flat())];
   send(200, type, JSON.stringify({ object: "list", data: ids.map((id) => ({ id, object: "model", created: 0, owned_by: "cooker" })) }));
@@ -1133,7 +1159,7 @@ const server = http.createServer((req, res) => {
           if (id !== undefined) dashboardSessions.delete(id);
           return (status = 204), send(204, { ...headers, "Set-Cookie": "cooker_session=; Path=/; Max-Age=0" }, "");
         }
-        if (given !== KEY) return refused(401, "unauthorized", given ? "invalid management key" : "missing management key");
+        if (!isManagementKey(given)) return refused(401, "unauthorized", given ? "invalid management key" : "missing management key");
         let body;
         try {
           body = JSON.parse(Buffer.concat(chunks).toString() || "{}");
@@ -1148,7 +1174,7 @@ const server = http.createServer((req, res) => {
       if (!given && cookie && !dashboard) return (status = 403), send(403, headers, "");
       const unauthorized = (message) => send(401, { ...headers, "Content-Type": "application/json; charset=utf-8" }, JSON.stringify(adminError(401, "unauthorized", message)));
       if (!given && !cookie && !route.isPublic) return (status = 401), unauthorized("missing management key");
-      if (given && given !== KEY) return (status = 401), unauthorized("invalid management key");
+      if (given && !isManagementKey(given)) return (status = 401), unauthorized("invalid management key");
       const out = route.handler({ req, hasSession: cookie, hasKey: Boolean(given), q: url.searchParams, body: Buffer.concat(chunks), m: route.re.exec(url.pathname) });
       status = out.status;
       if (out.raw !== undefined) {

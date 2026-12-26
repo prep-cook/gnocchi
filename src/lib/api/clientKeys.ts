@@ -1,7 +1,9 @@
+import { newId } from "../clientKeys.ts";
 import { request } from "./client.ts";
 import {
   applyResourceOperations,
   ConfigChangedError,
+  configRevision,
   isUsableSecret,
   revealResource,
 } from "./config.ts";
@@ -44,15 +46,15 @@ export async function clientKeyUsage(signal?: AbortSignal) {
   return client_keys;
 }
 
-/** Resolves with the new key's id. */
+/** Resolves with the new key's id, and whether the server waits for a restart. */
 export async function createClientKey(spec: ClientKeySpec, description = "") {
   if (!isUsableSecret(spec.key)) throw new ConfigChangedError("client-key");
-  const id = crypto.randomUUID();
+  const id = newId();
   const named = description ? { description } : {};
-  await applyResourceOperations([
+  const { restart_required: restartRequired } = await applyResourceOperations([
     { op: "put", kind: "client-key", id, spec, ...named, if_absent: true },
   ]);
-  return id;
+  return { id, restartRequired };
 }
 
 /**
@@ -72,10 +74,23 @@ export const saveClientKey = (resource: ClientKey, spec: ClientKeySpec, descript
     },
   ]);
 
-export const deleteClientKey = (resource: ClientKey) =>
-  applyResourceOperations([
-    { op: "delete", kind: "client-key", id: resource.id, if_rev: resource.rev },
-  ]);
+/**
+ * Without a client key the server serves anyone who reaches it. So unless `mayOpen`, the only key
+ * stays, and this resolves with false.
+ */
+export async function deleteClientKey(resource: ClientKey, mayOpen: boolean) {
+  // Read before the list, so that a key removed between the two refuses the delete.
+  const revision = await configRevision();
+  if (!mayOpen) {
+    const { resources } = await listClientKeys();
+    if (resources.length === 1 && resources[0].id === resource.id) return false;
+  }
+  await applyResourceOperations(
+    [{ op: "delete", kind: "client-key", id: resource.id, if_rev: resource.rev }],
+    revision,
+  );
+  return true;
+}
 
 const keyOf = (spec: unknown): unknown =>
   spec && typeof spec === "object" && "key" in spec ? spec.key : undefined;

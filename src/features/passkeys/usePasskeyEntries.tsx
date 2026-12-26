@@ -1,5 +1,6 @@
 // The rows under the passkey address in the Access settings: whether passkeys work here, the button
-// that adds one, and the ones there are.
+// that adds one, and the ones there are. The list and Delete need the session alone, so they show
+// at any address; only adding depends on this one.
 import { Button } from "@astryxdesign/core/Button";
 import type { SettingsEntry } from "../../app/settings/SettingsRows.tsx";
 import { icons } from "../../components/icons.ts";
@@ -70,36 +71,43 @@ function passkeyRow(passkey: Passkey, hasUnsaved: boolean): SettingsEntry {
   };
 }
 
+type Reads = {
+  here: ReturnType<typeof useWorksHere>;
+  list: ReturnType<typeof usePasskeys>;
+};
+
+/** What the row above the list says: a failed read, why adding does not work here, or Add. */
+function stateEntry({ here, list }: Reads, stored: string | undefined, draft: Draft) {
+  const failed = [here, list].find((read) => read.isLoadingError);
+  if (failed)
+    return stateRow(
+      `${t("app.read.failed", { what: t("passkeys.list.what") })}: ${errorText(failed.error)}`,
+      <Button
+        label={t("app.read.retry")}
+        variant="secondary"
+        onClick={() => void failed.refetch()}
+      />,
+    );
+  if (stored !== undefined && here.data === false) return offRow(stored, draft);
+  if (here.data && !hasPasskeys()) return stateRow(t("passkeys.off.browser"), null);
+  if (!here.data || !list.data) {
+    const bone = <Bone width={layout.valueSkeleton.width} height={layout.headerControl} />;
+    return stateRow(t("passkeys.row.purpose"), bone);
+  }
+  const isFull = list.data.length >= MAX_PASSKEYS;
+  const hint = isFull ? t("passkeys.row.full", { max: MAX_PASSKEYS }) : t("passkeys.row.purpose");
+  return stateRow(hint, <AddPasskey isFull={isFull} />);
+}
+
 export function usePasskeyEntries(draft: Draft, isShown: boolean): SettingsEntry[] {
   const { data } = draft.config;
   const value = data && storedValue(data, ORIGIN);
   const stored = data && (typeof value === "string" ? value : "");
   const here = useWorksHere(stored, isShown);
-  const isOn = here.data === true && hasPasskeys();
-  const list = usePasskeys(isShown && isOn);
-
-  const failed = [here, list].find((read) => read.isLoadingError);
-  if (failed)
-    return [
-      stateRow(
-        `${t("app.read.failed", { what: t("passkeys.list.what") })}: ${errorText(failed.error)}`,
-        <Button
-          label={t("app.read.retry")}
-          variant="secondary"
-          onClick={() => void failed.refetch()}
-        />,
-      ),
-    ];
-  if (stored !== undefined && here.data === false) return [offRow(stored, draft)];
-  if (here.data && !isOn) return [stateRow(t("passkeys.off.browser"), null)];
-  if (!list.data) {
-    const bone = <Bone width={layout.valueSkeleton.width} height={layout.headerControl} />;
-    return [stateRow(t("passkeys.row.purpose"), bone)];
-  }
-  const isFull = list.data.length >= MAX_PASSKEYS;
-  const hint = isFull ? t("passkeys.row.full", { max: MAX_PASSKEYS }) : t("passkeys.row.purpose");
+  const list = usePasskeys(isShown);
+  const hasUnsaved = draft.pending.length > 0;
   return [
-    stateRow(hint, <AddPasskey isFull={isFull} />),
-    ...list.data.map((passkey) => passkeyRow(passkey, draft.pending.length > 0)),
+    stateEntry({ here, list }, stored, draft),
+    ...(list.data ?? []).map((passkey) => passkeyRow(passkey, hasUnsaved)),
   ];
 }

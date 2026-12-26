@@ -109,6 +109,27 @@ export const connectFlows = {
     await page.getByRole("link", { name: "flowprovider", exact: true }).waitFor();
   },
 
+  async "a Codex key is not stored without its address"({ open }) {
+    const page = await open("accounts");
+    await page.getByRole("button", { name: "Add account" }).click();
+    await dialog(page).getByText("API key", { exact: true }).click();
+    await dialog(page).getByRole("button", { name: "Continue" }).click();
+    await dialog(page).getByRole("combobox", { name: "Provider" }).click();
+    await page.getByRole("option", { name: "Codex", exact: true }).click();
+    const sent = writes(page);
+    const field = (name) => dialog(page).getByRole("textbox", { name, exact: true });
+    await field("API key").fill("sk-flow-0123456789");
+    const add = dialog(page).getByRole("button", { name: "Add", exact: true });
+    await add.click();
+    // Twice: at the field, and in the live region that reads it out.
+    await dialog(page).getByText("Enter the URL.", { exact: true }).first().waitFor();
+    assert.deepEqual(sent, []);
+    await field("URL").fill("https://flow.example.invalid/v1");
+    await add.click();
+    await dialog(page).getByText("API key added").waitFor();
+    assert.equal(sent.length, 1, sent.map((w) => w.line).join(", "));
+  },
+
   async "a refused sign-in says why and can be started again"({ open }) {
     let state;
     const page = await open("accounts", { prepare: async (p) => (state = await ending(p)) });

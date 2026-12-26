@@ -57,6 +57,8 @@ const desktop = { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 }
 const phone = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
 const pass = (t) => console.log(`PASS ${t}`);
 const errors = [];
+/** Reads of one resource with its secrets, and exports, which hold every secret. */
+const secretReads = [];
 const secretExports = [];
 
 async function open(device, theme) {
@@ -66,7 +68,8 @@ async function open(device, theme) {
   page.on("pageerror", (e) => errors.push(String(e)));
   page.on("request", (request) => {
     const url = new URL(request.url());
-    if (url.pathname.endsWith("/admin/v0/config/export") && url.searchParams.get("include_secrets") === "true") secretExports.push(request.url());
+    if (url.searchParams.get("include_secrets") !== "true") return;
+    (url.pathname.endsWith("/admin/v0/config/export") ? secretExports : secretReads).push(url.pathname);
   });
   await page.goto(root);
   return page;
@@ -167,7 +170,7 @@ try {
   pass("Get started: a key added by keyboard does its step");
 
   // 4. The tool wizard: the full key is fetched once, and the setup is shown with it shortened.
-  assert.equal(secretExports.length, 0, "ordinary pages never request plaintext export");
+  assert.deepEqual(secretReads, [], "ordinary pages never read a secret");
   await startSteps(page).getByRole("link", { name: "Set up a tool" }).click();
   const use = page.getByRole("dialog", { name: "Set up a tool" });
   await appears(use, "the Set up a tool dialog");
@@ -182,7 +185,8 @@ try {
     if (tool === "Claude Code") {
       await use.getByRole("button", { name: "Copy settings" }).click();
       await page.getByText("Copied.", { exact: true }).first().waitFor();
-      assert.equal(secretExports.length, 1, "the full key is fetched once, for the wizard");
+      assert.equal(secretReads.length, 1, "the full key is read once, for the wizard");
+      assert.match(secretReads[0], /\/admin\/v0\/config\/resources\/client-key\/[^/]+$/);
     }
     await use.getByRole("button", { name: "Back" }).click();
   }
@@ -190,7 +194,8 @@ try {
   await use.getByRole("button", { name: "Continue" }).click();
   await appears(use.getByText(/Connection works|no models/i), "the key test result");
   await shot(page, "06-use-test-desktop-light");
-  assert.equal(secretExports.length, 1, "six setups and a test fetch no second export");
+  assert.equal(secretReads.length, 1, "six setups and a test read the key no second time");
+  assert.deepEqual(secretExports, [], "no page asks for every secret at once");
   await use.getByRole("button", { name: "Done" }).click();
   pass(`Set up a tool: all six setups point at ${origin} with the key shortened, and the key test answers`);
 

@@ -2,6 +2,7 @@
 // Import replaces the configuration with such a file once the operator has seen what that changes.
 import { useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { FileInput } from "@astryxdesign/core/FileInput";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -19,6 +20,7 @@ import {
 import { exportName, importCounts, secretsLost } from "../../lib/backup.ts";
 import { saveBlob } from "../../lib/download.ts";
 import { t } from "../../lib/i18n.ts";
+import { notify } from "../../lib/notify.ts";
 import { errorText } from "../../lib/serverErrors.ts";
 import { roles } from "../../themes/site/roles.ts";
 
@@ -40,6 +42,8 @@ export function ExportButton() {
 type Plan = {
   text: string;
   revision: number;
+  /** The import changes what the server reads only when it starts. */
+  isRestartRequired: boolean;
   counts: ReturnType<typeof importCounts> & { lostKeys: number };
 };
 
@@ -53,10 +57,11 @@ async function planOf(file: File): Promise<Plan> {
     throw new Error(t("config.import.notJson"));
   }
   const revision = await configRevision();
-  const { changes } = await importConfig(text, revision, true);
+  const receipt = await importConfig(text, revision, true);
   const lost = secretsLost((await exportConfig()).resources, parsed);
   if (lost.managementKey) throw new Error(t("config.import.managementKey"));
-  return { text, revision, counts: { ...importCounts(changes), lostKeys: lost.keys } };
+  const counts = { ...importCounts(receipt.changes), lostKeys: lost.keys };
+  return { text, revision, isRestartRequired: receipt.restart_required, counts };
 }
 
 /** The chosen file and its preview; only the latest choice may answer. */
@@ -115,7 +120,9 @@ function ImportDialog({ onClose }: { onClose: () => void }) {
     if (!plan) return isReading ? undefined : setError(error || t("config.import.noFile"));
     const ok = await action.run(async () => {
       try {
-        await importConfig(plan.text, plan.revision);
+        const receipt = await importConfig(plan.text, plan.revision);
+        // A toast: this dialog covers the page's banner, and an import can end the session.
+        if (receipt.restart_required) notify("info", t("app.restart.pending"));
       } catch (e) {
         if (e instanceof ApiError && e.status === 412) refuse(t("config.import.stale"));
         throw e;
@@ -146,6 +153,7 @@ function ImportDialog({ onClose }: { onClose: () => void }) {
           status={error ? { type: "error", message: error } : undefined}
         />
         {plan && <Counts counts={plan.counts} />}
+        {plan?.isRestartRequired && <Banner status="warning" title={t("app.restart.pending")} />}
       </VStack>
     </FormDialog>
   );

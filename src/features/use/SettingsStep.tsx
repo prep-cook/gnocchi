@@ -39,6 +39,9 @@ const language = (tool: Tool) => {
   }
 };
 
+/** The tools whose setup names a model. */
+const namesModel = (tool: Tool) => tool !== "Cursor" && tool !== "curl";
+
 function modelProblem(choice: KeyChoice) {
   if (choice.failed) return t("use.settings.modelsFailed");
   if (!choice.checking && !choice.models.length) return t("use.settings.noModels");
@@ -49,17 +52,15 @@ function modelProblem(choice: KeyChoice) {
 export function SettingsStep({ tool, choice }: { tool: Tool; choice: KeyChoice }) {
   const { copy, isCopied } = useClipboard();
   const target = toolTarget(tool, base, local);
-  const model = choice.model || "MODEL_ID";
   const copySettings = async () => {
     const key = await choice.reveal();
     if (!key) return;
-    const ok = await copy(snippet(tool, target, key, model));
+    const ok = await copy(snippet(tool, target, key, choice.model));
     notify(ok ? "success" : "error", ok ? t("use.settings.copied") : t("use.settings.copyFailed"));
   };
   return (
     <FormLayout>
-      {/* Only the SDK examples name a model. */}
-      {tool.endsWith("SDK") && (
+      {namesModel(tool) && (
         <Selector
           label={t("use.settings.model")}
           options={choice.models}
@@ -71,7 +72,7 @@ export function SettingsStep({ tool, choice }: { tool: Tool; choice: KeyChoice }
       )}
       <CodeBlock
         title={tool}
-        code={snippet(tool, target, mask(choice.key), model)}
+        code={snippet(tool, target, mask(choice.key), choice.model)}
         language={language(tool)}
         width="100%"
         size="sm"

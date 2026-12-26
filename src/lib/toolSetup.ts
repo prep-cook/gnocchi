@@ -15,6 +15,7 @@ const str = (s: string) => JSON.stringify(s);
 /**
  * Setup text for one tool, pointed at this server (base has no trailing slash). Values are
  * quoted for the language they land in, so a key holding $, quotes or backslashes pastes intact.
+ * `model` is "" while there is none to name: the CLI tools then keep their own default.
  */
 export function snippet(
   tool: (typeof tools)[number],
@@ -23,17 +24,20 @@ export function snippet(
   model: string,
 ): string {
   const v1 = `${base}/v1`;
+  const sdkModel = str(model || "MODEL_ID");
   switch (tool) {
-    case "Claude Code":
-      return `export ANTHROPIC_BASE_URL=${shw(base)}\nexport ANTHROPIC_AUTH_TOKEN=${shq(key)}\nclaude`;
+    case "Claude Code": {
+      const named = model ? `export ANTHROPIC_MODEL=${shw(model)}\n` : "";
+      return `export ANTHROPIC_BASE_URL=${shw(base)}\nexport ANTHROPIC_AUTH_TOKEN=${shq(key)}\n${named}claude`;
+    }
     case "Codex CLI":
-      return `# ~/.codex/config.toml\nmodel_provider = "cooker"\n\n[model_providers.cooker]\nname = "cooker"\nbase_url = ${str(v1)}\nenv_key = "CK_API_KEY"\nwire_api = "responses"\n\n# then, in your shell\nexport CK_API_KEY=${shq(key)}`;
+      return `# ~/.codex/config.toml\n${model ? `model = ${str(model)}\n` : ""}model_provider = "cooker"\n\n[model_providers.cooker]\nname = "cooker"\nbase_url = ${str(v1)}\nenv_key = "CK_API_KEY"\nwire_api = "responses"\n\n# then, in your shell\nexport CK_API_KEY=${shq(key)}`;
     case "Cursor":
       return `OpenAI API key:            ${key}\nOverride OpenAI Base URL:  ${v1}`;
     case "OpenAI SDK":
-      return `from openai import OpenAI\n\nclient = OpenAI(base_url=${str(v1)}, api_key=${str(key)})\nr = client.chat.completions.create(\n    model=${str(model)}, messages=[{"role": "user", "content": "Hello"}]\n)\nprint(r.choices[0].message.content)`;
+      return `from openai import OpenAI\n\nclient = OpenAI(base_url=${str(v1)}, api_key=${str(key)})\nr = client.chat.completions.create(\n    model=${sdkModel}, messages=[{"role": "user", "content": "Hello"}]\n)\nprint(r.choices[0].message.content)`;
     case "Anthropic SDK":
-      return `import anthropic\n\nclient = anthropic.Anthropic(base_url=${str(base)}, api_key=${str(key)})\nr = client.messages.create(\n    model=${str(model)}, max_tokens=256, messages=[{"role": "user", "content": "Hello"}]\n)\nprint(r.content[0].text)`;
+      return `import anthropic\n\nclient = anthropic.Anthropic(base_url=${str(base)}, api_key=${str(key)})\nr = client.messages.create(\n    model=${sdkModel}, max_tokens=256, messages=[{"role": "user", "content": "Hello"}]\n)\nprint(r.content[0].text)`;
     default:
       return `curl ${shw(`${v1}/models`)} -H ${shq(`Authorization: Bearer ${key}`)}`;
   }

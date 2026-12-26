@@ -71,7 +71,15 @@ export const hinted = [
 ] as const;
 
 /** The sections edited as JSON. */
-export const jsonSections = ["client", "multimedia", "upstream", "models", "modelRouters"] as const;
+export const jsonSections = [
+  "client",
+  "multimedia",
+  "upstream",
+  "models",
+  "modelRouters",
+  "providerScope",
+  "upstreamTimeouts",
+] as const;
 
 export const dynamicKeys = [
   ...ids.card.map((c) => `config.card.${c}`),
@@ -116,6 +124,22 @@ export default {
     "config.review.discard": "Discard changes",
     "config.review.discardHint": "Drops every unsaved change.",
     "config.review.saved": "Settings saved.",
+    "config.secretKey.hint": "Signs in to this dashboard and the Management API.",
+    "config.secretKey.set": "Set new key",
+    "config.secretKey.title": "Set a new management key",
+    "config.secretKey.effect": "Saving signs out every browser, including this one.",
+    "config.secretKey.variable":
+      "A key set in CK_MANAGEMENT_PASSWORD keeps working until you remove the variable and restart the server.",
+    "config.secretKey.unsaved": "The unsaved changes in Settings are dropped.",
+    "config.secretKey.new": "New key",
+    "config.secretKey.again": "Repeat the new key",
+    "config.secretKey.invalid":
+      "Use up to 72 letters, digits, symbols or spaces, with no space at either end.",
+    "config.secretKey.hash":
+      "Start the key differently: the server reads $2a$, $2b$ and $2y$ as a password hash.",
+    "config.secretKey.mismatch": "The two keys differ.",
+    "config.secretKey.save": "Save",
+    "config.secretKey.done": "Management key changed. Sign in with the new key.",
     "config.row.duration": "Use a duration such as 30m or 1h, from 1s to 2562047h.",
     "config.sections.edit": "Edit",
     "config.label.strategy": "Routing strategy",
@@ -191,11 +215,15 @@ export default {
     "config.json.upstream": "Upstream",
     "config.json.models": "Model catalogs",
     "config.json.modelRouters": "Model routing",
+    "config.json.providerScope": "Provider order",
+    "config.json.upstreamTimeouts": "Upstream deadlines",
     "config.jsonHint.client": "Adjusts requests per client.",
     "config.jsonHint.multimedia": "Image and video generation.",
     "config.jsonHint.upstream": "How requests to each provider behave.",
     "config.jsonHint.models": "Where the model lists come from.",
     "config.jsonHint.modelRouters": "Names that pick a model for each request.",
+    "config.jsonHint.providerScope": "Which providers serve a model, and in what order.",
+    "config.jsonHint.upstreamTimeouts": "How long one upstream attempt may take.",
     "config.sections.editOf": "Edit {name}",
     "config.save.pending": "{count, plural, one {# unsaved change} other {# unsaved changes}}",
     "config.row.notSet": "Not set",

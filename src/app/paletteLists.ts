@@ -9,6 +9,7 @@ import type { ModelName, SettingName } from "./palette.ts";
 
 /** Every setting the dialog lists under a name, the server's first. */
 export const settingNames = (): SettingName[] => [
+  { id: "management/secret-key", section: "access", title: t("app.signIn.managementKey") },
   ...settings.map((setting) => ({
     id: setting.path,
     section: groupOf(setting),

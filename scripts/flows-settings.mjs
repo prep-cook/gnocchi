@@ -1,7 +1,8 @@
 // The flows of flows-check.mjs in the Settings dialog: search, review and save, the question about
 // unsaved changes and a write someone else got in first.
 import assert from "node:assert/strict";
-import { configure, dialog, shows, until } from "./flows-kit.mjs";
+import { configure, dialog, shows, until, writes } from "./flows-kit.mjs";
+import { signIn } from "./sign-in.mjs";
 
 const requestLog = (page) =>
   page.evaluate(async () => {
@@ -54,6 +55,52 @@ export const settingsFlows = {
     await page.getByRole("button", { name: "Settings" }).click();
     await dialog(page).getByRole("heading", { name: "Routing" }).waitFor();
     assert.equal(await page.getByText("1 unsaved change").count(), 0);
+  },
+
+  async "a new management key is typed twice, and signs this browser out"({ open }) {
+    const page = await open("overview?open=settings&section=access");
+    await dialog(page).getByRole("button", { name: "Set new key" }).click();
+    const sent = writes(page);
+    const field = (name) => dialog(page).getByRole("textbox", { name });
+    const save = () => dialog(page).getByRole("button", { name: "Save", exact: true }).click();
+    await field(/^New key/).fill("flow-new-key");
+    await field(/^Repeat the new key/).fill("flow-other-key");
+    await save();
+    await shows(page, "The two keys differ.");
+    assert.deepEqual(sent, []);
+    await field(/^Repeat the new key/).fill("flow-new-key");
+    await save();
+    await shows(page, "Management key changed. Sign in with the new key.");
+    const [op] = JSON.parse(sent[0].body).ops;
+    assert.deepEqual(op, {
+      op: "set",
+      path: "management/secret-key",
+      value: "flow-new-key",
+      expect: "$secret",
+    });
+    await signIn(page, "flow-new-key");
+    await dialog(page).getByRole("button", { name: "Set new key" }).waitFor();
+  },
+
+  async "the provider order and the upstream deadlines are edited from Advanced"({ open }) {
+    const page = await open("overview?open=settings&section=advanced");
+    for (const [name, path] of [
+      ["Provider order", "routing/providers"],
+      ["Upstream deadlines", "requests/upstream-timeouts"],
+    ]) {
+      await dialog(page)
+        .getByRole("button", { name: `Edit ${name}` })
+        .click();
+      await dialog(page).getByText(path, { exact: true }).waitFor();
+      await dialog(page).getByRole("button", { name: "Cancel" }).click();
+      await dialog(page).getByText(path, { exact: true }).waitFor({ state: "detached" });
+    }
+  },
+
+  async "an alpha version links to the releases page in place of the update check"({ open }) {
+    const page = await open("overview?open=settings&section=about");
+    await dialog(page).getByRole("link", { name: "View releases" }).waitFor();
+    assert.equal(await page.getByRole("button", { name: "Check for updates" }).count(), 0);
   },
 
   async "a write someone else got in first is refused and said"({ open }) {
@@ -114,3 +161,10 @@ export const settingsFlows = {
     assert.ok(await toast.evaluate((e) => e.matches(":popover-open")), "the toast is behind the dialog");
   },
 };
+
+settingsFlows["an alpha version links to the releases page in place of the update check"].mock = [
+  "--accounts",
+  "0",
+  "--version",
+  "cooker-0.1.0-alpha.3",
+];

@@ -9,7 +9,7 @@ import { t } from "../../lib/i18n.ts";
 import { repository } from "../../lib/repository.ts";
 import { errorText } from "../../lib/serverErrors.ts";
 import { useLatestVersion } from "./queries.ts";
-import { releaseStatus } from "./version.ts";
+import { isAlpha, releaseStatus } from "./version.ts";
 
 type Latest = ReturnType<typeof useLatestVersion>;
 
@@ -32,6 +32,7 @@ export function useAbout(): SettingsGroup[] {
   const { version } = useSession();
   const latest = useLatestVersion();
   const isNewer = !!latest.data && releaseStatus(latest.data, version) === "available";
+  const showsReleases = isNewer || isAlpha(version);
   const outcome = latest.isFetching ? "" : outcomeOf(latest, version);
   return [
     {
@@ -43,7 +44,7 @@ export function useAbout(): SettingsGroup[] {
           hint: [version || t("system.facts.notReported"), outcome].filter(Boolean).join(" · "),
           isLive: true,
           icon: icons.info,
-          control: isNewer ? (
+          control: showsReleases ? (
             <Button
               label={t("system.updates.releases")}
               href={`${repository.url}/releases`}

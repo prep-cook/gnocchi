@@ -1,5 +1,5 @@
 // A key group as its add and edit form holds it, and the stored group the form writes back.
-import type { Group, Key, Model } from "./providerGroups.ts";
+import type { Family, Group, Key, Model } from "./providerGroups.ts";
 
 /**
  * `id` names a stored key: an empty `secret` keeps it, unless `resend` asks for the one that was
@@ -60,6 +60,9 @@ export function parseModels(typed: string): Model[] | null {
   }
   return models;
 }
+
+/** The server drops a Codex or xAI key that has no address, so their forms ask for one. */
+export const needsAddress = (family: Family) => family === "codex" || family === "xai";
 
 /** A usable http(s) address with a host. */
 export function isHttpUrl(value: string): boolean {
@@ -135,14 +138,20 @@ export const MAX_WEIGHT = 1_000_000;
 
 /**
  * What keeps `draft` from being saved. An OpenAI-compatible group must name its endpoint and the
- * models it serves; `stored` is the group being edited.
+ * models it serves; `stored` is the group being edited, and `isAddressRequired` marks the other
+ * families that must name an endpoint.
  */
-export function draftErrors(draft: GroupDraft, compat: boolean, stored?: Group): DraftErrors {
+export function draftErrors(
+  draft: GroupDraft,
+  compat: boolean,
+  stored?: Group,
+  isAddressRequired = compat,
+): DraftErrors {
   const errors: DraftErrors = {};
   const baseUrl = draft.baseUrl.trim();
   if (!draft.name.trim() && (!stored || stored.name)) errors.name = true;
   if (!baseUrl) {
-    if (compat) errors.baseUrl = "required";
+    if (isAddressRequired) errors.baseUrl = "required";
   } else if (!isHttpUrl(baseUrl)) errors.baseUrl = "invalid";
   const models = parseModels(draft.models);
   if (!models) errors.models = "invalid";

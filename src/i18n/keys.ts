@@ -78,6 +78,11 @@ export default {
     "keys.revoke.title": "Revoke {key}?",
     "keys.revoke.description": "Tools using this key can no longer connect, effective immediately.",
     "keys.revoke.action": "Revoke",
+    "keys.revoke.turnOff": "Turn off",
+    "keys.revoke.last":
+      "This is the only key: revoking it lets anyone who can reach the server use it, while turning it off refuses everyone.",
+    "keys.revoke.lastOff":
+      "This is the only key: revoking it lets anyone who can reach the server use it.",
     "keys.revoke.revoked": "Key revoked.",
   },
 };

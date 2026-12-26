@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
-import { releaseStatus } from "./version.ts";
+import { isAlpha, releaseStatus } from "./version.ts";
 
 test("a newer release is available; the same or an older one is current", () => {
   assert.equal(releaseStatus("v0.4.1", "cooker-0.4.0"), "available");
@@ -18,4 +18,11 @@ test("a missing or non-numeric version cannot be compared", () => {
   assert.equal(releaseStatus("v0.5.0-rc1", "cooker-0.4.0"), "unknown");
   assert.equal(releaseStatus("v0.5.0", "dev"), "unknown");
   assert.equal(releaseStatus("latest", "cooker-0.4.0"), "unknown");
+});
+
+test("an alpha version is told from a release", () => {
+  assert.equal(isAlpha("cooker-0.1.0-alpha.3"), true);
+  assert.equal(isAlpha("0.1.0-alpha"), true);
+  assert.equal(isAlpha("cooker-0.1.0"), false);
+  assert.equal(isAlpha(""), false);
 });

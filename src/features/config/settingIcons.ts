@@ -15,6 +15,7 @@ import {
   Image,
   LayoutPanelLeft,
   Link2,
+  ListOrdered,
   ListRestart,
   Lock,
   MapPin,
@@ -67,4 +68,6 @@ export const sectionIcons = {
   upstream: Cpu,
   models: Boxes,
   modelRouters: Waypoints,
+  providerScope: ListOrdered,
+  upstreamTimeouts: Timer,
 } as const;

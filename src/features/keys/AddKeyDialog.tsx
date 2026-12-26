@@ -94,13 +94,14 @@ export function AddKeyDialog({ onClose }: { onClose: () => void }) {
     const found = ownProblem(key, name) ?? dateProblem(limits);
     if (found) return setProblem(found);
     let copied = false;
-    let id = "";
+    let made = { id: "", restartRequired: false };
     const add = async () => {
-      id = await createClientKey(specOf({ key }, limits), name.trim());
+      made = await createClientKey(specOf({ key }, limits), name.trim());
       copied = await copy(key);
     };
     if (!(await saveForm(write, add, ["key", "tokens", "reset", "expiry"], setProblem))) return;
-    announce(id, copied, action.saved);
+    announce(made.id, copied, action.saved);
+    if (made.restartRequired) notify("warning", t("app.restart.pending"));
     onClose();
   };
 

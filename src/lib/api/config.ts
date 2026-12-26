@@ -120,21 +120,23 @@ export function replaceConfigValue(path: string, before: unknown, next: unknown,
   return replaceConfigValues([{ path, before, next, unset }]);
 }
 
-export type ExportResource = {
+export type ConfigResource = {
   kind: string;
   id: string;
   ord: number;
+  rev: number;
   spec: unknown;
 };
-export type ConfigResource = ExportResource & { rev: number };
 
 export const readResource = (kind: string, id: string, signal?: AbortSignal) =>
   request<ConfigResource>(routes.readResource, { params: { kind, id }, signal });
 
+/** `over` is a revision the caller read first, so that any write since then refuses this one. */
 export function applyResourceOperations(
   ops: { kind: string; id: string; [field: string]: unknown }[],
+  over?: number,
 ) {
-  return applyOperations(ops, ops.map(({ kind, id }) => `${kind}/${id}`).join(", "));
+  return applyOperations(ops, ops.map(({ kind, id }) => `${kind}/${id}`).join(", "), over);
 }
 
 /** The global revision an apply has to name; each operation carries its own condition. */
@@ -145,8 +147,8 @@ export async function configRevision() {
   return revisions[0]?.rev ?? 0;
 }
 
-async function applyOperations(ops: unknown[], path: string): Promise<ConfigWrite> {
-  const ifMatch = await configRevision();
+async function applyOperations(ops: unknown[], path: string, over?: number): Promise<ConfigWrite> {
+  const ifMatch = over ?? (await configRevision());
   try {
     const receipt = await request<ConfigApplyResult>(routes.applyConfig, {
       body: { ops },
@@ -201,19 +203,19 @@ export const patchResource = (resource: ConfigResource, patch: unknown) =>
     { op: "patch", kind: resource.kind, id: resource.id, patch, if_rev: resource.rev },
   ]);
 
-/** Only call in response to an explicit reveal/use action; never cache the plaintext export. */
-async function revealResources(kind: string): Promise<ExportResource[]> {
-  const exported = await request<{ resources: ExportResource[] }>(routes.exportConfig, {
-    query: { include_secrets: "true" },
-  });
-  return exported.resources.filter((entry) => entry.kind === kind);
-}
-
-/** Only call in response to an explicit reveal/use action; never cache it. */
-export async function revealResource(kind: string, id: string): Promise<ExportResource> {
-  const resource = (await revealResources(kind)).find((entry) => entry.id === id);
-  if (!resource) throw new ConfigChangedError(`${kind}/${id}`);
-  return resource;
+/**
+ * One resource with its secrets, and no other's. Only call in response to an explicit reveal/use
+ * action; never cache it.
+ */
+export async function revealResource(kind: string, id: string): Promise<ConfigResource> {
+  const call = { params: { kind, id }, query: { include_secrets: true } };
+  try {
+    return await request<ConfigResource>(routes.readResource, call);
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404)
+      throw new ConfigChangedError(`${kind}/${id}`);
+    throw error;
+  }
 }
 
 export const isUsableSecret = (value: unknown): value is string =>

@@ -41,10 +41,13 @@ async function assertIdentities(read, apply, original) {
   assert.equal((await read())["model-routers"][0]["@id"], routers[0]["@id"]);
 }
 
-async function assertHiddenSecrets(read, apply) {
+async function assertHiddenSecrets(read, apply, headers, base) {
   await apply([
     { op: "set", path: "management/secret-key", value: "not-a-real-key", expect: "$secret" },
   ]);
+  // As the server, from now on only the new key is taken.
+  assert.equal((await fetch(`${base}/admin/v0/config/effective`, { headers })).status, 401);
+  headers.Authorization = "Bearer not-a-real-key";
   const management = (await read()).management;
   assert.equal(management["secret-key"], "$secret");
   assert.equal(
@@ -146,6 +149,9 @@ async function assertClientResources(read, apply, get) {
     ({ kind, id }) => kind === "client-key" && id === clients[0].id,
   ).spec.key;
   assert.notEqual(originalKey, "$secret");
+  const one = `/admin/v0/config/resources/client-key/${clients[0].id}`;
+  assert.equal((await get(`${one}?include_secrets=true`)).spec.key, originalKey);
+  await get(`${one}?include_secrets=1`, 400);
   assert.equal(
     publicExport.resources.find(({ kind }) => kind === "provider").spec.keys[0]["api-key"],
     "$secret",
@@ -361,7 +367,7 @@ test(
       const original = await assertAtomicApply(read, apply);
 
       await assertIdentities(read, apply, original);
-      await assertHiddenSecrets(read, apply);
+      await assertHiddenSecrets(read, apply, headers, base);
       await assertResources(read, apply, get);
 
       await assertDryRun(read, apply, send, revision);
@@ -470,6 +476,34 @@ test("/admin/v0 names its version and refuses another one", async () => {
     assert.equal(refused.status, 406);
     assert.equal(refused.headers.get("ck-api-version"), version);
     assert.equal((await refused.json()).errors[0].code, "api.version_mismatch");
+  } finally {
+    child.kill();
+    await once(child, "exit");
+  }
+});
+
+test("as the server, a fresh mock is open, waits for a restart and locks on a hash", async () => {
+  const { child, base } = await startMock(["--accounts", "0", "--keyless"]);
+  const headers = { Authorization: "Bearer mock", "Content-Type": "application/json" };
+  const apply = async (rev, op) => {
+    const response = await fetch(`${base}/admin/v0/config/apply`, {
+      method: "POST",
+      headers: { ...headers, "If-Match": `"${rev}"` },
+      body: JSON.stringify({ ops: [op] }),
+    });
+    return (await response.json()).restart_required;
+  };
+  const put = (id, rev) => apply(rev, { op: "put", kind: "client-key", id, spec: { key: id } });
+  try {
+    assert.equal((await fetch(`${base}/v1/models`)).status, 200);
+    assert.equal(await put("sk-first", 1), true);
+    assert.equal((await fetch(`${base}/v1/models`)).status, 401);
+    // Until the restart, every write says so.
+    assert.equal(await put("sk-second", 2), true);
+    await apply(3, { op: "set", path: "management/secret-key", value: "$2b$typed" });
+    const locked = { Authorization: "Bearer $2b$typed" };
+    const read = await fetch(`${base}/admin/v0/config/effective`, { headers: locked });
+    assert.equal(read.status, 401);
   } finally {
     child.kill();
     await once(child, "exit");

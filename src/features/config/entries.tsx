@@ -6,6 +6,7 @@ import { hinted, jsonSections } from "../../i18n/config.ts";
 import { t } from "../../lib/i18n.ts";
 import { strategies, strategyHelp } from "../../lib/routing.ts";
 import { ExportButton, ImportButton } from "./Backup.tsx";
+import { SetManagementKey } from "./ManagementKey.tsx";
 import { SettingControl } from "./SettingControl.tsx";
 import { sectionIcons, settingIcons } from "./settingIcons.ts";
 import { cards, settingId, settingsOf, shown, type Group, type Setting } from "./settings.ts";
@@ -42,10 +43,22 @@ function entryOf(setting: Setting, { config, values, set }: SettingsDraft): Sett
   };
 }
 
+/** The management key has a form of its own: it is typed twice and saved by itself. */
+const managementKeyEntry = ({ config, pending }: SettingsDraft): SettingsEntry => ({
+  id: "management/secret-key",
+  title: t("app.signIn.managementKey"),
+  hint: t("config.secretKey.hint"),
+  icon: icons.keys,
+  control: <SetManagementKey config={config.data} hasUnsaved={pending.length > 0} />,
+});
+
 export const settingsGroups = (group: Group, draft: SettingsDraft): SettingsGroup[] =>
   cards[group].map((card) => ({
     title: t(`config.card.${card}`),
-    entries: settingsOf(card).map((setting) => entryOf(setting, draft)),
+    entries: [
+      ...(card === "management" ? [managementKeyEntry(draft)] : []),
+      ...settingsOf(card).map((setting) => entryOf(setting, draft)),
+    ],
   }));
 
 /** The configuration as a file. */
@@ -69,13 +82,15 @@ export const backupGroup = (): SettingsGroup => ({
   ],
 });
 
-/** The config key of each section without controls. */
+/** The config path of each part without controls. */
 export const jsonPaths = {
   client: "client",
   multimedia: "multimedia",
   upstream: "upstream",
   models: "models",
   modelRouters: "model-routers",
+  providerScope: "routing/providers",
+  upstreamTimeouts: "requests/upstream-timeouts",
 } as const;
 
 /** The sections without controls, each opened as JSON by its config key. */

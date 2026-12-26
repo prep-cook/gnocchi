@@ -63,6 +63,7 @@ export function FormDialog({
   busy,
   isSubmitWaiting = false,
   isDestructive = false,
+  second,
   onSubmit,
   onClose,
   children,
@@ -73,6 +74,8 @@ export function FormDialog({
   isSubmitWaiting?: boolean;
   /** The primary action destroys something, and looks it. */
   isDestructive?: boolean;
+  /** A destructive action beside the primary one, for where the primary one is the safe choice. */
+  second?: { label: string; isBusy: boolean; onPress: () => void };
   onSubmit: () => void;
   onClose: () => void;
   children: ReactNode;
@@ -102,10 +105,18 @@ export function FormDialog({
                   onClick={close}
                 />
               </StackItem>
+              {second && (
+                <Button
+                  label={second.label}
+                  variant="destructive"
+                  isLoading={second.isBusy}
+                  onClick={second.onPress}
+                />
+              )}
               <Button
                 label={submitLabel}
                 variant={isDestructive ? "destructive" : "primary"}
-                isLoading={busy || isSubmitWaiting}
+                isLoading={(busy && !second?.isBusy) || isSubmitWaiting}
                 onClick={onSubmit}
               />
             </HStack>

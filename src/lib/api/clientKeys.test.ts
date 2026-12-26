@@ -45,7 +45,8 @@ test("ordinary client listing does not request a plaintext export", async () => 
 test("client creation and deletion use resource identity and revision", async () => {
   server.sent.length = 0;
   server.answer = ({ url }) => (isRevisionRead(url) ? revisions() : Response.json(written));
-  const id = await createClientKey({ key: "new-client-key" });
+  const { id, restartRequired } = await createClientKey({ key: "new-client-key" });
+  assert.equal(restartRequired, false);
   const creation = applies()[0].body as {
     ops: { kind: string; id: string; spec: unknown; if_absent: boolean }[];
   };
@@ -54,30 +55,59 @@ test("client creation and deletion use resource identity and revision", async ()
   assert.equal(creation.ops[0].id, id);
   assert.equal(creation.ops[0].if_absent, true);
   assert.deepEqual(creation.ops[0].spec, { key: "new-client-key" });
-  await deleteClientKey(resource);
+  assert.equal(await deleteClientKey(resource, true), true);
   assert.equal(applies()[1].headers["If-Match"], '"4"');
   assert.deepEqual(applies()[1].body, {
     ops: [{ op: "delete", kind: "client-key", id: resource.id, if_rev: resource.rev }],
   });
 });
 
-test("explicit reveal finds the key by its identity, not its list position", async () => {
+test("the only key is deleted only for a caller who may open the server", async () => {
   server.sent.length = 0;
-  server.answer = () =>
-    Response.json({
-      resources: [
-        { kind: "client-key", id: "other", spec: { key: "wrong" } },
-        { kind: "client-key", id: resource.id, spec: { key: "actual-client-key" } },
-      ],
-    });
-  assert.equal(await revealClientKey(resource.id), "actual-client-key");
-  assert.ok(
-    server.sent.every(
-      ({ url }) =>
-        url.pathname === "/admin/v0/config/export" &&
-        url.searchParams.get("include_secrets") === "true",
-    ),
+  let listed = [resource, { ...resource, id: "other" }];
+  server.answer = ({ url }) => {
+    if (isRevisionRead(url)) return revisions();
+    const isList = url.pathname.endsWith("/resources/client-key");
+    return Response.json(isList ? { resources: listed, links: [] } : written);
+  };
+  assert.equal(await deleteClientKey(resource, false), true);
+  // The revision comes first: a key removed after the list is read refuses the write.
+  assert.deepEqual(
+    server.sent.map(({ url }) => url.pathname.split("/").at(-1)),
+    ["revisions", "client-key", "apply"],
   );
+  listed = [resource];
+  assert.equal(await deleteClientKey(resource, false), false);
+  assert.equal(applies().length, 1);
+  assert.equal(await deleteClientKey(resource, true), true);
+  assert.equal(applies().length, 2);
+});
+
+test("explicit reveal reads the one key with its secret, and no other's", async () => {
+  server.sent.length = 0;
+  server.answer = () => Response.json({ ...resource, spec: { key: "actual-client-key" } });
+  assert.equal(await revealClientKey(resource.id), "actual-client-key");
+  assert.deepEqual(
+    server.sent.map(({ url }) => `${url.pathname}${url.search}`),
+    [`/admin/v0/config/resources/client-key/${resource.id}?include_secrets=true`],
+  );
+  server.answer = () => Response.json({ errors: [{ code: "not_found" }] }, { status: 404 });
+  await assert.rejects(revealClientKey(resource.id), ConfigChangedError);
+});
+
+test("a key is added over plain HTTP, where crypto.randomUUID does not exist", async () => {
+  Object.defineProperty(crypto, "randomUUID", { value: undefined, configurable: true });
+  try {
+    server.answer = ({ url }) =>
+      isRevisionRead(url) ? revisions() : Response.json({ ...written, restart_required: true });
+    const first = await createClientKey({ key: "sk-http" });
+    const second = await createClientKey({ key: "sk-http" });
+    assert.match(first.id, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    assert.notEqual(first.id, second.id);
+    assert.equal(first.restartRequired, true);
+  } finally {
+    Reflect.deleteProperty(crypto, "randomUUID");
+  }
 });
 
 test("resource writes reject a stale revision without retry", async () => {
@@ -88,7 +118,7 @@ test("resource writes reject a stale revision without retry", async () => {
     isRevisionRead(url)
       ? revisions()
       : Response.json({ error: "precondition_failed" }, { status: 412 });
-  await assert.rejects(deleteClientKey(resource), ConfigChangedError);
+  await assert.rejects(deleteClientKey(resource, true), ConfigChangedError);
   await assert.rejects(replaceResource(resource, { key: "rotated-key" }), ConfigChangedError);
   assert.equal(applies().length, 2);
 });
@@ -100,10 +130,7 @@ test("masked or empty values cannot become a client credential", async () => {
     await assert.rejects(listClientModels(key), ConfigChangedError);
   }
   assert.equal(server.sent.length, 0);
-  server.answer = () =>
-    Response.json({
-      resources: [{ kind: "client-key", id: resource.id, spec: { key: "$secret" } }],
-    });
+  server.answer = () => Response.json(resource);
   await assert.rejects(revealClientKey(resource.id), ConfigChangedError);
 });
 
@@ -123,7 +150,7 @@ test("a key is named and limited when it is made, and saved at its revision", as
   server.sent.length = 0;
   server.answer = ({ url }) => (isRevisionRead(url) ? revisions() : Response.json(written));
   const limited = { key: "sk-new", limit: { tokens: 10, reset: "day" as const } };
-  const id = await createClientKey(limited, "laptop");
+  const { id } = await createClientKey(limited, "laptop");
   await createClientKey({ key: "sk-other" });
   await saveClientKey(resource, { ...resource.spec, disabled: true }, "");
   const ops = applies().map(({ body }) => (body as { ops: Record<string, unknown>[] }).ops[0]);
