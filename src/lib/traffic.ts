@@ -38,13 +38,23 @@ export function axisOf(reports: Report[]): Axis {
   return { at, times: longest.map((b) => b.time) };
 }
 
+/** Whether an answer received at `answered` is younger than what the buckets of `axis` cover. */
+const isRecent = (answered: number, { at, times }: Axis) =>
+  at - answered < times.length * BUCKET_MS;
+
 /**
  * Whether a report adds to the numbers on `axis`: it has one of its buckets, and is not so old that
  * the same span is another day's.
  */
-export const isCounted = (report: Report, { at, times }: Axis) =>
-  at - report.at < times.length * BUCKET_MS &&
-  report.histories.some((history) => history.some((bucket) => times.includes(bucket.time)));
+export const isCounted = (report: Report, axis: Axis) =>
+  isRecent(report.at, axis) &&
+  report.histories.some((history) => history.some((bucket) => axis.times.includes(bucket.time)));
+
+/** Whether a report says nothing about `axis`: it is too old, or none of its history is on it. */
+export const isStale = (report: Report, axis: Axis) =>
+  report.histories.some((history) => history.length)
+    ? !isCounted(report, axis)
+    : !isRecent(report.at, axis);
 
 /**
  * The reports together, on the buckets of the one received last or on `axis`; null when none has a

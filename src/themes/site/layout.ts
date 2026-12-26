@@ -28,8 +28,8 @@ export const layout = {
   toolCardMin: 200,
   // Provider tiles: two in a row on a phone, three beside the rail.
   tileMin: 160,
-  // A provider's requests as bars without axes.
-  spark: { height: 32 },
+  // A provider's requests as bars on small axes.
+  spark: { height: 96 },
   // The mark before a list row, while the row is on its way.
   rowMark: "var(--spacing-5)",
   // Table columns, as px numbers: the Table takes no other unit for a fixed width.

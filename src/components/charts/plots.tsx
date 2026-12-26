@@ -1,21 +1,54 @@
 /**
  * The recharts-backed plot, loaded on demand through `loadPlots.ts` so recharts stays out of the
- * first paint. Hovering it, or focusing it and pressing the arrow keys (recharts' keyboard layer),
- * shows one tooltip for that bucket. Animation is off: the data refreshes every 10 s and must not
- * replay.
+ * first paint. A pointer on a bar shows one tooltip for that bucket; on a traffic plot, focus and
+ * the arrow keys (recharts' keyboard layer) do too. Animation is off: the data refreshes every 10 s
+ * and must not replay.
  */
+import type { ReactNode } from "react";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Card } from "@astryxdesign/core/Card";
+import { useMediaQuery } from "@astryxdesign/core/hooks";
 import { VStack } from "@astryxdesign/core/Layout";
 import { Text } from "@astryxdesign/core/Text";
-import { currentLocale } from "../../lib/i18n.ts";
+import { currentLocale, t } from "../../lib/i18n.ts";
+import type { Traffic } from "../../lib/traffic.ts";
 import { chartGeometry, series } from "../../themes/site/charts.ts";
+import { layout } from "../../themes/site/layout.ts";
 import type { Bucket } from "./buckets.ts";
 
 const { margin, radius, tick, grid, cursor, minTickGap } = chartGeometry;
 const axis = { tick, axisLine: false, tickLine: false } as const;
 
 const count = (n: number) => new Intl.NumberFormat(currentLocale()).format(n);
+
+/** A number on the narrow axis: 1.2K. */
+const short = (n: number) =>
+  new Intl.NumberFormat(currentLocale(), { notation: "compact", maximumFractionDigits: 1 }).format(
+    n,
+  );
+
+// The band behind the bar under the pointer.
+const hover = { isAnimationActive: false, cursor: { fill: cursor } } as const;
+
+/** The tooltip of both plots: a bar's time and its figures, one a line. */
+function BarNote({ time, figures }: { time: ReactNode; figures: [name: string, n: number][] }) {
+  return (
+    <VStack aria-live="polite">
+      <Card padding={3}>
+        <VStack gap={1}>
+          <Text type="supporting" color="secondary">
+            {time}
+          </Text>
+          {figures.map(([name, n]) => (
+            <Text key={name} type="label" hasTabularNumbers>
+              {`${name} ${count(n)}`}
+            </Text>
+          ))}
+        </VStack>
+      </Card>
+    </VStack>
+  );
+}
 
 export function TrafficPlot({
   rows,
@@ -46,22 +79,10 @@ export function TrafficPlot({
           {...axis}
         />
         <Tooltip
-          isAnimationActive={false}
-          cursor={{ fill: cursor }}
+          {...hover}
           content={({ active, payload, label }) =>
             active && payload?.length ? (
-              <VStack aria-live="polite">
-                <Card padding={3}>
-                  <VStack gap={1}>
-                    <Text type="supporting" color="secondary">
-                      {label}
-                    </Text>
-                    <Text type="label" hasTabularNumbers>
-                      {`${name} ${count(Number(payload[0].value))}`}
-                    </Text>
-                  </VStack>
-                </Card>
-              </VStack>
+              <BarNote time={label} figures={[[name, Number(payload[0].value)]]} />
             ) : null
           }
         />
@@ -71,17 +92,59 @@ export function TrafficPlot({
   );
 }
 
-/** The requests of one source as bars alone: no axes, grid or tooltip. */
-export function SparkPlot({ total, height }: { total: number[]; height: number }) {
+type SparkBar = { time: string; tick: string; total: number; failed: number; served: number };
+
+/** The requests of one source as bars on small axes, the failed part on each bar. */
+export function SparkPlot({ traffic, height }: { traffic: Traffic; height: number }) {
+  // A finger's tap opens the card the bars are in, so only a pointer gets the tooltip.
+  const isTouch = useMediaQuery(layout.touch);
+  const bars: SparkBar[] = traffic.times.map((time, i) => {
+    const total = traffic.total[i];
+    const failed = traffic.failed[i];
+    // A bucket reads "14:50-15:00".
+    return { time, tick: time.split("-")[0], total, failed, served: total - failed };
+  });
   return (
     <ResponsiveContainer width="100%" height={height}>
-      {/* No tab stop: there is no tooltip to walk, and the caller names the bars. */}
-      <BarChart
-        data={total.map((n) => ({ n }))}
-        margin={{ top: 0, right: 0, left: 0, bottom: 0 }}
-        accessibilityLayer={false}
-      >
-        <Bar dataKey="n" fill={series.total} isAnimationActive={false} />
+      {/* No tab stop: the bars are part of the card's one link. */}
+      <BarChart data={bars} margin={chartGeometry.sparkMargin} accessibilityLayer={false}>
+        <CartesianGrid vertical={false} stroke={grid} />
+        <XAxis
+          dataKey="tick"
+          interval="preserveStartEnd"
+          minTickGap={minTickGap}
+          height={chartGeometry.sparkTimes}
+          {...axis}
+        />
+        <YAxis
+          width="auto"
+          tickCount={chartGeometry.fewTicks}
+          allowDecimals={false}
+          tickFormatter={short}
+          {...axis}
+        />
+        {!isTouch && (
+          <Tooltip
+            {...hover}
+            // Above the pointer: the plot is too low to hold it.
+            allowEscapeViewBox={{ y: true }}
+            reverseDirection={{ y: true }}
+            content={({ active, payload }) => {
+              const bar = active ? (payload?.[0]?.payload as SparkBar | undefined) : undefined;
+              return bar ? (
+                <BarNote
+                  time={bar.time}
+                  figures={[
+                    [t("usage.traffic.requests"), bar.total],
+                    [t("usage.traffic.failed"), bar.failed],
+                  ]}
+                />
+              ) : null;
+            }}
+          />
+        )}
+        <Bar dataKey="served" stackId="bucket" fill={series.total} isAnimationActive={false} />
+        <Bar dataKey="failed" stackId="bucket" fill={series.failed} isAnimationActive={false} />
       </BarChart>
     </ResponsiveContainer>
   );

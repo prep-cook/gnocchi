@@ -4,9 +4,22 @@ import type { Row } from "../../../lib/accountRows.ts";
 import type { ApiKeyUsage } from "../../../lib/api/observability.ts";
 import { label, sum } from "../../../lib/credentials.ts";
 import { familyOfUsage, type Entry } from "../../../lib/providerGroups.ts";
-import { axisOf, keysOf, reportOf, totalTraffic } from "../../../lib/traffic.ts";
+import {
+  axisOf,
+  failures,
+  isStale,
+  keysOf,
+  periodMinutes,
+  reportOf,
+  totalTraffic,
+  type Traffic,
+} from "../../../lib/traffic.ts";
 
+/** What comes next at `at`: an account that waits is usable again, or else a quota resets. */
 export type Next = { at: number; isRecovery: boolean };
+
+/** The requests of the minutes the buckets cover, and the buckets. */
+export type Requests = { minutes: number; total: number; failed: number; buckets: Traffic };
 
 export type Provider = {
   id: string;
@@ -17,8 +30,8 @@ export type Provider = {
   /** Mean percent left over the accounts with a current limit; null without one. */
   left: number | null;
   next: Next | null;
-  /** Requests per bucket; null when no history is known. */
-  requests: number[] | null;
+  /** Null when no history is known. */
+  requests: Requests | null;
 };
 
 /** Leaves out the accounts that are switched off, unread, or whose numbers no longer change. */
@@ -33,6 +46,15 @@ export function leftOf(rows: Row[]) {
 
 const soonest = (times: number[], now: number) =>
   times.reduce((best, at) => (at > now && at < best ? at : best), Infinity);
+
+/** The accounts that come back by themselves, the soonest first. */
+export const backSoon = (rows: Row[], now: number) =>
+  rows
+    .flatMap((row) => {
+      const at = row.view.state.until ?? 0;
+      return at > now ? [{ row, at }] : [];
+    })
+    .sort((a, b) => a.at - b.at);
 
 /** The soonest recovery; where nothing waits, the soonest quota reset. */
 export function nextOf(rows: Row[], now: number): Next | null {
@@ -49,14 +71,12 @@ export function nextOf(rows: Row[], now: number): Next | null {
   return reset < Infinity ? { at: reset, isRecovery: false } : null;
 }
 
-/** The accounts that come back by themselves, the soonest first. */
-export const backSoon = (rows: Row[], now: number) =>
-  rows
-    .flatMap((row) => {
-      const at = row.view.state.until ?? 0;
-      return at > now ? [{ row, at }] : [];
-    })
-    .sort((a, b) => a.at - b.at);
+function requestsOf(traffic: Traffic | null): Requests | null {
+  const minutes = periodMinutes(traffic);
+  if (!traffic || !minutes) return null;
+  const { total, failed } = failures(traffic);
+  return { minutes, total, failed, buckets: traffic };
+}
 
 type Reads = {
   rows: Row[];
@@ -102,15 +122,17 @@ export function providersOf(
   ]);
   return cards.map((card) => {
     const accounts = own.get(card.id) ?? [];
-    // A card that counts more than its accounts has key groups, whose traffic the report holds.
-    const isUnread = !usage && card.total > accounts.length;
-    const reports = [
-      reportOf(
-        now,
-        accounts.map((r) => r.account),
-      ),
-      reportOf(usageAt, keys.get(card.id) ?? []),
-    ];
+    const ofKeys = reportOf(usageAt, keys.get(card.id) ?? []);
+    const ofAccounts = reportOf(
+      now,
+      accounts.map((r) => r.account),
+    );
+    // A card that counts more than its accounts has key groups. Where a read it needs is missing or
+    // stale, its requests are not known.
+    const hasKeys = card.total > accounts.length;
+    const isUnread =
+      (hasKeys && (!usage || isStale(ofKeys, axis))) ||
+      (accounts.length > 0 && isStale(ofAccounts, axis));
     return {
       id: card.id,
       name: label(card.id),
@@ -118,7 +140,7 @@ export function providersOf(
       ready: !usage && card.unknown ? null : card.ready,
       left: leftOf(accounts),
       next: nextOf(accounts, now),
-      requests: isUnread ? null : (totalTraffic(reports, axis)?.total ?? null),
+      requests: isUnread ? null : requestsOf(totalTraffic([ofAccounts, ofKeys], axis)),
     };
   });
 }
