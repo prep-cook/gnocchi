@@ -99,8 +99,8 @@ export function SparkPlot({ traffic, height }: { traffic: Traffic; height: numbe
   // A finger's tap opens the card the bars are in, so only a pointer gets the tooltip.
   const isTouch = useMediaQuery(layout.touch);
   const bars: SparkBar[] = traffic.times.map((time, i) => {
-    const total = traffic.total[i] ?? 0;
-    const failed = traffic.failed[i] ?? 0;
+    const total = traffic.total[i];
+    const failed = traffic.failed[i];
     // A bucket reads "14:50-15:00".
     return { time, tick: time.split("-")[0], total, failed, served: total - failed };
   });

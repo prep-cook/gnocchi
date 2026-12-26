@@ -215,15 +215,18 @@ export const recordFlows = {
     const scale = bars.locator("text").filter({ hasText: /^\d+$/ });
     assert.deepEqual(await scale.allTextContents(), ["0", "20", "40"]);
     const { width: plot } = await bars.boundingBox();
+    const spans = [];
     for (const [x, requests] of [
       [plot * 0.15, 20],
       [plot - 4, 40],
     ]) {
       await bars.hover({ position: { x, y: 40 } });
-      await tile.getByText(/^\d\d:\d\d-\d\d:\d\d$/).waitFor();
+      const span = tile.getByText(/^\d\d:\d\d-\d\d:\d\d$/);
+      spans.push(await span.textContent());
       await tile.getByText(`Requests ${requests}`, { exact: true }).waitFor();
       await tile.getByText("Failed 10", { exact: true }).waitFor();
     }
+    assert.notEqual(spans[0], spans[1]);
     // The failed part stands on the served one, not beside it.
     const part = (i) => tile.locator(".recharts-bar").nth(i).locator("path").first().boundingBox();
     const [served, lost] = await Promise.all([part(0), part(1)]);
@@ -234,13 +237,19 @@ export const recordFlows = {
     const lines = page.locator(".astryx-clickable-card").getByText(/^1 more usable in |^Quota resets in /);
     for (const width of [1440, 1024, 390]) {
       await page.setViewportSize({ width, height: 900 });
-      await page.waitForTimeout(150);
       await lines.first().waitFor();
-      const cut = await lines.evaluateAll((all) =>
-        all
-          .filter((e) => e.scrollWidth > e.clientWidth || e.scrollHeight > e.clientHeight + 1)
-          .map((e) => e.textContent),
-      );
+      const cutLines = () =>
+        lines.evaluateAll((all) =>
+          all
+            .filter((e) => e.scrollWidth > e.clientWidth || e.scrollHeight > e.clientHeight + 1)
+            .map((e) => e.textContent),
+        );
+      // The page takes the layout of the new width a moment after the resize.
+      let cut = await cutLines();
+      for (let i = 0; i < 20 && cut.length; i++) {
+        await page.waitForTimeout(100);
+        cut = await cutLines();
+      }
       assert.deepEqual(cut, [], `cut at ${width} px`);
     }
 
@@ -260,7 +269,7 @@ export const recordFlows = {
           }),
         ),
     });
-    const kimi = page.getByRole("link", { name: /^Kimi, / });
+    const kimi = page.getByRole("link", { name: /^Kimi, .*0 requests, 0 failed/ });
     await kimi.waitFor();
     const main = page.getByRole("main");
     await main.locator(".recharts-surface").first().waitFor();

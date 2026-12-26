@@ -131,6 +131,8 @@ test("requests are unknown, not 0, where a read they need is older than the peri
     providersOf([{ ...card, total }], { rows, usage, entries: [], now, usageAt: now, ...reads })[0]
       .requests?.total ?? null;
   assert.equal(requestsOf({ usageAt: old }), null);
+  // Within the period by its age, but with no bucket of it left.
+  assert.equal(requestsOf({ usageAt: now - 9 * 60_000 }), null);
   // A key added since the old report, which was empty.
   assert.equal(requestsOf({ usageAt: old, usage: {} }), null);
   // The accounts' read is the old one.

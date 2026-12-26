@@ -7,7 +7,7 @@ import { familyOfUsage, type Entry } from "../../../lib/providerGroups.ts";
 import {
   axisOf,
   failures,
-  isRecent,
+  isStale,
   keysOf,
   periodMinutes,
   reportOf,
@@ -58,8 +58,11 @@ export const backSoon = (rows: Row[], now: number) =>
 
 /** The soonest recovery; where nothing waits, the soonest quota reset. */
 export function nextOf(rows: Row[], now: number): Next | null {
-  const back = backSoon(rows, now);
-  if (back[0]) return { at: back[0].at, isRecovery: true };
+  const back = soonest(
+    rows.map((r) => r.view.state.until ?? 0),
+    now,
+  );
+  if (back < Infinity) return { at: back, isRecovery: true };
   const on = rows.filter((r) => r.view.state.state !== "disabled");
   const reset = soonest(
     on.map((r) => r.view.resets),
@@ -120,16 +123,16 @@ export function providersOf(
   return cards.map((card) => {
     const accounts = own.get(card.id) ?? [];
     const ofKeys = reportOf(usageAt, keys.get(card.id) ?? []);
-    // A card that counts more than its accounts has key groups. Where a read it needs is missing or
-    // older than the period, its requests are not known.
-    const hasKeys = card.total > accounts.length;
-    const isUnread =
-      (hasKeys && !(usage && isRecent(usageAt, axis))) ||
-      (accounts.length > 0 && !isRecent(now, axis));
     const ofAccounts = reportOf(
       now,
       accounts.map((r) => r.account),
     );
+    // A card that counts more than its accounts has key groups. Where a read it needs is missing or
+    // stale, its requests are not known.
+    const hasKeys = card.total > accounts.length;
+    const isUnread =
+      (hasKeys && (!usage || isStale(ofKeys, axis))) ||
+      (accounts.length > 0 && isStale(ofAccounts, axis));
     return {
       id: card.id,
       name: label(card.id),
