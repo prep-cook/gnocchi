@@ -2083,7 +2083,7 @@
           "id": "key-1",
           "used": 7,
           "limit": 8,
-          "resets_at": null,
+          "resets_at": "2026-01-01T00:00:00Z",
           "state": "ready"
         },
         {

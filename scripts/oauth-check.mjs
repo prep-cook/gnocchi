@@ -129,7 +129,7 @@ try {
         else if (path === "credentials") {
           // credsLeft: how many more account-list reads succeed before they start failing.
           if (credsFail || credsLeft-- <= 0) return route.fulfill({ status: 500, json: { errors: [{ code: "fixture", detail: "fixture: read failed" }] } });
-          body = { credentials: files, links: [] };
+          body = { credentials: files.map((f) => ({ provider: f.type, cooldowns: [], recent_requests: [], ...f })), links: [] };
         }
         else if (path === "probes") {
           reads++;

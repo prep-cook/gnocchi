@@ -250,7 +250,7 @@ function wire(a) {
   const { _b, ...out } = a;
   delete out._json;
   out.recent_requests = _b.map(([s, f], i) => ({ time: bucketLabel(19 - i), success: s, failed: f }));
-  // The real list is key-sorted (Go map ordering).
+  // The server's list is sorted by key.
   const sorted = {};
   for (const k of Object.keys(out).sort()) sorted[k] = out[k];
   return (a._json = JSON.stringify(sorted));
@@ -300,7 +300,7 @@ let configVersion = 1;
 let config = {
   "config-version": 8,
   server: { host: "", port: 8317, tls: { enable: false } },
-  management: { "allow-remote": false, "secret-key": KEY, "disable-auto-update-panel": false },
+  management: { "allow-remote": false, "secret-key": KEY },
   access: { "api-keys": clientKeys.entries },
   routing: { strategy: "soonest-reset", retry: { "request-retry": 3, "max-retry-interval": 30 }, "session-affinity": true },
   requests: {
@@ -331,6 +331,9 @@ let config = {
   multimedia: {},
   observability: { logs: { "logging-to-file": true }, usage: { "usage-statistics-enabled": true } },
 };
+// The sections of the configuration; the server refuses a write that names any other.
+// ponytail: names below a section are not checked, which needs the server's schema.
+const SECTIONS = new Set([...Object.keys(config), "model-routers"]);
 const walk = (root, parts) => parts.reduce((v, k) => (v && typeof v === "object" && Object.hasOwn(v, k) ? v[k] : undefined), root);
 const emptyLike = (v) => v == null || (typeof v === "object" && Object.keys(v).length === 0);
 function withoutAuth(value) {
@@ -374,7 +377,7 @@ function identify(document, before = {}) {
 }
 if (IS_CASES) Object.assign(config["api-keys"], scenarioKeyGroups());
 identify(config);
-const secretFields = new Set(["api-key", "key", "secret-key", "github-token", "credential", "username", "password", "token", "access-token", "refresh-token", "client-secret", "authorization", "cookie"]);
+const secretFields = new Set(["api-key", "key", "secret-key", "credential", "username", "password", "token", "access-token", "refresh-token", "client-secret", "authorization", "cookie"]);
 function mask(value, field = "", headers = false) {
   let credentialUrl = false;
   if (typeof value === "string") {
@@ -758,9 +761,8 @@ on("POST", "/admin/v0/config/apply", (ctx) => {
       return refusedOperation(error);
     }
   }
-  for (const path of ["credentials/concurrency/lifecycle-config-revision", "credentials/concurrency/observation-barrier-revision"]) {
-    if (!isDeepStrictEqual(walk(config, path.split("/")), walk(next, path.split("/")))) return refuse(400, "read_only_field");
-  }
+  const unknown = Object.keys(next).find((name) => !SECTIONS.has(name));
+  if (unknown !== undefined) return refuse(422, "invalid_config", `unknown setting config.${unknown}`);
   const written = !dryRun && !isDeepStrictEqual(config, next);
   const restartRequired = ["host", "port", "tls", "trusted-proxies"].some((key) => !isDeepStrictEqual(config.server?.[key], next.server?.[key]));
   if (written) publishConfig(next);

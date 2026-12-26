@@ -35,7 +35,7 @@ export type Setting = Base &
     | { kind: "choice"; fallback: string; options: readonly string[] }
   );
 
-// Go's time.ParseDuration: one or more number-unit pairs, such as "1h" or "1h30m".
+// A duration as the server reads it: one or more number-unit pairs, such as "1h" or "1h30m".
 const DURATION = /^(?:\d+(?:\.\d+)?(?:ns|us|µs|ms|s|m|h))+$/;
 const NANOSECONDS: Record<string, number> = {
   ns: 1,
@@ -112,7 +112,7 @@ export const settings: readonly Setting[] = [
     path: "server/port",
     card: "listen",
     kind: "number",
-    fallback: 0,
+    fallback: 8317,
     min: 0,
     max: 65535,
     restart: true,

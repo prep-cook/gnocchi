@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { toRows } from "../../lib/accountRows.ts";
 import type { Config } from "../../lib/api/config.ts";
+import { required } from "../../lib/api/credential.testSupport.ts";
 import type { Credential } from "../../lib/api/credentials.ts";
 import { entriesOf } from "../../lib/providerGroups.ts";
 import { downModels, downOf, otherProviders, wholeCatalogs } from "./serving.ts";
@@ -23,7 +24,7 @@ const accounts = (provider: string, ...states: object[]) =>
   toRows(
     states.map((state, i) => {
       const own = { id: `${provider}${i}`, name: `${provider}${i}`, provider };
-      return { ...own, status: "active", cooldowns: [], ...state } as unknown as Credential;
+      return { ...required, ...own, status: "active", ...state } as unknown as Credential;
     }),
     quota,
     now,

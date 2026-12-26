@@ -33,7 +33,7 @@ import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { roles } from "../src/themes/site/roles.ts";
 
-// An optional argument points the gate at another ui/ directory (used to drive it red).
+// An optional argument points the gate at another copy of the repository (used to drive it red).
 const ui = resolve(process.argv[2] ?? fileURLToPath(new URL("..", import.meta.url)));
 const srcDir = join(ui, "src");
 const ENTRY = "src/main.tsx";

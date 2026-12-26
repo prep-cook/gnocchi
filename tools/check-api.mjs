@@ -1,11 +1,9 @@
-// Compares the Management API registry (src/lib/api/routes.ts) with the server's routes: the
-// /admin/v0 operations of contract/openapi.json, and the authenticated routes of
-// contract/legacy-routes.json, those openapi.json does not describe (none today). Fails when the
-// registry names a route the server lacks, or the server has a route that is neither in the
-// registry nor allowlisted with a reason in tools/api-allowlist.json. The keyless routes in
-// `publicRoutes` must each be in the `public` list of legacy-routes.json; the server's other public
-// routes (the proxy itself) have no dashboard caller and are not compared. `npm run contract`
-// refreshes both contract files.
+// Compares the Management API registry (src/lib/api/routes.ts) with the server's routes, the
+// operations of contract/openapi.json. Fails when the registry names a route the server lacks, or
+// the server has a route that is neither in the registry nor allowlisted with a reason in
+// tools/api-allowlist.json. The keyless routes in `publicRoutes` must each be in
+// contract/public-routes.json; the server's other public routes (the proxy itself) have no
+// dashboard caller and are not compared. `npm run contract` refreshes both contract files.
 //
 // Exit codes: 0 in step, 1 mismatch, 2 cannot read an input.
 import { readFileSync, readdirSync } from "node:fs";
@@ -13,10 +11,9 @@ import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
 const ui = fileURLToPath(new URL("..", import.meta.url));
-const legacyFile = fileURLToPath(new URL("../contract/legacy-routes.json", import.meta.url));
+const publicFile = fileURLToPath(new URL("../contract/public-routes.json", import.meta.url));
 const allowFile = fileURLToPath(new URL("./api-allowlist.json", import.meta.url));
 const openapiFile = fileURLToPath(new URL("../contract/openapi.json", import.meta.url));
-const PREFIX = "/v8/management";
 const V0_PREFIX = "/admin/v0";
 const VERBS = { get: "GET", post: "POST", put: "PUT", patch: "PATCH", delete: "DELETE" };
 
@@ -40,11 +37,9 @@ function documentedRoutes() {
 }
 
 // The routes `npm run contract` read from the server's source (tools/contract.mjs).
-function legacyRoutes() {
-  const list = JSON.parse(readFileSync(legacyFile, "utf8"));
-  // `routes` is empty once openapi.json describes every authenticated route.
-  if (!Array.isArray(list.routes)) fail("legacy-routes.json has no routes");
-  if (!Array.isArray(list.public) || !list.public.length) fail("legacy-routes.json has no public");
+function keylessRoutes() {
+  const list = JSON.parse(readFileSync(publicFile, "utf8"));
+  if (!Array.isArray(list) || !list.length) fail("public-routes.json lists no route");
   return list;
 }
 
@@ -52,7 +47,7 @@ function publicProblems(registry, server) {
   const have = new Set(server.map(key));
   const problems = [];
   for (const r of registry) {
-    if ([PREFIX, V0_PREFIX].some((prefix) => r.path.startsWith(prefix)))
+    if (r.path.startsWith(V0_PREFIX))
       problems.push(`publicRoutes: ${r.name} is an authenticated route; move it to routes`);
     else if (!have.has(key(r)))
       problems.push(`publicRoutes: ${r.name} is ${key(r)}, which the server does not route`);
@@ -100,9 +95,8 @@ function callerProblems() {
 async function main() {
   let server, registry, allow, publicServer, publicRegistry, problems;
   try {
-    const legacy = legacyRoutes();
-    server = [...documentedRoutes(), ...legacy.routes];
-    publicServer = legacy.public;
+    server = documentedRoutes();
+    publicServer = keylessRoutes();
     allow = loadAllowlist();
     const table = await import(`${ui}src/lib/api/routes.ts`);
     registry = Object.entries(table.routes).map(([name, r]) => ({ name, ...r }));
@@ -141,7 +135,7 @@ async function main() {
     return 1;
   }
   console.log(
-    `check-api: ${server.length} management/admin routes: ${registry.length} in the registry, ${allow.length} allowlisted; ${publicRegistry.length} keyless route(s) on the server`,
+    `check-api: ${server.length} management routes: ${registry.length} in the registry, ${allow.length} allowlisted; ${publicRegistry.length} keyless route(s) on the server`,
   );
   return 0;
 }

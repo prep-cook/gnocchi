@@ -62,7 +62,7 @@ export const routes = {
 } as const satisfies Record<string, Route>;
 
 // Routes that need no key, relative to the page's base. tools/check-api.mjs finds each in
-// contract/legacy-routes.json.
+// contract/public-routes.json.
 export const publicRoutes = {
   healthz: { method: "GET", path: "/healthz" },
 } as const satisfies Record<string, Route>;

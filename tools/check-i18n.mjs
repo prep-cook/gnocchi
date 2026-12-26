@@ -22,7 +22,7 @@ import { IntlMessageFormat } from "intl-messageformat";
 import { Converter } from "opencc-js";
 import ts from "typescript";
 
-// An optional argument points the gate at another ui/ directory (used to drive it red).
+// An optional argument points the gate at another copy of the repository (used to drive it red).
 const ui = resolve(process.argv[2] ?? fileURLToPath(new URL("..", import.meta.url)));
 const srcDir = join(ui, "src");
 const i18nDir = join(srcDir, "i18n");

@@ -14,7 +14,7 @@ export type Cooldown = {
     | "unknown";
   retry_at: string;
   remaining_seconds: number;
-  /** cooker only: the upstream's stated reset when the trusted cooldown bound cut it. */
+  /** The upstream's stated reset when the trusted cooldown bound cut it. */
   recover_at?: string;
   backoff_level?: number;
   http_status?: number;
@@ -58,8 +58,6 @@ export type Credential = {
   last_refresh?: string;
   next_retry_after?: string;
   path?: string;
-  /** Codex: the ChatGPT account the token belongs to, when the file records it. */
-  account_id?: string;
   id_token?: { chatgpt_account_id?: string; plan_type?: string };
   priority?: number;
   note?: string;

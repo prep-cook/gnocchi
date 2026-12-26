@@ -125,7 +125,7 @@ try {
         body = one;
       } else if (path.endsWith('/credentials')) {
         if (f.listDown) return refused(500, 'list unavailable');
-        body = {credentials:f.files, links:[]};
+        body = {credentials:f.files.map((x) => ({provider:x.type, cooldowns:[], recent_requests:[], ...x})), links:[]};
       }
       else if (path.endsWith('/admin/v0/probes')) {
         f.calls++;

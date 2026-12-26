@@ -22,7 +22,7 @@ const setting = (path: string) => settings.find((s) => s.path === path)!;
 
 test("shown takes the draft, then the stored value, then the server default", () => {
   const port = setting("server/port");
-  assert.equal(shown({}, port, {}), 0);
+  assert.equal(shown({}, port, {}), 8317);
   assert.equal(shown({ server: { port: 9000 } }, port, {}), 9000);
   assert.equal(shown({ server: { port: 9000 } }, port, { "server/port": 9001 }), 9001);
 });
@@ -39,7 +39,7 @@ test("an unset key shows what the server does, and another choice than that is s
   for (const [path, unset, other] of [
     ["routing/strategy", "random", "soonest-reset"],
     ["routing/session-affinity", true, false],
-    ["server/port", 0, 8317],
+    ["server/port", 8317, 0],
   ] as const) {
     assert.equal(shown({}, setting(path), {}), unset, path);
     const chosen = editDraft({}, {}, path, other);
@@ -62,7 +62,7 @@ test("diffText writes dotted keys and marks an unset key", () => {
   );
 });
 
-test("a duration must be one Go accepts", () => {
+test("a duration must be one the server accepts", () => {
   const ttl = setting("routing/session-affinity-ttl");
   assert.equal(isValid(ttl, "1h30m"), true);
   assert.equal(isValid(ttl, "90"), false);

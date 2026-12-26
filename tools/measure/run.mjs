@@ -253,7 +253,7 @@ async function measure(browser, base, route, viewport, answer) {
 function roleValues(label, route, result, required) {
   const failures = [];
   const values = {};
-  // Only what the route declares: a page not yet rewritten may draw a legacy value elsewhere.
+  // Only what the route declares: a value a page draws elsewhere is not one of its roles.
   for (const name of ROLES.filter((role) => required.includes(role))) {
     const value = result[name];
     if (Array.isArray(value) && value.length > 1)

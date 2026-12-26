@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { required } from "./api/credential.testSupport.ts";
 import type { Credential } from "./api/credentials.ts";
 import type { Entry } from "./providerGroups.ts";
 import { accountItems, fixOf, isDenied, keyItems, sameFile } from "./attention.ts";
@@ -7,10 +8,10 @@ import { accountItems, fixOf, isDenied, keyItems, sameFile } from "./attention.t
 const now = Date.parse("2026-11-08T12:00:00Z");
 const account = (name: string, more: Partial<Credential> = {}) =>
   ({
+    ...required,
     id: name,
     name,
     auth_index: "0",
-    provider: "claude",
     status: "active",
     ...more,
   }) as Credential;

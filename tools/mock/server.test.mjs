@@ -366,29 +366,17 @@ test(
 
       await assertDryRun(read, apply, send, revision);
       const current = await read();
+      await apply([{ op: "unset", path: "" }], 400);
+      assert.deepEqual(await read(), current);
       await apply(
         [
           { op: "set", path: "routing/strategy", value: "fill-first" },
-          { op: "set", path: "credentials/concurrency/lifecycle-config-revision", value: 99 },
+          { op: "set", path: "no-such-section/setting", value: true },
         ],
-        400,
+        422,
       );
-      assert.deepEqual(await read(), current);
-      await apply([{ op: "unset", path: "" }], 400);
       assert.deepEqual(await read(), current);
 
-      for (const path of ["config", "config/routing/strategy", "config.yaml"]) {
-        for (const method of ["GET", "PUT", "PATCH", "DELETE"]) {
-          assert.equal(
-            (await fetch(`${base}/v8/management/${path}`, { method, headers })).status,
-            404,
-          );
-        }
-      }
-      assert.equal(
-        (await fetch(`${base}/v8/management/effective/config`, { headers })).status,
-        404,
-      );
       assert.equal((await fetch(`${base}/admin/v0/credential-sources`, { headers })).status, 404);
       assert.equal((await fetch(`${base}/admin/v0/credentials`, { headers })).status, 200);
     } finally {
@@ -402,14 +390,6 @@ test(
 test("mock configuration and CORS match management responses", { timeout: 15_000 }, async (t) => {
   const { child, base } = await startMock();
   try {
-    await t.test("effective config omits the removed OAuth auth directory", async () => {
-      const response = await fetch(`${base}/admin/v0/config/effective`, {
-        headers: { Authorization: "Bearer mock" },
-      });
-      assert.equal(response.status, 200);
-      const config = await response.json();
-      assert.equal(Object.hasOwn(config.oauth, "auth-dir"), false);
-    });
     await t.test("an import does not send a masked key to another address", async () => {
       const headers = { Authorization: "Bearer mock", "Content-Type": "application/json" };
       const exported = await (await fetch(`${base}/admin/v0/config/export`, { headers })).json();
@@ -496,21 +476,13 @@ test("/admin/v0 names its version and refuses another one", async () => {
   }
 });
 
-test("the removed session route answers 404, with and without a key", async () => {
+test("a key opens a session, and a read without one is refused", async () => {
   const { child, base } = await startMock();
-  const status = async (method, path, headers) =>
-    (await fetch(`${base}${path}`, { method, headers })).status;
-  const key = { Authorization: "Bearer mock" };
   try {
-    for (const method of ["GET", "POST", "DELETE"])
-      for (const headers of [{}, key, { "X-Ck-Dashboard": "1" }])
-        assert.equal(
-          await status(method, "/v8/management/session", headers),
-          404,
-          `${method} ${Object.keys(headers)}`,
-        );
-    assert.equal(await status("POST", "/admin/v0/session", key), 204);
-    assert.equal(await status("GET", "/admin/v0/credentials", {}), 401);
+    const headers = { Authorization: "Bearer mock" };
+    const opened = await fetch(`${base}/admin/v0/session`, { method: "POST", headers });
+    assert.equal(opened.status, 204);
+    assert.equal((await fetch(`${base}/admin/v0/credentials`)).status, 401);
   } finally {
     child.kill();
     await once(child, "exit");

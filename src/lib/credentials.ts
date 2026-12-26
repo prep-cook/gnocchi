@@ -4,8 +4,6 @@ import type { Window } from "./quotaWindows.ts";
 import { spanParts } from "./time.ts";
 
 type CredentialData = Data & {
-  provider?: string;
-  type?: string;
   account?: string;
   status_message?: string;
   status?: string;
@@ -41,7 +39,7 @@ const names: Record<string, string> = {
   "gemini-interactions": "Interactions",
 };
 export const label = (id: string) => names[id] || id;
-export const provider = (a: CredentialData) => String(a.provider || a.type || "unknown").replace("anthropic", "claude");
+export const provider = (a: { provider: string }) => a.provider.replace("anthropic", "claude");
 export const credName = (a: CredentialData) => String(a.email || a.label || a.account || a.name);
 /** The plan the server names (from Codex's ID token), as a name: "Pro"; "" where it names none. */
 export function planName(a: { id_token?: { plan_type?: string } }) {
@@ -84,8 +82,8 @@ export const upstreamMessage = (a: CredentialData) =>
 export type CoolingModel = { model: string; until: number };
 
 /** The models that cool on their own, the soonest back first. */
-export function coolingModels(a: CredentialData, now = Date.now()): CoolingModel[] {
-  const all = (Array.isArray(a.cooldowns) ? a.cooldowns : []) as {
+export function coolingModels(a: { cooldowns: object[] }, now = Date.now()): CoolingModel[] {
+  const all = a.cooldowns as {
     scope?: unknown;
     model_key?: string;
     recover_at?: string;
@@ -97,8 +95,8 @@ export function coolingModels(a: CredentialData, now = Date.now()): CoolingModel
     .sort((a, b) => a.until - b.until || a.model.localeCompare(b.model));
 }
 
-/** One state per credential, derived only from fields Go's /credentials reports. */
-export function credState(a: CredentialData, now = Date.now()): CredState {
+/** One state per credential, derived only from fields /credentials reports. */
+export function credState(a: CredentialData & { cooldowns: object[] }, now = Date.now()): CredState {
   // Switched off with another reason than the operator's own switch: the server took it out of
   // service, and only a person can put it back.
   if (a.disabled) {
@@ -107,12 +105,12 @@ export function credState(a: CredentialData, now = Date.now()): CredState {
       ? { lamp: "bad", state: "suspended", detail }
       : { lamp: "off", state: "disabled", detail: "" };
   }
-  const all = (Array.isArray(a.cooldowns) ? a.cooldowns : []) as {
+  const all = a.cooldowns as {
     scope?: unknown;
     recover_at: string;
     retry_at: string;
   }[];
-  // cooker: recover_at is the upstream's stated reset when the trust bound cut it.
+  // recover_at is the upstream's stated reset when the trust bound cut it.
   const limited = all
     .filter((c) => c.scope !== "model" && Date.parse(c.recover_at) > now)
     .map((c) => [Date.parse(c.recover_at), Date.parse(c.retry_at)])[0];
@@ -150,10 +148,9 @@ export function credState(a: CredentialData, now = Date.now()): CredState {
 }
 
 export type Buckets = { total: number[]; failed: number[] };
-/** Go reports 20 ten-minute buckets per credential. Null means the server did not report history. */
-export function buckets(a: CredentialData): Buckets | null {
-  if (!Array.isArray(a.recent_requests)) return null;
-  const rows = a.recent_requests as Data[];
+/** The server reports 20 ten-minute buckets per credential. */
+export function buckets(a: { recent_requests: { success?: number; failed?: number }[] }): Buckets {
+  const rows = a.recent_requests;
   return {
     total: rows.map((b) => (Number(b.success) || 0) + (Number(b.failed) || 0)),
     failed: rows.map((b) => Number(b.failed) || 0),
@@ -238,7 +235,12 @@ function why(a: CredentialData, q: Limits, source: boolean): QuotaWhy {
  * One account, from what the server reports and what this tab read. Unknown quota is never 0% or
  * 100%: it says why.
  */
-export function accountRow(a: CredentialData, q: Limits, source: boolean, now = Date.now()): AccountRow {
+export function accountRow(
+  a: CredentialData & { cooldowns: object[] },
+  q: Limits,
+  source: boolean,
+  now = Date.now(),
+): AccountRow {
   const s = credState(a, now);
   const windows = q && "windows" in q ? q.windows.filter((w) => w.used !== null) : [];
   const weekly = windows.find(isWeek) || windows.find(isAnyWeek);
