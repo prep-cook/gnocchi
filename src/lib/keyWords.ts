@@ -26,17 +26,6 @@ export const stateOf = (state: string | undefined) =>
 export const percentUsed = (used: number, limit: number) =>
   limit ? Math.min(100, Math.floor((used * 100) / limit)) : 100;
 
-/** A count made short, with a space before a Chinese unit: "120 萬". */
-export function compact(count: number) {
-  const locale = currentLocale();
-  const parts = new Intl.NumberFormat(locale, {
-    notation: "compact",
-    maximumFractionDigits: 2,
-  }).formatToParts(count);
-  const space = locale.startsWith("zh") ? " " : "";
-  return parts.map(({ type, value }) => (type === "compact" ? space + value : value)).join("");
-}
-
 /** A date written out, as the table and the form name a day. */
 export const written = (at: string) =>
   new Intl.DateTimeFormat(currentLocale(), { dateStyle: "medium" }).format(Date.parse(at));

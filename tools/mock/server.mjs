@@ -24,6 +24,7 @@ import { parseArgs, isDeepStrictEqual } from "node:util";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { addPasskeyRoutes } from "./passkeys.mjs";
 import { checkClientKey, clientKeyUsage, keyUsage, refusalOf } from "./clientKeys.mjs";
+import { usageCosts } from "./costs.mjs";
 import {
   scenarioAccounts,
   scenarioClientKeys,
@@ -1021,6 +1022,14 @@ const FAILURE = JSON.stringify({ type: "error", error: { type: "api_error", mess
 on("GET", "/admin/v0/usage/client-keys", () =>
   ok({ client_keys: clientKeyUsage(config.access?.["api-keys"] ?? [], clientKeys.used), links: [] }),
 );
+on("GET", "/admin/v0/usage/costs", ({ q }) => {
+  const ids = (config.access?.["api-keys"] ?? []).map((entry) => entry["@id"]);
+  try {
+    return ok(usageCosts(Object.fromEntries(q), ids));
+  } catch (error) {
+    return refuse(400, "invalid_query", error.message);
+  }
+});
 // A record names the client key that asked by its resource id.
 const drainedKey = () => {
   const keys = config.access?.["api-keys"] ?? [];

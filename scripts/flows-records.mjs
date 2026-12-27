@@ -46,6 +46,113 @@ export const recordFlows = {
     await filter.filter({ hasText: "All providers" }).waitFor();
   },
 
+  async "the cost of the usage: by day, by who used it, and over another period"({ open }) {
+    const page = await open("activity");
+    const asked = [];
+    let keyReads = 0;
+    page.on("request", (r) => {
+      if (r.url().includes("/usage/costs")) asked.push(new URL(r.url()).searchParams);
+      if (r.url().includes("/config/resources/client-key")) keyReads += 1;
+    });
+    // How many days the last read of a grouping names; NaN where it left them to the server.
+    const daysAsked = (group) => {
+      const last = asked.findLast((query) => query.get("group") === group);
+      return (Date.parse(last?.get("to")) - Date.parse(last?.get("from"))) / 86_400_000 + 1;
+    };
+    await page.getByRole("button", { name: "Cost", exact: true }).click();
+    await page.waitForURL((url) => url.hash === "#activity?tab=cost");
+    await shows(page, /^An estimate in US dollars .* as of \w+ \d+, \d+, not a bill\.$/);
+    await shows(page, /^[\d.]+M tokens have no known price and are left out\.$/);
+
+    // A bar for each of the 30 days, also those without usage; the last one says its figures.
+    const days = page.getByRole("table", { name: "Cost per day" });
+    assert.equal(await days.locator("tbody tr").count(), 30);
+    assert.ok((await days.getByRole("cell", { name: "$0.00" }).count()) > 0);
+    const chart = page.getByRole("group", { name: "Cost per day" });
+    const bars = chart.locator(".recharts-surface").first();
+    await bars.waitFor();
+    const { width } = await bars.boundingBox();
+    await bars.hover({ position: { x: width - 8, y: 60 } });
+    const lastDay = await days.locator("tbody tr").last().locator("> *").first().innerText();
+    assert.match(lastDay, /^\w+ \d+, \d{4}$/);
+    // The table for a screen reader holds the date too, so only the tooltip counts.
+    await chart.locator("[aria-live=polite]").getByText(lastDay, { exact: true }).waitFor();
+    await chart.getByText(/^Cost \$[\d,]+\.\d\d$/).waitFor();
+    await chart.getByText(/^Tokens [\d.]+M$/).waitFor();
+
+    const who = page.getByRole("table").last();
+    const row = (name) => who.locator("tbody tr").filter({ hasText: name });
+    await row("Kimi").getByText("No price", { exact: true }).waitFor();
+    await row("OpenRouter").getByText("Partly without price").waitFor();
+    await row("AI Studio").getByText("< $0.01").waitFor();
+    // The most expensive first, and what has no price last.
+    assert.match(await who.locator("tbody tr").first().innerText(), /Claude/);
+    assert.match(await who.locator("tbody tr").last().innerText(), /Kimi/);
+    const isByRequests = async () => {
+      const cells = await who.locator("tbody tr > :nth-child(2)").allInnerTexts();
+      const counts = cells.map((text) => Number(text.replaceAll(",", "")));
+      const up = counts.toSorted((a, b) => a - b);
+      return [up, up.toReversed()].some((order) => String(order) === String(counts));
+    };
+    assert.equal(await isByRequests(), false);
+    await who.getByRole("columnheader", { name: "Requests" }).getByText("Requests").click();
+    await until(isByRequests, "the order by requests");
+    // The table names the days of the daily answer, so midnight cannot come between the two.
+    assert.equal(daysAsked("provider"), 30);
+    assert.equal(keyReads, 0, "the client keys are read only to name them");
+
+    await page.getByRole("radio", { name: "Client key" }).click();
+    await page.waitForURL(/by=client_key/);
+    await row("No key").waitFor();
+    await row("Deleted key 3f2a91bc").waitFor();
+
+    await page.getByRole("combobox", { name: "Period" }).click();
+    await page.getByRole("option", { name: "Last 7 days" }).click();
+    await page.waitForURL(/days=7/);
+    await until(async () => (await days.locator("tbody tr").count()) === 7, "seven days");
+    await until(() => daysAsked("client_key") === 7, "the breakdown of seven days");
+    assert.equal(daysAsked("day"), 7);
+
+    // The other view starts without this one's filters, and Back returns to them.
+    await page.getByRole("button", { name: "Requests", exact: true }).first().click();
+    await page.waitForURL((url) => url.hash === "#activity");
+    await page.goBack();
+    await page.waitForURL(/days=7/);
+    await row("No key").waitFor();
+  },
+
+  async "a cost that cannot be read leaves the other groupings, and no table of other days"({
+    open,
+  }) {
+    const page = await open("activity?tab=cost");
+    const refuse = (group) =>
+      page.route(
+        (url) => url.pathname.endsWith("/usage/costs") && url.searchParams.get("group") === group,
+        (route) => route.fulfill(refusal(500, "internal", "The store is closed")),
+      );
+    const kimi = page.getByRole("table").last().getByText("Kimi");
+    await kimi.waitFor();
+    await refuse("model");
+    await page.getByRole("radio", { name: "Model" }).click();
+    await shows(page, "Could not load the cost");
+    await page.getByRole("heading", { name: "Breakdown" }).waitFor();
+    await page.getByRole("heading", { name: "Estimated cost" }).waitFor();
+    await page.getByRole("radio", { name: "Provider" }).click();
+    await kimi.waitFor();
+    assert.equal(await page.getByText("Could not load the cost").count(), 0);
+
+    await refuse("day");
+    await page.reload();
+    await shows(page, "Could not load the cost");
+    await page.getByRole("combobox", { name: "Period" }).click();
+    await page.getByRole("option", { name: "Last 7 days" }).click();
+    await page.waitForURL(/days=7/);
+    assert.equal(await page.getByRole("table").count(), 0);
+    await page.unrouteAll();
+    await page.getByRole("button", { name: "Retry" }).click();
+    await kimi.waitFor();
+  },
+
   async "the logs: live requests, pause, one request's details and the other tabs"({ open }) {
     const page = await open("overview");
     await configure(page, [

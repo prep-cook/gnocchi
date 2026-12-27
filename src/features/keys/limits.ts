@@ -1,7 +1,8 @@
 // A key's limits as the form holds them and as they are written, and what the table says of them.
 import type { ClientKey, ClientKeySpec, ClientKeyUsage, Reset } from "../../lib/api/clientKeys.ts";
+import { compact } from "../../lib/compact.ts";
 import { list, t } from "../../lib/i18n.ts";
-import { compact, dayOf, written } from "../../lib/keyWords.ts";
+import { dayOf, written } from "../../lib/keyWords.ts";
 
 export const resets: Reset[] = ["never", "day", "week", "month"];
 /** When a key expires, as the form offers it: never, in so many days, or on a date. */

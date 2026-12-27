@@ -92,7 +92,7 @@ Every screen also uses `GET /admin/v0/config/effective` and `GET /admin/v0/crede
 | Client keys | `GET /admin/v0/config/resources/client-key`; `GET /admin/v0/config/export` when the user reveals a key; while a key is added or edited, the reads of Models, for the model names it suggests |
 | Models | `GET /admin/v0/models/definitions?channel=<channel>`, also with the name of each other provider that has an account; `GET /admin/v0/credentials` and `GET /admin/v0/usage/upstream-keys` every 10 s while visible |
 | Payload rules | The shared configuration routes only |
-| Usage | `GET /admin/v0/usage/upstream-keys` |
+| Usage | `GET /admin/v0/usage/upstream-keys`; the cost view `GET /admin/v0/usage/costs`, per day and per group, every 60 s while visible, and, grouped by client key, `GET /admin/v0/config/resources/client-key` for the keys' names |
 | Logs | Opt-in `POST /admin/v0/usage/queue/drain?count=500`; `GET /admin/v0/logs` (marker, every 3 s); `DELETE /admin/v0/logs`; `GET /admin/v0/logs/errors`; `GET /admin/v0/logs/errors/<name>`; `GET /admin/v0/logs/requests/<id>` |
 | Settings | The shared configuration routes; `GET /admin/v0/server/latest-version` on request |
 

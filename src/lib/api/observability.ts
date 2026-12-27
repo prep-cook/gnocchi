@@ -33,6 +33,17 @@ export const resetKeyCooldown = (provider: string, authIndex: string) =>
     params: { provider, auth_index: authIndex },
   });
 
+/** Tokens and their list price; `cost_usd` leaves out the `unpriced_tokens`. */
+export type UsageCost = components["schemas"]["UsageCost"];
+export type UsageCosts = components["schemas"]["UsageCosts"];
+
+/** The first and the last day, each `YYYY-MM-DD` on the server's clock. */
+export type DaySpan = { from: string; to: string };
+
+/** What each `group` used in `span`, or without one in the server's last 30 days. */
+export const usageCosts = (group: string, span: DaySpan | undefined, signal?: AbortSignal) =>
+  request<UsageCosts>(routes.usageCosts, { query: { ...span, group }, signal });
+
 /** One finished request. Records also carry the client key, client IP and headers; the server sends more fields. */
 export type UsageRecord = {
   timestamp: string;
