@@ -44,6 +44,11 @@ const styles = stylex.create({
   gutter: {
     scrollbarGutter: "stable",
   },
+  // The same place in the header, which does not scroll: its last control ends where the body does.
+  headerGutter: {
+    overflow: "hidden",
+    scrollbarGutter: "stable",
+  },
   // The page beside its panel: the frame inside scrolls, so it takes exactly the height there is.
   page: {
     height: "100%",
@@ -172,7 +177,7 @@ function FrameHeader({ title, start, actions, secondary = [], toolbar, isPhone }
   const held = [title, ...secondary.map((action) => action.label), !!actions];
   const fit = useTitleFit({ row, heading, controls }, isPhone, held.join("|"));
   return (
-    <LayoutHeader paddingBlockEnd={3}>
+    <LayoutHeader paddingBlockEnd={3} xstyle={!isPhone && styles.headerGutter}>
       {/* The name by which "/" finds the page's search field (searchKey.ts). */}
       <VStack gap={roles.gap.card} data-page-head="">
         <HStack ref={row} gap={2} vAlign="center" wrap="nowrap" height={layout.headerControl}>

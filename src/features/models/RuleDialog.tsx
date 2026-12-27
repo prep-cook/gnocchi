@@ -3,6 +3,7 @@ import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { Selector } from "@astryxdesign/core/Selector";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { FormDialog } from "../../components/FormDialog.tsx";
+import { ModelField, ModelsField } from "../../components/ModelsField.tsx";
 import { providerIcon } from "../../components/ProviderIcon.tsx";
 import { label } from "../../lib/credentials.ts";
 import { t } from "../../lib/i18n.ts";
@@ -19,6 +20,7 @@ import {
   type AliasTarget,
   type Channel,
 } from "./modelConfig.ts";
+import { useCatalogs } from "./queries.ts";
 
 export type DialogStart = { channel: Channel; model?: string };
 
@@ -30,6 +32,12 @@ const aliasMessage = (code: AliasProblems["alias"]) => {
   if (code === "duplicate") return t("models.add.duplicate");
   if (code === "same") return t("models.add.same");
 };
+
+/** The model names of one provider, which are all that its aliases and exclusions can name. */
+function useCatalogNames(channel: Channel) {
+  const [catalog] = useCatalogs([channel]);
+  return catalog?.data?.map((model) => model.id) ?? [];
+}
 
 /** The provider a rule is written to: aliases and exclusions are kept per provider. */
 function ProviderField({
@@ -48,6 +56,7 @@ function ProviderField({
     <Selector
       label={t("models.col.family")}
       value={value}
+      hasSearch
       options={options.map((id) => ({
         value: id,
         label: label(id),
@@ -93,6 +102,7 @@ export function AliasDialog({
   const channel = target.channel ?? aliasStart(start, usable);
   const [alias, setAlias] = useState("");
   const [problems, setProblems] = useState<AliasProblems>({});
+  const names = useCatalogNames(channel);
   const submit = async () => {
     if (!takesAlias(channel, usable, isLoadingAccounts)) return;
     const name = model.trim();
@@ -120,14 +130,14 @@ export function AliasDialog({
           }}
           blocked={withoutAccount(usable)}
         />
-        <TextInput
+        <ModelField
           label={t("models.col.model")}
-          value={model}
+          served={names}
+          model={model}
           onChange={(value) => {
             setTarget((was) => retarget(was, channel, { model: value }));
             setProblems((p) => ({ ...p, name: undefined }));
           }}
-          onEnter={() => void submit()}
           status={problem(problems.name && t("models.add.modelRequired"))}
         />
         <TextInput
@@ -146,7 +156,7 @@ export function AliasDialog({
   );
 }
 
-/** The exclusion form: a model ID or a `*` pattern. Mounted only while open. */
+/** The exclusion form: model IDs and `*` patterns. Mounted only while open. */
 export function ExcludeDialog({
   start,
   canExclude,
@@ -162,19 +172,21 @@ export function ExcludeDialog({
   isExcluded: (channel: Channel, pattern: string) => boolean;
   busy: boolean;
   /** Writes the new list; true when it was stored. */
-  exclude: (channel: Channel, pattern: string) => Promise<boolean>;
+  exclude: (channel: Channel, patterns: string[]) => Promise<boolean>;
   onClose: () => void;
 }) {
   const [channel, setChannel] = useState(start.channel);
-  const [draft, setDraft] = useState(start.model ?? "");
+  const [models, setModels] = useState(start.model ? [start.model] : []);
   const [error, setError] = useState("");
+  const names = useCatalogNames(channel);
   const submit = async () => {
     if (!canExclude(channel)) return;
     // `**` matches what `*` does, and marks a key's list: see exclusions.ts.
-    const pattern = draft.trim().replace(/\*+/g, "*");
-    if (!pattern) return setError(t("models.exclude.required"));
-    if (isExcluded(channel, pattern)) return setError(t("models.exclude.duplicate"));
-    if (await exclude(channel, pattern)) onClose();
+    const patterns = [...new Set(models.map((name) => name.replace(/\*+/g, "*")))];
+    if (!patterns.length) return setError(t("models.exclude.required"));
+    if (patterns.every((pattern) => isExcluded(channel, pattern)))
+      return setError(t("models.exclude.duplicate"));
+    if (await exclude(channel, patterns)) onClose();
   };
   return (
     <FormDialog
@@ -198,16 +210,16 @@ export function ExcludeDialog({
             field: t("models.exclude.noKeyRule"),
           }}
         />
-        <TextInput
+        <ModelsField
           label={t("models.col.model")}
           description={t("models.exclude.hint")}
           placeholder={t("models.exclude.placeholder")}
-          value={draft}
-          onChange={(value) => {
-            setDraft(value);
+          served={names}
+          models={models}
+          onChange={(next) => {
+            setModels(next);
             setError("");
           }}
-          onEnter={() => void submit()}
           status={problem(error)}
         />
       </FormLayout>

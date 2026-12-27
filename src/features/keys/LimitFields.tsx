@@ -6,6 +6,8 @@ import { Grid } from "@astryxdesign/core/Grid";
 import { VStack } from "@astryxdesign/core/Layout";
 import { NumberInput, type NumberInputProps } from "@astryxdesign/core/NumberInput";
 import { Selector } from "@astryxdesign/core/Selector";
+import { useServedModelNames } from "../../app/useServedModelNames.ts";
+import { ModelsField } from "../../components/ModelsField.tsx";
 import { PanelBlock } from "../../components/PanelBlock.tsx";
 import type { Reset } from "../../lib/api/clientKeys.ts";
 import { t } from "../../lib/i18n.ts";
@@ -13,7 +15,6 @@ import { dayOf } from "../../lib/keyWords.ts";
 import { layout } from "../../themes/site/layout.ts";
 import { Quiet } from "./cells.tsx";
 import { resets, spans, type LimitDraft } from "./limits.ts";
-import { ModelsField } from "./ModelsField.tsx";
 import { statusAt, type Problem } from "./refusal.ts";
 
 const periods: Record<Reset, () => string> = {
@@ -52,7 +53,7 @@ function ExpiryDate({ draft, problem, onChange }: Fields) {
 
 type CountProps = {
   label: string;
-  units?: string;
+  units: string;
   value: number | null;
   status: NumberInputProps["status"];
   onChange: (value: number | null) => void;
@@ -77,6 +78,10 @@ function RequestFields({ draft, problem, onChange }: Fields) {
   return (
     <>
       <ModelsField
+        label={t("keys.limits.models")}
+        description={t("keys.limits.modelsHint")}
+        placeholder={t("keys.limit.none")}
+        served={useServedModelNames()}
         models={draft.models}
         status={statusAt(problem, "models")}
         onChange={(models) => onChange({ ...draft, models })}
@@ -84,12 +89,14 @@ function RequestFields({ draft, problem, onChange }: Fields) {
       <Grid columns={{ minWidth: layout.limitFieldMin, max: 2 }} gap={3}>
         <CountField
           label={t("keys.limits.concurrent")}
+          units={t("keys.limits.concurrentUnit")}
           value={draft.concurrent}
           status={statusAt(problem, "concurrent")}
           onChange={(concurrent) => onChange({ ...draft, concurrent })}
         />
         <CountField
           label={t("keys.limits.perMinute")}
+          units={t("keys.limits.perMinuteUnit")}
           value={draft.perMinute}
           status={statusAt(problem, "perMinute")}
           onChange={(perMinute) => onChange({ ...draft, perMinute })}
@@ -111,7 +118,7 @@ export function LimitFields({
       <VStack gap={3}>
         <CountField
           label={t("keys.limits.tokens")}
-          units={t("keys.limits.unit")}
+          units={t("keys.limits.tokensUnit")}
           value={draft.tokens}
           status={statusAt(problem, "tokens")}
           onChange={(tokens) => onChange({ ...draft, tokens })}

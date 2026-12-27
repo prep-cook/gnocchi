@@ -33,7 +33,7 @@ export const recordFlows = {
     const chart = page.getByRole("table", { name: "Requests and failures per 10 minutes" });
     await page.getByRole("link", { name: "Codex", exact: true }).waitFor();
     const all = await chart.innerText();
-    const filter = page.getByRole("combobox", { name: "Provider" });
+    const filter = page.getByRole("button", { name: /^Provider / });
     await filter.click();
     await page.getByRole("option", { name: "Claude", exact: true }).click();
     await page.waitForURL(/provider=.*claude/);
@@ -207,7 +207,7 @@ export const recordFlows = {
     assert.equal(await timeOf("this day").innerText(), "06:07:08");
     await page.getByRole("button", { name: "Error logs" }).click();
     await page
-      .getByRole("button", { name: /^Download error-/ })
+      .getByRole("button", { name: /^Download: error-/ })
       .first()
       .waitFor();
   },

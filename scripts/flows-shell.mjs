@@ -93,7 +93,7 @@ export const shellFlows = {
     const layers = (page) => page.locator("[popover], dialog").count();
     const page = await open("accounts?open=connect&connect=openai-compatibility");
     await dialog(page).waitFor();
-    await until(async () => (await layers(page)) <= 6, "at most six over the accounts");
+    await until(async () => (await layers(page)) <= 7, "at most seven over the accounts");
     const settings = await open("overview?open=settings&section=access");
     await dialog(settings).waitFor();
     await until(async () => (await layers(settings)) <= 3, "at most three over the settings");

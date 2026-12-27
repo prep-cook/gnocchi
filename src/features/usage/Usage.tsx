@@ -45,6 +45,7 @@ function SourceFilter({
       label={t("usage.sources.source")}
       isLabelHidden
       value={chosen?.key ?? ALL}
+      hasSearch
       onChange={(value) => choose(value === ALL ? undefined : value)}
       options={[
         { value: ALL, label: t("usage.sources.all") },

@@ -15,7 +15,7 @@ export type KeyForm = {
   name: string;
   baseUrl: string;
   secret: string;
-  /** Separated by commas. */
+  /** One per line, as the group's draft has them. */
   models: string;
 };
 
@@ -50,8 +50,7 @@ export function draftOf(form: KeyForm): GroupDraft {
   const keys = [{ ...newKeyDraft(), secret: form.secret }];
   const baseUrl = asksAddress(form) ? form.baseUrl : "";
   if (!isCompatible(form)) return { name: "", baseUrl, prefix: "", models: "", keys };
-  const models = form.models.split(/[,，]/).join("\n");
-  return { name: form.name, baseUrl, prefix: "", models, keys };
+  return { name: form.name, baseUrl, prefix: "", models: form.models, keys };
 }
 
 /** What keeps the form from being sent; only the form that asks for a name needs one. */

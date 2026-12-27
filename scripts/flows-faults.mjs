@@ -85,7 +85,7 @@ export const faultFlows = {
       prepare: (p) =>
         accounts(p, (list) => [...list, ...many(list, 1, () => ({ provider: "devin" }))]),
     });
-    await page.getByRole("combobox", { name: "Provider" }).click();
+    await page.getByRole("button", { name: /^Provider / }).click();
     await page.getByRole("option", { name: "Devin", exact: true }).click();
     await page.locator('a[data-model="devin/devin-swe-1"]').waitFor();
   },

@@ -7,7 +7,7 @@ import type { Config } from "../../lib/api/config.ts";
 import { entriesOf } from "../../lib/providerGroups.ts";
 import { channels, type Alias, type Channel } from "./modelConfig.ts";
 import { useCatalogs } from "./queries.ts";
-import { downModels, otherProviders, servedNames, wholeCatalogs } from "./serving.ts";
+import { downModels, forcesPrefix, otherProviders, servedNames, wholeCatalogs } from "./serving.ts";
 
 /** Nothing is known to be down. */
 const nothing: ReturnType<typeof downModels> = () => undefined;
@@ -36,8 +36,7 @@ export function useServing(config: Config | undefined, aliasesOf: (channel: Chan
     usage.isFetched &&
     !wholeCatalogs(rows, entries).some((provider) => catalogOf(provider)?.isPending);
   const isKnown = !!config && !!credentials.data;
-  const routing = config?.routing as { "force-model-prefix"?: boolean } | undefined;
-  const isPrefixForced = !!routing?.["force-model-prefix"];
+  const isPrefixForced = forcesPrefix(config);
   const sources = {
     accounts: rows,
     entries,

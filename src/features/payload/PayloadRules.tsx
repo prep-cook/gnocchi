@@ -63,9 +63,36 @@ function usePayloadPage(addRef: RefObject<HTMLButtonElement | null>) {
 
 type Page = ReturnType<typeof usePayloadPage>;
 
-/** Read error, the empty states, then the table. */
+/** Why there is no row: no rule yet, or none that the search finds. */
+function Empty({ page }: { page: Page }) {
+  if (!page.rows?.length)
+    return (
+      <EmptyState
+        icon={<Icon icon={icons.payload} size="lg" />}
+        title={t("payload.empty.title")}
+        description={t("payload.empty.description")}
+        headingLevel={roles.heading.section}
+      />
+    );
+  return (
+    <EmptyState
+      icon={<Icon icon={icons.search} size="lg" />}
+      title={t("payload.empty.noMatch")}
+      headingLevel={roles.heading.section}
+      actions={
+        <Button
+          label={t("payload.empty.clear")}
+          variant="secondary"
+          onClick={() => page.setQuery(undefined)}
+        />
+      }
+    />
+  );
+}
+
+/** Read error, then the table. */
 function Body({ page }: { page: Page }) {
-  const { config, rows, shown, open, removal } = page;
+  const { config, shown, open, removal } = page;
   return (
     <>
       {config.isError && (
@@ -75,31 +102,10 @@ function Body({ page }: { page: Page }) {
           retry={() => void config.refetch()}
         />
       )}
-      {rows?.length === 0 && (
-        <EmptyState
-          icon={<Icon icon={icons.payload} size="lg" />}
-          title={t("payload.empty.title")}
-          description={t("payload.empty.description")}
-          headingLevel={roles.heading.section}
-        />
-      )}
-      {!!rows?.length && !shown?.length && (
-        <EmptyState
-          icon={<Icon icon={icons.search} size="lg" />}
-          title={t("payload.empty.noMatch")}
-          headingLevel={roles.heading.section}
-          actions={
-            <Button
-              label={t("payload.empty.clear")}
-              variant="secondary"
-              onClick={() => page.setQuery(undefined)}
-            />
-          }
-        />
-      )}
-      {(config.isPending || !!shown?.length) && (
+      {(config.isPending || shown) && (
         <RuleTable
           rows={shown}
+          empty={<Empty page={page} />}
           openKey={open?.key}
           focus={removal.focus}
           onOpen={(row) => page.setOpen(row.key)}

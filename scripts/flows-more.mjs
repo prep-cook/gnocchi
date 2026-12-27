@@ -26,7 +26,8 @@ export const moreFlows = {
     await test.click();
     await dialog(page).getByText("The key works: 3 models listed.").waitFor();
     await dialog(page).getByRole("button", { name: "Use these models" }).click();
-    assert.equal(await field("Models").inputValue(), "gpt-5-codex, gpt-5, gpt-5-mini");
+    for (const model of ["gpt-5-codex", "gpt-5", "gpt-5-mini"])
+      await dialog(page).getByRole("button", { name: `Remove ${model}`, exact: true }).waitFor();
     await secret.fill("sk-refused");
     await dialog(page).getByText("The key works").waitFor({ state: "detached" });
     await test.click();
@@ -52,7 +53,7 @@ export const moreFlows = {
   async "an alias that was added is undone from its toast"({ open }) {
     const page = await open("models");
     await page.getByRole("button", { name: "Add alias", exact: true }).click();
-    await dialog(page).getByRole("textbox", { name: "Model" }).fill("claude-opus-4-1");
+    await dialog(page).getByRole("combobox", { name: "Model" }).fill("claude-opus-4-1");
     await dialog(page).getByRole("textbox", { name: "Alias" }).fill("flow-undone");
     await dialog(page).getByRole("button", { name: "Add", exact: true }).click();
     await gone(page);

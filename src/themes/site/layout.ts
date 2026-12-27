@@ -34,7 +34,7 @@ export const layout = {
   rowMark: "var(--spacing-5)",
   // Table columns, as px numbers: the Table takes no other unit for a fixed width.
   columns: {
-    // One button plus the inset the last column takes from the page's padding.
+    // One button, with the last cell's inset or on a phone's row the page's.
     menu: 72,
     // A model's four places, and the same inset.
     modelActions: 156,
@@ -68,13 +68,16 @@ export const layout = {
     percent: 40,
     // The attention mark, a gap and 100.0%.
     rate: 120,
-    // A key's row: copy, set up, the switch and three icons, with the last column's inset; the same
-    // with copy and set up as icons; a phone's switch and menu.
-    actions: 388,
-    actionsIcons: 264,
-    actionsNarrow: 104,
-    // A day written out.
-    expiry: 128,
+    // The same with the insets of a phone's rows.
+    rateNarrow: 104,
+    // A key's five places, with the last cell's inset.
+    keyActions: 172,
+    // A phone's menu, with the inset the last cell takes from the page's padding.
+    menuNarrow: 56,
+    // A day written out, in Chinese the longest.
+    expiry: 152,
+    // An amount on a phone, over the note on what it leaves out.
+    costNarrow: 128,
     // "100 萬 / 500 萬 Token", so every row's bar ends on one line.
     limitWords: 144,
     // "Output tokens", with the last column's inset.
@@ -98,8 +101,10 @@ export const layout = {
   modelsNarrowBelow: 600,
   rulesNarrowBelow: 560,
   keysNarrowBelow: 700,
-  // Below this the key table has no room for copy and set up in words, or an expiry column.
-  keysTightBelow: 1100,
+  // Below this the key table has no room for an expiry column.
+  keysTightBelow: 900,
+  // What a key shown in full has of a phone's line, beside a name of any length.
+  shownKeyMin: "50%",
   // The narrowest field of a key's limits before two stack.
   limitFieldMin: 140,
   // The width of the logs below which every tab draws a phone's rows.
@@ -107,6 +112,8 @@ export const layout = {
   // The width below which the cost table's rows are a phone's: a name with its note no longer fits
   // beside four figures and the bar.
   costNarrowBelow: 800,
+  // A computer's table row: a small button, its padding and the divider, also where it has text alone.
+  tableRow: "calc(var(--size-element-sm) + 2 * var(--spacing-3) + var(--border-width))",
   // The tile a provider's mark sits on in its card's heading.
   providerTile: "var(--spacing-6)",
   // A card heading's inset and mark tile, so a phone row's name starts under the card's.
@@ -125,7 +132,7 @@ export const layout = {
   valueSkeleton: { width: "8rem", height: "1em" },
   // A line of text on its way (LineSkeleton): as tall as the text's own line, with a bar in it.
   lineSkeleton: { line: "1lh", bar: "60%" },
-  // The bars of a table on its way (LoadingTable): the first column's alternate, the line a phone
+  // The bars of a table on its way (DataTable): the first column's alternate, the line a phone
   // folds under it, and the other columns'.
   tableSkeleton: { first: ["60%", "45%"], second: "35%", other: "70%" },
   // A switch on its way.

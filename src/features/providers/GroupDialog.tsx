@@ -1,14 +1,16 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@astryxdesign/core/Button";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { Icon } from "@astryxdesign/core/Icon";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
-import { TextArea } from "@astryxdesign/core/TextArea";
+import { NumberInput } from "@astryxdesign/core/NumberInput";
 import { TextInput } from "@astryxdesign/core/TextInput";
+import { useServedModelNames } from "../../app/useServedModelNames.ts";
 import { FormDialog } from "../../components/FormDialog.tsx";
 import { icons } from "../../components/icons.ts";
 import { KeyField } from "../../components/KeyField.tsx";
 import { familyName } from "../../components/keyFamilies.ts";
+import { ModelsField } from "../../components/ModelsField.tsx";
 import { TestButton, TestResult, useUpstreamKeyTest } from "../../components/UpstreamKeyTest.tsx";
 import { t } from "../../lib/i18n.ts";
 import type { Family, Group } from "../../lib/providerGroups.ts";
@@ -20,6 +22,7 @@ import {
   draftOf,
   hiddenFields,
   MAX_WEIGHT,
+  modelLines,
   newGroup,
   newKeyDraft,
   rebaseDraft,
@@ -58,6 +61,7 @@ type Form = {
 function EndpointFields({ form, isNew }: { form: Form; isNew: boolean }) {
   const { compat, draft, errors, change, submit } = form;
   const isAddressRequired = compat || needsAddress(form.family);
+  const served = useServedModelNames();
   return (
     <>
       <TextInput
@@ -85,15 +89,14 @@ function EndpointFields({ form, isNew }: { form: Form; isNew: boolean }) {
         status={status(errors.baseUrl && urlMessage[errors.baseUrl]())}
       />
       {(compat || !isNew) && (
-        <TextArea
+        <ModelsField
           label={t("providers.panel.models")}
           description={compat ? t("providers.add.modelsHint") : t("providers.edit.modelsHint")}
           isRequired={compat}
           isOptional={!compat}
-          rows={3}
-          hasSpellCheck={false}
-          value={draft.models}
-          onChange={(models) => change({ models })}
+          served={served}
+          models={modelLines(draft.models)}
+          onChange={(models) => change({ models: models.join("\n") })}
           status={status(errors.models && modelsMessage[errors.models]())}
         />
       )}
@@ -129,8 +132,7 @@ function TestedKeyField({
   const failure = form.errors.keys?.[index].secret;
   const test = useUpstreamKeyTest(testInput(form, key));
   const hasModelField = form.compat || !!form.stored;
-  const use = (models: string[]) =>
-    form.change({ models: addModels(form.draft.models, models, "\n") });
+  const use = (models: string[]) => form.change({ models: addModels(form.draft.models, models) });
   return (
     <VStack gap={2}>
       <KeyField
@@ -172,10 +174,14 @@ function KeyRow({
         onChange={(secret) => onChange({ secret })}
       />
       <HStack gap={2} vAlign="end" hAlign="between">
-        <TextInput
+        <NumberInput
           label={t("providers.edit.weight", { n })}
-          value={key.weight}
-          onChange={(weight) => onChange({ weight })}
+          units={t("accounts.fields.weightUnit")}
+          placeholder={t("accounts.fields.weightHint")}
+          value={key.weight ? Number(key.weight) : null}
+          isWheelEnabled={false}
+          hasClear
+          onChange={(weight: number | null) => onChange({ weight: String(weight ?? "") })}
           onEnter={form.submit}
           status={status(errors?.weight && t("providers.edit.weightInvalid", { max: MAX_WEIGHT }))}
         />
@@ -262,7 +268,18 @@ function useGroupDraft(family: Family, stored: Group | undefined) {
     setDraft(next);
     setErrors(check(next));
   }
-  return { compat, draft, setDraft, errors, setErrors, check };
+  // On Enter a number field hands over its value and submits in one event, before the next render,
+  // so the submit reads the draft here.
+  const latest = useRef(draft);
+  useLayoutEffect(() => {
+    latest.current = draft;
+  }, [draft]);
+  const change = (changes: Partial<GroupDraft>) => {
+    latest.current = { ...latest.current, ...changes };
+    setDraft(latest.current);
+    setErrors({});
+  };
+  return { compat, draft, latest, change, errors, setErrors, check };
 }
 
 /**
@@ -284,15 +301,15 @@ export function GroupDialog({
   save: (change: (group: Group) => Group) => Promise<boolean>;
   onClose: () => void;
 }) {
-  const { compat, draft, setDraft, errors, setErrors, check } = useGroupDraft(family, stored);
+  const group = useGroupDraft(family, stored);
+  const { compat, draft, latest, change, errors, setErrors, check } = group;
   const submit = async () => {
     if (busy) return;
-    const found = check(draft);
+    const typed = latest.current;
+    const found = check(typed);
     setErrors(found);
     if (Object.keys(found).length) return;
-    if (
-      await save((group) => (stored ? applyDraft(group, draftOf(group), draft) : newGroup(draft)))
-    )
+    if (await save((now) => (stored ? applyDraft(now, draftOf(now), typed) : newGroup(typed))))
       onClose();
   };
   const form: Form = {
@@ -301,10 +318,7 @@ export function GroupDialog({
     stored,
     draft,
     errors,
-    change: (changes) => {
-      setDraft((d) => ({ ...d, ...changes }));
-      setErrors({});
-    },
+    change,
     submit: () => void submit(),
   };
   return (

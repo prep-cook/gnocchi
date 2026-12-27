@@ -9,6 +9,7 @@ import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table"
 import { Text } from "@astryxdesign/core/Text";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
+import { actionsColumn, switchColumn } from "../../../components/actionsColumn.tsx";
 import { icons } from "../../../components/icons.ts";
 import { headerState, tick } from "../../../features/accounts";
 import { planName } from "../../../lib/credentials.ts";
@@ -36,9 +37,7 @@ export const styles = stylex.create({
   fixed: { flexShrink: 0 },
   // The library centres a checkbox in its column, and the type icon starts with the name column;
   // these put both on the centre line of the card's mark.
-  // A row's cell starts its content further in than the header's cell does.
   onTile: { position: "relative", insetInlineStart: "var(--spacing-1)" },
-  onTileHeader: { position: "relative", insetInlineStart: "var(--spacing-2)" },
   // The names start under the card's name, inside the first cell's own inset.
   underName: { position: "relative", insetInlineStart: "calc(-1 * var(--spacing-4))" },
   // A row's last button ends where the header's chevron does.
@@ -144,29 +143,24 @@ function NameCell({ item, props }: { item: DrawnItem; props: ColumnsProps }) {
   );
 }
 
-function switchColumn({ page, shape }: ColumnsProps): TableColumn<DrawnItem> {
-  return {
-    key: "switch",
-    header: hidden(t("accounts.actions.enable")),
-    width: pixel(shape.isNarrow ? layout.columns.switchNarrow : layout.columns.switch),
-    renderCell: (item) => <OnOff item={item} page={page} />,
-  };
-}
-
-function actionColumn({ page, shape }: ColumnsProps): TableColumn<DrawnItem> {
-  const under = shape.isNarrow ? styles.underChevronNarrow : styles.underChevron;
-  const align = shape.isNarrow ? "center" : "end";
-  return {
-    key: "actions",
-    header: hidden(t("accounts.columns.actions")),
-    width: pixel(shape.isNarrow ? layout.columns.cardMenuNarrow : layout.columns.cardActions),
-    align,
-    renderCell: (item) => (
-      <HStack hAlign={align} xstyle={under}>
-        <RowMenu item={item} page={page} shape={shape} />
-      </HStack>
+/** The switch, then the actions; the last button goes under the chevron of the card's heading. */
+function controls({ page, shape }: ColumnsProps): TableColumn<DrawnItem>[] {
+  const { isNarrow } = shape;
+  return [
+    switchColumn((item) => <OnOff item={item} page={page} />, isNarrow),
+    actionsColumn(
+      (item) => (
+        <HStack
+          width="100%"
+          hAlign={isNarrow ? "center" : "end"}
+          xstyle={isNarrow ? styles.underChevronNarrow : styles.underChevron}
+        >
+          <RowMenu item={item} page={page} shape={shape} />
+        </HStack>
+      ),
+      isNarrow ? layout.columns.cardMenuNarrow : layout.columns.cardActions,
     ),
-  };
+  ];
 }
 
 function narrowColumns(props: ColumnsProps): TableColumn<DrawnItem>[] {
@@ -196,7 +190,7 @@ function narrowColumns(props: ColumnsProps): TableColumn<DrawnItem>[] {
       renderCell: (item) => <Left item={item} isNarrow />,
     },
   ];
-  return shape.isPicking ? columns : [...columns, switchColumn(props), actionColumn(props)];
+  return shape.isPicking ? columns : [...columns, ...controls(props)];
 }
 
 /** The type as an icon and a word, or where the card is tight as the icon alone. */
@@ -289,13 +283,13 @@ function wideColumns(props: ColumnsProps): TableColumn<DrawnItem>[] {
     align: "end",
     renderCell: (item) => <Requests item={item} />,
   };
-  const controls = [switchColumn(props), actionColumn(props)];
   return [
     name,
     typeColumn(props),
     ...(shape.isCompact ? [] : [state]),
     left,
-    ...(shape.isTight ? controls : [requests, ...controls]),
+    ...(shape.isTight ? [] : [requests]),
+    ...controls(props),
   ];
 }
 

@@ -4,6 +4,7 @@ import { NumberInput } from "@astryxdesign/core/NumberInput";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Switch } from "@astryxdesign/core/Switch";
 import { TextInput } from "@astryxdesign/core/TextInput";
+import { DurationField } from "../../components/DurationField.tsx";
 import { Bone } from "../../components/LineSkeleton.tsx";
 import { t } from "../../lib/i18n.ts";
 import { strategyName, type Strategy } from "../../lib/routing.ts";
@@ -100,5 +101,16 @@ export function SettingControl({ setting, value, onChange }: Props<Setting>) {
         onChange={onChange}
       />
     );
-  return <TextControl setting={setting} value={value} onChange={onChange} />;
+  const text = <TextControl setting={setting} value={value} onChange={onChange} />;
+  if (setting.kind !== "text" || setting.format !== "duration") return text;
+  return (
+    <DurationField
+      {...own}
+      value={typeof value === "string" ? value : ""}
+      status={statusOf(setting, value)}
+      width={layout.shortControlWidth}
+      onChange={onChange}
+      otherwise={text}
+    />
+  );
 }

@@ -1,4 +1,4 @@
-// Client keys: one flat table, one row a key, under the page's title, its add button and a search.
+// Client keys: one table, one row a key, under the page's title, its add button and a search.
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@astryxdesign/core/Button";
@@ -6,14 +6,14 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { useMediaQuery } from "@astryxdesign/core/hooks";
 import { Icon } from "@astryxdesign/core/Icon";
 import { HStack, StackItem, VStack } from "@astryxdesign/core/Layout";
-import { Table, type TableColumn } from "@astryxdesign/core/Table";
+import type { TableColumn } from "@astryxdesign/core/Table";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { AddButton } from "../../app/AddButton.tsx";
 import { PageFrame } from "../../app/PageFrame.tsx";
 import { serverKeys, useClientKeys, useClientKeyUsage } from "../../app/serverQueries.ts";
 import { useHashParams } from "../../app/useHashRoute.ts";
+import { DataTable } from "../../components/DataTable.tsx";
 import { icons } from "../../components/icons.ts";
-import { LoadingTable } from "../../components/loadingRows.tsx";
 import { ResultCount } from "../../components/Narrowed.tsx";
 import { ReadError } from "../../components/ReadError.tsx";
 import type { ClientKey, ClientKeyUsage } from "../../lib/api/clientKeys.ts";
@@ -23,9 +23,8 @@ import { useWidth } from "../../components/useWidth.ts";
 import { layout } from "../../themes/site/layout.ts";
 import { roles } from "../../themes/site/roles.ts";
 import { AddKeyDialog } from "./AddKeyDialog.tsx";
-import { useKeyColumns, type Asked, type Edited, type Rows } from "./columns.tsx";
+import { useKeyColumns, type Asked, type Edited, type Rows, type Shape } from "./columns.tsx";
 import { EditKeyDialog } from "./EditKeyDialog.tsx";
-import type { Shape } from "./KeyActions.tsx";
 import { isBehind, resetWords } from "./limits.ts";
 import { RevokeKeyDialog } from "./RevokeKeyDialog.tsx";
 import { useKeySwitch } from "./useKeySwitch.ts";
@@ -36,52 +35,40 @@ function KeyList({
   columns,
   search,
   isPending,
-  lines,
+  shape,
   onClear,
 }: {
   keys: ClientKey[] | undefined;
   columns: TableColumn<ClientKey>[];
   search: string;
   isPending: boolean;
-  lines: 1 | 2;
+  shape: Shape;
   onClear: () => void;
 }) {
-  if (isPending)
-    return (
-      <LoadingTable
-        label={t("app.read.loading", { what: t("keys.page.what") })}
-        columns={columns}
-        lines={lines}
-      />
-    );
-  if (!keys) return null;
-  if (!keys.length)
-    return (
-      <EmptyState
-        icon={<Icon icon={icons.keys} size="lg" />}
-        title={t("keys.empty.title")}
-        description={t("keys.empty.description")}
-        headingLevel={roles.heading.section}
-      />
-    );
-  const found = keysMatching(keys, search);
-  if (!found.length)
-    return (
-      <EmptyState
-        icon={<Icon icon={icons.search} size="lg" />}
-        title={t("keys.search.noMatch")}
-        headingLevel={roles.heading.section}
-        actions={<Button label={t("keys.search.clear")} onClick={onClear} />}
-      />
-    );
+  if (!isPending && !keys) return null;
+  const empty = keys?.length ? (
+    <EmptyState
+      icon={<Icon icon={icons.search} size="lg" />}
+      title={t("keys.search.noMatch")}
+      headingLevel={roles.heading.section}
+      actions={<Button label={t("keys.search.clear")} onClick={onClear} />}
+    />
+  ) : (
+    <EmptyState
+      icon={<Icon icon={icons.keys} size="lg" />}
+      title={t("keys.empty.title")}
+      description={t("keys.empty.description")}
+      headingLevel={roles.heading.section}
+    />
+  );
   return (
-    <Table<ClientKey>
-      data={found}
+    <DataTable<ClientKey>
+      rows={isPending ? undefined : keysMatching(keys ?? [], search)}
+      loadingLabel={t("app.read.loading", { what: t("keys.page.what") })}
+      empty={empty}
       columns={columns}
       idKey="id"
-      density={roles.table.density}
-      dividers="rows"
-      hasHover
+      isTwoLines={shape !== "wide"}
     />
   );
 }
@@ -213,7 +200,7 @@ export default function ClientKeys() {
           columns={columns}
           search={search}
           isPending={isPending}
-          lines={shape === "wide" ? 1 : 2}
+          shape={shape}
           onClear={() => setSearch("")}
         />
       </VStack>

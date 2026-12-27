@@ -115,6 +115,7 @@ export function LiveRequests({
 }) {
   const icon = <Icon icon={icons.live} size="lg" />;
   const empty = () => {
+    if (live.requests.length) return <NoMatch title={t("logs.empty.noMatch")} onClear={onClear} />;
     if (isOff)
       return (
         <SettingOff
@@ -155,13 +156,10 @@ export function LiveRequests({
       {live.failure !== null && (
         <ReadError error={live.failure} what={t("logs.live.what")} retry={onStart} />
       )}
-      {!live.requests.length ? (
-        live.failure === null && empty()
-      ) : !shown.length ? (
-        <NoMatch title={t("logs.empty.noMatch")} onClear={onClear} />
-      ) : (
+      {(live.requests.length > 0 || live.failure === null) && (
         <WindowedTable
           rows={shown}
+          empty={empty()}
           keyOf={(r) => `${r.seq}`}
           columns={columnsOf(isPhone, hrefOf)}
           isTwoLines={isPhone}

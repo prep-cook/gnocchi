@@ -3,16 +3,16 @@
 import { useState } from "react";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Icon } from "@astryxdesign/core/Icon";
-import { IconButton } from "@astryxdesign/core/IconButton";
 import { VStack } from "@astryxdesign/core/Layout";
-import { pixel, proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
+import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { useAction } from "../../app/useAction.ts";
 import { actionsColumn } from "../../components/actionsColumn.tsx";
+import { DataTable } from "../../components/DataTable.tsx";
 import { icons } from "../../components/icons.ts";
-import { LoadingTable } from "../../components/loadingRows.tsx";
 import { NoMatch } from "../../components/Narrowed.tsx";
 import { ReadError } from "../../components/ReadError.tsx";
+import { RowAction } from "../../components/RowActions.tsx";
 import { downloadErrorLog, type ErrorLogFile } from "../../lib/api/logs.ts";
 import { saveBlob } from "../../lib/download.ts";
 import { t } from "../../lib/i18n.ts";
@@ -41,12 +41,11 @@ function columnsOf(
   { pending, download }: ReturnType<typeof useDownload>,
 ): TableColumn<ErrorLogFile>[] {
   const link = (f: ErrorLogFile) => <OpenLink arg={f.name} href={hrefOf(f.name)} label={f.name} />;
-  const actions = actionsColumn<ErrorLogFile>(t("logs.columns.actions"), (f) => (
-    <IconButton
-      label={t("logs.errors.download", { name: f.name })}
-      variant={roles.rowAction.variant}
-      size={roles.rowAction.size}
-      icon={<Icon icon={icons.download} size="sm" />}
+  const actions = actionsColumn<ErrorLogFile>((f) => (
+    <RowAction
+      label={t("logs.errors.download")}
+      name={f.name}
+      icon={icons.download}
       isLoading={pending === f.name}
       onClick={() => void download(f.name)}
     />
@@ -92,8 +91,15 @@ export function ErrorLogs({
 }) {
   const files = useErrorLogs(true);
   const columns = columnsOf(isPhone, hrefOf, useDownload());
-  const kept = files.data?.length;
-  const shown = filesMatching(files.data ?? [], term);
+  const empty = files.data?.length ? (
+    <NoMatch title={t("logs.empty.noMatch")} onClear={onClear} />
+  ) : (
+    <EmptyState
+      icon={<Icon icon={icons.failed} size="lg" />}
+      title={t("logs.errors.empty")}
+      headingLevel={roles.heading.section}
+    />
+  );
   return (
     <>
       {/* A failed refresh keeps the files it had. */}
@@ -104,31 +110,14 @@ export function ErrorLogs({
           retry={() => void files.refetch()}
         />
       )}
-      {kept === undefined ? (
-        !files.isError && (
-          <LoadingTable
-            label={t("app.read.loading", { what: t("logs.errors.what") })}
-            columns={columns}
-            lines={isPhone ? 2 : 1}
-          />
-        )
-      ) : !kept ? (
-        <EmptyState
-          icon={<Icon icon={icons.failed} size="lg" />}
-          title={t("logs.errors.empty")}
-          headingLevel={roles.heading.section}
-        />
-      ) : !shown.length ? (
-        <NoMatch title={t("logs.empty.noMatch")} onClear={onClear} />
-      ) : (
-        <Table<ErrorLogFile>
-          data={shown}
+      {(files.data || !files.isError) && (
+        <DataTable<ErrorLogFile>
+          rows={files.data && filesMatching(files.data, term)}
+          loadingLabel={t("app.read.loading", { what: t("logs.errors.what") })}
+          empty={empty}
           columns={columns}
           idKey="name"
-          density={roles.table.density}
-          dividers="rows"
-          textOverflow="truncate"
-          hasHover
+          isTwoLines={isPhone}
         />
       )}
     </>

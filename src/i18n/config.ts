@@ -43,13 +43,12 @@ const ids = {
     "requestLog",
     "usageStatisticsEnabled",
   ],
-  unit: ["seconds", "megabytes", "bytes"],
+  unit: ["seconds", "megabytes", "bytes", "rounds", "accounts"],
 };
 
 /** The settings whose name alone does not say what to enter; the rest have no hint. */
 export const hinted = [
   "sessionAffinity",
-  "sessionAffinityTtl",
   "requestRetry",
   "maxRetryCredentials",
   "maxRetryInterval",
@@ -147,15 +146,15 @@ export default {
     "config.secretKey.mismatch": "The two keys differ.",
     "config.secretKey.save": "Save",
     "config.secretKey.done": "Management key changed. Sign in with the new key.",
-    "config.row.duration": "Use a duration such as 30m or 1h, from 1s to 2562047h.",
+    "config.row.duration": "Enter a duration from 1 second to 2,562,047 hours.",
     "config.sections.edit": "Edit",
     "config.label.strategy": "Routing strategy",
     "config.label.sessionAffinity": "Session affinity",
     "config.hint.sessionAffinity": "Keeps a conversation on one account.",
     "config.label.sessionAffinityTtl": "Affinity duration",
-    "config.label.requestRetry": "Retry rounds",
+    "config.label.requestRetry": "Retry after a failure",
     "config.hint.requestRetry": "Extra rounds through the accounts after a request fails.",
-    "config.label.maxRetryCredentials": "Accounts per round",
+    "config.label.maxRetryCredentials": "Limit per round",
     "config.hint.maxRetryCredentials": "0 tries every account.",
     "config.label.maxRetryInterval": "Longest wait for a cooldown",
     "config.hint.maxRetryInterval": "0 does not wait.",
@@ -201,6 +200,8 @@ export default {
     "config.unit.seconds": "s",
     "config.unit.megabytes": "MB",
     "config.unit.bytes": "bytes",
+    "config.unit.rounds": "rounds",
+    "config.unit.accounts": "accounts",
     "config.save.invalid": "Fix {setting} before you save.",
     "config.row.proxy": "Enter direct, none, or an http, https, socks5 or socks5h address.",
     "config.row.origin":
@@ -238,7 +239,6 @@ export default {
     "config.sections.editOf": "Edit {name}",
     "config.save.pending": "{count, plural, one {# unsaved change} other {# unsaved changes}}",
     "config.row.notSet": "Not set",
-    "config.hint.sessionAffinityTtl": "Such as 30m or 1h.",
     "config.hint.disableCooling":
       "When on, a failed account keeps its turn unless a rule puts it into cooldown.",
     "config.hint.allowRemote":

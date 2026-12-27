@@ -1,12 +1,13 @@
 // The columns of the key table, as it is drawn at three widths.
 import { useState } from "react";
 import * as stylex from "@stylexjs/stylex";
-import { HStack, VStack } from "@astryxdesign/core/Layout";
+import { useMediaQuery } from "@astryxdesign/core/hooks";
+import { HStack, StackItem, VStack } from "@astryxdesign/core/Layout";
 import { Switch } from "@astryxdesign/core/Switch";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useHashParams } from "../../app/useHashRoute.ts";
+import { actionsColumn, switchColumn } from "../../components/actionsColumn.tsx";
 import type { ClientKey, ClientKeyUsage } from "../../lib/api/clientKeys.ts";
 import { keyName } from "../../lib/clientKeys.ts";
 import { t } from "../../lib/i18n.ts";
@@ -14,14 +15,20 @@ import { expiryWords } from "../../lib/keyWords.ts";
 import { layout } from "../../themes/site/layout.ts";
 import { roles } from "../../themes/site/roles.ts";
 import { Limit, Line, Quiet, State } from "./cells.tsx";
-import { KeyActions, type Revealed, type Shape } from "./KeyActions.tsx";
+import { KeyActions, type Revealed } from "./KeyActions.tsx";
 import { showFor } from "./shown.ts";
 import type { KeySwitch } from "./useKeySwitch.ts";
 
 const styles = stylex.create({
   // The name is what gives way.
   fixed: { flexShrink: 0 },
+  // The name and the key under it take some of the cell's inset, so the row keeps its height.
+  under: { marginBlock: "calc(-1 * var(--spacing-2))" },
+  beside: (minWidth: string) => ({ minWidth }),
 });
+
+/** How the table is drawn at its width: a phone's rows, two lines a row, or whole. */
+export type Shape = "narrow" | "tight" | "wide";
 
 export type Asked = { resource: ClientKey; name: string };
 /** An edit also gets the keys the table shows in full. */
@@ -38,35 +45,55 @@ export type Rows = {
 };
 
 type Context = Rows & {
+  isPhone: boolean;
   fullOf: (key: ClientKey) => string | undefined;
   show: (key: ClientKey, value?: Revealed) => void;
   held: () => string[];
   setUp: (key: ClientKey) => void;
 };
 
-/** The masked key beside the name, or alone; a key shown in full stands under the name. */
-function KeyCell({ resource, full }: { resource: ClientKey; full: string | undefined }) {
+/**
+ * The masked key beside the name, or alone. A key shown in full is cut where its line ends, with all
+ * of it in the tooltip: under the name, or beside it where the row's second line is its state.
+ */
+function KeyCell({
+  resource,
+  full,
+  isNarrow,
+}: {
+  resource: ClientKey;
+  full: string | undefined;
+  isNarrow: boolean;
+}) {
   const name = resource.description?.trim();
   const key = (
     <Text
       type={roles.textType.identifier}
       color={name ? "secondary" : undefined}
-      wordBreak={full ? "break-word" : undefined}
+      maxLines={full ? 1 : 0}
     >
       {full ?? resource.masked_key}
     </Text>
   );
   if (!name) return key;
   const named = <Text maxLines={1}>{name}</Text>;
-  return full ? (
-    <VStack gap={1}>
-      {named}
-      {key}
-    </VStack>
-  ) : (
+  if (full && !isNarrow)
+    return (
+      <VStack xstyle={styles.under}>
+        {named}
+        {key}
+      </VStack>
+    );
+  return (
     <HStack gap={2} vAlign="center">
       {named}
-      <HStack xstyle={styles.fixed}>{key}</HStack>
+      {full ? (
+        <StackItem size="fill" xstyle={styles.beside(layout.shownKeyMin)}>
+          {key}
+        </StackItem>
+      ) : (
+        <HStack xstyle={styles.fixed}>{key}</HStack>
+      )}
     </HStack>
   );
 }
@@ -78,8 +105,9 @@ function nameColumn({ shape, reports, fullOf }: Context): TableColumn<ClientKey>
     header: t("keys.table.key"),
     width: proportional(shape === "wide" ? 1.2 : 1, { minWidth: layout.columns.word }),
     renderCell: (resource) => {
-      const cell = <KeyCell resource={resource} full={fullOf(resource)} />;
-      if (shape !== "narrow") return cell;
+      const isNarrow = shape === "narrow";
+      const cell = <KeyCell resource={resource} full={fullOf(resource)} isNarrow={isNarrow} />;
+      if (!isNarrow) return cell;
       return (
         <VStack gap={1}>
           {cell}
@@ -127,47 +155,42 @@ function factColumns({ shape, reports, now }: Context): TableColumn<ClientKey>[]
   return [state, limit, expiry];
 }
 
-const actionWidths: Record<Shape, number> = {
-  wide: layout.columns.actions,
-  tight: layout.columns.actionsIcons,
-  narrow: layout.columns.actionsNarrow,
-};
-
-function actionColumn(context: Context): TableColumn<ClientKey> {
-  const { shape, keySwitch, fullOf, show, held, setUp, onEdit, onRevoke } = context;
-  return {
-    key: "actions",
-    header: <VisuallyHidden>{t("keys.table.actions")}</VisuallyHidden>,
-    width: pixel(actionWidths[shape]),
-    align: "end",
-    renderCell: (resource) => {
-      const asked = { resource, name: keyName(resource) };
-      const isToggling = keySwitch.toggling === resource.id;
-      return (
-        <KeyActions
-          resource={resource}
-          name={asked.name}
-          isShown={fullOf(resource) !== undefined}
-          shape={shape}
-          toggle={
-            <Switch
-              label={t("keys.row.enable", { key: asked.name })}
-              isLabelHidden
-              size="sm"
-              value={!resource.spec.disabled}
-              isLoading={isToggling}
-              isDisabled={keySwitch.busy && !isToggling}
-              onChange={(on) => void keySwitch.toggle(resource, on)}
-            />
-          }
-          onShow={(value) => show(resource, value)}
-          onSetUp={() => setUp(resource)}
-          onEdit={() => onEdit({ ...asked, held: held() })}
-          onRevoke={() => onRevoke(asked)}
-        />
-      );
-    },
+/** The switch, then the actions: icons, or on a phone's row a menu. */
+function controls(context: Context): TableColumn<ClientKey>[] {
+  const { shape, isPhone, keySwitch, fullOf, show, held, setUp, onEdit, onRevoke } = context;
+  const isNarrow = shape === "narrow";
+  const toggle = (resource: ClientKey) => {
+    const isToggling = keySwitch.toggling === resource.id;
+    return (
+      <Switch
+        label={t("keys.row.enable", { key: keyName(resource) })}
+        isLabelHidden
+        size="sm"
+        value={!resource.spec.disabled}
+        isLoading={isToggling}
+        isDisabled={keySwitch.busy && !isToggling}
+        onChange={(on) => void keySwitch.toggle(resource, on)}
+      />
+    );
   };
+  const actions = (resource: ClientKey) => {
+    const asked = { resource, name: keyName(resource) };
+    return (
+      <KeyActions
+        resource={resource}
+        name={asked.name}
+        isShown={fullOf(resource) !== undefined}
+        isNarrow={isNarrow}
+        onShow={(value) => show(resource, value)}
+        onSetUp={() => setUp(resource)}
+        onEdit={() => onEdit({ ...asked, held: held() })}
+        onRevoke={() => onRevoke(asked)}
+      />
+    );
+  };
+  const menu = isPhone ? layout.columns.menuNarrow : layout.columns.menu;
+  const width = isNarrow ? menu : layout.columns.keyActions;
+  return [switchColumn(toggle, isPhone), actionsColumn(actions, width)];
 }
 
 /** The table's columns; keys stay masked until a row's menu shows one. */
@@ -176,6 +199,7 @@ export function useKeyColumns(rows: Rows): TableColumn<ClientKey>[] {
   const [shown, setShown] = useState<Record<string, Revealed | undefined>>({});
   const context: Context = {
     ...rows,
+    isPhone: useMediaQuery(layout.phone),
     fullOf: (resource) =>
       shown[resource.id]?.rev === resource.rev ? shown[resource.id]?.key : undefined,
     show: (resource, value) => showFor(setShown, resource.id, value),
@@ -183,5 +207,5 @@ export function useKeyColumns(rows: Rows): TableColumn<ClientKey>[] {
     setUp: (resource) => setParams({ open: "use", key: resource.id }, "push"),
   };
   const facts = rows.shape === "narrow" ? [] : factColumns(context);
-  return [nameColumn(context), ...facts, actionColumn(context)];
+  return [nameColumn(context), ...facts, ...controls(context)];
 }

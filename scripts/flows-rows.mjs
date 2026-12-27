@@ -78,6 +78,29 @@ async function everyPage(open, options) {
   return { page, found };
 }
 
+/** The buttons of the rows' last cells that reach past their cell, which cuts them. */
+const cutActions = (page) =>
+  page.locator("[role=main] tbody td:last-child button").evaluateAll((buttons) =>
+    buttons
+      .filter((button) => {
+        const own = button.getBoundingClientRect();
+        const cell = button.closest("td").getBoundingClientRect();
+        return own.left < cell.left || own.right > cell.right;
+      })
+      .map((button) => button.ariaLabel ?? button.textContent),
+  );
+
+/** Whether the page's last table stands in a card whose border can be seen. */
+const isFramed = (page) =>
+  page
+    .locator("[role=main] table")
+    .last()
+    .evaluate((table) => {
+      const { borderTopWidth, borderTopColor } = getComputedStyle(table.closest(".astryx-card"));
+      const isClear = borderTopColor === "transparent" || /[,/] ?0\)$/.test(borderTopColor);
+      return parseFloat(borderTopWidth) > 0 && !isClear;
+    });
+
 const cases = ["--scenario", "cases"];
 
 export const rowFlows = Object.fromEntries(
@@ -106,25 +129,58 @@ export const rowFlows = Object.fromEntries(
       );
       assert.deepEqual(unmarked, []);
     },
-    async "the client keys' rows have one height at 1440, 390 and 320 px"({ open }) {
+    async "a computer's table keeps its card and its row height where the page is narrow"({ open }) {
+      const page = await open("overview");
+      const found = [];
+      for (const hash of ["clients", "models", "models?view=payload", "activity?tab=cost"]) {
+        await page.evaluate((hash) => (location.hash = hash), hash);
+        const insets = [];
+        for (const [width, hasFrame] of [
+          [1440, true],
+          [1024, true],
+          [390, false],
+        ]) {
+          await page.setViewportSize({ width, height: 900 });
+          await page.waitForTimeout(300);
+          const where = `${hash} at ${width} px`;
+          found.push(...(await measure(page, where)));
+          assert.equal(await isFramed(page), hasFrame, `the card of ${where}`);
+          assert.deepEqual(await cutActions(page), [], `actions cut in ${where}`);
+          const inset = await page
+            // The last table: a chart keeps its figures in one of its own before it.
+            .locator("[role=main] table")
+            .last()
+            .locator("tbody td:not([colspan])")
+            .first()
+            .evaluate((cell) => getComputedStyle(cell).paddingBlockStart);
+          insets.push(inset);
+        }
+        assert.equal(insets[1], insets[0], `the density of ${hash}`);
+        assert.notEqual(insets[2], insets[0], `the density of ${hash} on a phone`);
+      }
+      assert.deepEqual(found, []);
+    },
+    async "the client keys' rows have one height at 1440, 1024, 390 and 320 px, a shown key's too"({
+      open,
+    }) {
       // One key of each state, one of them without a name.
       const page = await open("clients");
       const found = [];
-      for (const width of [1440, 390, 320]) {
+      await page.getByRole("button", { name: /^Show: / }).first().click();
+      const shown = page.locator("[role=main] tbody").getByText(/^sk-/);
+      const key = await shown.textContent();
+      for (const width of [1440, 1024, 390, 320]) {
         await page.setViewportSize({ width, height: 900 });
         // The page takes a moment to be drawn for the new width.
         await page.waitForTimeout(200);
         found.push(...(await measure(page, `clients at ${width} px`)));
+        assert.deepEqual(await cutActions(page), [], `actions cut at ${width} px`);
+        assert.equal(await shown.textContent(), key);
+        assert.ok((await shown.boundingBox()).height < 30, `the key wraps at ${width} px`);
         for (const text of ["Limit reached", "100%"]) {
           const box = await page.locator("[role=main]").getByText(text).first().boundingBox();
           assert.ok(box.height < 30, `"${text}" wraps at ${width} px`);
         }
-        if (width === 1440)
-          for (const text of ["Copy", "Set up a tool"]) {
-            const word = page.locator("[role=main] tbody").getByText(text, { exact: true }).first();
-            const isCut = await word.evaluate((e) => e.scrollWidth > e.clientWidth);
-            assert.ok(!isCut, `"${text}" is cut`);
-          }
       }
       assert.deepEqual(found, []);
     },

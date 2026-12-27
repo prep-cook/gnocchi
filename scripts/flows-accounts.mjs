@@ -431,6 +431,23 @@ export const accountFlows = {
     assert.ok(await link.evaluate((e) => e === document.activeElement), "the link lost focus");
   },
 
+  async "a key's weight is saved by Enter as it was typed"({ open }) {
+    const page = await open("accounts?provider=openai-compatibility");
+    const row = rowsOf(card(page, "OpenAI-compatible")).filter({ hasText: "openrouter" });
+    await actionOf(row, "Edit").click();
+    // The mock's group has no model yet, and the form asks for one.
+    await dialog(page).getByRole("combobox", { name: "Models" }).fill("flow-model");
+    await page.keyboard.press("Tab");
+    const weight = dialog(page).getByLabel("Weight of key 1", { exact: true });
+    await weight.focus();
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.type("7");
+    const sent = writes(page);
+    await page.keyboard.press("Enter");
+    await page.locator("dialog[open]").waitFor({ state: "detached" });
+    assert.match(sent[0].body, /"weight":7\b/);
+  },
+
   async "a key group opens its details, its form and its delete question"({ open }) {
     const page = await open("accounts?q=openrouter");
     await page.getByText("1 result", { exact: true }).first().waitFor();
@@ -489,17 +506,19 @@ export const accountFlows = {
     await listed.first().waitFor();
     assert.equal(await other.count(), 0);
     const pick = async (filter, option) => {
-      await page.getByRole("combobox", { name: filter }).click();
+      await filter.click();
       await page.getByRole("option", { name: option, exact: true }).click();
     };
-    await pick("Type", "API key");
+    // A filter that can be searched opens from a button.
+    const provider = page.getByRole("button", { name: /^Provider / });
+    await pick(page.getByRole("combobox", { name: "Type" }), "API key");
     await until(async () => (await listed.count()) === 0, "the key groups alone");
     assert.ok((await rowsOf(card(page, "Claude")).count()) > 0, "no key group");
     assert.equal(hashOf(page), "#accounts?provider=claude&type=key");
-    await pick("Provider", "All providers");
+    await pick(provider, "All providers");
     await other.waitFor();
     assert.equal(hashOf(page), "#accounts?type=key");
-    await pick("Provider", "Codex");
+    await pick(provider, "Codex");
     await card(page, "Claude").waitFor({ state: "detached" });
     assert.equal(hashOf(page), "#accounts?type=key&provider=codex");
     const left = await rowsOf(other).count();

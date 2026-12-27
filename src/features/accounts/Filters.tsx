@@ -43,6 +43,7 @@ function Choice({
   all,
   value,
   options,
+  hasSearch,
   onChange,
 }: {
   label: string;
@@ -50,6 +51,7 @@ function Choice({
   all: string;
   value: string;
   options: { value: string; label: string; icon: IconProps["icon"] }[];
+  hasSearch?: boolean;
   onChange: (value: string) => void;
 }) {
   return (
@@ -57,6 +59,7 @@ function Choice({
       label={label}
       isLabelHidden
       value={value || ALL}
+      hasSearch={hasSearch}
       onChange={(next) => onChange(next === ALL ? "" : next)}
       options={[{ value: ALL, label: all }, ...options]}
     />
@@ -101,6 +104,7 @@ export const Filters = memo(function Filters({
         label={t("accounts.filters.provider")}
         all={t("accounts.filters.allProviders")}
         value={view.provider}
+        hasSearch
         options={providers.map((id) => ({
           value: id,
           label: providerName(id),

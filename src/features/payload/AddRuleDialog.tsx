@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { Selector } from "@astryxdesign/core/Selector";
-import { TextInput } from "@astryxdesign/core/TextInput";
+import { useServedModelNames } from "../../app/useServedModelNames.ts";
 import { FormDialog } from "../../components/FormDialog.tsx";
+import { ModelsField } from "../../components/ModelsField.tsx";
 import { label } from "../../lib/credentials.ts";
 import { t } from "../../lib/i18n.ts";
 import { FieldLines } from "./FieldLines.tsx";
@@ -40,20 +41,19 @@ export function AddRuleDialog({
   add: (action: Action, rule: Rule) => Promise<boolean>;
   onClose: () => void;
 }) {
-  const [model, setModel] = useState("*");
+  const [names, setNames] = useState<string[]>([]);
   const [protocol, setProtocol] = useState(ANY);
   const [action, setAction] = useState<Action>("default");
   const [lines, setLines] = useState<FieldLine[]>([{ id: 0, path: "", value: "" }]);
-  const [modelError, setModelError] = useState("");
   const [errors, setErrors] = useState(NO_ERRORS);
 
   const submit = async () => {
-    const name = model.trim();
     const wrong = lineErrors(lines);
-    setModelError(name ? "" : t("payload.add.modelRequired"));
     setErrors(wrong);
-    if (!name || wrong.size) return;
-    const models = [protocol === ANY ? { name } : { name, protocol }];
+    if (wrong.size) return;
+    const models = (names.length ? names : ["*"]).map((name) =>
+      protocol === ANY ? { name } : { name, protocol },
+    );
     if (await add(action, { models, params: paramsOf(action, lines) })) onClose();
   };
 
@@ -66,15 +66,13 @@ export function AddRuleDialog({
       onClose={onClose}
     >
       <FormLayout>
-        <TextInput
+        <ModelsField
           label={t("payload.col.model")}
           description={t("payload.add.modelHint")}
-          value={model}
-          status={modelError ? { type: "error", message: modelError } : undefined}
-          onChange={(value) => {
-            setModel(value);
-            setModelError("");
-          }}
+          placeholder={t("payload.add.allModels")}
+          served={useServedModelNames()}
+          models={names}
+          onChange={setNames}
         />
         <Selector
           label={t("payload.add.protocol")}

@@ -106,7 +106,7 @@ try {
   browser("find", "role", "button", "click", "--name", "Add", "--exact");
   browser("wait", "--text", "Rule added.");
   assert.equal(evaluate("document.querySelectorAll('a[data-rule]').length"), 1);
-  browser("find", "role", "button", "click", "--name", "Remove the rule for *", "--exact");
+  browser("find", "role", "button", "click", "--name", "Remove rule: *", "--exact");
   browser("find", "role", "button", "click", "--name", "Remove", "--exact");
   browser("wait", "--fn", "document.querySelectorAll('a[data-rule]').length===0");
   console.log("PASS payload add/remove: persisted real Rust writes");

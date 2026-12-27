@@ -1,7 +1,6 @@
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { useClipboard } from "@astryxdesign/core/hooks";
-import { Button } from "@astryxdesign/core/Button";
-import { Icon, type IconProps } from "@astryxdesign/core/Icon";
+import type { IconProps } from "@astryxdesign/core/Icon";
 import { HStack } from "@astryxdesign/core/Layout";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { ActionMenu } from "../../components/ActionMenu.tsx";
@@ -11,9 +10,6 @@ import { icons } from "../../components/icons.ts";
 import { revealClientKey, type ClientKey } from "../../lib/api/clientKeys.ts";
 import { t } from "../../lib/i18n.ts";
 import { notify } from "../../lib/notify.ts";
-
-/** How the table is drawn at its width: a phone's, without room for words, or whole. */
-export type Shape = "narrow" | "tight" | "wide";
 
 /** A key shown in full; it belongs to the revision it was read from. */
 export type Revealed = { rev: number; key: string };
@@ -35,16 +31,12 @@ function useReveal() {
   };
 }
 
-/**
- * A row's two everyday actions, the switch, then the rest: all in the open, or on a narrow table
- * the switch and a menu.
- */
+/** What can be done with a row's key: icons, or on a phone's row a menu. */
 export function KeyActions({
   resource,
   name,
   isShown,
-  shape,
-  toggle,
+  isNarrow,
   onShow,
   onSetUp,
   onEdit,
@@ -54,9 +46,7 @@ export function KeyActions({
   /** What the key is called, as `keyName` says it. */
   name: string;
   isShown: boolean;
-  shape: Shape;
-  /** The key's on and off switch. */
-  toggle: ReactNode;
+  isNarrow: boolean;
   /** No value masks the key again. */
   onShow: (value?: Revealed) => void;
   onSetUp: () => void;
@@ -74,7 +64,7 @@ export function KeyActions({
     if (isShown) return onShow();
     run("show", async () => onShow({ rev: resource.rev, key: await revealClientKey(resource.id) }));
   };
-  const everyday: [Other, Other] = [
+  const actions: Action[] = [
     {
       label: t("keys.row.copy"),
       icon: isCopied ? "check" : "copy",
@@ -82,8 +72,6 @@ export function KeyActions({
       ...state("copy"),
     },
     { label: t("use.page.title"), icon: icons.terminal, onClick: onSetUp },
-  ];
-  const others: Other[] = [
     {
       label: isShown ? t("keys.row.hide") : t("keys.row.show"),
       icon: isShown ? icons.hide : icons.show,
@@ -93,21 +81,18 @@ export function KeyActions({
     { label: t("keys.row.edit"), icon: icons.edit, onClick: onEdit },
     { label: t("keys.row.revoke"), icon: icons.delete, onClick: onRevoke },
   ];
+  if (isNarrow) return <RowMenu name={name} actions={actions} />;
   return (
-    <HStack gap={2} hAlign="end" vAlign="center" wrap="nowrap">
-      {shape === "wide" && <RowButtons name={name} actions={everyday} />}
-      {shape === "tight" && <RowIcons name={name} actions={everyday} />}
-      {toggle}
-      {shape === "narrow" ? (
-        <RowMenu name={name} actions={[...everyday, ...others]} />
-      ) : (
-        <RowIcons name={name} actions={others} />
-      )}
+    <HStack wrap="nowrap">
+      {actions.map((action, at) => (
+        // By place: Show turns into Hide and stays the same button, with its focus.
+        <RowAction key={at} {...action} name={name} />
+      ))}
     </HStack>
   );
 }
 
-type Other = {
+type Action = {
   label: string;
   icon: IconProps["icon"];
   onClick: () => void;
@@ -115,33 +100,8 @@ type Other = {
   isDisabled?: boolean;
 };
 
-/** Copy and set up in words, each named with the row. */
-function RowButtons({ name, actions: [copy, setUp] }: { name: string; actions: [Other, Other] }) {
-  return (
-    <>
-      <Button
-        {...copy}
-        label={t("keys.row.copyKey", { key: name })}
-        variant="ghost"
-        size="sm"
-        icon={<Icon icon={copy.icon} size="sm" />}
-      >
-        {copy.label}
-      </Button>
-      <Button
-        {...setUp}
-        label={t("app.row.action", { action: setUp.label, name })}
-        size="sm"
-        icon={<Icon icon={setUp.icon} size="sm" />}
-      >
-        {setUp.label}
-      </Button>
-    </>
-  );
-}
-
-/** A narrow table's menu; the last action, revoking, stands apart. */
-function RowMenu({ name, actions }: { name: string; actions: Other[] }) {
+/** A phone's row's menu; the last action, revoking, stands apart. */
+function RowMenu({ name, actions }: { name: string; actions: Action[] }) {
   const running = actions.find((action) => action.isLoading);
   const items = actions.map(({ label, icon, onClick, isDisabled, isLoading }) => ({
     label,
@@ -156,16 +116,5 @@ function RowMenu({ name, actions }: { name: string; actions: Other[] }) {
       icon={running && <Spinner size="sm" aria-label={running.label} />}
       items={[...items.slice(0, -1), { type: "divider" }, ...items.slice(-1)]}
     />
-  );
-}
-
-function RowIcons({ name, actions }: { name: string; actions: Other[] }) {
-  return (
-    <HStack wrap="nowrap">
-      {actions.map((action, at) => (
-        // By place: Show turns into Hide and stays the same button, with its focus.
-        <RowAction key={at} {...action} name={name} />
-      ))}
-    </HStack>
   );
 }

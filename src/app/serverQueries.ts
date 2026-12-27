@@ -49,7 +49,7 @@ const polling = (poll = false) =>
       }
     : {};
 
-const configQuery = queryOptions({
+export const configQuery = queryOptions({
   queryKey: serverKeys.config,
   queryFn: ({ signal }) => readConfig(signal),
 });
@@ -119,7 +119,7 @@ export const useClientKeyUsage = () =>
     ...polling(true),
   });
 
-const apiKeyUsageQuery = queryOptions({
+export const apiKeyUsageQuery = queryOptions({
   queryKey: serverKeys.apiKeyUsage,
   queryFn: ({ signal }) => apiKeyUsage(signal),
 });
