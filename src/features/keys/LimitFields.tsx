@@ -9,6 +9,7 @@ import { Selector } from "@astryxdesign/core/Selector";
 import { useServedModelNames } from "../../app/useServedModelNames.ts";
 import { ModelsField } from "../../components/ModelsField.tsx";
 import { PanelBlock } from "../../components/PanelBlock.tsx";
+import { UnitField } from "../../components/UnitField.tsx";
 import type { Reset } from "../../lib/api/clientKeys.ts";
 import { t } from "../../lib/i18n.ts";
 import { dayOf } from "../../lib/keyWords.ts";
@@ -16,6 +17,7 @@ import { layout } from "../../themes/site/layout.ts";
 import { Quiet } from "./cells.tsx";
 import { resets, spans, type LimitDraft } from "./limits.ts";
 import { statusAt, type Problem } from "./refusal.ts";
+import { readTokens, tokenUnits, writeTokens } from "./tokenUnits.ts";
 
 const periods: Record<Reset, () => string> = {
   never: () => t("keys.period.never"),
@@ -51,6 +53,9 @@ function ExpiryDate({ draft, problem, onChange }: Fields) {
   );
 }
 
+/** What was typed, with its thousands apart and every decimal. */
+const grouped = (value: number) => value.toLocaleString("en-US", { maximumFractionDigits: 20 });
+
 type CountProps = {
   label: string;
   units: string;
@@ -68,7 +73,7 @@ function CountField(props: CountProps) {
       // No min or isIntegerOnly: the field would swap what was typed for the nearest value.
       hasClear
       width="100%"
-      formatValue={(value) => value.toLocaleString("en-US")}
+      formatValue={grouped}
     />
   );
 }
@@ -116,9 +121,15 @@ export function LimitFields({
   return (
     <PanelBlock title={t("keys.limits.title")}>
       <VStack gap={3}>
-        <CountField
+        <UnitField
           label={t("keys.limits.tokens")}
-          units={t("keys.limits.tokensUnit")}
+          width="100%"
+          hasClear
+          placeholder={t("keys.limit.none")}
+          formatValue={grouped}
+          units={tokenUnits.map((unit) => ({ value: unit, label: unit }))}
+          read={readTokens}
+          write={writeTokens}
           value={draft.tokens}
           status={statusAt(problem, "tokens")}
           onChange={(tokens) => onChange({ ...draft, tokens })}

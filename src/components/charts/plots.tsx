@@ -10,6 +10,7 @@ import { Card } from "@astryxdesign/core/Card";
 import { useMediaQuery } from "@astryxdesign/core/hooks";
 import { VStack } from "@astryxdesign/core/Layout";
 import { Text } from "@astryxdesign/core/Text";
+import { compact } from "../../lib/compact.ts";
 import { currentLocale, t } from "../../lib/i18n.ts";
 import type { Traffic } from "../../lib/traffic.ts";
 import { chartGeometry, series } from "../../themes/site/charts.ts";
@@ -22,21 +23,8 @@ const axis = { tick, axisLine: false, tickLine: false } as const;
 
 const count = (n: number) => new Intl.NumberFormat(currentLocale()).format(n);
 
-/** A number on the narrow axis: 1.2K. */
-const short = (n: number) =>
-  new Intl.NumberFormat(currentLocale(), { notation: "compact", maximumFractionDigits: 1 }).format(
-    n,
-  );
-
 /** Dollars on the narrow axis: $1.25K, and $0.002 where a day costs next to nothing. */
-const shortUsd = (n: number) =>
-  new Intl.NumberFormat(currentLocale(), {
-    style: "currency",
-    currency: "USD",
-    currencyDisplay: "narrowSymbol",
-    notation: "compact",
-    maximumSignificantDigits: 3,
-  }).format(n);
+const shortUsd = (n: number) => `$${compact(n)}`;
 
 // The band behind the bar under the pointer.
 const hover = { isAnimationActive: false, cursor: { fill: cursor } } as const;
@@ -185,7 +173,7 @@ export function SparkPlot({ traffic, height }: { traffic: Traffic; height: numbe
           width="auto"
           tickCount={chartGeometry.fewTicks}
           allowDecimals={false}
-          tickFormatter={short}
+          tickFormatter={compact}
           {...axis}
         />
         {!isTouch && (

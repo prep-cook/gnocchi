@@ -53,6 +53,8 @@ import { row, SettingsCard, SettingsRow, type SettingsGroup } from "./SettingsRo
 const styles = stylex.create({
   sideNav: { flexShrink: 0 },
   section: { paddingBlock: "var(--spacing-2)" },
+  // The heading above keeps most of the space over the first card.
+  cards: { paddingBlockStart: "var(--spacing-2)" },
 });
 
 /** The open section, in the hash, and every section's settings. */
@@ -206,18 +208,19 @@ function WideFrame({ settings, footer, onOpenChange }: FrameProps) {
           height="fill"
           padding={4}
           header={
-            <DialogHeader
-              title={isSearching ? t("app.settings.results") : t(`app.section.${open}`)}
-              subtitle={isSearching ? undefined : t(`app.sectionHint.${open}`)}
-              onOpenChange={onOpenChange}
-              hasDivider={false}
-            />
+            // The space under the heading stays while the cards scroll below it.
+            <VStack paddingBlockEnd={4}>
+              <DialogHeader
+                title={isSearching ? t("app.settings.results") : t(`app.section.${open}`)}
+                subtitle={isSearching ? undefined : t(`app.sectionHint.${open}`)}
+                onOpenChange={onOpenChange}
+                hasDivider={false}
+              />
+            </VStack>
           }
           content={
-            <LayoutContent isScrollable padding={4}>
-              <VStack paddingBlockStart={2}>
-                <Panel settings={settings} />
-              </VStack>
+            <LayoutContent isScrollable padding={4} xstyle={styles.cards}>
+              <Panel settings={settings} />
             </LayoutContent>
           }
           footer={footer}

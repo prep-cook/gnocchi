@@ -194,7 +194,7 @@ A role that repeats across pages has one value. Spacing, heading levels and card
 | Primary action | At most one per page, 32 px, at the header's end |
 | Row actions | `ghost`, `sm`: 28 px with a 16 px glyph, in the table's last column (`actionsColumn`), right after the row's switch (`switchColumn`); on Accounts they end under the card's chevron |
 | Links | Accent text, no underline; navigation is a link, an action is a button |
-| Numbers | Every numeric column: `Text hasTabularNumbers` |
+| Numbers | Every numeric column: `Text hasTabularNumbers`. A shortened number has three digits and K, M or B in every language (`compact`): 796M |
 | Detail panel | 380 px (320 to 480), padding 6. Where the window is narrower than 1024 px (`useHasPanelRoom`) a `BottomSheet height="tall"` |
 | Skeleton | Each region renders `Skeleton`s in the shape and size of its content: `LineSkeleton` is as tall as its text's line, `DataTable` without rows yet draws its own columns; a refetch keeps the previous data on screen |
 
@@ -211,6 +211,7 @@ A row's name is a link or a button that opens its details, so each row's details
 | Rows | `DataTable` (`src/components/DataTable.tsx`), which sets the frame, density, loading rows and empty state of every table; `List` where a row has one button |
 | A number | `NumberInput` with its unit in `units`; a priority has none |
 | A length of time | `DurationField`: a number joined to its unit; a value it cannot show exactly stays text |
+| A number of tokens as a limit | `UnitField`, which `DurationField` is built on, with the units Token, K, M and B |
 | Model names | `ModelsField` for several, `ModelField` for one (`src/components/ModelsField.tsx`): both suggest the served models, which `useServedModelNames` reads once the field is used |
 | A choice | `Selector`, with `hasSearch` where the list can be longer than eight |
 | State | `StateText` (`src/components/Titled.tsx`): icon and words, the icon in the state's colour |

@@ -41,7 +41,6 @@ export default {
 
     "keys.limits.title": "限制（選填）",
     "keys.limits.tokens": "用量上限",
-    "keys.limits.tokensUnit": "Token",
     "keys.limits.reset": "重設週期",
     "keys.limits.expiry": "到期時間",
     "keys.limits.date": "到期日期",

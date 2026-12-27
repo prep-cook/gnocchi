@@ -87,7 +87,7 @@ test("the approved Traditional Chinese wording", async () => {
   try {
     const view = usageView(usage, now);
     assert.equal(view.state?.word(), "可用");
-    assert.equal(view.limit?.note, "剩 376 萬，共 500 萬");
+    assert.equal(view.limit?.note, "剩 3.76M，共 5M");
     assert.equal(view.limit?.reset, "2027年1月1日");
     assert.equal(view.expiry, "30 天後");
     assert.match(view.accounts?.note ?? "", /^所有金鑰共用，僅供參考。3 分鐘前更新。$/);

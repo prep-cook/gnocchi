@@ -1,18 +1,10 @@
-import { currentLocale } from "./i18n.ts";
+const short = new Intl.NumberFormat("en-US", { notation: "compact", maximumSignificantDigits: 3 });
+
+const billions = new Intl.NumberFormat("en-US", { maximumSignificantDigits: 3 });
 
 /**
- * A count made short, with a space before a Chinese unit: "120 萬". Three digits, or all those
- * before the point: "7.96 億", "49.5 萬", "2,436 萬".
+ * A number made short, with three digits and the same letter in every language: "796M", "1.2B". The
+ * largest letter is B, as in the units of a limit: "1,200B".
  */
-export function compact(count: number) {
-  const locale = currentLocale();
-  const parts = new Intl.NumberFormat(locale, {
-    notation: "compact",
-    useGrouping: true,
-    maximumSignificantDigits: 3,
-    maximumFractionDigits: 0,
-    roundingPriority: "morePrecision",
-  }).formatToParts(count);
-  const space = locale.startsWith("zh") ? " " : "";
-  return parts.map(({ type, value }) => (type === "compact" ? space + value : value)).join("");
-}
+export const compact = (n: number) =>
+  n < 999.5e9 ? short.format(n) : `${billions.format(n / 1e9)}B`;

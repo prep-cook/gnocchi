@@ -74,6 +74,21 @@ export const settingsFlows = {
     assert.equal(JSON.parse(sent[0].body).ops[0].value, "2h");
   },
 
+  async "the cards scroll away below the heading, not right under its text"({ open }) {
+    const page = await open("overview?open=settings&section=access");
+    await page.setViewportSize({ width: 1440, height: 560 });
+    const hint = dialog(page).getByText("Who can open the dashboard.", { exact: true });
+    await dialog(page).getByRole("switch").first().waitFor();
+    const space = await hint.evaluate((text) => {
+      const area = [...text.closest("dialog").querySelectorAll(".astryx-layout-content")].at(-1);
+      area.scrollTop = 60;
+      const { top } = area.getBoundingClientRect();
+      return { scrolled: area.scrollTop, gap: top - text.getBoundingClientRect().bottom };
+    });
+    assert.equal(space.scrolled, 60);
+    assert.ok(Math.abs(space.gap - 10) < 1, `${space.gap} px under the description`);
+  },
+
   async "closing Settings with a change asks before it is dropped"({ open }) {
     const page = await open("overview");
     await change(page);

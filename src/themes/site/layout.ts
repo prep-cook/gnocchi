@@ -78,7 +78,7 @@ export const layout = {
     expiry: 152,
     // An amount on a phone, over the note on what it leaves out.
     costNarrow: 128,
-    // "100 萬 / 500 萬 Token", so every row's bar ends on one line.
+    // "1.2M of 5M tokens", so every row's bar ends on one line.
     limitWords: 144,
     // "Output tokens", with the last column's inset.
     tokens: 136,
