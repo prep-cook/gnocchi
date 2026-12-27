@@ -1,6 +1,6 @@
 import { label } from "../../lib/credentials.ts";
 import { compatRows } from "./compat.ts";
-import { coverage } from "./exclusions.ts";
+import { coverage, hidingPatterns } from "./exclusions.ts";
 import {
   channels,
   groupFilter,
@@ -41,7 +41,7 @@ export function useModelRows(settings: ModelSettings, provider: string | undefin
               channel,
               catalogOf(channel)?.data ?? [],
               aliases(channel) ?? [],
-              excluded(channel) ?? [],
+              hidingPatterns(config, channel),
             ).map((row) => ({
               ...row,
               isPartial: coverage(config, channel, row.id) === "some",

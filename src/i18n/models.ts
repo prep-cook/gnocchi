@@ -79,6 +79,7 @@ export default {
     "models.exclude.submit": "Exclude",
     "models.exclude.added": "{model} excluded.",
     "models.exclude.addedPartly": "{model} partly excluded. Still served by {groups}.",
+    "models.exclude.offKeys": "{done} Switched-off keys left unchanged: {keys}.",
     "models.exclude.partAccounts": "signed-in accounts",
     "models.exclude.partKeys": "{family} provider keys",
     "models.exclude.partChanged":

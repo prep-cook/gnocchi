@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ApiError, ConnectionError } from "../lib/api/client.ts";
+import { ApiError, ConnectionError, sessionMark } from "../lib/api/client.ts";
 import { ConfigChangedError } from "../lib/api/config.ts";
 import { t } from "../lib/i18n.ts";
 import { dismissNotice, notify, type NoticeAction, type NoticeLevel } from "../lib/notify.ts";
@@ -59,7 +59,11 @@ function notifySaved(page: Page, message: string, offer?: NoticeAction) {
 const isConflict = (error: unknown) =>
   [error, error instanceof Error && error.cause].some((e) => e instanceof ConfigChangedError);
 
-/** Runs `work` unless another run is still pending; true when it finished without an error. */
+/**
+ * Runs `work` unless another run is still pending; true when it finished without an error in the
+ * session it started in. One that outlasts its session says nothing: what it says may name
+ * accounts, and nobody who asked for it is left to read it.
+ */
 type RunAction = (work: () => Promise<unknown>, success?: string) => Promise<boolean>;
 
 /** The one-write-at-a-time rule, apart from React so it can be tested. */
@@ -69,12 +73,14 @@ export function createAction(setBusy: (busy: boolean) => void, page: Page): RunA
     if (pending) return false;
     pending = true;
     setBusy(true);
+    const isSameSession = sessionMark();
     try {
       await work();
+      if (!isSameSession()) return false;
       if (success) notifySaved(page, success);
       return true;
     } catch (error) {
-      const notice = failureNotice(error);
+      const notice = isSameSession() ? failureNotice(error) : null;
       if (notice) {
         const offer = error instanceof OfferedError ? error.offer : undefined;
         const id = notify(notice.level, notice.message, offer);

@@ -23,6 +23,11 @@ export function dismissNotice(id: number) {
   for (const dismisser of dismissers) dismisser(id);
 }
 
+/** Takes every notice down: what a session said, names included, must not outlive it. */
+export function dismissNotices() {
+  for (let id = 1; id <= next; id++) dismissNotice(id);
+}
+
 /**
  * Where a level is shown. Astryx 0.7.11 toasts have only `info` and `error` (Toast/types.d.ts), so
  * success rides on `info`.

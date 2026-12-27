@@ -21,6 +21,11 @@ export default {
     "config.import.removed": "移除的条目",
     "config.import.lostKeys": "从更改的条目中删除的密钥",
     "config.import.managementKey": "此文件没有管理密钥，因此无法导入。",
+    "config.import.newKey": "管理密钥将更改。",
+    "config.import.newHosts":
+      "{count, plural, =0 {允许的主机名将清空。} other {允许的主机名将改为 {hosts}。}}",
+    "config.import.newAddresses": "将更改的上游地址：{addresses}",
+    "config.import.defaultAddress": "默认地址",
     "config.import.done": "已导入配置。",
     "config.review.title": "检查更改",
     "config.review.restart": "重启服务器后生效：{keys}",

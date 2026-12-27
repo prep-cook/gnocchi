@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
-import { exportName, importCounts, secretsLost } from "./backup.ts";
+import { exportName, hiddenChanges, importCounts, secretsLost } from "./backup.ts";
 
 test("an import's counts: added, changed, removed", () => {
   const changes = [
@@ -63,4 +63,51 @@ test("the management key is missed when its field or its whole section is gone",
 
 test("an export is named with the local date", () => {
   assert.equal(exportName(new Date(2026, 0, 5, 23)), "cooker-config-2026-01-05.json");
+});
+
+const setting = (spec: object) => ({ kind: "setting", id: "management", spec });
+const group = (id: string, spec: object = {}) => ({ kind: "provider", id, spec });
+const written = [{ kind: "setting", id: "management", before: {}, after: {} }];
+
+test("a new management key, other host names and other upstream addresses are named", () => {
+  const held = [
+    setting({ "secret-key": "$secret", "allowed-hosts": ["a.example"] }),
+    group("moved", { "base-url": "https://one.example/v1" }),
+    group("default", { "base-url": "https://two.example" }),
+    group("kept", { "base-url": "$secret" }),
+  ];
+  const file = {
+    resources: [
+      setting({ "secret-key": "new", "allowed-hosts": ["b.example"] }),
+      group("moved", { name: "Relay", "base-url": "https://me:pw@other.example/v1?k=1" }),
+      group("default"),
+      group("kept", { "base-url": "$secret" }),
+      group("added", { "base-url": "https://three.example/" }),
+      group("plain"),
+    ],
+  };
+  assert.deepEqual(hiddenChanges(held, file, written), {
+    isNewKey: true,
+    hosts: ["b.example"],
+    addresses: [
+      { name: "Relay", address: "https://other.example/v1" },
+      { name: "default", address: "" },
+      { name: "added", address: "https://three.example" },
+    ],
+  });
+});
+
+test("an import that keeps them names nothing", () => {
+  const held = [
+    setting({ "secret-key": "$secret" }),
+    group("kept", { "base-url": "https://one.example/v1" }),
+  ];
+  const nothing = { isNewKey: false, hosts: null, addresses: [] };
+  assert.deepEqual(hiddenChanges(held, { resources: held }, written), nothing);
+  // A file that repeats the stored hash changes no key: the server lists no change of it.
+  const hashed = { resources: [setting({ "secret-key": "$2b$10$hash" }), held[1]] };
+  assert.deepEqual(hiddenChanges(held, hashed, []), nothing);
+  // No list and an empty one are the same.
+  const emptied = [setting({ "secret-key": "$secret", "allowed-hosts": [] }), held[1]];
+  assert.deepEqual(hiddenChanges(held, { resources: emptied }, written), nothing);
 });

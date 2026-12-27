@@ -17,9 +17,9 @@ import {
   exportConfigFile,
   importConfig,
 } from "../../lib/api/config.ts";
-import { exportName, importCounts, secretsLost } from "../../lib/backup.ts";
+import { exportName, hiddenChanges, importCounts, secretsLost } from "../../lib/backup.ts";
 import { saveBlob } from "../../lib/download.ts";
-import { t } from "../../lib/i18n.ts";
+import { list, t } from "../../lib/i18n.ts";
 import { notify } from "../../lib/notify.ts";
 import { errorText } from "../../lib/serverErrors.ts";
 import { roles } from "../../themes/site/roles.ts";
@@ -45,6 +45,7 @@ type Plan = {
   /** The import changes what the server reads only when it starts. */
   isRestartRequired: boolean;
   counts: ReturnType<typeof importCounts> & { lostKeys: number };
+  hidden: ReturnType<typeof hiddenChanges>;
 };
 
 async function planOf(file: File): Promise<Plan> {
@@ -58,10 +59,12 @@ async function planOf(file: File): Promise<Plan> {
   }
   const revision = await configRevision();
   const receipt = await importConfig(text, revision, true);
-  const lost = secretsLost((await exportConfig()).resources, parsed);
+  const { resources } = await exportConfig();
+  const lost = secretsLost(resources, parsed);
   if (lost.managementKey) throw new Error(t("config.import.managementKey"));
   const counts = { ...importCounts(receipt.changes), lostKeys: lost.keys };
-  return { text, revision, isRestartRequired: receipt.restart_required, counts };
+  const hidden = hiddenChanges(resources, parsed, receipt.changes);
+  return { text, revision, isRestartRequired: receipt.restart_required, counts, hidden };
 }
 
 /** The chosen file and its preview; only the latest choice may answer. */
@@ -112,17 +115,31 @@ function Counts({ counts }: { counts: Plan["counts"] }) {
   );
 }
 
+/** A line for each change that the counts hide. */
+function HiddenChanges({ hidden: { isNewKey, hosts, addresses } }: { hidden: Plan["hidden"] }) {
+  const lines: string[] = [];
+  if (isNewKey) lines.push(t("config.import.newKey"));
+  if (hosts) lines.push(t("config.import.newHosts", { count: hosts.length, hosts: list(hosts) }));
+  if (addresses.length) {
+    const moved = addresses.map(
+      ({ name, address }) => `${name} → ${address || t("config.import.defaultAddress")}`,
+    );
+    lines.push(t("config.import.newAddresses", { addresses: list(moved) }));
+  }
+  return lines.map((line) => <Text key={line}>{line}</Text>);
+}
+
 function ImportDialog({ onClose }: { onClose: () => void }) {
   const { file, plan, error, isReading, choose, refuse, setError } = usePlan();
   const action = useAction("config");
   const queryClient = useQueryClient();
   const submit = async () => {
     if (!plan) return isReading ? undefined : setError(error || t("config.import.noFile"));
+    let isRestartRequired = false;
     const ok = await action.run(async () => {
       try {
         const receipt = await importConfig(plan.text, plan.revision);
-        // A toast: this dialog covers the page's banner, and an import can end the session.
-        if (receipt.restart_required) notify("info", t("app.restart.pending"));
+        isRestartRequired = receipt.restart_required;
       } catch (e) {
         if (e instanceof ApiError && e.status === 412) refuse(t("config.import.stale"));
         throw e;
@@ -130,6 +147,9 @@ function ImportDialog({ onClose }: { onClose: () => void }) {
         await queryClient.invalidateQueries();
       }
     }, t("config.import.done"));
+    // A toast: this dialog covers the page's banner. Raised after the run, since an import can end
+    // the session, which takes down the notices before it; this one names nothing of that session.
+    if (isRestartRequired) notify("info", t("app.restart.pending"));
     if (ok) onClose();
   };
   const removes = !!plan && plan.counts.removed + plan.counts.lostKeys > 0;
@@ -153,6 +173,7 @@ function ImportDialog({ onClose }: { onClose: () => void }) {
           status={error ? { type: "error", message: error } : undefined}
         />
         {plan && <Counts counts={plan.counts} />}
+        {plan && <HiddenChanges hidden={plan.hidden} />}
         {plan?.isRestartRequired && <Banner status="warning" title={t("app.restart.pending")} />}
       </VStack>
     </FormDialog>

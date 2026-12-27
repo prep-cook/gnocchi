@@ -3,9 +3,9 @@ import { providerName } from "../../components/keyFamilies.ts";
 import { withHeld } from "../../components/windowed.ts";
 import type { Row } from "../../lib/accountRows.ts";
 import { entryId, showOf, type Entry } from "../../lib/providerGroups.ts";
-import { matchesWords } from "../../lib/search.ts";
+import { wordsMatcher } from "../../lib/search.ts";
 import { keyStepOf, type KeyStep } from "../../lib/triage.ts";
-import { compareRows, isIn, matches, type StateFilter } from "./rows.ts";
+import { compareRows, isIn, rowMatcher, type StateFilter } from "./rows.ts";
 
 /** A row of a card: an account, or an API key group. */
 export type Item = Record<string, unknown> & {
@@ -47,20 +47,20 @@ function isKeyIn(e: Entry, state: StateFilter | "") {
   return state === (step === "partly" ? "serving" : step);
 }
 
-const isKeyMatch = (e: Entry, q: string) =>
-  matchesWords([e.name, providerName(e.family), e.group["base-url"]], q);
-
 /**
  * The rows of one provider that the search and the filters leave, problems first: accounts
  * that need a person or wait, key groups with failures, then the other accounts and key groups.
  */
 export function itemsOf(rows: Row[], entries: Entry[], filter: Filter): Item[] {
   const { q = "", type = "", state = "" } = filter;
+  const isRowMatch = rowMatcher(q);
+  const has = wordsMatcher(q);
+  const isKeyMatch = (e: Entry) => has([e.name, providerName(e.family), e.group["base-url"]]);
   const accounts = rows
-    .filter((r) => type !== "key" && isIn(r, state) && matches(r, q))
+    .filter((r) => type !== "key" && isIn(r, state) && isRowMatch(r))
     .sort(compareRows);
   const keys = entries
-    .filter((e) => type !== "account" && isKeyIn(e, state) && isKeyMatch(e, q))
+    .filter((e) => type !== "account" && isKeyIn(e, state) && isKeyMatch(e))
     .sort(compareKeys);
   return [
     ...accounts.filter(isHeldBack).map(accountItem),

@@ -178,3 +178,26 @@ test("no connection is an error notice saying so", async () => {
   const got = await clearLogsAnswered(() => Promise.reject(new TypeError("fetch failed")));
   assert.deepEqual(got, { seen: [`error:${t("app.connection.unreachable")}`], signedIn: true });
 });
+
+test("a write that outlasts its session says nothing, however it ends", async () => {
+  connect({ unauthorized() {}, server() {} });
+  const { seen, stop } = recorder();
+  const run = createAction(() => {}, "logs");
+  // As a batch words its failures, by name, after the sign-out cut it short.
+  const failed = () => {
+    disconnect();
+    return Promise.reject(new Error("Could not delete ada@example.com."));
+  };
+  assert.equal(await run(failed), false);
+  connect({ unauthorized() {}, server() {} });
+  // Stored just before the sign-out, and another session by now.
+  const stored = () => {
+    disconnect();
+    connect({ unauthorized() {}, server() {} });
+    return Promise.resolve();
+  };
+  assert.equal(await run(stored, "Deleted ada@example.com."), false);
+  stop();
+  disconnect();
+  assert.deepEqual(seen, []);
+});

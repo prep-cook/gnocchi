@@ -41,6 +41,7 @@ export default {
     "providers.keyTest.refusedStatus": "遭拒（HTTP {status}）",
     "providers.keyTest.notList": "該位址回應的不是模型清單。",
     "providers.keyTest.use": "使用這些模型",
+    "providers.keyTest.noProxy": "本次測試未使用已儲存的代理，因為本頁讀不到含密碼的代理位址。",
     "providers.keyTest.noKey": "請輸入要測試的金鑰。",
     "providers.keyTest.noUrl": "請輸入基礎 URL，才能測試此金鑰。",
     "providers.keyTest.badUrl": "請輸入 http 或 https 的基礎 URL。",

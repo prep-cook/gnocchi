@@ -76,8 +76,8 @@ test("append: an empty page keeps the same tail unless the cursor moved", () => 
 });
 
 /** An access line as the server writes it. */
-const access = (method: string, path: string) =>
-  `[2026-11-08 12:00:01] [--------] [info ] [api.rs:360] 200 |  1ms |  127.0.0.1 | ${method.padEnd(7)} "${path}"`;
+const access = (method: string, path: string, status = 200) =>
+  `[2026-11-08 12:00:01] [--------] [info ] [api.rs:360] ${status} |  1ms |  127.0.0.1 | ${method.padEnd(7)} "${path}"`;
 
 test("shown: the dashboard's own requests only when asked for, by the request's path", () => {
   const own = [
@@ -97,6 +97,17 @@ test("shown: the dashboard's own requests only when asked for, by the request's 
   ];
   const lines = [...own, ...others].map(parseLine);
   assert.deepEqual(texts(shownLines(lines, "", false)), others);
+});
+
+test("shown: a refused or failed call of the API stays in the default view", () => {
+  const hidden = [access("GET", "/admin/v0/logs", 204), access("GET", "/admin/v0/logs", 304)];
+  const kept = [
+    access("POST", "/admin/v0/session", 401),
+    access("GET", "/admin/v0/config/export", 403),
+    access("PUT", "/admin", 500),
+  ];
+  const lines = [...hidden, ...kept].map(parseLine);
+  assert.deepEqual(texts(shownLines(lines, "", false)), kept);
 });
 
 test("shown: everything when asked for; the filter ignores case", () => {

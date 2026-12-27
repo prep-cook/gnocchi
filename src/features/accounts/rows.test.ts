@@ -13,7 +13,7 @@ import {
   pruneSelection,
   isFor,
   isIn,
-  matches,
+  rowMatcher,
   namedFiles,
   notShown,
   onePerFile,
@@ -43,10 +43,10 @@ const pick = (list: Row[], ...indexes: string[]) =>
 
 test("search matches every word in the name, email or note, ignoring case", () => {
   const [r] = rows([{ name: "codex-a.json", email: "Ada@example.invalid", note: "team seat" }]);
-  assert.equal(matches(r, ""), true);
-  assert.equal(matches(r, "ada TEAM"), true);
-  assert.equal(matches(r, "codex-a"), true);
-  assert.equal(matches(r, "ada backup"), false);
+  assert.equal(rowMatcher("")(r), true);
+  assert.equal(rowMatcher("ada TEAM")(r), true);
+  assert.equal(rowMatcher("codex-a")(r), true);
+  assert.equal(rowMatcher("ada backup")(r), false);
 });
 
 test("a batch reaches every account of each file that holds a selected one", () => {
@@ -182,7 +182,7 @@ test("needs handling sorts first, then the soonest back, then the rest by name, 
 
 test("ticking all adds the rows shown and unticking removes only those", () => {
   const list = rows(["ada-1", "ada-2", "bob-1"].map((name) => ({ name, auth_index: name })));
-  const search = (text: string) => list.filter((r) => matches(r, text)).map((r) => r.key);
+  const search = (text: string) => list.filter(rowMatcher(text)).map((r) => r.key);
   const all = list.map((r) => r.key);
   const both = tick(tick(new Set(), search("ada"), true), search("bob"), true);
   assert.deepEqual(both, pick(list, "ada-1", "ada-2", "bob-1"));

@@ -113,6 +113,11 @@ export default {
     "config.import.removed": "Resources removed",
     "config.import.lostKeys": "Keys deleted from changed entries",
     "config.import.managementKey": "This file has no management key, so it cannot be imported.",
+    "config.import.newKey": "The management key changes.",
+    "config.import.newHosts":
+      "{count, plural, =0 {The allowed host names are cleared.} other {Allowed host names change to {hosts}.}}",
+    "config.import.newAddresses": "Upstream addresses change: {addresses}",
+    "config.import.defaultAddress": "default address",
     "config.import.done": "Configuration imported.",
     "config.review.title": "Review changes",
     "config.review.restart": "Applies after a server restart: {keys}",

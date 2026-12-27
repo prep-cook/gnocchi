@@ -76,6 +76,7 @@ export default {
     "models.exclude.submit": "排除",
     "models.exclude.added": "已排除 {model}",
     "models.exclude.addedPartly": "已排除部分來源的 {model}。仍提供此模型：{groups}",
+    "models.exclude.offKeys": "{done}。未變更已停用的金鑰：{keys}",
     "models.exclude.partAccounts": "已登入的帳號",
     "models.exclude.partKeys": "供應商金鑰（{family}）",
     "models.exclude.partChanged": "{part}已在伺服器上變更，未寫入任何內容。請重試。",

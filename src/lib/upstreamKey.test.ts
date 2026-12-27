@@ -6,7 +6,8 @@ import type { KeyCheck, KeyInput, KeyTestState } from "./upstreamKey.ts";
 // Dynamic imports let fakeServer install location before the client initializes its base URL.
 const server = fakeServer();
 const { connect } = await import("./api/client.ts");
-const { addModels, createKeyTest, modelsOf, probeOf, testKey } = await import("./upstreamKey.ts");
+const { addModels, createKeyTest, modelsOf, probeOf, skippedProxy, storedProxy, testKey } =
+  await import("./upstreamKey.ts");
 connect({ unauthorized() {}, server() {} });
 
 const typed: KeyInput = { family: "claude", baseUrl: "", secret: "sk-typed" };
@@ -110,4 +111,23 @@ test("the listed models are added to what was typed, never taking any away", () 
   assert.equal(addModels("mine, ", ["mine", "c"], ", "), "mine, c");
   assert.equal(addModels("", ["c", "d"], ", "), "c, d");
   assert.equal(addModels("a\n", ["a"], "\n"), "a\n");
+});
+
+test("a typed key's test says that the stored proxy, hidden from the page, was left out", () => {
+  assert.deepEqual(storedProxy("$secret"), { isProxyHidden: true });
+  assert.deepEqual(storedProxy("socks5://proxy.example:1080"), {
+    proxyUrl: "socks5://proxy.example:1080",
+  });
+  assert.deepEqual(storedProxy(undefined), { proxyUrl: undefined });
+  const hidden = { ...typed, ...storedProxy("$secret") };
+  assert.equal("proxy_url" in (probeOf(hidden) as object), false);
+  const works: KeyCheck = { status: "works", models: [] };
+  assert.equal(skippedProxy(hidden, works), true);
+  assert.equal(skippedProxy(hidden, { status: "unreachable" }), true);
+  // Nothing was sent yet, or nothing could be.
+  assert.equal(skippedProxy(hidden, { status: "testing" }), false);
+  assert.equal(skippedProxy(hidden, { status: "untestable", problem: "noUrl" }), false);
+  // The server puts the proxy in with a stored key, and a readable one went along.
+  assert.equal(skippedProxy({ ...stored, ...storedProxy("$secret") }, works), false);
+  assert.equal(skippedProxy(typed, works), false);
 });

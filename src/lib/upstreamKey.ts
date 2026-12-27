@@ -16,7 +16,15 @@ export type KeyInput = {
   /** The stored key the field would keep, and the address it is stored with. */
   stored?: { authIndex?: string; baseUrl: string };
   proxyUrl?: string;
+  /** A proxy is stored for the key, but this page cannot read its address. */
+  isProxyHidden?: boolean;
 };
+
+/** A stored proxy as a test can use it: the server masks an address that holds a password. */
+export const storedProxy = (value: unknown): Pick<KeyInput, "proxyUrl" | "isProxyHidden"> =>
+  value === "$secret"
+    ? { isProxyHidden: true }
+    : { proxyUrl: typeof value === "string" ? value : undefined };
 
 /** Why a key cannot be tested as the form stands. */
 export type KeyProblem = "noKey" | "noUrl" | "badUrl" | "noList" | "moved" | "notInUse";
@@ -157,6 +165,17 @@ export async function testKey(input: KeyInput): Promise<KeyCheck> {
     return isSilent ? { status: "unreachable" } : { status: "error", message: errorText(error) };
   }
 }
+
+/**
+ * Whether the result of testing `input` came from a request that left out the stored proxy. With a
+ * stored key the server adds the proxy itself; with a typed one it does not know whose it is.
+ */
+export const skippedProxy = (input: KeyInput, { status }: KeyTestState) =>
+  !!input.isProxyHidden &&
+  !!input.secret.trim() &&
+  status !== "idle" &&
+  status !== "testing" &&
+  status !== "untestable";
 
 /**
  * One key's test, apart from React. `about` is everything the test sends: once it differs, the old

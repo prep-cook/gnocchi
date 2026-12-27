@@ -11,7 +11,7 @@ import { ConfigChangedError } from "../../lib/api/config.ts";
 import { removeConfirmed } from "../../lib/api/configRemoval.ts";
 import { absent } from "../../lib/configPath.ts";
 import { list, t } from "../../lib/i18n.ts";
-import { entriesOf } from "../../lib/providerGroups.ts";
+import { entriesOf, type Entry } from "../../lib/providerGroups.ts";
 import {
   canExclude,
   excludedPatterns,
@@ -20,6 +20,7 @@ import {
   holders,
   isExcluded,
   refusedPart,
+  skippedKeys,
   stillServing,
 } from "./exclusions.ts";
 import {
@@ -49,6 +50,19 @@ function namedPart(error: unknown) {
       : t("models.exclude.partFailed", { part, why }),
     { cause: error },
   );
+}
+
+/** A key of a group, by its place in it, as a notice names it. */
+const keyName = (name: string, n: number) => t("models.remove.holderKey", { name, n });
+
+/** What the toast says of a saved exclusion: also who serves the model yet, and keys left out. */
+function excludedNotice(entries: Entry[], channel: Channel, pattern: string) {
+  const groups = stillServing(entries, pattern);
+  const said = groups.length
+    ? t("models.exclude.addedPartly", { model: pattern, groups: list(groups) })
+    : t("models.exclude.added", { model: pattern });
+  const off = skippedKeys(entries, channel, pattern).map(({ name, key }) => keyName(name, key));
+  return off.length ? t("models.exclude.offKeys", { done: said, keys: list(off) }) : said;
 }
 
 /** Each family's aliases and exclusions from the config, with the stale-checked writes. */
@@ -108,13 +122,10 @@ export function useModelSettings() {
     /** The names of the groups and keys that lose the rule when it is allowed again. */
     holders: (row: RuleRow) =>
       holders(entries(), row.channel, row.pattern).map(({ name, key }) =>
-        key ? t("models.remove.holderKey", { name, n: key }) : name,
+        key ? keyName(name, key) : name,
       ),
     exclude: (channel: Channel, pattern: string) => {
-      const groups = stillServing(entries(), pattern);
-      const done = groups.length
-        ? t("models.exclude.addedPartly", { model: pattern, groups: list(groups) })
-        : t("models.exclude.added", { model: pattern });
+      const done = excludedNotice(entries(), channel, pattern);
       return setExcluded(channel, pattern, "excluded", done);
     },
     /** Removes the alias, or allows the pattern again; true when it was stored. */
