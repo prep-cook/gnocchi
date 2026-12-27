@@ -15,6 +15,7 @@ import { roles } from "../../themes/site/roles.ts";
 import { Limit, Line, Quiet, State } from "./cells.tsx";
 import { KeyActions, type Revealed, type Shape } from "./KeyActions.tsx";
 import { expiryWords } from "./limits.ts";
+import { showFor } from "./shown.ts";
 import type { KeySwitch } from "./useKeySwitch.ts";
 
 const styles = stylex.create({
@@ -177,7 +178,7 @@ export function useKeyColumns(rows: Rows): TableColumn<ClientKey>[] {
     ...rows,
     fullOf: (resource) =>
       shown[resource.id]?.rev === resource.rev ? shown[resource.id]?.key : undefined,
-    show: (resource, value) => setShown((was) => ({ ...was, [resource.id]: value })),
+    show: (resource, value) => showFor(setShown, resource.id, value),
     held: () => Object.values(shown).flatMap((revealed) => (revealed ? [revealed.key] : [])),
     setUp: (resource) => setParams({ open: "use", key: resource.id }, "push"),
   };

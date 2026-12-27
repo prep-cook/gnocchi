@@ -21,6 +21,11 @@ export default {
     "config.import.removed": "移除的項目",
     "config.import.lostKeys": "從變更的項目中刪除的金鑰",
     "config.import.managementKey": "此檔案沒有管理金鑰，因此無法匯入。",
+    "config.import.newKey": "管理金鑰將變更。",
+    "config.import.newHosts":
+      "{count, plural, =0 {允許的主機名稱將清空。} other {允許的主機名稱將改為 {hosts}。}}",
+    "config.import.newAddresses": "將變更的上游位址：{addresses}",
+    "config.import.defaultAddress": "預設位址",
     "config.import.done": "已匯入設定。",
     "config.review.title": "檢查變更",
     "config.review.restart": "重新啟動伺服器後生效：{keys}",

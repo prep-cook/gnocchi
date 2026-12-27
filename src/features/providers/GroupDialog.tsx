@@ -27,7 +27,7 @@ import {
   type GroupDraft,
   type KeyDraft,
 } from "../../lib/groupDraft.ts";
-import { addModels, type KeyInput } from "../../lib/upstreamKey.ts";
+import { addModels, storedProxy, type KeyInput } from "../../lib/upstreamKey.ts";
 
 const urlMessage = {
   required: () => t("providers.add.urlRequired"),
@@ -101,10 +101,6 @@ function EndpointFields({ form, isNew }: { form: Form; isNew: boolean }) {
   );
 }
 
-/** A proxy's address as far as the browser has it: the server masks one that holds a password. */
-const shownProxy = (value: unknown) =>
-  typeof value === "string" && value !== "$secret" ? value : undefined;
-
 /** What a test of one key of the form sends: the typed key, or else the stored one it keeps. */
 function testInput({ family, draft, stored }: Form, key: KeyDraft): KeyInput {
   const kept = key.id ? stored?.keys?.find((k) => k["@id"] === key.id) : undefined;
@@ -113,7 +109,7 @@ function testInput({ family, draft, stored }: Form, key: KeyDraft): KeyInput {
     baseUrl: draft.baseUrl,
     secret: key.secret,
     stored: kept && { authIndex: kept.auth_index, baseUrl: stored?.["base-url"] ?? "" },
-    proxyUrl: shownProxy(kept?.["proxy-url"] ?? stored?.["proxy-url"]),
+    ...storedProxy(kept?.["proxy-url"] ?? stored?.["proxy-url"]),
   };
 }
 

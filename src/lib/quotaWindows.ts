@@ -67,6 +67,11 @@ export type Window = {
   extra?: { spent: Money; limit: Money | null };
 };
 const clamp = (n: number) => Math.round(Math.max(0, Math.min(100, n)) * 10) / 10;
+/** A reset time as a window carries it; "", for unknown, when no date can hold `ms`. */
+const isoAt = (ms: number) => {
+  const at = new Date(ms);
+  return Number.isNaN(at.getTime()) ? "" : at.toISOString();
+};
 /** The built-in Claude, Codex and Kimi usage payloads. */
 export function quotaWindows(p: string, payload: QuotaPayload): Window[] {
   const out: Window[] = [];
@@ -81,9 +86,9 @@ export function quotaWindows(p: string, payload: QuotaPayload): Window[] {
           ),
           used: clamp(v.used_percent),
           reset: v.reset_at
-            ? new Date(v.reset_at * 1000).toISOString()
+            ? isoAt(v.reset_at * 1000)
             : Number(v.reset_after_seconds) >= 0 && v.reset_after_seconds !== undefined
-              ? new Date(Date.now() + Number(v.reset_after_seconds) * 1000).toISOString()
+              ? isoAt(Date.now() + Number(v.reset_after_seconds) * 1000)
               : "",
         });
   } else if (p === "kimi" || p === "kimi-ai") {
@@ -203,11 +208,7 @@ export function signalWindows(p: string, quota: QuotaObservation | undefined): W
         label: codexWindow(minutes * 60, w === "primary" ? "primaryLimit" : "secondaryLimit"),
         used: clamp(used),
         reset:
-          resetAt > 0
-            ? new Date(resetAt * 1000).toISOString()
-            : after >= 0 && at
-              ? new Date(at + after * 1000).toISOString()
-              : "",
+          resetAt > 0 ? isoAt(resetAt * 1000) : after >= 0 && at ? isoAt(at + after * 1000) : "",
       });
     }
   else if (p === "claude")
@@ -222,12 +223,12 @@ export function signalWindows(p: string, quota: QuotaObservation | undefined): W
       const source = `anthropic-ratelimit-unified-${w}-`,
         num = (k: string) => (sig[source + k]?.trim() ? Number(sig[source + k]) : NaN),
         used = num("utilization"),
-        reset = new Date(num("reset") * 1000);
+        reset = num("reset");
       if (!Number.isFinite(used) || sig[source + "disabled-reason"]) continue;
       out.push({
         label: { name },
         used: clamp(used * 100),
-        reset: reset.getTime() > 0 ? reset.toISOString() : "",
+        reset: reset > 0 ? isoAt(reset * 1000) : "",
       });
     }
   else if (p === "devin")

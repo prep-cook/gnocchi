@@ -8,9 +8,11 @@ import {
   coverage,
   excludedPatterns,
   exclusionChanges,
+  hidingPatterns,
   holders,
   isExcluded,
   refusedPart,
+  skippedKeys,
   stillServing,
 } from "./exclusions.ts";
 
@@ -188,4 +190,28 @@ test("OpenAI-compatible groups that go on serving the model are named", () => {
   assert.deepEqual(stillServing(entries, "opus"), ["a"]);
   assert.deepEqual(stillServing(entries, "*"), ["a", "b"]);
   assert.deepEqual(stillServing(entries, ""), []);
+});
+
+test("a group's list that no key takes hides nothing, and its rule can still be removed", () => {
+  const unused: Config = {
+    "api-keys": {
+      gemini: [
+        { "@id": "own", "excluded-models": ["flash"], keys: [{ "excluded-models": [] }] },
+        { "@id": "empty", "excluded-models": ["pro"], keys: [] },
+      ],
+    },
+  };
+  assert.deepEqual(hidingPatterns(unused, "gemini"), []);
+  assert.equal(coverage(unused, "gemini", "flash"), "none");
+  assert.deepEqual(excludedPatterns(unused, "gemini"), ["flash", "pro"]);
+  assert.deepEqual(hidingPatterns(config(), "claude"), ["old-*", "mine"]);
+});
+
+test("the switched-off keys an exclusion skips are named", () => {
+  const entries = (config()["api-keys"] as { claude: Entry["group"][] }).claude.map(
+    (group, i) => ({ family: "claude", name: `g${i + 1}`, group }) as unknown as Entry,
+  );
+  assert.deepEqual(skippedKeys(entries, "claude", "opus"), [{ name: "g2", key: 2 }]);
+  assert.deepEqual(skippedKeys(entries, "claude", "*"), [{ name: "g2", key: 2 }]);
+  assert.deepEqual(skippedKeys(entries, "codex", "opus"), []);
 });

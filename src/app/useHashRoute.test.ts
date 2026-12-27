@@ -18,6 +18,7 @@ const history = {
 };
 Object.assign(globalThis, { location, history });
 const { closedBy, dirty, discard, sync } = await import("./useHashRoute.ts");
+const { parseHash } = await import("./routes.ts");
 
 const settings = Symbol("settings");
 const editor = Symbol("editor");
@@ -60,4 +61,11 @@ test("Discard gives up the form that closes and keeps asking about the one that 
   assert.equal(location.hash, target);
   assert.deepEqual([...dirty.keys()], [settings]);
   dirty.clear();
+});
+
+test("the search of an address is read up to 200 characters, on every page", () => {
+  const long = "a".repeat(500);
+  for (const page of ["accounts", "models"])
+    assert.equal(parseHash(`#${page}?q=${long}`).params.q, "a".repeat(200));
+  assert.equal(parseHash("#accounts?q=ada+team").params.q, "ada team");
 });

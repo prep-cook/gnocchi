@@ -1,17 +1,18 @@
-import { matchesWords } from "../../lib/search.ts";
+import { wordsMatcher } from "../../lib/search.ts";
 import { rowKey, type Row } from "../../lib/accountRows.ts";
 import type { Credential, CredentialFields } from "../../lib/api/credentials.ts";
 import { label, planName } from "../../lib/credentials.ts";
 import { stepOf } from "../../lib/triage.ts";
 
 /**
- * What the row shows contains every word of `search`, ignoring case: name, email, note, file,
+ * A test for the rows that show every word of `search`, ignoring case: name, email, note, file,
  * provider and plan, and the server's message, so "codex pro" or "429" finds what the list shows.
  */
-export function matches(row: Row, search: string) {
-  const a = row.account;
-  return matchesWords(
-    [
+export function rowMatcher(search: string) {
+  const has = wordsMatcher(search);
+  return (row: Row) => {
+    const a = row.account;
+    return has([
       row.name,
       a.email,
       a.note,
@@ -19,9 +20,8 @@ export function matches(row: Row, search: string) {
       label(row.provider),
       a.id_token?.plan_type,
       row.view.state.detail,
-    ],
-    search,
-  );
+    ]);
+  };
 }
 
 /** The states the list can be narrowed to, in the order it sorts them. */

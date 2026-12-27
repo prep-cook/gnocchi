@@ -65,15 +65,23 @@ export function appendPage(prev: Tail | undefined, page: LogPage): Tail {
   };
 }
 
-// The method and path of an access line: `… | GET     "/admin/v0/logs"`. The query is never logged.
-const REQUEST = /\| (?:GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS) +"?(\/[^" ]*)/;
+// Status, method and path of an access line: `200 | 1ms | <client> | GET     "/admin/v0/logs"`. The
+// query is never logged.
+const REQUEST = /(\d{3}) \|[^|]*\|[^|]*\| (?:GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS) +"?(\/[^" ]*)/;
 
 // The dashboard's own requests: the Management API (this tail among them) and the page's files, of
 // which a browser also asks for `favicon.ico` unprompted.
-const OWN_PATH = /^\/(?:(?:admin|assets|fonts)(?:\/|$)|management\.html$|favicon\.(?:svg|ico)$)/;
+const API_PATH = /^\/admin(?:\/|$)/;
+const FILE_PATH = /^\/(?:(?:assets|fonts)(?:\/|$)|management\.html$|favicon\.(?:svg|ico)$)/;
 
-/** By the path the line's request asked for; a line of no request is never one of these. */
-const isManagementCall = (line: LogLine) => OWN_PATH.test(REQUEST.exec(line.text)?.[1] ?? "");
+/**
+ * By the status and path of the line's request; a line of no request is never one of these. A
+ * refused or failed call of the API stays in view: anyone who reaches the server can send one.
+ */
+function isManagementCall(line: LogLine) {
+  const [, status, path = ""] = REQUEST.exec(line.text) ?? [];
+  return FILE_PATH.test(path) || (API_PATH.test(path) && Number(status) < 400);
+}
 
 /** The level filter: every line, warnings and worse, or errors and worse (logrus levels). */
 export type LevelFilter = "" | "warn" | "error";

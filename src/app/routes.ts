@@ -103,6 +103,9 @@ export function navItemOf(route: PageRoute, view?: string): NavItem {
   return own.find((i) => i.view === view) ?? own[0];
 }
 
+/** The longest search an address is read with: a list matches every row of its against it. */
+const MAX_SEARCH = 200;
+
 /**
  * The page a hash names, the rest of its path and its query (`#accounts/<id>?provider=codex`); an
  * unknown or empty hash opens the first page. `path` is the hash before the query, as written.
@@ -118,10 +121,12 @@ export function parseHash(hash: string) {
     // A malformed escape is read as written.
   }
   const [id = "", ...rest] = value.split("/");
+  const params = Object.fromEntries(new URLSearchParams(mark < 0 ? "" : raw.slice(mark + 1)));
+  if (params.q) params.q = params.q.slice(0, MAX_SEARCH);
   return {
     route: routes.find((r) => r.id === id) ?? routes[0],
     arg: rest.join("/"),
     path,
-    params: Object.fromEntries(new URLSearchParams(mark < 0 ? "" : raw.slice(mark + 1))),
+    params,
   };
 }

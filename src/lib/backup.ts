@@ -1,5 +1,6 @@
 // The configuration as a file: its name, and what importing one would change.
 import type { ConfigReceipt } from "./api/config.ts";
+import { equal } from "./compare.ts";
 
 const two = (n: number) => String(n).padStart(2, "0");
 
@@ -67,20 +68,75 @@ function lostIn(now: unknown, next: unknown): number {
 
 type Resource = { kind: string; id: string; spec: unknown };
 
+const resourcesOf = (file: unknown): unknown[] =>
+  isObject(file) && Array.isArray(file.resources) ? file.resources : [];
+
+/** The resource of `list` that has this kind and id. */
+const resourceIn = (list: readonly unknown[], { kind, id }: Pick<Resource, "kind" | "id">) =>
+  list.find(
+    (other): other is Resource => isObject(other) && other.kind === kind && other.id === id,
+  );
+
+const specOf = (resource: unknown): Record<string, unknown> =>
+  isObject(resource) && isObject(resource.spec) ? resource.spec : {};
+
+const MANAGEMENT = { kind: "setting", id: "management" };
+
+/** An address without the credential or query it may carry, fit for the screen. */
+function shownAddress(address: string) {
+  if (!URL.canParse(address)) return address;
+  const { origin, pathname } = new URL(address);
+  return pathname === "/" ? origin : `${origin}${pathname}`;
+}
+
+/** The provider groups of `listed` whose requests would go to another address than now. */
+function movedAddresses(now: readonly Resource[], listed: readonly unknown[]) {
+  return listed.flatMap((next) => {
+    if (!isObject(next) || next.kind !== "provider" || typeof next.id !== "string") return [];
+    const spec = specOf(next);
+    const to = spec["base-url"] ?? "";
+    const from = specOf(resourceIn(now, { kind: "provider", id: next.id }))["base-url"] ?? "";
+    // `$secret` keeps the stored one.
+    if (typeof to !== "string" || to === SECRET || to === from) return [];
+    const name = typeof spec.name === "string" && spec.name ? spec.name : next.id;
+    return [{ name, address: shownAddress(to) }];
+  });
+}
+
+/**
+ * What importing `file` changes that the counts hide, each being one resource among many: the
+ * management key, the host names the dashboard answers to (null when they stay), and where the
+ * requests of provider groups go ("" for the provider's own address). `changes` is the server's
+ * account of the import, which tells a key hash that the file only repeats from a new one.
+ */
+export function hiddenChanges(
+  now: readonly Resource[],
+  file: unknown,
+  changes: ConfigReceipt["changes"],
+) {
+  const listed = resourcesOf(file);
+  const before = specOf(resourceIn(now, MANAGEMENT));
+  const after = specOf(resourceIn(listed, MANAGEMENT));
+  const key = after["secret-key"];
+  const isGiven = typeof key === "string" && key !== "" && key !== SECRET;
+  const hosts = after["allowed-hosts"] ?? [];
+  return {
+    isNewKey: isGiven && changes.some(({ kind, id }) => kind === "setting" && id === MANAGEMENT.id),
+    hosts: equal(before["allowed-hosts"] ?? [], hosts) ? null : (hosts as string[]),
+    addresses: movedAddresses(now, listed),
+  };
+}
+
 /**
  * What importing `file` would delete of the secrets in `now`, the server's export: the number inside
  * the resources that stay, and whether the management key is among them or goes with its resource.
  */
 export function secretsLost(now: readonly Resource[], file: unknown) {
-  const listed = isObject(file) && Array.isArray(file.resources) ? file.resources : [];
-  const inFile = ({ kind, id }: Resource) =>
-    listed.find(
-      (other): other is Resource => isObject(other) && other.kind === kind && other.id === id,
-    );
+  const listed = resourcesOf(file);
   let keys = 0;
   let managementKey = false;
   for (const resource of now) {
-    const kept = inFile(resource);
+    const kept = resourceIn(listed, resource);
     if (kept) keys += lostIn(resource.spec, kept.spec);
     if (resource.kind !== "setting" || resource.id !== "management") continue;
     const spec = kept?.spec;

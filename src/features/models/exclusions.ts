@@ -74,12 +74,17 @@ function sourcesOf(config: Config, channel: Channel): Source[] {
 export const canExclude = (config: Config, channel: Channel) =>
   hasAccountRules(channel) || groupsIn(config, channel).some(([, groups]) => groups.length > 0);
 
-/** Every pattern excluded somewhere for the channel, in the order the places list them. */
+/** The patterns that hide something: a group's list counts only where a key of it takes it. */
+export const hidingPatterns = (config: Config, channel: Channel): string[] => [
+  ...new Set(sourcesOf(config, channel).flatMap((source) => source.patterns)),
+];
+
+/** Every pattern stored for the channel, also one that hides nothing, so that it can be removed. */
 export function excludedPatterns(config: Config, channel: Channel): string[] {
   const groups = groupsIn(config, channel).flatMap(([, list]) => list);
   return [
     ...new Set([
-      ...sourcesOf(config, channel).flatMap((source) => source.patterns),
+      ...hidingPatterns(config, channel),
       ...groups.flatMap((group) => patternsOf(listOf(group))),
     ]),
   ];
@@ -194,6 +199,22 @@ export function holders(entries: Entry[], channel: Channel, pattern: string) {
         ownList(key)?.includes(onKey(pattern)) ? [{ name, key: i + 1 }] : [],
       ),
     ]);
+}
+
+/**
+ * The switched-off keys that an exclusion of `pattern` leaves as they are: a list of its own with
+ * `*` is not written to, so such a key lacks the pattern when it is switched on again.
+ */
+export function skippedKeys(entries: Entry[], channel: Channel, pattern: string) {
+  return entries
+    .filter(({ family }) => keyFamiliesOf[channel].includes(family))
+    .flatMap(({ name, group }) =>
+      (group.keys ?? []).flatMap((key, i) => {
+        const own = patternsOf(listOf(key));
+        const isSkipped = own.includes(KEY_OFF) && !own.includes(onKey(pattern));
+        return isSkipped ? [{ name, key: i + 1 }] : [];
+      }),
+    );
 }
 
 /** Which place a refused write names: the accounts, a key family, or neither. */

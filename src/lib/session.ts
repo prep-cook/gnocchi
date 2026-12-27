@@ -11,7 +11,7 @@ import { startPasskeySignIn } from "./api/passkeys.ts";
 import { routes } from "./api/routes.ts";
 import { t } from "./i18n.ts";
 import { forget } from "./keyStore.ts";
-import { dismissNotice, notify } from "./notify.ts";
+import { dismissNotice, dismissNotices, notify } from "./notify.ts";
 import { getPasskey } from "./passkey.ts";
 import { isCancelled, passkeyErrorText } from "./passkeyErrors.ts";
 
@@ -138,10 +138,10 @@ async function exchange(
   try {
     await enter(at, hooks, signal, true);
   } catch (e) {
-    // A sign-out elsewhere came before this sign-in finished. Its revocation may have gone out
-    // before the browser stored this sign-in's cookie, and the tab cannot tell, so end that
-    // session here; the other tabs already signed out.
-    if (at !== signOuts) await endSession().catch(() => undefined);
+    // The server opened a session that this tab will not use, so it ends here. That holds after a
+    // sign-out elsewhere too: its revocation may have gone out before the browser stored this
+    // sign-in's cookie, and the tab cannot tell.
+    await endSession().catch(() => undefined);
     throw e;
   }
 }
@@ -173,7 +173,11 @@ async function enter(
   connect(hooks);
 }
 
-export const closeSession = disconnect;
+/** Ends this tab's session: its requests stop, and its notices go. */
+export function closeSession() {
+  disconnect();
+  dismissNotices();
+}
 
 function stopIfSignedOut(at: number) {
   if (at !== signOuts) throw new SignInError(t("app.signIn.signedOutElsewhere"));

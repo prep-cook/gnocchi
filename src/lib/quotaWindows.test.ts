@@ -147,3 +147,26 @@ test("passive limits from Codex headers and Devin quota", () => {
   assert.deepEqual(bad("0.3", "1e300"), [{ label: { name: "session" }, used: 30, reset: "" }]);
   assert.deepEqual(bad("0.3", "17934744junk"), [{ label: { name: "session" }, used: 30, reset: "" }]);
 });
+
+test("a reset time no date can hold is unknown, from every source", () => {
+  const far = 1e20;
+  const resets = (windows: { reset: string }[]) => windows.map((w) => w.reset);
+  const codex = {
+    primary_window: { used_percent: 1, reset_at: far },
+    secondary_window: { used_percent: 1, reset_after_seconds: far },
+  };
+  assert.deepEqual(resets(quotaWindows("codex", { rate_limit: codex })), ["", ""]);
+  const signals = {
+    "x-codex-primary-used-percent": "1",
+    "x-codex-primary-reset-at": String(far),
+    "x-codex-secondary-used-percent": "1",
+    "x-codex-secondary-reset-after-seconds": String(far),
+  };
+  const observed = { observed_at: "2026-01-01T00:00:00Z", signals };
+  assert.deepEqual(resets(signalWindows("codex", observed)), ["", ""]);
+  const claude = {
+    "anthropic-ratelimit-unified-5h-utilization": "0.5",
+    "anthropic-ratelimit-unified-5h-reset": String(far),
+  };
+  assert.deepEqual(resets(signalWindows("claude", { signals: claude })), [""]);
+});

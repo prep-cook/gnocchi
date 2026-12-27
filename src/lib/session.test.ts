@@ -16,7 +16,7 @@ const {
   revokeSession,
   SignInError,
 } = await import("./session.ts");
-const { onDismissNotice, onNotice } = await import("./notify.ts");
+const { notify, onDismissNotice, onNotice } = await import("./notify.ts");
 const { loadLocale, setLocale, t } = await import("./i18n.ts");
 const catalog = (await import("../i18n/app.ts")).default;
 const zhTW = (await import("../i18n/zh-TW/app.ts")).default;
@@ -293,4 +293,35 @@ test("a new sign-in clears the message that the last session ended", async () =>
   server.answer = answers({});
   await openSession("secret", false, hooks);
   assert.equal(said(), false);
+});
+
+test("a sign-in whose check fails ends the session it opened", async () => {
+  closeSession();
+  for (const answer of [
+    () => refused(503, "starting"),
+    () => Promise.reject(new TypeError("Failed to fetch")),
+  ]) {
+    server.sent.length = 0;
+    server.answer = answers({ GET: answer });
+    await assert.rejects(openSession("secret", false, hooks), SignInError);
+    assert.deepEqual(server.sent.map(line), [
+      `POST ${SESSION}`,
+      `GET ${SESSION}`,
+      `DELETE ${SESSION}`,
+    ]);
+    await signedOutNow();
+  }
+});
+
+test("ending the session takes down every notice it left", async () => {
+  const shown = new Set<number>();
+  const stop = [onNotice((n) => shown.add(n.id)), onDismissNotice((id) => shown.delete(id))];
+  server.answer = answers({});
+  await openSession("secret", false, hooks);
+  notify("error", "Could not delete ada@example.com.");
+  notify("success", "Saved.");
+  assert.equal(shown.size, 2);
+  closeSession();
+  assert.equal(shown.size, 0);
+  stop.forEach((end) => end());
 });

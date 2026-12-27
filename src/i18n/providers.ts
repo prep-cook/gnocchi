@@ -43,6 +43,8 @@ export default {
     "providers.keyTest.refusedStatus": "Refused (HTTP {status})",
     "providers.keyTest.notList": "The address did not answer with a model list.",
     "providers.keyTest.use": "Use these models",
+    "providers.keyTest.noProxy":
+      "Tested without the stored proxy, whose password-protected address this page cannot read.",
     "providers.keyTest.noKey": "Enter a key to test.",
     "providers.keyTest.noUrl": "Enter a base URL to test this key.",
     "providers.keyTest.badUrl": "Enter an http or https base URL.",

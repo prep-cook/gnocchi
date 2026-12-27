@@ -41,6 +41,7 @@ export default {
     "providers.keyTest.refusedStatus": "被拒绝（HTTP {status}）",
     "providers.keyTest.notList": "该地址返回的不是模型列表。",
     "providers.keyTest.use": "使用这些模型",
+    "providers.keyTest.noProxy": "本次测试未使用已保存的代理，因为本页读不到含密码的代理地址。",
     "providers.keyTest.noKey": "请输入要测试的密钥。",
     "providers.keyTest.noUrl": "请输入基础 URL 后再测试此密钥。",
     "providers.keyTest.badUrl": "请输入 http 或 https 的基础 URL。",

@@ -3,9 +3,12 @@
 import { useEffect, useState } from "react";
 import { Button } from "@astryxdesign/core/Button";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
+import { Text } from "@astryxdesign/core/Text";
 import { t } from "../lib/i18n.ts";
+import { roles } from "../themes/site/roles.ts";
 import {
   createKeyTest,
+  skippedProxy,
   testKey,
   type KeyInput,
   type KeyProblem,
@@ -19,7 +22,11 @@ export function useUpstreamKeyTest(input: KeyInput) {
   // Kept in memory only, to tell a changed key or address from the tested one.
   const about = JSON.stringify(input);
   useEffect(() => test.follow(about), [test, about]);
-  return { result, run: () => void test.run(about, () => testKey(input)) };
+  return {
+    result,
+    skippedProxy: skippedProxy(input, result),
+    run: () => void test.run(about, () => testKey(input)),
+  };
 }
 
 export type UpstreamKeyTest = ReturnType<typeof useUpstreamKeyTest>;
@@ -88,6 +95,11 @@ export function TestResult({
             />
           )}
         </HStack>
+      )}
+      {test.skippedProxy && (
+        <Text type={roles.textType.supporting} color="secondary">
+          {t("providers.keyTest.noProxy")}
+        </Text>
       )}
     </VStack>
   );
