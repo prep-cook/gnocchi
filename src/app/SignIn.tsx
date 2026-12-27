@@ -17,8 +17,7 @@ import { isCancelled } from "../lib/passkeyErrors.ts";
 import { layout } from "../themes/site/layout.ts";
 import { roles } from "../themes/site/roles.ts";
 import { BrandLogo } from "./Brand.tsx";
-import { KeyLookup } from "./KeyLookup.tsx";
-import { preloadSignedIn } from "./chunks.ts";
+import { PageLoadError, preloadSignedIn } from "./chunks.ts";
 import { PreferenceMenus } from "./PreferenceMenus.tsx";
 import { useSession } from "./Session.tsx";
 import { useAbort } from "./useAbort.ts";
@@ -199,6 +198,8 @@ function PasskeyButton({
   );
 }
 
+const loadKeyLookup = () => import("./KeyLookup.tsx");
+
 /** The card, and under it the way to a client key's lookup, which takes the card's place. */
 function SignInCard({
   passkey,
@@ -210,23 +211,33 @@ function SignInCard({
   isChecking: boolean;
   children: ReactNode;
 }) {
-  const [isLookingUp, setLookingUp] = useState(false);
+  // State, not Suspense: the form stays until the lookup can take its place.
+  const [lookup, setLookup] = useState<Awaited<ReturnType<typeof loadKeyLookup>> | null>(null);
+  const [isLoading, setLoading] = useState(false);
+  const [failed, setFailed] = useState<{ error: unknown } | null>(null);
+  if (failed) throw failed.error;
   const lookUp = () => {
     // As for the key's submit: a passkey already on its way to the server is not given up.
     if (passkey.finishing.current) return;
     passkey.stop();
-    setLookingUp(true);
+    setLoading(true);
+    loadKeyLookup()
+      .then(setLookup, (cause: unknown) =>
+        setFailed({ error: new PageLoadError("Key lookup chunk failed to load", { cause }) }),
+      )
+      .finally(() => setLoading(false));
   };
   return (
     <>
       <Card padding={8} width="100%" maxWidth={layout.signInWidth}>
-        {isLookingUp ? <KeyLookup onBack={() => setLookingUp(false)} /> : children}
+        {lookup ? <lookup.KeyLookup onBack={() => setLookup(null)} /> : children}
       </Card>
-      {!isLookingUp && (
+      {!lookup && (
         <Button
           label={t("app.keyLookup.heading")}
           icon={<Icon icon={icons.keys} size="sm" />}
           variant="ghost"
+          isLoading={isLoading}
           isDisabled={isChecking || passkey.isFinishing}
           onClick={lookUp}
         />

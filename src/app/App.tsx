@@ -100,7 +100,9 @@ function Gate() {
       <SignedIn />
     </QueryBoundary>
   ) : (
-    <SignedOut />
+    <QueryBoundary resetKey="signed-out">
+      <SignedOut />
+    </QueryBoundary>
   );
 }
 
