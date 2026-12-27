@@ -19,6 +19,10 @@ export type ClientKeySpec = {
   disabled?: boolean;
   "expires-at"?: string;
   limit?: { tokens: number; reset: Reset };
+  /** Names and `*` patterns, in any casing; absent is every model. */
+  models?: string[];
+  "max-concurrent-requests"?: number;
+  "requests-per-minute"?: number;
 };
 
 /** Where one key stands: what it used of its limit, and whether the server serves it. */

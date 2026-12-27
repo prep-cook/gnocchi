@@ -24,6 +24,17 @@ export function checkClientKey(spec, others) {
     throw invalid("/limit/reset", "reset must be never, day, week or month");
   if (expires !== undefined && Number.isNaN(Date.parse(expires)))
     throw invalid("/expires-at", "expires-at must be a time");
+  checkRequestLimits(spec, invalid);
+}
+
+function checkRequestLimits(spec, invalid) {
+  const { models } = spec;
+  const named = (model) => typeof model === "string" && model.trim();
+  if (models !== undefined && !(Array.isArray(models) && models.length && models.every(named)))
+    throw invalid("/models", "models must list at least one model");
+  for (const field of ["max-concurrent-requests", "requests-per-minute"])
+    if (spec[field] !== undefined && !(Number.isInteger(spec[field]) && spec[field] > 0))
+      throw invalid(`/${field}`, `${field} must be a positive integer`);
 }
 
 /** The start of the next day, week (from Monday) or month; null for a period that is never. */

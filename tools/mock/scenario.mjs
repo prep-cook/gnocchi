@@ -347,6 +347,13 @@ const CLIENT_KEYS = [
   ["", "f012"],
 ];
 
+/** What holds back the requests of the first key, the one that has all of it. */
+const REQUEST_LIMITS = {
+  models: ["claude-*", "gpt-5-codex"],
+  "max-concurrent-requests": 4,
+  "requests-per-minute": 60,
+};
+
 /** The config's client keys, one of each state, and the tokens each used, by id. */
 export function scenarioClientKeys(now) {
   const entries = CLIENT_KEYS.map(([name, end, tokens, , reset, days, disabled], i) => ({
@@ -356,6 +363,7 @@ export function scenarioClientKeys(now) {
     ...(tokens && { limit: { tokens, reset } }),
     ...(days && { "expires-at": new Date(now + days * DAY).toISOString() }),
     ...(disabled && { disabled }),
+    ...(i === 0 && REQUEST_LIMITS),
   }));
   const used = new Map(CLIENT_KEYS.map(([, , , tokens = 0], i) => [`key-${i + 1}`, tokens]));
   return { entries, used };

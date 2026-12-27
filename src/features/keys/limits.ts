@@ -1,7 +1,7 @@
 // A key's limits as the form holds them and as they are written, and what the table says of them.
 import type { State } from "../../components/Titled.tsx";
 import type { ClientKey, ClientKeySpec, ClientKeyUsage, Reset } from "../../lib/api/clientKeys.ts";
-import { currentLocale, t } from "../../lib/i18n.ts";
+import { currentLocale, list, t } from "../../lib/i18n.ts";
 
 export const resets: Reset[] = ["never", "day", "week", "month"];
 /** When a key expires, as the form offers it: never, in so many days, or on a date. */
@@ -14,7 +14,35 @@ export type LimitDraft = {
   span: (typeof spans)[number];
   /** The day of `span: "date"`, such as "2027-01-07". */
   date: string;
+  /** No name is every model. */
+  models: string[];
+  /** No value is no limit, of requests at once as of those in a minute. */
+  concurrent: number | null;
+  perMinute: number | null;
 };
+
+/** `names` without the blanks around them, each once in any casing, as first written. */
+export function namesKept(names: readonly string[]) {
+  const kept = new Map<string, string>();
+  for (const name of names.map((each) => each.trim())) {
+    const same = name.toLowerCase();
+    if (name && !kept.has(same)) kept.set(same, name);
+  }
+  return [...kept.values()];
+}
+
+/**
+ * What the model field offers for `query`: what was typed, or the served name it spells, stands
+ * first so that Enter takes it, and then the served names that hold it.
+ */
+export function modelChoices(served: readonly string[], query: string) {
+  const typed = query.trim();
+  if (!typed) return [...served];
+  const sought = typed.toLowerCase();
+  const found = served.filter((name) => name.toLowerCase().includes(sought));
+  const spelled = found.find((name) => name.toLowerCase() === sought) ?? typed;
+  return [spelled, ...found.filter((name) => name !== spelled)];
+}
 
 const DAY = 86_400_000;
 const two = (n: number) => String(n).padStart(2, "0");
@@ -37,11 +65,14 @@ function daysAhead(days: number, now: number) {
   return dayOf(date.getTime());
 }
 
-export const draftOf = (spec?: ClientKeySpec): LimitDraft => ({
-  tokens: spec?.limit?.tokens ?? null,
-  reset: spec?.limit?.reset ?? "never",
-  span: spec?.["expires-at"] ? "date" : "never",
-  date: spec?.["expires-at"] ? dayOf(spec["expires-at"]) : "",
+export const draftOf = (spec: Partial<ClientKeySpec> = {}): LimitDraft => ({
+  tokens: spec.limit?.tokens ?? null,
+  reset: spec.limit?.reset ?? "never",
+  span: spec["expires-at"] ? "date" : "never",
+  date: spec["expires-at"] ? dayOf(spec["expires-at"]) : "",
+  models: spec.models ?? [],
+  concurrent: spec["max-concurrent-requests"] ?? null,
+  perMinute: spec["requests-per-minute"] ?? null,
 });
 
 function expiryOf({ span, date }: LimitDraft, was: string | undefined, now: number) {
@@ -51,11 +82,17 @@ function expiryOf({ span, date }: LimitDraft, was: string | undefined, now: numb
   return was && dayOf(was) === date ? was : endOfDay(date);
 }
 
-/** `spec` with the draft's limit and expiry; what the form does not hold is kept. */
+/** `spec` with what the draft limits; what the form does not hold is kept. */
 export function specOf(spec: ClientKeySpec, draft: LimitDraft, now = Date.now()): ClientKeySpec {
   const next = { ...spec };
   delete next["expires-at"];
   delete next.limit;
+  delete next.models;
+  delete next["max-concurrent-requests"];
+  delete next["requests-per-minute"];
+  if (draft.models.length) next.models = draft.models;
+  if (draft.concurrent !== null) next["max-concurrent-requests"] = draft.concurrent;
+  if (draft.perMinute !== null) next["requests-per-minute"] = draft.perMinute;
   const expires = expiryOf(draft, spec["expires-at"], now);
   if (expires) next["expires-at"] = expires;
   if (draft.tokens === null) return next;
@@ -133,6 +170,19 @@ const written = (at: string) =>
 export const resetWords = (resetsAt: string | null | undefined) =>
   resetsAt ? t("keys.reset.on", { date: written(resetsAt) }) : undefined;
 
+/** The lines of the limit cell's tooltip: when the count starts anew, and what limits requests. */
+export function detailWords(spec: ClientKeySpec, resetsAt: string | null | undefined) {
+  const { models } = spec;
+  const concurrent = spec["max-concurrent-requests"];
+  const perMinute = spec["requests-per-minute"];
+  return [
+    resetWords(resetsAt),
+    models && t("keys.limit.models", { models: list(models) }),
+    concurrent && t("keys.limit.concurrent", { count: concurrent }),
+    perMinute && t("keys.limit.perMinute", { count: perMinute }),
+  ].filter((line): line is string => !!line);
+}
+
 export function expiryWords(expiresAt: string | undefined, now: number) {
   if (!expiresAt) return t("keys.expiry.never");
   // A day that has passed is named: the state beside it already says "expired".
@@ -141,8 +191,16 @@ export function expiryWords(expiresAt: string | undefined, now: number) {
   return days ? t("keys.expiry.in", { days }) : t("keys.expiry.today");
 }
 
-/** The form's fields that a refusal can concern. */
-export type Field = "key" | "tokens" | "reset" | "expiry";
+/** The fields of a key's limits, which a refusal can concern as it can the key itself. */
+export const limitFields = [
+  "tokens",
+  "reset",
+  "expiry",
+  "models",
+  "concurrent",
+  "perMinute",
+] as const;
+export type Field = "key" | (typeof limitFields)[number];
 
 const pointers: Record<string, Field> = {
   "/key": "key",
@@ -150,10 +208,15 @@ const pointers: Record<string, Field> = {
   "/limit/tokens": "tokens",
   "/limit/reset": "reset",
   "/expires-at": "expiry",
+  "/models": "models",
+  "/max-concurrent-requests": "concurrent",
+  "/requests-per-minute": "perMinute",
 };
 
 /** The field a refused write is about; null where it is about none. */
 export function refusedField(code: string, pointer: string | undefined): Field | null {
-  if (pointer && Object.hasOwn(pointers, pointer)) return pointers[pointer] ?? null;
+  // One name of the list is refused at its place in it: "/models/0".
+  const at = pointer?.replace(/^\/models\/\d+$/, "/models");
+  if (at && Object.hasOwn(pointers, at)) return pointers[at] ?? null;
   return code === "duplicate_key" || code === "invalid_value" ? "key" : null;
 }

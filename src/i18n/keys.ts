@@ -30,6 +30,9 @@ export default {
     "keys.limit.of": "Token limit of {key}",
     "keys.limit.used": "{used} of {limit} tokens",
     "keys.limit.percent": "{used}%",
+    "keys.limit.models": "Allowed models: {models}",
+    "keys.limit.concurrent": "Requests at once: {count, number}",
+    "keys.limit.perMinute": "Requests per minute: {count, number}",
 
     "keys.reset.on": "Resets on {date}",
 
@@ -45,6 +48,11 @@ export default {
     "keys.limits.expiry": "Expires",
     "keys.limits.date": "Expiry date",
     "keys.limits.dateRequired": "Choose a date.",
+    "keys.limits.models": "Allowed models",
+    "keys.limits.modelsHint":
+      "Leave empty to allow every model. * stands for any text, for example claude-*.",
+    "keys.limits.concurrent": "Requests at once",
+    "keys.limits.perMinute": "Requests per minute",
 
     "keys.period.never": "Never",
     "keys.period.day": "Daily",

@@ -36,7 +36,7 @@ English / [繁體中文](README.zh-TW.md) / [简体中文](README.zh-CN.md)
 
 ### Clients and models
 
-- Add, name and limit client keys, switch them off and on, and copy ready settings for a coding tool.
+- Add, name and limit client keys (tokens, expiry, models, requests at once and per minute), switch them off and on, and copy ready settings for a coding tool.
 - Name a model with an alias, exclude a model, or change request fields with rules.
 
 ![Models grouped by whether they can be used](docs/img/models.webp)

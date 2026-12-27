@@ -5,7 +5,7 @@ import type { Config } from "../../lib/api/config.ts";
 import { required } from "../../lib/api/credential.testSupport.ts";
 import type { Credential } from "../../lib/api/credentials.ts";
 import { entriesOf } from "../../lib/providerGroups.ts";
-import { downModels, downOf, otherProviders, wholeCatalogs } from "./serving.ts";
+import { downModels, downOf, otherProviders, servedList, wholeCatalogs } from "./serving.ts";
 
 const now = Date.parse("2026-11-08T12:00:00Z");
 const quota = { limits: () => null, hasSource: () => false };
@@ -173,4 +173,17 @@ test("only the catalogs of providers that serve all of theirs are needed", () =>
   const rows = [...accounts("kimi", {}), ...accounts("devin", {}), ...accounts("vertex", off)];
   assert.deepEqual(wholeCatalogs(rows, entries(keys)), ["codex", "kimi", "devin"]);
   assert.deepEqual(wholeCatalogs([], []), []);
+});
+
+test("the served list names each ID as written, and none while a needed catalog is unread", () => {
+  const compat = [{ ...oneKey, name: "lab", models: [{ name: "big", alias: "Qwen/Max" }] }];
+  const sources = {
+    accounts: accounts("codex", {}),
+    entries: entries({ "openai-compatibility": compat }),
+    idsOf: (provider: string) => (provider === "codex" ? ["GPT-x"] : undefined),
+    aliasesOf: (channel: string) =>
+      channel === "codex" ? [{ name: "GPT-x", alias: "Quick" }] : [],
+  };
+  assert.deepEqual(servedList(sources), ["GPT-x", "Quick", "Qwen/Max"]);
+  assert.equal(servedList({ ...sources, idsOf: () => undefined }), undefined);
 });

@@ -37,7 +37,7 @@ const namesIn = (entries: Entry[], isPrefixForced: boolean) =>
   entries.flatMap((e) =>
     (e.group.models ?? []).flatMap((model) => {
       const id = askedAs(model);
-      return id ? registeredIds(e.group, id, isPrefixForced).map(normal) : [];
+      return id ? registeredIds(e.group, id, isPrefixForced) : [];
     }),
   );
 
@@ -120,7 +120,7 @@ function whyDown(
 ): Down | undefined {
   const groups = keysOf(channel, entries);
   const would = groups.filter(
-    (e) => !isLimited(e) || namesIn([e], isPrefixForced).includes(normal(id)),
+    (e) => !isLimited(e) || namesIn([e], isPrefixForced).map(normal).includes(normal(id)),
   );
   const down = downOf(channel, accounts, would);
   const isListed = would.some(isLimited);
@@ -132,23 +132,30 @@ function whyDown(
 }
 
 /**
- * Whether some source that may serve has the model ID, in any casing. Undefined while a provider
- * that serves its whole catalog, and so could serve any model, has not had it read. Aliases are the
- * accounts'.
+ * The model IDs of the sources that may serve, as written, one as often as it is had. Undefined
+ * while a provider that serves its whole catalog, and so could serve any model, has not had it
+ * read. Aliases are the accounts'.
  */
-export function servedNames(sources: Sources) {
+export function servedList(sources: Sources): string[] | undefined {
   const { accounts, entries, idsOf, aliasesOf, isPrefixForced = false } = sources;
   const lists = wholeCatalogs(accounts, entries).map(idsOf);
   if (!lists.every(Boolean)) return undefined;
   const signedIn = channels.filter((c) => accounts.some((r) => r.provider === c && r.view.ready));
-  const served = new Set([
-    ...lists.flatMap((ids) => ids ?? []).map(normal),
-    ...signedIn.flatMap((c) => aliasesOf(c).map((a) => normal(a.alias))),
+  return [
+    ...lists.flatMap((ids) => ids ?? []),
+    ...signedIn.flatMap((c) => aliasesOf(c).map((a) => a.alias)),
     ...namesIn(
       entries.filter((e) => mayServe([e])),
       isPrefixForced,
     ),
-  ]);
+  ];
+}
+
+/** Whether `servedList` has the model ID, in any casing; undefined where that is. */
+export function servedNames(sources: Sources) {
+  const list = servedList(sources);
+  if (!list) return undefined;
+  const served = new Set(list.map(normal));
   return (id: string) => served.has(normal(id));
 }
 

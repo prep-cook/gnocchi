@@ -89,7 +89,7 @@ Every screen also uses `GET /admin/v0/config/effective` and `GET /admin/v0/crede
 | Accounts | `GET /admin/v0/credentials` every 10 s while visible; `POST /admin/v0/credentials` (upload); under `/admin/v0/credentials/{id}`: `PATCH`, `DELETE`, `GET /download`, `POST /refresh`, `POST /cooldown/reset`. Quota checks run by button only, one at a time and at most once per account every 2 minutes: `POST /admin/v0/probes` (Claude, Codex, Kimi usage). Batch actions send one request per account, or per file for refresh and delete. Edits, deletes and replacing uploads name the `document_hash` the page showed; a `412` writes nothing. Key groups selected with them are switched or deleted by one `POST /admin/v0/config/apply`. |
 | Connect | `POST /admin/v0/sign-ins`; `GET /admin/v0/sign-ins/{id}` every 2 s while waiting; `POST /admin/v0/sign-ins/{id}/callback`; `DELETE /admin/v0/sign-ins/{id}`; `POST /admin/v0/credentials/imports` |
 | Providers | `GET /admin/v0/usage/upstream-keys`; `POST /admin/v0/usage/upstream-keys/{provider}/{auth_index}/cooldown/reset` |
-| Client keys | `GET /admin/v0/config/resources/client-key`; `GET /admin/v0/config/export` when the user reveals a key |
+| Client keys | `GET /admin/v0/config/resources/client-key`; `GET /admin/v0/config/export` when the user reveals a key; while a key is added or edited, the reads of Models, for the model names it suggests |
 | Models | `GET /admin/v0/models/definitions?channel=<channel>`, also with the name of each other provider that has an account; `GET /admin/v0/credentials` and `GET /admin/v0/usage/upstream-keys` every 10 s while visible |
 | Payload rules | The shared configuration routes only |
 | Usage | `GET /admin/v0/usage/upstream-keys` |

@@ -10,7 +10,7 @@ import { equal } from "../../lib/compare.ts";
 import { t } from "../../lib/i18n.ts";
 import { roles } from "../../themes/site/roles.ts";
 import { LimitFields } from "./LimitFields.tsx";
-import { draftOf, specOf } from "./limits.ts";
+import { draftOf, limitFields, specOf } from "./limits.ts";
 import { dateProblem, saveForm, statusAt, type Problem } from "./refusal.ts";
 
 /**
@@ -54,7 +54,7 @@ export function EditKeyDialog({
     const spec = specOf(resource.spec, limits);
     if (!isRenamed && equal(spec, resource.spec)) return onClose();
     const store = () => saveClientKey(resource, spec, next);
-    if (!(await saveForm(write, store, ["tokens", "reset", "expiry"], setProblem))) return;
+    if (!(await saveForm(write, store, limitFields, setProblem))) return;
     action.saved(t("keys.edit.saved"));
     onClose();
   };

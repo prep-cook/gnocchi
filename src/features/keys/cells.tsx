@@ -11,7 +11,7 @@ import { t } from "../../lib/i18n.ts";
 import { barVariant } from "../../lib/triage.ts";
 import { layout } from "../../themes/site/layout.ts";
 import { roles } from "../../themes/site/roles.ts";
-import { percentUsed, resetWords, stateOf, usedWords } from "./limits.ts";
+import { detailWords, percentUsed, stateOf, usedWords } from "./limits.ts";
 
 const styles = stylex.create({
   // On a phone the state and the percent keep their room, and the words between them give way.
@@ -118,12 +118,15 @@ function LimitUse({ resource, usage, isStacked }: LimitProps) {
   );
 }
 
-/** The used-of-limit cell; its tooltip says when the count starts anew. */
+/**
+ * The used-of-limit cell; its tooltip says when the count starts anew and what else limits the key.
+ */
 export function Limit(props: LimitProps) {
-  const anew = resetWords(props.usage?.resets_at);
-  if (!anew) return <LimitUse {...props} />;
+  const lines = detailWords(props.resource.spec, props.usage?.resets_at);
+  if (!lines.length) return <LimitUse {...props} />;
+  const detail = lines.map((line) => <VStack key={line}>{line}</VStack>);
   return (
-    <Tooltip content={anew} hasHoverIndication={false}>
+    <Tooltip content={detail} hasHoverIndication={false}>
       <VStack width="100%">
         <LimitUse {...props} />
       </VStack>
