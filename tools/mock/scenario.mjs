@@ -1,4 +1,4 @@
-// `--scenario cases`: 40 accounts and eight provider key groups written by hand, so every state a
+// `--scenario cases`: 42 accounts and eight provider key groups written by hand, so every state a
 // page must draw is on screen at once and two runs show the same page. Times count from the
 // server's start.
 import { createHash } from "node:crypto";
@@ -127,6 +127,8 @@ const ACCOUNTS = [
     { back: 4 * HOUR, http: 429, message: "" },
   ],
   ["vertex", "vertex-prod@studio-402117.example", "", "ready", null, null, 5],
+  ["copilot", "octo-studio", "", "ready", null, null, 6],
+  ["copilot", "octo-workshop", "", "signIn", null, null, 2],
 ];
 
 const iso = (t) => new Date(t).toISOString();
@@ -226,8 +228,8 @@ function stateOf(state, more, now) {
   }
 }
 
-export function scenarioAccounts(now) {
-  return ACCOUNTS.map(([provider, email, plan, state, session, weekly, level, more = {}], i) => {
+export function scenarioAccounts(now, rows = ACCOUNTS) {
+  return rows.map(([provider, email, plan, state, session, weekly, level, more = {}], i) => {
     const name = `${provider}-${email}.json`;
     const b = traffic(level, state, i);
     const observed = session === null ? {} : { observed_at: iso(now - (3 + (i % 9)) * MIN) };

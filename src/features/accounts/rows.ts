@@ -1,7 +1,7 @@
 import { wordsMatcher } from "../../lib/search.ts";
 import { rowKey, type Row } from "../../lib/accountRows.ts";
 import type { Credential, CredentialFields } from "../../lib/api/credentials.ts";
-import { label, planName } from "../../lib/credentials.ts";
+import { planName, searchName } from "../../lib/credentials.ts";
 import { stepOf } from "../../lib/triage.ts";
 
 /**
@@ -17,7 +17,7 @@ export function rowMatcher(search: string) {
       a.email,
       a.note,
       a.name,
-      label(row.provider),
+      searchName(row.provider),
       a.id_token?.plan_type,
       row.view.state.detail,
     ]);

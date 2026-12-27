@@ -5,7 +5,7 @@
 //                   [--scenario cases] [--no-key-usage] [--no-passkeys]
 //
 // --release none answers the release check as the server does for a repository with no release yet.
-// --scenario cases serves the 40 hand-written accounts of scenario.mjs in place of generated ones,
+// --scenario cases serves the 42 hand-written accounts of scenario.mjs in place of generated ones,
 // which do not change by themselves, and its key groups: every state the pages draw is on screen at once.
 // --no-key-usage makes the provider-key usage fail, so what the key groups do is unknown.
 // --no-passkeys leaves management.passkey-origin empty; otherwise it becomes the address of the first
@@ -109,6 +109,7 @@ const MODELS = {
   antigravity: ["gemini-3-pro-high", "claude-sonnet-4-5-thinking"],
   xai: ["grok-4", "grok-code-fast-1"],
   devin: ["devin-swe-1"],
+  copilot: ["copilot/gpt-5-mini", "copilot/claude-sonnet-4.5"],
   vertex: ["gemini-2.5-pro"],
   meta: ["muse-spark"],
   aistudio: ["gemini-2.5-pro", "gemini-2.5-flash", "gemini-2.5-flash-lite"],
@@ -249,7 +250,8 @@ function makeAccount(i) {
 const accounts = [];
 for (let i = 0; i < N; i++) accounts.push(makeAccount(i));
 if (IS_CASES) accounts.push(...scenarioAccounts(startedAt));
-accounts.sort((x, y) => (x.name.toLowerCase() < y.name.toLowerCase() ? -1 : x.name.toLowerCase() > y.name.toLowerCase() ? 1 : 0));
+const sortAccounts = () => accounts.sort((x, y) => (x.name.toLowerCase() < y.name.toLowerCase() ? -1 : x.name.toLowerCase() > y.name.toLowerCase() ? 1 : 0));
+sortAccounts();
 
 /** The wire form of one account, cached until the account changes. */
 function wire(a) {
@@ -872,7 +874,7 @@ on("POST", CREDENTIALS, (ctx) => {
     if (replaces) accounts.splice(accounts.indexOf(old(file)), 1);
     accounts.push(a);
   }
-  accounts.sort((x, y) => (x.name.toLowerCase() < y.name.toLowerCase() ? -1 : 1));
+  sortAccounts();
   return { status: failed.length ? 207 : 200, body: { saved: saved.map(([file]) => file), failed } };
 });
 on("DELETE", `${CREDENTIALS}/([^/]+)`, (ctx) => {
@@ -1061,20 +1063,50 @@ on("POST", "/admin/v0/usage/queue/drain", (ctx) => {
 });
 
 // OAuth
+/** How long after its start a device sign-in counts as approved. */
+const APPROVED_AFTER_MS = 5_000;
+/** Stores the account of a finished sign-in: a signed-out one of the provider, else `octo-new`. */
+function storeSignedIn(provider) {
+  const isSignedOut = (a) => a.provider === provider && /unauthorized/.test(a.status_message);
+  const email = accounts.find(isSignedOut)?.email ?? "octo-new";
+  const now = Date.now();
+  const [fresh] = scenarioAccounts(now, [[provider, email, "", "fresh", null, null, 0]]);
+  let a = accounts.find((x) => x.id === fresh.id);
+  if (!a) {
+    a = { ...fresh, auth_index: hex(16), created_at: iso(now) };
+    accounts.push(a);
+    sortAccounts();
+  }
+  toggle(a, false);
+  a.unavailable = false;
+  a.updated_at = a.modtime = a.last_refresh = iso(now);
+  stored(a);
+}
 on("POST", "/admin/v0/sign-ins", (ctx) => {
   const asked = obj(ctx)?.provider;
   if (typeof asked !== "string") return refuse(400, "invalid_body", "invalid JSON request body");
   const provider = asked.trim().toLowerCase();
   if (!MODELS[provider]) return refuse(404, "provider_not_found", "this server signs in to no such provider");
   const id = randomUUID();
-  sessions.set(id, { provider, status: "pending" });
+  const session = { provider, status: "pending" };
+  sessions.set(id, session);
+  if (provider === "copilot") {
+    session.approvedAt = Date.now() + APPROVED_AFTER_MS;
+    const device = { url: "https://auth.example.invalid/device", user_code: "MOCK-CODE", expires_in: 900 };
+    return ok({ id, provider, flow: "device", status: "pending", ...device }, 202);
+  }
   const url = `https://auth.example.invalid/authorize?state=${hex(16)}`;
   return ok({ id, provider, flow: "browser", status: "pending", url }, 202);
 });
 const noSignIn = () => refuse(404, "not_found", "no such sign-in: it was cancelled, has expired or never was");
 on("GET", "/admin/v0/sign-ins/([^/]+)", (ctx) => {
   const s = sessions.get(ctx.m[1]);
-  return s ? ok({ id: ctx.m[1], ...s }) : noSignIn();
+  if (!s) return noSignIn();
+  if (s.status === "pending" && s.approvedAt <= Date.now()) {
+    storeSignedIn(s.provider);
+    s.status = "completed";
+  }
+  return ok({ id: ctx.m[1], provider: s.provider, status: s.status });
 });
 on("DELETE", "/admin/v0/sign-ins/([^/]+)", (ctx) => (sessions.delete(ctx.m[1]) ? ok({ cancelled: true }) : noSignIn()));
 on("POST", "/admin/v0/sign-ins/([^/]+)/callback", (ctx) => (sessions.has(ctx.m[1]) ? ok() : noSignIn()));

@@ -31,8 +31,8 @@ test("the cases scenario serves every state and does not change", async () => {
   const read = reader(base);
   try {
     const { credentials } = await (await read("credentials")).json();
-    assert.equal(credentials.length, 40);
-    assert.equal(new Set(credentials.map((a) => a.id)).size, 40);
+    assert.equal(credentials.length, 42);
+    assert.equal(new Set(credentials.map((a) => a.id)).size, 42);
     assert.ok(credentials.every((a) => /^[0-9a-f]{64}$/.test(a.document_hash)));
     const count = (is) => credentials.filter(is).length;
     const waits = (a, scope) => a.cooldowns.some((c) => c.scope === scope);
@@ -42,8 +42,9 @@ test("the cases scenario serves every state and does not change", async () => {
         waiting: count((a) => waits(a, "credential")),
         modelWaiting: count((a) => waits(a, "model")),
         broken: count((a) => a.status === "error" && !waits(a, "credential")),
+        copilot: count((a) => a.provider === "copilot"),
       },
-      { disabled: 3, waiting: 6, modelWaiting: 1, broken: 4 },
+      { disabled: 3, waiting: 6, modelWaiting: 1, broken: 5, copilot: 2 },
     );
     // Past several ten-minute borders, where generated accounts start a new bucket.
     await new Promise((resolve) => setTimeout(resolve, 50));
@@ -71,6 +72,38 @@ test("the cases scenario serves every state and does not change", async () => {
     const known = shows.filter((show) => show !== "unknown");
     // Two groups are ready: one with the whole catalog, one with a model list.
     assert.deepEqual((await keyShows(read)).sort(), [...known, "ready"].sort());
+  } finally {
+    child.kill();
+    await once(child, "exit");
+  }
+});
+
+test("a device sign-in restores the signed-out account, the next adds one", async () => {
+  const { child, base } = await startMock(["--scenario", "cases"], ["--import", FAST]);
+  const read = reader(base);
+  const copilots = async () => {
+    const { credentials } = await (await read("credentials")).json();
+    const own = credentials.filter((a) => a.provider === "copilot");
+    return Object.fromEntries(own.map((a) => [a.email, a.status]));
+  };
+  const signIn = async () => {
+    const started = await fetch(`${base}/admin/v0/sign-ins`, {
+      method: "POST",
+      headers: { Authorization: "Bearer mock" },
+      body: JSON.stringify({ provider: "copilot" }),
+    });
+    const { id } = await started.json();
+    // On the fast clock the approval is a fraction of a millisecond away.
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    return (await (await read(`sign-ins/${id}`)).json()).status;
+  };
+  try {
+    assert.deepEqual(await copilots(), { "octo-studio": "active", "octo-workshop": "error" });
+    assert.equal(await signIn(), "completed");
+    const restored = { "octo-studio": "active", "octo-workshop": "active" };
+    assert.deepEqual(await copilots(), restored);
+    assert.equal(await signIn(), "completed");
+    assert.deepEqual(await copilots(), { ...restored, "octo-new": "active" });
   } finally {
     child.kill();
     await once(child, "exit");

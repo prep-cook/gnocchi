@@ -49,6 +49,13 @@ test("search matches every word in the name, email or note, ignoring case", () =
   assert.equal(rowMatcher("ada backup")(r), false);
 });
 
+test("search finds a Copilot account by its short and its full provider name", () => {
+  const [r] = rows([{ name: "a.json", email: "octo", provider: "copilot" }]);
+  assert.equal(rowMatcher("Copilot")(r), true);
+  assert.equal(rowMatcher("GitHub Copilot")(r), true);
+  assert.equal(rowMatcher("GitHub Codex")(r), false);
+});
+
 test("a batch reaches every account of each file that holds a selected one", () => {
   const list = rows([
     { name: "shared.json", auth_index: "1" },

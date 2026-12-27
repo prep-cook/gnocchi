@@ -32,13 +32,15 @@ const names: Record<string, string> = {
   qwen: "Qwen",
   openrouter: "OpenRouter",
   kiro: "Kiro",
-  copilot: "GitHub Copilot",
+  copilot: "Copilot",
   "openai-compatibility": "OpenAI-compatible",
   interactions: "Interactions",
   // The name the usage report gives an Interactions key.
   "gemini-interactions": "Interactions",
 };
 export const label = (id: string) => names[id] || id;
+/** What a search finds a provider by: its label, or a full name that holds the label. */
+export const searchName = (id: string) => (id === "copilot" ? "GitHub Copilot" : label(id));
 export const provider = (a: { provider: string }) => a.provider.replace("anthropic", "claude");
 export const credName = (a: CredentialData) => String(a.email || a.label || a.account || a.name);
 /** The plan the server names (from Codex's ID token), as a name: "Pro"; "" where it names none. */

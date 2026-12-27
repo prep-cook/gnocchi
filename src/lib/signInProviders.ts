@@ -8,6 +8,7 @@ export const signInProviders = [
   "meta",
   "kimi",
   "kimi-ai",
+  "copilot",
 ];
 
 /** Whether the connect wizard has a step of its own for an account of `provider`. */

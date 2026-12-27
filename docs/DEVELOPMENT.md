@@ -14,7 +14,7 @@ node tools/mock/server.mjs --port 8317 --accounts 1000 --key mock
 npm run dev        # in a second terminal
 ```
 
-Open `http://localhost:5173` and sign in with the key `mock`. `--scenario cases` in place of `--accounts` serves 40 accounts and eight provider key groups that cover every state and do not change; `--no-key-usage` fails the provider key usage read, so what the key groups do is unknown. Passkeys work in the mock at the first address with a host name that it is opened at, such as `http://localhost:5173`, and not at an IP address; `--no-passkeys` turns them off.
+Open `http://localhost:5173` and sign in with the key `mock`. `--scenario cases` in place of `--accounts` serves 42 accounts and eight provider key groups that cover every state and do not change; `--no-key-usage` fails the provider key usage read, so what the key groups do is unknown. A Copilot sign-in counts as approved after five seconds and stores its account; every other sign-in keeps waiting. Passkeys work in the mock at the first address with a host name that it is opened at, such as `http://localhost:5173`, and not at an IP address; `--no-passkeys` turns them off.
 
 `npm run build:demo` writes `dist-demo/`, the dashboard as a static site with made-up data: the mock server with `--scenario cases` runs inside the page, and nothing is sent to a management API. Any static file host can serve the folder, also under a sub-path. The demo opens signed in; after signing out, the key is `mock`. A reload discards every change.
 

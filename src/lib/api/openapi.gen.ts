@@ -1064,7 +1064,7 @@ export interface components {
          * @description The version of `/admin/v0`: `0.N`.
          * @enum {string}
          */
-        ApiVersion: "0.13";
+        ApiVersion: "0.14";
         /** @description What a batch did. */
         BatchResult: {
             /** @description Number of deleted credentials. */
@@ -2123,7 +2123,7 @@ export interface components {
         SignInRequest: {
             /** @description The Kimi site, for `kimi` alone: `kimi.com`, which is the default, or `kimi.ai`. */
             domain?: string | null;
-            /** @description `claude`, `codex`, `antigravity`, `kimi`, `kimi-ai`, `meta`, `xai` or `devin`. */
+            /** @description `claude`, `codex`, `antigravity`, `kimi`, `kimi-ai`, `meta`, `xai`, `devin` or `copilot`. */
             provider: string;
             /**
              * @description Also listen on the provider's callback port of this machine and take the answer there
@@ -4611,7 +4611,7 @@ type ReadonlyArray<T> = [
 ] extends [
     unknown[]
 ] ? Readonly<Exclude<T, undefined>> : Readonly<Exclude<T, undefined>[]>;
-export const apiVersionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ApiVersion"]> = ["0.13"];
+export const apiVersionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ApiVersion"]> = ["0.14"];
 export const configOperationOneOf0OpValues: ReadonlyArray<Extract<FlattenedDeepRequired<components>["schemas"]["ConfigOperation"], {
     op: unknown;
 }>["op"]> = ["check"];

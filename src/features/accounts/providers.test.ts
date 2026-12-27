@@ -53,12 +53,13 @@ test("a provider that needs a person comes first, the others in the fixed order"
   const list = rows(
     account("a", "unheard-of"),
     account("b", "vertex"),
+    account("f", "copilot"),
     account("c", "claude"),
     account("d", "xai", { status: "error", status_message: "HTTP 401" }),
     account("e", "devin", { disabled: true, status_message: "account suspended" }),
   );
   assert.deepEqual(
     cardsOf(list, [entry("gemini")]).map((c) => c.id),
-    ["xai", "devin", "claude", "gemini", "vertex", "unheard-of"],
+    ["xai", "devin", "claude", "gemini", "copilot", "vertex", "unheard-of"],
   );
 });

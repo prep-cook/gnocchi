@@ -1,5 +1,6 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
+import { signInProviders } from "../lib/signInProviders.ts";
 import { markOf, pathsOf } from "./providerMarks.ts";
 
 test("provider marks: aliases share a mark, ids with none fall back", () => {
@@ -7,6 +8,7 @@ test("provider marks: aliases share a mark, ids with none fall back", () => {
   assert.equal(markOf("anthropic"), "claude");
   assert.equal(markOf("kimi-ai"), "kimi");
   assert.equal(markOf("vertex"), "vertexai");
+  for (const id of signInProviders) assert.ok(markOf(id), `${id} has no mark in the wizard`);
   // OpenAI-compatible endpoints and unknown providers have no mark; neither do inherited keys.
   for (const id of ["openai-compatibility", "interactions", "some-provider", "", "constructor"])
     assert.equal(markOf(id), undefined, id);
