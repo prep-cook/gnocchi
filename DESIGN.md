@@ -126,6 +126,7 @@ There are six hash routes. A second page of a route is a view (`?view=`), and a 
 - The button is never greyed out. With an empty field it focuses the field and shows the field's error; while signing in it shows the busy state, and one press sends one request.
 - Sign-in errors are the field's error status, so the field describes them.
 - The key is the first way in. Where the server and the browser both take passkeys, the template's divider and one secondary button, "Sign in with a passkey", stand below it; the form waits up to 2 s for that answer, so nothing moves. Only a press opens the browser's prompt. A cancelled prompt says nothing, signing in with the key takes the prompt back, and a refusal stands under the button.
+- Under the card a ghost button, "Check a key's quota", puts the lookup of a client key in the card's place: one field and one button, then the key's state, the tokens left, its reset and expiry and, where the server shows it, what each provider's accounts have left. "Back to sign-in" returns. The key and the answer are kept in that view alone. While a lookup runs the field is read-only, so the answer belongs to the key shown. Opening the lookup ends a passkey sign-in that still waits at its prompt, and the button is off while the management key is being checked.
 
 ### Wizards (`form-wizard-dialog`)
 

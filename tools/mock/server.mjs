@@ -16,13 +16,14 @@
 // 5% of the accounts per call (request counts, last-used bucket) so the dashboard sees live traffic;
 // every other account serialises to identical bytes. Unknown routes answer an empty 404.
 // GET /v1/models answers a client key from access.api-keys as the proxy does, for the Use page's test,
-// and anyone while there is none.
+// and anyone while there is none. GET /v1/key/usage tells such a key where it stands, also one that
+// is off or expired; access.show-account-quota adds made-up account quota. It holds nobody off.
 import http from "node:http";
 import { readFileSync } from "node:fs";
 import { parseArgs, isDeepStrictEqual } from "node:util";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { addPasskeyRoutes } from "./passkeys.mjs";
-import { checkClientKey, clientKeyUsage, refusalOf } from "./clientKeys.mjs";
+import { checkClientKey, clientKeyUsage, keyUsage, refusalOf } from "./clientKeys.mjs";
 import {
   scenarioAccounts,
   scenarioClientKeys,
@@ -1125,6 +1126,19 @@ function clientModels(req, send) {
   return 200;
 }
 
+// A client key asks where it stands.
+function keyLookup(req, send) {
+  const keys = config.access?.["api-keys"] || [];
+  const entry = keys.find((stored) => req.headers.authorization === `Bearer ${stored.key}`);
+  const status = !keys.length ? 404 : entry ? 200 : 401;
+  const message = status === 404 ? "No client keys are configured" : "Invalid API key";
+  const body = entry
+    ? keyUsage(entry, clientKeys.used, config.access["show-account-quota"] === true)
+    : { error: { message } };
+  send(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }, JSON.stringify(body));
+  return status;
+}
+
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, "http://mock");
   const send = (status, headers, body) => {
@@ -1139,6 +1153,7 @@ const server = http.createServer((req, res) => {
     try {
       if (url.pathname === "/healthz") return (status = 200), send(200, { "Content-Type": "application/json" }, '{"status":"ok"}');
       if (url.pathname === "/v1/models" && req.method === "GET") return (status = clientModels(req, send));
+      if (url.pathname === "/v1/key/usage" && req.method === "GET") return (status = keyLookup(req, send));
       if (!/^\/admin(\/v0(\/.*)?)?$/.test(url.pathname)) return send(404, {}, "");
       openedAt(req);
       const exposed = req.method !== "OPTIONS" ? [EXPOSED_HEADERS, "X-Ck-Revision, X-Ck-Published-Revision"] : EXPOSED_HEADERS;

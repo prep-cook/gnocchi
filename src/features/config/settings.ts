@@ -7,7 +7,7 @@ import { strategies } from "../../lib/routing.ts";
 /** The cards of each group of settings, by task, not by config section. */
 export const cards = {
   routing: ["accounts", "retry", "cooldown"],
-  access: ["management", "passkeys"],
+  access: ["management", "keyLookup", "passkeys"],
   network: ["listen", "https", "proxies"],
   requests: ["connection"],
   logs: ["appLog", "records"],
@@ -107,6 +107,7 @@ export const settings: readonly Setting[] = [
     fallback: "",
     format: "origin",
   },
+  { path: "access/show-account-quota", card: "keyLookup", kind: "switch", fallback: false },
   { path: "server/host", card: "listen", kind: "text", fallback: "", restart: true },
   {
     path: "server/port",

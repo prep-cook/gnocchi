@@ -70,6 +70,21 @@ test("the cookie alone is refused", async () => {
   assert.equal((await ask("credentials", bare)).status, 401);
 });
 
+test("each of the mock's client keys looks up its own state inside the page", async () => {
+  const lookUp = (end) =>
+    fetch(`${PAGE}v1/key/usage`, {
+      headers: { Authorization: `Bearer sk-mock-client-key-${end}` },
+    });
+  const states = { abcd: "ready", cdef: "limit_reached", def0: "expired", ef01: "disabled" };
+  for (const [end, state] of Object.entries(states)) {
+    const answer = await (await lookUp(end)).json();
+    assert.equal(answer.state, state, end);
+    assert.equal("accounts" in answer, false);
+  }
+  assert.equal((await lookUp("none")).status, 401);
+  assert.deepEqual(passedOn, []);
+});
+
 test("passkeys work at the page's own address, and the list has one of another host", async () => {
   assert.equal((await (await fetch(`${PAGE}admin`, { headers: headers() })).json()).passkeys, true);
   const { passkeys } = await (await ask("passkeys")).json();

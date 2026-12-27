@@ -13,6 +13,7 @@ import { configFlows } from "./flows-config.mjs";
 import { connectFlows } from "./flows-connect.mjs";
 import { faultFlows } from "./flows-faults.mjs";
 import { keyFlows } from "./flows-keys.mjs";
+import { lookupFlows } from "./flows-lookup.mjs";
 import { moreFlows } from "./flows-more.mjs";
 import { passkeyFlows } from "./flows-passkeys.mjs";
 import { phoneFlows } from "./flows-phone.mjs";
@@ -34,6 +35,7 @@ const queue = Object.entries({
   ...connectFlows,
   ...configFlows,
   ...keyFlows,
+  ...lookupFlows,
   ...recordFlows,
   ...rowFlows,
   ...settingsFlows,

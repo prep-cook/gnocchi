@@ -8,10 +8,11 @@ import { StateText } from "../../components/Titled.tsx";
 import type { ClientKey, ClientKeyUsage } from "../../lib/api/clientKeys.ts";
 import { keyName } from "../../lib/clientKeys.ts";
 import { t } from "../../lib/i18n.ts";
+import { percentUsed, stateOf } from "../../lib/keyWords.ts";
 import { barVariant } from "../../lib/triage.ts";
 import { layout } from "../../themes/site/layout.ts";
 import { roles } from "../../themes/site/roles.ts";
-import { detailWords, percentUsed, stateOf, usedWords } from "./limits.ts";
+import { detailWords, usedWords } from "./limits.ts";
 
 const styles = stylex.create({
   // On a phone the state and the percent keep their room, and the words between them give way.

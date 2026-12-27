@@ -74,3 +74,40 @@ export function clientKeyUsage(entries, used, now = Date.now()) {
     };
   });
 }
+
+const HOUR = 3_600_000;
+
+/** What the mock's signed-in accounts have left, by provider. */
+function accountQuota(now) {
+  const at = (ms) => new Date(now + ms).toISOString();
+  const window = (seconds, remaining_percent, ms) => ({
+    seconds,
+    remaining_percent,
+    resets_at: at(ms),
+  });
+  const claude = [window(18_000, 62, 2 * HOUR), window(604_800, 38, 72 * HOUR)];
+  return [
+    { provider: "claude", windows: claude, observed_at: at(-180_000) },
+    { provider: "codex", windows: [window(18_000, 91, 4 * HOUR)], observed_at: at(-60_000) },
+  ];
+}
+
+/** `GET /v1/key/usage` for the stored `entry`; `showsAccounts` is the server's setting. */
+export function keyUsage(entry, used, showsAccounts, now = Date.now()) {
+  const [standing] = clientKeyUsage([entry], used, now);
+  const { limit } = entry;
+  return {
+    state: standing.state,
+    limit: limit
+      ? {
+          tokens: limit.tokens,
+          used: standing.used,
+          remaining: Math.max(0, limit.tokens - standing.used),
+          reset: limit.reset,
+          resets_at: standing.resets_at,
+        }
+      : null,
+    expires_at: entry["expires-at"] ?? null,
+    ...(showsAccounts && { accounts: accountQuota(now) }),
+  };
+}

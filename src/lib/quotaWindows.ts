@@ -80,7 +80,7 @@ export function quotaWindows(p: string, payload: QuotaPayload): Window[] {
     for (const [k, v] of Object.entries<CodexLimit>(payload.rate_limit || payload.rateLimit || {}))
       if (v && typeof v.used_percent === "number")
         out.push({
-          label: codexWindow(
+          label: windowByLength(
             Number(v.limit_window_seconds),
             k === "primary_window" ? "primaryLimit" : "secondaryLimit",
           ),
@@ -176,8 +176,11 @@ function claudeWindows(payload: QuotaPayload): Window[] {
   return out;
 }
 
-/** A Codex rate-limit window by its length, as the Codex CLI names them. */
-const codexWindow = (seconds: number, fallback: "primaryLimit" | "secondaryLimit"): WindowLabel =>
+/** A window by its length, as the Codex CLI names them; `fallback` where no length is known. */
+export const windowByLength = (
+  seconds: number,
+  fallback: "primaryLimit" | "secondaryLimit" = "primaryLimit",
+): WindowLabel =>
   seconds === 18_000
     ? { name: "fiveHourLimit" }
     : seconds === 604_800
@@ -205,7 +208,7 @@ export function signalWindows(p: string, quota: QuotaObservation | undefined): W
       const resetAt = Number(g("reset-at")),
         after = Number(g("reset-after-seconds"));
       out.push({
-        label: codexWindow(minutes * 60, w === "primary" ? "primaryLimit" : "secondaryLimit"),
+        label: windowByLength(minutes * 60, w === "primary" ? "primaryLimit" : "secondaryLimit"),
         used: clamp(used),
         reset:
           resetAt > 0 ? isoAt(resetAt * 1000) : after >= 0 && at ? isoAt(at + after * 1000) : "",

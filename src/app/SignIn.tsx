@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent, type RefObject } from "react";
+import { useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "@astryxdesign/core/Button";
 import { Card } from "@astryxdesign/core/Card";
@@ -17,6 +17,7 @@ import { isCancelled } from "../lib/passkeyErrors.ts";
 import { layout } from "../themes/site/layout.ts";
 import { roles } from "../themes/site/roles.ts";
 import { BrandLogo } from "./Brand.tsx";
+import { KeyLookup } from "./KeyLookup.tsx";
 import { preloadSignedIn } from "./chunks.ts";
 import { PreferenceMenus } from "./PreferenceMenus.tsx";
 import { useSession } from "./Session.tsx";
@@ -135,16 +136,22 @@ function usePasskey() {
   const [busy, setBusy] = useState(false);
   // From the finish request until its result: aborting it could leave a session nobody sees.
   const finishing = useRef(false);
+  // The same for what is drawn; the ref holds before the next render too.
+  const [isFinishing, setFinishing] = useState(false);
 
+  const finish = (isUnderWay: boolean) => {
+    finishing.current = isUnderWay;
+    setFinishing(isUnderWay);
+  };
   const ask = async (remember: boolean) => {
     const signal = start();
     preloadSignedIn();
     setBusy(true);
     setFailure("");
     try {
-      await signInWithPasskey(remember, signal, () => (finishing.current = true));
+      await signInWithPasskey(remember, signal, () => finish(true));
     } catch (error) {
-      finishing.current = false;
+      finish(false);
       // Whoever aborted it has said what the form shows now.
       if (signal.aborted) return;
       if (!isCancelled(error)) setFailure(error instanceof Error ? error.message : String(error));
@@ -156,7 +163,7 @@ function usePasskey() {
     setBusy(false);
     setFailure("");
   };
-  return { failure, busy, finishing, ask, stop };
+  return { failure, busy, finishing, isFinishing, ask, stop };
 }
 
 /** The second way in, under the key's own button. */
@@ -192,6 +199,42 @@ function PasskeyButton({
   );
 }
 
+/** The card, and under it the way to a client key's lookup, which takes the card's place. */
+function SignInCard({
+  passkey,
+  isChecking,
+  children,
+}: {
+  passkey: ReturnType<typeof usePasskey>;
+  /** While the management key is being checked. */
+  isChecking: boolean;
+  children: ReactNode;
+}) {
+  const [isLookingUp, setLookingUp] = useState(false);
+  const lookUp = () => {
+    // As for the key's submit: a passkey already on its way to the server is not given up.
+    if (passkey.finishing.current) return;
+    passkey.stop();
+    setLookingUp(true);
+  };
+  return (
+    <>
+      <Card padding={8} width="100%" maxWidth={layout.signInWidth}>
+        {isLookingUp ? <KeyLookup onBack={() => setLookingUp(false)} /> : children}
+      </Card>
+      {!isLookingUp && (
+        <Button
+          label={t("app.keyLookup.heading")}
+          icon={<Icon icon={icons.keys} size="sm" />}
+          variant="ghost"
+          isDisabled={isChecking || passkey.isFinishing}
+          onClick={lookUp}
+        />
+      )}
+    </>
+  );
+}
+
 export function SignIn({ offersPasskeys }: { offersPasskeys: boolean }) {
   const [secret, setSecret] = useState("");
   // Off on every load: the 30-day session is chosen each time.
@@ -219,8 +262,7 @@ export function SignIn({ offersPasskeys }: { offersPasskeys: boolean }) {
       <StackItem size="fill" />
       <VStack hAlign="center" gap={6}>
         <BrandLogo />
-        <Card padding={8} width="100%" maxWidth={layout.signInWidth}>
-          {/* Enter and the button both submit; the key field holds Enter during IME input. */}
+        <SignInCard passkey={passkey} isChecking={busy}>
           <VStack as="form" gap={4} onSubmit={onSubmit}>
             <CardTop />
             <SavedUsername />
@@ -265,7 +307,7 @@ export function SignIn({ offersPasskeys }: { offersPasskeys: boolean }) {
             )}
             <KeyHelp />
           </VStack>
-        </Card>
+        </SignInCard>
       </VStack>
       <StackItem size="fill" />
     </VStack>

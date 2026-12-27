@@ -3,41 +3,11 @@ import { ProgressBar } from "@astryxdesign/core/ProgressBar";
 import { Text } from "@astryxdesign/core/Text";
 import type { QuotaWhy } from "../lib/credentials.ts";
 import { money, t } from "../lib/i18n.ts";
-import type { Window, WindowLabel } from "../lib/quotaWindows.ts";
+import type { Window } from "../lib/quotaWindows.ts";
 import { span } from "../lib/time.ts";
 import { barVariant } from "../lib/triage.ts";
+import { windowLabel } from "./windowLabel.ts";
 import { Words } from "./Words.tsx";
-
-/** A window's title in the current language; Kimi titles are the server's own text. */
-function windowLabel(label: WindowLabel): string {
-  if ("text" in label) return label.text;
-  switch (label.name) {
-    case "session":
-      return t("app.quota.session");
-    case "weekAll":
-      return t("app.quota.weekAll");
-    case "weekModel":
-      return t("app.quota.weekModel", { model: label.model });
-    case "otherLimit":
-      return t("app.quota.otherLimit");
-    case "extraUsage":
-      return t("app.quota.extraUsage");
-    case "fiveHourLimit":
-      return t("app.quota.fiveHourLimit");
-    case "weeklyLimit":
-      return t("app.quota.weeklyLimit");
-    case "lengthLimit":
-      return t("app.quota.lengthLimit", { length: span(label.seconds * 1000) });
-    case "primaryLimit":
-      return t("app.quota.primaryLimit");
-    case "secondaryLimit":
-      return t("app.quota.secondaryLimit");
-    case "daily":
-      return t("app.quota.daily");
-    case "weekly":
-      return t("app.quota.weekly");
-  }
-}
 
 const whyText: Record<QuotaWhy, () => string> = {
   notChecked: () => t("app.quota.notChecked"),
