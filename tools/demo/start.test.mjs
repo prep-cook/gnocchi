@@ -57,9 +57,9 @@ const accounts = async () => (await (await ask("credentials")).json()).credentia
 test("the page starts signed in, under a sub-path, and reads the mock's accounts", async () => {
   assert.equal((await globalThis.atStart).status, 204);
   const list = await accounts();
-  assert.equal(list.length, 40);
+  assert.equal(list.length, 42);
   assert.ok(list.every((a) => /^[0-9a-f]{64}$/.test(a.document_hash)));
-  assert.equal(new Set(list.map((a) => a.document_hash)).size, 40);
+  assert.equal(new Set(list.map((a) => a.document_hash)).size, 42);
   assert.equal((await (await fetch(`${PAGE}healthz`)).json()).status, "ok");
   assert.deepEqual(passedOn, []);
 });

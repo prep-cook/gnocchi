@@ -108,6 +108,7 @@ export function Waiting(props: WaitingProps) {
         <Text color="secondary">
           {signIn.flow?.userCode ? t("connect.wait.enterCode") : t("connect.wait.approve")}
         </Text>
+        {provider === "copilot" && <Text color="secondary">{t("connect.wait.copilotPlan")}</Text>}
       </VStack>
       {signIn.isStarted ? (
         <SignInPage {...props} />

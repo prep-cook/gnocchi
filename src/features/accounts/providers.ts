@@ -16,6 +16,7 @@ const order = [
   "kimi-ai",
   "xai",
   "devin",
+  "copilot",
   "vertex",
   "meta",
   "interactions",

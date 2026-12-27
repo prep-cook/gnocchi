@@ -23,6 +23,7 @@ export default {
     "connect.wait.title": "Approve on {owner}’s website",
     "connect.wait.approve": "Open the sign-in page and approve access. Any device will do.",
     "connect.wait.enterCode": "Open the sign-in page and enter the code below.",
+    "connect.wait.copilotPlan": "The GitHub account needs a Copilot plan.",
     "connect.wait.copyCode": "Copy code",
     "connect.wait.codeCopied": "Code copied.",
     "connect.wait.get": "Get sign-in page",

@@ -1,7 +1,18 @@
-// The flows of flows-check.mjs through the "Add an account" wizard. The mock leaves every sign-in
-// waiting, so how one ends is written into its status at the network.
+// The flows of flows-check.mjs through the "Add an account" wizard. The mock ends only Copilot's
+// sign-in and leaves the others waiting, so how one of those ends is written into its status at the
+// network.
 import assert from "node:assert/strict";
-import { accounts, contrast, dialog, many, refusal, shows, writes } from "./flows-kit.mjs";
+import {
+  accounts,
+  contrast,
+  dialog,
+  many,
+  refusal,
+  rows,
+  shows,
+  until,
+  writes,
+} from "./flows-kit.mjs";
 
 /** Answers the status reads of the sign-in with `end` once it is set. */
 async function ending(page) {
@@ -85,6 +96,31 @@ export const connectFlows = {
     assert.equal(await page.getByText("Page won’t open after signing in?").count(), 0);
     state.end = { status: "completed" };
     await dialog(page).getByText("Claude account added").waitFor();
+  },
+
+  async "a Copilot sign-in shows GitHub's page and the code, and restores the account"({ open }) {
+    const page = await open("accounts");
+    const sent = writes(page);
+    await page.getByRole("button", { name: "Add account" }).click();
+    await dialog(page).getByText("Copilot", { exact: true }).click();
+    await dialog(page).getByRole("button", { name: "Continue" }).click();
+    await dialog(page).getByRole("heading", { name: "Approve on GitHub’s website" }).waitFor();
+    await dialog(page).getByText("The GitHub account needs a Copilot plan.").waitFor();
+    await dialog(page).getByRole("heading", { name: "MOCK-CODE" }).waitFor();
+    const link = dialog(page).getByRole("link", { name: "Open sign-in page" });
+    assert.equal(await link.getAttribute("href"), "https://auth.example.invalid/device");
+    assert.equal(await page.getByText("Page won’t open after signing in?").count(), 0);
+    assert.equal(JSON.parse(started(sent)[0].body).provider, "copilot");
+    // The mock approves after five seconds, and the page asks every two.
+    const renewed = dialog(page).getByText("Signed in to the Copilot account again");
+    await renewed.waitFor({ timeout: 15_000 });
+    await dialog(page).getByText("octo-workshop").waitFor();
+    await dialog(page).getByRole("button", { name: "Done" }).click();
+    await page.locator("dialog[open]").waitFor({ state: "detached" });
+    await page.getByRole("textbox", { name: "Search accounts" }).fill("GitHub Copilot");
+    await until(async () => (await rows(page).count()) === 2, "the two Copilot accounts");
+    const restored = rows(page).filter({ hasText: "octo-workshop" });
+    await restored.filter({ hasText: "Ready" }).waitFor();
   },
 
   async "an API key is added through the wizard"({ open }) {
@@ -221,3 +257,7 @@ export const connectFlows = {
     assert.equal(started(sent).length, 2);
   },
 };
+connectFlows["a Copilot sign-in shows GitHub's page and the code, and restores the account"].mock = [
+  "--scenario",
+  "cases",
+];

@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Credential } from "../../lib/api/credentials.ts";
-import { forgottenAccount, isWebAddress, signedInAccount, signInUrl, type Seen } from "./flow.ts";
+import {
+  forgottenAccount,
+  isWebAddress,
+  owner,
+  signedInAccount,
+  signInUrl,
+  type Seen,
+} from "./flow.ts";
 
 const page = "https://host.example/prefix/management.html#connect";
 
@@ -52,6 +59,12 @@ test("a forgotten sign-in counts only one new name of exactly its built-in provi
     forgottenAccount("claude", seenOf(old), [cred("old.json", "claude", "later")]),
     null,
   );
+});
+
+test("a Copilot account is approved on GitHub and named once it is added", () => {
+  assert.deepEqual(["codex", "copilot", "kimi"].map(owner), ["OpenAI", "GitHub", "Kimi"]);
+  const fresh = cred("copilot.json", "copilot");
+  assert.equal(signedInAccount("copilot", seenOf(old), [old, fresh]), fresh);
 });
 
 test("a confirmed sign-in names the one new account, else the one rewritten", () => {

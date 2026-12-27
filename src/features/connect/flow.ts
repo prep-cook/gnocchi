@@ -10,8 +10,9 @@ export const isForwarded = (p: string) => forwarded.has(p);
 
 export type Phase = "wait" | "verifying" | "ok" | "refused" | "error" | "unknown";
 
+const owners: Record<string, string> = { codex: "OpenAI", copilot: "GitHub" };
 /** Whose page the operator approves on. */
-export const owner = (p: string) => (p === "codex" ? "OpenAI" : label(p));
+export const owner = (p: string) => owners[p] ?? label(p);
 
 /**
  * The sign-in link as an absolute URL, resolved against the page so a relative link keeps the

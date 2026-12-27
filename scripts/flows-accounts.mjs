@@ -10,7 +10,9 @@ export const rowsOf = (scope) => scope.locator("tbody tr");
 export const accountRows = (scope) =>
   // A key group's row is named `family:id`, which no account of the mock is.
   rowsOf(scope).filter({ has: scope.page().locator('a[data-row]:not([data-row*=":"])') });
-export const email = async (row) => (await row.getByRole("link").first().innerText()).trim();
+// Not innerText: a row the browser has not painted yet has none.
+export const email = async (row) =>
+  (await row.getByRole("link").first().textContent()).trim();
 /** The row of the key group `name` in a card. */
 export const keyRow = (scope, name) =>
   rowsOf(scope).filter({ has: scope.page().getByRole("link", { name, exact: true }) });

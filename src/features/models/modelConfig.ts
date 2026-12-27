@@ -11,6 +11,7 @@ export const channels = [
   "kimi",
   "xai",
   "devin",
+  "copilot",
   "meta",
   "vertex",
   "gemini",
