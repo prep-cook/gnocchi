@@ -1,12 +1,25 @@
 import { strict as assert } from "node:assert";
 import { mock, test } from "node:test";
-import { forget, onForgotten } from "./keyStore.ts";
+import { fakeServer } from "./api/fakeServer.testSupport.ts";
+import { dashboardToken, dropToken, forget, keepToken, onForgotten } from "./keyStore.ts";
 
+const server = fakeServer("http://cpa.test/router/management.html#/accounts");
+const TOKEN = "cooker-dashboard-token:/router/";
 const storageAccess = mock.fn(() => undefined);
-for (const name of ["localStorage", "sessionStorage", "indexedDB"])
+for (const name of ["sessionStorage", "indexedDB"])
   Object.defineProperty(globalThis, name, { configurable: true, get: storageAccess });
 
-test("forget tells the other tabs once, and touches no web storage", async () => {
+test("the token is kept in localStorage alone, under the name of the page's path", () => {
+  keepToken("secret");
+  assert.deepEqual([...server.stored], [[TOKEN, "secret"]]);
+  assert.equal(dashboardToken(), "secret");
+  dropToken();
+  assert.equal(dashboardToken(), null);
+  assert.equal(server.stored.size, 0);
+  assert.equal(storageAccess.mock.callCount(), 0);
+});
+
+test("forget drops the token and tells the other tabs once", async () => {
   // Another tab: a second listener on the channel, as a page in another tab would hold.
   const heard: string[] = [];
   const watcher = new BroadcastChannel("cooker.session");
@@ -17,7 +30,9 @@ test("forget tells the other tabs once, and touches no web storage", async () =>
       resolve();
     });
   });
+  keepToken("secret");
   forget();
+  assert.equal(dashboardToken(), null);
   await signedOut;
   // Let any echo arrive before counting.
   await new Promise((resolve) => setTimeout(resolve, 20));
@@ -55,4 +70,16 @@ test("without BroadcastChannel, forget and onForgotten skip the broadcast", () =
       writable: true,
     });
   }
+});
+
+test("a browser that blocks storage has no token, and nothing throws", () => {
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true,
+    get: () => {
+      throw new DOMException("blocked", "SecurityError");
+    },
+  });
+  assert.doesNotThrow(() => keepToken("secret"));
+  assert.doesNotThrow(() => forget());
+  assert.equal(dashboardToken(), null);
 });

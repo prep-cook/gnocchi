@@ -6,7 +6,7 @@ import type { ServerBuild } from "./client.ts";
 import type { Credential } from "./credentials.ts";
 
 const storageAccess = mock.fn(() => undefined);
-for (const name of ["localStorage", "sessionStorage", "indexedDB"])
+for (const name of ["sessionStorage", "indexedDB"])
   Object.defineProperty(globalThis, name, { configurable: true, get: storageAccess });
 Object.defineProperty(globalThis, "document", {
   configurable: true,
@@ -14,6 +14,7 @@ Object.defineProperty(globalThis, "document", {
 });
 
 const server = fakeServer("http://cpa.test/proxy/management.html");
+const TOKEN = "cooker-dashboard-token:/proxy/";
 // Dynamic imports let fakeServer install location before the client initializes its base URL.
 const { ApiError, ConnectionError, available, connect, disconnect, request } =
   await import("./client.ts");
@@ -25,8 +26,9 @@ const builds: (ServerBuild | null)[] = [];
 let rejected = 0;
 const signIn = () => connect({ unauthorized: () => rejected++, server: (b) => builds.push(b) });
 
-test("API requests carry the session cookie, never a key, and never access storage", async () => {
+test("API requests carry the session cookie and its token, never a key", async () => {
   disconnect();
+  server.stored.set(TOKEN, "first-token");
   await assert.rejects(
     request(routes.readConfig),
     (e) => e instanceof ConnectionError && e.reason === "signed-out",
@@ -42,10 +44,14 @@ test("API requests carry the session cookie, never a key, and never access stora
     );
   assert.deepEqual(await request(routes.readConfig), { "config-version": 8 });
   assert.equal(server.sent[0].headers.Authorization, undefined);
-  assert.equal(server.sent[0].headers["X-Ck-Dashboard"], "1");
+  assert.equal(server.sent[0].headers["X-Ck-Dashboard"], "first-token");
   assert.equal(server.sent[0].credentials, "same-origin");
   assert.equal(server.sent[0].url.href, "http://cpa.test/proxy/admin/v0/config/effective");
   assert.deepEqual(builds.at(-1), { version: "cooker-1.0.0", commit: "abc1234", built: "" });
+  // Another tab signed in: the very next request carries its token.
+  server.stored.set(TOKEN, "second-token");
+  await request(routes.readConfig);
+  assert.equal(server.sent.at(-1)!.headers["X-Ck-Dashboard"], "second-token");
   disconnect();
   const sent = server.sent.length;
   await assert.rejects(
@@ -54,6 +60,7 @@ test("API requests carry the session cookie, never a key, and never access stora
   );
   assert.equal(server.sent.length, sent);
   assert.equal(storageAccess.mock.callCount(), 0);
+  server.stored.clear();
 });
 
 test("only the sign-in request carries the key, and session requests work signed out", async () => {
@@ -109,6 +116,45 @@ test("server errors keep status and message; 401 signs out", async () => {
     (e) => e instanceof ApiError && e.code === "invalid_path" && e.message === "invalid log name",
   );
   assert.equal(server.sent.at(-1)!.url.pathname, "/proxy/admin/v0/logs/errors/a%20b");
+});
+
+test("a 401 unauthorized of the session drops the token; no other answer does", async () => {
+  signIn();
+  const answer = (status: number, code?: string) => {
+    server.answer = () => Response.json({ errors: [{ code }] }, { status });
+  };
+  const keptAfter = async (call: Parameters<typeof request>[1] = {}) => {
+    server.stored.set(TOKEN, "held");
+    await assert.rejects(request(routes.checkSession, call));
+    return server.stored.get(TOKEN) === "held";
+  };
+  answer(401, "unauthorized");
+  assert.equal(await keptAfter(), false, "an ended session");
+  assert.equal(await keptAfter({ outside: {} }), false, "the check on page load");
+  assert.equal(await keptAfter({ key: "typed" }), true, "the key may be what is wrong");
+  assert.equal(await keptAfter({ outside: { key: "typed" } }), true, "a refused sign-in");
+  answer(401, "passkey_refused");
+  assert.equal(await keptAfter(), true);
+  // A proxy in front of the server may ask for credentials of its own.
+  answer(401);
+  assert.equal(await keptAfter(), true);
+  answer(403, "forbidden");
+  assert.equal(await keptAfter(), true);
+  server.stored.clear();
+});
+
+test("a 401 to a request from before another tab's sign-in changes nothing", async () => {
+  signIn();
+  const before = rejected;
+  server.stored.set(TOKEN, "old");
+  server.answer = () => {
+    server.stored.set(TOKEN, "new");
+    return Response.json({ errors: [{ code: "unauthorized" }] }, { status: 401 });
+  };
+  await assert.rejects(request(routes.readConfig), (e) => e instanceof ApiError);
+  assert.equal(server.stored.get(TOKEN), "new");
+  assert.equal(rejected, before);
+  server.stored.clear();
 });
 
 test("a 401 to a key typed again or to a passkey does not end the session", async () => {

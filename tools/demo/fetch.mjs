@@ -1,6 +1,7 @@
 // Replaces the page's fetch: what the dashboard asks its server for is answered by the mock
 // server (tools/mock/server.mjs) inside the page, and every other request goes out as before.
 import "../mock/server.mjs";
+import { keepToken } from "../../src/lib/keyStore.ts";
 import { handler } from "./node.mjs";
 
 // The API sits next to the page, as `base` in src/lib/api/client.ts has it.
@@ -48,4 +49,5 @@ globalThis.fetch = async (input, init) => {
 };
 
 // Signed in with the mock's default key, so the demo opens on the overview.
-serve("POST", "/admin/v0/session", { authorization: "Bearer mock" });
+const opened = serve("POST", "/admin/v0/session", { authorization: "Bearer mock" });
+keepToken(JSON.parse(opened.body).dashboard_token);

@@ -121,6 +121,7 @@ try {
         // As the server: GET answers 401 until a POST has made a session.
         const method = route.request().method();
         if (method !== "GET") signedIn = method === "POST";
+        if (method === "POST") return route.fulfill({ json: { dashboard_token: "fixture-token" }, headers: { "X-Ck-Commit": "fixture" } });
         return route.fulfill({ status: signedIn || method === "DELETE" ? 204 : 401, headers: { "X-Ck-Commit": "fixture" } });
       }
       if (path !== undefined) {

@@ -45,6 +45,8 @@ const { values: opt } = parseArgs({
     "no-key-usage": { type: "boolean", default: false },
     "no-passkeys": { type: "boolean", default: false },
     keyless: { type: "boolean", default: false },
+    // One dashboard token for every session, for the demo: its tabs share it in localStorage.
+    token: { type: "string" },
     version: { type: "string", default: "cooker-mock" },
   },
 });
@@ -559,8 +561,9 @@ const errorLogs = [
 ];
 
 const sessions = new Map();
-/** Live dashboard session ids. */
-const dashboardSessions = new Set();
+/** Live dashboard sessions: the id in the cookie, and the dashboard token that goes with it. */
+const dashboardSessions = new Map();
+const sessionId = (req) => /(?:^|;\s*)cooker_session=([^;]+)/.exec(req.headers.cookie || "")?.[1];
 
 /** Per-provider usage payloads a quota check parses (src/core.ts quotaWindows). */
 function usagePayload(url) {
@@ -605,13 +608,16 @@ function obj(ctx) {
 }
 const str = (v) => (typeof v === "string" ? v.trim() : "");
 
-/** Starts a dashboard session as `terms` ask and answers with its cookie. */
-function startSession(terms) {
+/** A sign-in: the session `terms` ask for, in place of the one whose cookie `req` carries. */
+function startSession(terms, req) {
   const fresh = randomBytes(32).toString("base64url");
-  dashboardSessions.add(fresh);
+  const token = opt.token ?? randomBytes(32).toString("base64url");
+  dashboardSessions.delete(sessionId(req));
+  dashboardSessions.set(fresh, token);
   const age = terms.remember ? 30 * 86400 : 7 * 86400;
   const path = typeof terms.path === "string" && terms.path.startsWith("/") ? terms.path : "/";
-  return `cooker_session=${fresh}; Path=${path}; Max-Age=${age}; HttpOnly; SameSite=Strict`;
+  const cookie = `cooker_session=${fresh}; Path=${path}; Max-Age=${age}; HttpOnly; SameSite=Strict`;
+  return { ...ok({ dashboard_token: token }), headers: { "Set-Cookie": cookie } };
 }
 const openedAt = addPasskeyRoutes({
   ...{ on, ok, refuse, obj, startSession },
@@ -1145,15 +1151,16 @@ const server = http.createServer((req, res) => {
         return (status = 406), send(406, { ...headers, "Content-Type": "application/json; charset=utf-8" }, JSON.stringify(adminError(406, "api.version_mismatch")));
       const auth = req.headers.authorization || "";
       const given = /^bearer /i.test(auth) ? auth.slice(7) : "";
-      // The dashboard session, as the server does it (cooker's session handler):
-      // the key is exchanged for a random id in `cooker_session`; cookie requests need the
-      // dashboard header; sign-out revokes the id on the server.
-      const id = /(?:^|;\s*)cooker_session=([^;]+)/.exec(req.headers.cookie || "")?.[1];
-      const cookie = id !== undefined && dashboardSessions.has(id);
-      const dashboard = req.headers["x-ck-dashboard"] === "1";
+      // The dashboard session, as the server does it (cooker's session handler): the key is
+      // exchanged for a random id in `cooker_session` and a token in the body; the cookie counts
+      // only beside its own token; sign-out revokes the session on the server.
+      const id = sessionId(req);
+      const token = req.headers["x-ck-dashboard"];
+      const cookie = dashboardSessions.has(id) && dashboardSessions.get(id) === token;
       if (url.pathname === "/admin/v0/session" && ["GET", "POST", "DELETE"].includes(req.method)) {
         const refused = (code, name, detail) => ((status = code), send(code, { ...headers, "Content-Type": "application/json" }, JSON.stringify(adminError(code, name, detail))));
-        if (req.method !== "POST" && !dashboard) return refused(403, "forbidden", "session cookie accepted only from the dashboard");
+        // Signing out takes any value of the header, so a dashboard that lost its token still can.
+        if (req.method === "DELETE" && token === undefined) return refused(403, "forbidden", "session cookie accepted only from the dashboard");
         if (req.method === "GET") return cookie ? ((status = 204), send(204, headers, "")) : refused(401, "unauthorized", "invalid or expired session");
         if (req.method === "DELETE") {
           if (id !== undefined) dashboardSessions.delete(id);
@@ -1166,12 +1173,12 @@ const server = http.createServer((req, res) => {
         } catch {
           return refused(400, "invalid_body", "invalid session request");
         }
-        return (status = 204), send(204, { ...headers, "Set-Cookie": startSession(body) }, "");
+        const opened = startSession(body, req);
+        return (status = 200), send(200, { ...headers, ...opened.headers, "Content-Type": "application/json" }, JSON.stringify(opened.body));
       }
       // As the server: an unknown route answers 404 before any credential is looked at.
       const route = routes.find((r) => r.method === req.method && r.re.test(url.pathname));
       if (!route) return (status = 404), send(404, headers, JSON.stringify(adminError(404, "unknown_route")));
-      if (!given && cookie && !dashboard) return (status = 403), send(403, headers, "");
       const unauthorized = (message) => send(401, { ...headers, "Content-Type": "application/json; charset=utf-8" }, JSON.stringify(adminError(401, "unauthorized", message)));
       if (!given && !cookie && !route.isPublic) return (status = 401), unauthorized("missing management key");
       if (given && !isManagementKey(given)) return (status = 401), unauthorized("invalid management key");

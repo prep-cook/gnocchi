@@ -98,6 +98,7 @@ try {
       if (path.endsWith('/admin/v0/session')) {
         const method = init?.method || 'GET';
         if (method !== 'GET') f.signedIn = method === 'POST';
+        if (method === 'POST') return new Response(JSON.stringify({dashboard_token:'fixture-token'}), {headers:{'Content-Type':'application/json'}});
         return new Response(null, {status: f.signedIn || method === 'DELETE' ? 204 : 401});
       }
       const json = (b, status = 200) => new Response(JSON.stringify(b), {status, headers:{'Content-Type':'application/json','X-Ck-Commit':'fixture'}});

@@ -13,7 +13,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { t } from "../lib/i18n.ts";
 import { notify } from "../lib/notify.ts";
 import type { ServerBuild, SessionHooks } from "../lib/api/client.ts";
-import { forget, onForgotten } from "../lib/keyStore.ts";
+import { dashboardToken, forget, onForgotten } from "../lib/keyStore.ts";
 import {
   cancelSignIns,
   closeSession,
@@ -27,7 +27,7 @@ import {
 
 type SessionState = {
   signedIn: boolean;
-  /** True while this browser's session cookie is checked on load (at most RESTORE_LIMIT ms). */
+  /** True while this browser's session is checked on load (at most RESTORE_LIMIT ms). */
   restoring: boolean;
   /** Why that check was refused, for the sign-in form; empty when it has nothing to say. */
   refused: string;
@@ -69,7 +69,7 @@ const signedOut: SessionState = {
   built: "",
 };
 const SessionContext = createContext<Session | null>(null);
-/** How long the session cookie is checked before the sign-in form shows; a hung server counts as down. */
+/** How long the session is checked before the sign-in form shows; a hung server counts as down. */
 const RESTORE_LIMIT = 10_000;
 
 /** The state after an answer: `build` is its headers, or null when the server was not reached. */
@@ -83,7 +83,7 @@ function withBuild(s: SessionState, build: ServerBuild | null): SessionState {
 }
 
 /**
- * Resume the cookie's session once per load (the ref keeps StrictMode's second effect run out).
+ * Resume the browser's session once per load (the ref keeps StrictMode's second effect run out).
  * `failed` gets the error when there is none, or the server cannot be reached within RESTORE_LIMIT.
  */
 function useRestore(
@@ -152,12 +152,17 @@ function useSignIns(hooks: SessionHooks, entered: () => void) {
 }
 
 /**
- * The one session of this tab. The browser's HttpOnly session cookie, shared by every tab,
- * authenticates its requests; the key itself is sent at sign-in, and never kept.
+ * The one session of this tab. The browser's HttpOnly session cookie and the dashboard token, both
+ * shared by every tab, authenticate its requests; the key itself is sent at sign-in, and never
+ * kept.
  */
 export function SessionProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
-  const [state, setState] = useState(() => ({ ...signedOut, restoring: true }));
+  // Without a token there is no session to check, and the sign-in form shows at once.
+  const [state, setState] = useState(() => ({
+    ...signedOut,
+    restoring: dashboardToken() !== null,
+  }));
   const signedIn = useRef(false);
   const [leaving] = useState(() => new Set<() => void>());
 

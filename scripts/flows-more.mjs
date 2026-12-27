@@ -2,7 +2,7 @@
 // and a failed request's text.
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { configure, dialog, rows, shows, until, writes } from "./flows-kit.mjs";
+import { configure, dashboard, dialog, rows, shows, until, writes } from "./flows-kit.mjs";
 import { pageTitle } from "./page-title.mjs";
 
 const gone = (page) => page.locator("dialog[open]").waitFor({ state: "detached" });
@@ -112,8 +112,9 @@ export const moreFlows = {
     await counted("Keys deleted from changed entries", 1);
     await importButton.click();
     await shows(page, "Configuration imported.");
-    const after = await page.evaluate(async () =>
-      (await fetch("/admin/v0/config/export", { headers: { "X-Ck-Dashboard": "1" } })).json(),
+    const after = await page.evaluate(
+      async (headers) => (await fetch("/admin/v0/config/export", { headers })).json(),
+      await dashboard(page),
     );
     const held = (kind, id) => after.resources.find((r) => r.kind === kind && r.id === id);
     assert.equal(after.resources.filter((r) => r.kind === "client-key").length, 0);
@@ -124,12 +125,11 @@ export const moreFlows = {
   async "an import that needs a restart says so before and after"({ open }) {
     const page = await open("overview");
     await advanced(page);
-    const file = await page.evaluate(async () => {
-      const headers = { "X-Ck-Dashboard": "1" };
+    const file = await page.evaluate(async (headers) => {
       const exported = await (await fetch("/admin/v0/config/export", { headers })).json();
       exported.resources.find((r) => r.kind === "setting" && r.id === "server").spec.port = 9000;
       return JSON.stringify(exported);
-    });
+    }, await dashboard(page));
     await dialog(page).getByRole("button", { name: "Import" }).click();
     await dialog(page)
       .locator('input[type="file"]')

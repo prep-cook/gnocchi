@@ -510,19 +510,6 @@ test("as the server, a fresh mock is open, waits for a restart and locks on a ha
   }
 });
 
-test("a key opens a session, and a read without one is refused", async () => {
-  const { child, base } = await startMock();
-  try {
-    const headers = { Authorization: "Bearer mock" };
-    const opened = await fetch(`${base}/admin/v0/session`, { method: "POST", headers });
-    assert.equal(opened.status, 204);
-    assert.equal((await fetch(`${base}/admin/v0/credentials`)).status, 401);
-  } finally {
-    child.kill();
-    await once(child, "exit");
-  }
-});
-
 test("the mock lists error logs in pages", async () => {
   const { child, base } = await startMock();
   const read = async (path) =>

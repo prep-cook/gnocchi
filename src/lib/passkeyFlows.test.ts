@@ -13,6 +13,7 @@ const passkeyWords = (await import("../i18n/passkeys.ts")).default.en;
 const appWords = (await import("../i18n/app.ts")).default.en;
 
 const API = "/router/admin/v0";
+const TOKEN = "cooker-dashboard-token:/router/";
 const SESSION = `GET ${API}/session`;
 const SIGN_IN = `POST ${API}/session/passkey`;
 const ADD = `POST ${API}/passkeys/register`;
@@ -70,6 +71,8 @@ function reset(answers: Record<string, () => Response> = {}) {
     if (answers[line]) return answers[line]();
     if (line.endsWith("/options"))
       return Response.json({ ceremony_id: "c1", public_key: { challenge: "abc" } });
+    if (line === `${SIGN_IN}/finish` || line === `POST ${API}/session`)
+      return Response.json({ dashboard_token: "passkey-token" });
     return line === `${ADD}/finish` ? Response.json(passkey, { status: 201 }) : done();
   };
   connect(hooks);
@@ -198,6 +201,8 @@ test("signing in with a passkey sends no key, and what was ticked", async () => 
   assert.deepEqual(server.sent[0].body, { remember: true, path: "/router/" });
   assert.deepEqual(server.sent[1].body, { ceremony_id: "c1", credential: CREDENTIAL });
   for (const sent of server.sent) assert.equal(sent.headers.Authorization, undefined);
+  assert.equal(server.stored.get(TOKEN), "passkey-token");
+  assert.equal(server.sent.at(-1)!.headers["X-Ck-Dashboard"], "passkey-token");
 });
 
 test("a prompt cancelled or taken back ends the sign-in without words", async () => {

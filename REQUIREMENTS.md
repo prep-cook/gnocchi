@@ -65,6 +65,7 @@ Intentional designs that look like defects:
 
 | What | Why |
 | --- | --- |
+| The dashboard token of a session is kept in `localStorage`, which script can read | A cookie goes to every port of its host name and `localStorage` does not, so the server takes the cookie only beside this token; the token opens nothing without the `HttpOnly` cookie |
 | Upstream error detail (provider status, message, OAuth failure reason) is shown in the dashboard | Allowed by the Security rule: operators of the upstream connection see that detail; the dashboard's user is the proxy's operator |
 | The sign-in form holds one raw `<input hidden>` carrying the host as the username | A password manager files a single-field sign-in under a username; Chromium's guidance for such forms is a hidden username field, and Astryx's `VisuallyHidden` is a span that must not wrap a control |
 | Live usage is opt-in and kept in the tab | Reading the usage queue removes its records for other consumers |

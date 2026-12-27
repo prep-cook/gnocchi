@@ -13,10 +13,14 @@ export default { createServer };
 /** The mock reads one file, contract/openapi.json, and of it only the API version. */
 export const readFileSync = () => JSON.stringify({ info: { version: apiVersionValues[0] } });
 
-/** The options' defaults, with the hand-written accounts and no line per request. */
+/**
+ * The options' defaults, with the hand-written accounts, no line per request, and one token for
+ * every session: each tab of a demo has a mock of its own, and they share one localStorage.
+ */
 export function parseArgs({ options }) {
   const defaults = Object.entries(options).map(([name, option]) => [name, option.default]);
-  return { values: { ...Object.fromEntries(defaults), scenario: "cases", quiet: true } };
+  const demo = { scenario: "cases", quiet: true, token: "demo-dashboard-token" };
+  return { values: { ...Object.fromEntries(defaults), ...demo } };
 }
 
 const isObject = (value) => typeof value === "object" && value !== null;
