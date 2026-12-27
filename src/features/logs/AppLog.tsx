@@ -5,7 +5,6 @@ import { VStack } from "@astryxdesign/core/Layout";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { icons } from "../../components/icons.ts";
-import { LoadingTable } from "../../components/loadingRows.tsx";
 import { NoMatch } from "../../components/Narrowed.tsx";
 import { ReadError } from "../../components/ReadError.tsx";
 import { SettingOff } from "../../components/SettingOff.tsx";
@@ -85,35 +84,28 @@ export function AppLog({
         headingLevel={roles.heading.section}
       />
     );
-  const columns = columnsOf(isPhone, hrefOf);
-  const kept = tail.data?.lines.length;
+  const empty = tail.data?.lines.length ? (
+    <NoMatch title={t("logs.empty.noMatch")} onClear={onClear} />
+  ) : (
+    <EmptyState
+      icon={<Icon icon={icons.logs} size="lg" />}
+      title={t("logs.app.empty")}
+      headingLevel={roles.heading.section}
+    />
+  );
   return (
     <>
       {/* A failed poll keeps the lines it had. */}
       {tail.isError && (
         <ReadError error={tail.error} what={t("logs.app.what")} retry={() => void tail.refetch()} />
       )}
-      {kept === undefined ? (
-        !tail.isError && (
-          <LoadingTable
-            label={t("app.read.loading", { what: t("logs.app.what") })}
-            columns={columns}
-            lines={isPhone ? 2 : 1}
-          />
-        )
-      ) : !kept ? (
-        <EmptyState
-          icon={<Icon icon={icons.logs} size="lg" />}
-          title={t("logs.app.empty")}
-          headingLevel={roles.heading.section}
-        />
-      ) : !shown.length ? (
-        <NoMatch title={t("logs.empty.noMatch")} onClear={onClear} />
-      ) : (
+      {(tail.data || !tail.isError) && (
         <WindowedTable
-          rows={shown}
+          rows={tail.data && shown}
+          loadingLabel={t("app.read.loading", { what: t("logs.app.what") })}
+          empty={empty}
           keyOf={(l) => `${l.key}`}
-          columns={columns}
+          columns={columnsOf(isPhone, hrefOf)}
           isTwoLines={isPhone}
         />
       )}

@@ -5,11 +5,14 @@ import { InputGroup } from "@astryxdesign/core/InputGroup";
 import { VStack } from "@astryxdesign/core/Layout";
 import { Selector } from "@astryxdesign/core/Selector";
 import { TextInput } from "@astryxdesign/core/TextInput";
+import { useServedModelNames } from "../../app/useServedModelNames.ts";
 import { familyName, isFamily } from "../../components/keyFamilies.ts";
+import { ModelsField } from "../../components/ModelsField.tsx";
 import { providerIcon } from "../../components/ProviderIcon.tsx";
 import { ReadError } from "../../components/ReadError.tsx";
 import { TestButton, TestResult, useUpstreamKeyTest } from "../../components/UpstreamKeyTest.tsx";
 import { t } from "../../lib/i18n.ts";
+import { modelLines } from "../../lib/groupDraft.ts";
 import { families } from "../../lib/providerGroups.ts";
 import { addModels, probeOf } from "../../lib/upstreamKey.ts";
 import { asksAddress, isCompatible } from "./keyForm.ts";
@@ -75,7 +78,7 @@ function SecretField({ keys }: { keys: KeyFormState }) {
   const test = useUpstreamKeyTest(input);
   // No test where it would need an address this form does not ask for.
   const canTest = hasUrlField || probeOf({ ...input, secret: "key" }) !== "noUrl";
-  const use = (models: string[]) => change({ models: addModels(form.models, models, ", ") });
+  const use = (models: string[]) => change({ models: addModels(form.models, models) });
   return (
     <VStack gap={2}>
       <InputGroup label={t("connect.key.secret")} status={status(message)}>
@@ -97,7 +100,8 @@ function SecretField({ keys }: { keys: KeyFormState }) {
 }
 
 export function KeyFields({ keys }: { keys: KeyFormState }) {
-  const { form, errors, config, busy, change, submit } = keys;
+  const { form, errors, config, busy, change } = keys;
+  const served = useServedModelNames();
   if (config.isError && !config.data)
     return (
       <ReadError
@@ -119,14 +123,12 @@ export function KeyFields({ keys }: { keys: KeyFormState }) {
       {asksAddress(form) && <AddressFields keys={keys} />}
       <SecretField keys={keys} />
       {isCompatible(form) && (
-        <TextInput
+        <ModelsField
           label={t("connect.key.models")}
           description={t("connect.key.modelsHint")}
-          value={form.models}
-          onChange={(models) => change({ models })}
-          onEnter={submit}
-          autoComplete="off"
-          hasSpellCheck={false}
+          served={served}
+          models={modelLines(form.models)}
+          onChange={(models) => change({ models: models.join("\n") })}
           status={status(errors.models && modelsMessage[errors.models]())}
         />
       )}

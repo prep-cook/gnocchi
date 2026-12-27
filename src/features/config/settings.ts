@@ -1,5 +1,6 @@
 import type { Config } from "../../lib/api/config.ts";
 import { absent, storedValue } from "../../lib/configPath.ts";
+import { nanoseconds } from "../../lib/duration.ts";
 import type { MessageKey } from "../../lib/i18n.ts";
 import { isPasskeyOrigin } from "../../lib/passkeyOrigin.ts";
 import { strategies } from "../../lib/routing.ts";
@@ -16,7 +17,7 @@ export type Group = keyof typeof cards;
 type Card = (typeof cards)[Group][number];
 export const groups = Object.keys(cards) as Group[];
 
-type Unit = "seconds" | "megabytes" | "bytes";
+type Unit = "seconds" | "megabytes" | "bytes" | "rounds" | "accounts";
 
 type Base = {
   /** Config key path, as the Management API writes it. */
@@ -34,18 +35,6 @@ export type Setting = Base &
     | { kind: "list"; fallback: string[] }
     | { kind: "choice"; fallback: string; options: readonly string[] }
   );
-
-// A duration as the server reads it: one or more number-unit pairs, such as "1h" or "1h30m".
-const DURATION = /^(?:\d+(?:\.\d+)?(?:ns|us|µs|ms|s|m|h))+$/;
-const NANOSECONDS: Record<string, number> = {
-  ns: 1,
-  us: 1e3,
-  µs: 1e3,
-  ms: 1e6,
-  s: 1e9,
-  m: 60e9,
-  h: 3600e9,
-};
 
 /**
  * Every setting with a control, with the value the server uses when it is absent
@@ -67,13 +56,21 @@ export const settings: readonly Setting[] = [
     fallback: "1h",
     format: "duration",
   },
-  { path: "routing/retry/request-retry", card: "retry", kind: "number", fallback: 0, min: 0 },
+  {
+    path: "routing/retry/request-retry",
+    card: "retry",
+    kind: "number",
+    fallback: 0,
+    min: 0,
+    units: "rounds",
+  },
   {
     path: "routing/retry/max-retry-credentials",
     card: "retry",
     kind: "number",
     fallback: 0,
     min: 0,
+    units: "accounts",
   },
   {
     path: "routing/retry/max-retry-interval",
@@ -199,10 +196,8 @@ function isProxy(value: string) {
 
 /** The server keeps 63 bits of nanoseconds, reads more than that as 1h, and less than 1s as 1s or 1h. */
 function isDuration(value: string) {
-  if (!DURATION.test(value)) return false;
-  let total = 0;
-  for (const [, n, unit] of value.matchAll(/([\d.]+)([^\d.]+)/g)) total += +n * NANOSECONDS[unit];
-  return total >= 1e9 && total < 2 ** 63;
+  const total = nanoseconds(value);
+  return total !== null && total >= 1e9 && total < 2 ** 63;
 }
 
 const formats = {

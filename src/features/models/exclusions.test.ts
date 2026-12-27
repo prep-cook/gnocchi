@@ -51,7 +51,7 @@ function applied(before: Config, changes: ReturnType<typeof exclusionChanges>): 
 }
 
 test("excluding reaches the accounts, every group and every key with a list of its own", () => {
-  const changes = exclusionChanges(config(), "claude", "opus", "excluded");
+  const changes = exclusionChanges(config(), "claude", ["opus"], "excluded");
   assert.deepEqual(
     changes.map((c) => c.path),
     ["oauth/excluded-models/claude", "api-keys/claude", "api-keys/openai-compatibility"],
@@ -73,20 +73,29 @@ test("excluding reaches the accounts, every group and every key with a list of i
 });
 
 test("allowing again undoes exactly the exclusion", () => {
-  const excluded = applied(config(), exclusionChanges(config(), "claude", "opus", "excluded"));
+  const excluded = applied(config(), exclusionChanges(config(), "claude", ["opus"], "excluded"));
   assert.equal(coverage(excluded, "claude", "Opus"), "all");
   assert.equal(isExcluded(excluded, "claude", "opus"), true);
-  assert.deepEqual(exclusionChanges(excluded, "claude", "opus", "excluded"), []);
-  const allowed = applied(excluded, exclusionChanges(excluded, "claude", "opus", "allowed"));
+  assert.deepEqual(exclusionChanges(excluded, "claude", ["opus"], "excluded"), []);
+  const allowed = applied(excluded, exclusionChanges(excluded, "claude", ["opus"], "allowed"));
   assert.deepEqual(allowed, config());
 });
 
+test("several patterns are excluded in one write, and one that is there is not written twice", () => {
+  const once = exclusionChanges(config(), "claude", ["old-*", "opus", "*"], "excluded");
+  const excluded = applied(config(), once);
+  assert.deepEqual(once[0].next, ["old-*", "opus", "*"]);
+  for (const pattern of ["old-*", "opus", "*"])
+    assert.equal(isExcluded(excluded, "claude", pattern), true, pattern);
+  assert.deepEqual(exclusionChanges(excluded, "claude", ["opus", "*"], "excluded"), []);
+});
+
 test("excluding every model and allowing it again gives back each key's own list", () => {
-  const excluded = applied(config(), exclusionChanges(config(), "claude", "*", "excluded"));
+  const excluded = applied(config(), exclusionChanges(config(), "claude", ["*"], "excluded"));
   assert.equal(coverage(excluded, "claude", "opus"), "all");
   assert.equal(isExcluded(excluded, "claude", "*"), true);
   assert.deepEqual(excludedPatterns(excluded, "claude"), ["old-*", "*", "mine"]);
-  const allowed = applied(excluded, exclusionChanges(excluded, "claude", "*", "allowed"));
+  const allowed = applied(excluded, exclusionChanges(excluded, "claude", ["*"], "allowed"));
   assert.deepEqual(allowed, config());
 });
 
@@ -106,7 +115,7 @@ test("every place the notice speaks of is a condition, also one that needs no ch
   const [first] = exclusionChanges(
     { oauth: accounts, "api-keys": keys },
     "claude",
-    "opus",
+    ["opus"],
     "excluded",
   );
   assert.deepEqual(first, {
@@ -116,13 +125,13 @@ test("every place the notice speaks of is a condition, also one that needs no ch
   });
   // Where nothing is stored, the condition is that the parent stays without it: nothing is added.
   const held = { claude: [{ "@id": "g", "excluded-models": ["opus"], keys: [] }] };
-  const [none] = exclusionChanges({ "api-keys": held }, "claude", "opus", "allowed");
+  const [none] = exclusionChanges({ "api-keys": held }, "claude", ["opus"], "allowed");
   assert.deepEqual(none, { path: "oauth", before: absent, next: absent });
 });
 
 test("an empty list of the accounts is a condition the server can meet", () => {
   const empty = { ...config(), oauth: { "excluded-models": null } } as unknown as Config;
-  const [accounts] = exclusionChanges(empty, "claude", "mine", "allowed");
+  const [accounts] = exclusionChanges(empty, "claude", ["mine"], "allowed");
   assert.deepEqual(accounts, { path: "oauth/excluded-models", before: null, next: null });
 });
 
@@ -132,7 +141,7 @@ test("keys exclude for `gemini` and accounts for `aistudio`, each in its own pla
     "api-keys": { gemini: [{ "@id": "g", keys: [{ "@id": "k" }] }] },
   };
   const paths = (channel: "gemini" | "aistudio") =>
-    exclusionChanges(stored, channel, "flash", "excluded").map((c) => c.path);
+    exclusionChanges(stored, channel, ["flash"], "excluded").map((c) => c.path);
   assert.deepEqual(paths("gemini"), [
     "api-keys/gemini",
     "api-keys/interactions",
@@ -154,11 +163,11 @@ test("a pattern counts as listed only when it is the same text", () => {
   const all: Config = { oauth: { "excluded-models": { claude: ["claude-3-*"] } } };
   assert.equal(isExcluded(all, "claude", "claude-3-*"), true);
   assert.equal(isExcluded(all, "claude", "claude-3-"), false);
-  assert.equal(exclusionChanges(all, "claude", "claude-3-", "excluded").length > 0, true);
+  assert.equal(exclusionChanges(all, "claude", ["claude-3-"], "excluded").length > 0, true);
 });
 
 test("allowing every model again never switches a key back on", () => {
-  assert.deepEqual(exclusionChanges(config(), "claude", "*", "allowed"), []);
+  assert.deepEqual(exclusionChanges(config(), "claude", ["*"], "allowed"), []);
   assert.deepEqual(excludedPatterns(config(), "claude"), ["old-*", "mine"]);
 });
 

@@ -83,10 +83,16 @@ export function AccountFields(props: Props) {
   const { row, writes } = props;
   const isAvailable = useAvailable();
   const { values, set, save, isDirty } = useFields(props);
-  const number = (k: "priority" | "weight" | "request_retry", label: string, hint: string) => (
+  const number = (
+    k: "priority" | "weight" | "request_retry",
+    label: string,
+    hint: string,
+    units?: string,
+  ) => (
     <NumberInput
       label={label}
       placeholder={hint}
+      units={units}
       value={values[k]}
       isIntegerOnly
       hasClear
@@ -101,8 +107,18 @@ export function AccountFields(props: Props) {
         onChange={(note) => set({ note })}
       />
       {number("priority", t("accounts.fields.priority"), t("accounts.fields.priorityHint"))}
-      {number("weight", t("accounts.fields.weight"), t("accounts.fields.weightHint"))}
-      {number("request_retry", t("accounts.fields.retries"), t("accounts.fields.retriesHint"))}
+      {number(
+        "weight",
+        t("accounts.fields.weight"),
+        t("accounts.fields.weightHint"),
+        t("accounts.fields.weightUnit"),
+      )}
+      {number(
+        "request_retry",
+        t("accounts.fields.retries"),
+        t("accounts.fields.retriesHint"),
+        t("config.unit.rounds"),
+      )}
       <HStack>
         <Button
           label={t("accounts.fields.save")}

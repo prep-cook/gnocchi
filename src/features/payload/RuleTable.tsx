@@ -1,16 +1,15 @@
 // The rules as a table: one row per rule (models, action in words, fields, remove). A
 // phone, or a place as narrow, keeps the model with one line under it, and Remove.
-import { useEffect, useRef, type MouseEvent } from "react";
+import { useEffect, useRef, type MouseEvent, type ReactNode } from "react";
 import { useAppShellMobile } from "@astryxdesign/core/AppShell";
-import { Icon } from "@astryxdesign/core/Icon";
-import { IconButton } from "@astryxdesign/core/IconButton";
 import { VStack } from "@astryxdesign/core/Layout";
 import { Link } from "@astryxdesign/core/Link";
-import { proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
+import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { actionsColumn } from "../../components/actionsColumn.tsx";
+import { DataTable } from "../../components/DataTable.tsx";
 import { icons } from "../../components/icons.ts";
-import { LoadingTable } from "../../components/loadingRows.tsx";
+import { RowAction } from "../../components/RowActions.tsx";
 import { useWidth } from "../../components/useWidth.ts";
 import { t } from "../../lib/i18n.ts";
 import { layout } from "../../themes/site/layout.ts";
@@ -33,13 +32,11 @@ function RemoveButton({
     if (focused) ref.current?.focus();
   }, [focused]);
   return (
-    <IconButton
+    <RowAction
       ref={ref}
-      label={name}
-      tooltip={t("payload.row.remove")}
-      variant={roles.rowAction.variant}
-      size={roles.rowAction.size}
-      icon={<Icon icon={icons.delete} size="sm" />}
+      label={t("payload.row.remove")}
+      name={name}
+      icon={icons.delete}
       onClick={onRemove}
     />
   );
@@ -69,6 +66,8 @@ function ModelLink({ row, isOpen, onOpen }: { row: RuleRow; isOpen: boolean; onO
 type Props = {
   /** Undefined while the config loads. */
   rows: RuleRow[] | undefined;
+  /** In place of the table where there is no row. */
+  empty: ReactNode;
   openKey: string | undefined;
   /** The key of the row whose Remove button should hold focus, if any. */
   focus: string | undefined;
@@ -80,9 +79,9 @@ function columnsOf(isMobile: boolean, props: Props): TableColumn<RuleRow>[] {
   const model = (row: RuleRow) => (
     <ModelLink row={row} isOpen={row.key === props.openKey} onOpen={() => props.onOpen(row)} />
   );
-  const remove = actionsColumn<RuleRow>(t("payload.col.actions"), (row) => (
+  const remove = actionsColumn<RuleRow>((row) => (
     <RemoveButton
-      name={t("payload.row.removeOf", { model: modelNames(row.rule) })}
+      name={modelNames(row.rule)}
       focused={row.key === props.focus}
       onRemove={() => props.onRemove(row)}
     />
@@ -119,7 +118,7 @@ function columnsOf(isMobile: boolean, props: Props): TableColumn<RuleRow>[] {
       key: "fields",
       header: t("payload.col.fields"),
       width: proportional(3),
-      renderCell: (row) => <Text>{fieldNames(row.rule)}</Text>,
+      renderCell: (row) => <Text maxLines={1}>{fieldNames(row.rule)}</Text>,
     },
     remove,
   ];
@@ -145,26 +144,16 @@ export function RuleTable(props: Props) {
   const [ref, width] = useWidth();
   const isMobile = isPhone || (width > 0 && width < layout.rulesNarrowBelow);
   useFocusBack(props.openKey);
-  const columns = columnsOf(isMobile, props);
   return (
     <VStack ref={ref}>
-      {props.rows ? (
-        <Table<RuleRow>
-          data={props.rows}
-          columns={columns}
-          idKey="key"
-          density={roles.table.density}
-          dividers="rows"
-          textOverflow="truncate"
-          hasHover
-        />
-      ) : (
-        <LoadingTable
-          label={t("app.read.loading", { what: t("payload.page.what") })}
-          columns={columns}
-          lines={isMobile ? 2 : 1}
-        />
-      )}
+      <DataTable<RuleRow>
+        rows={props.rows}
+        loadingLabel={t("app.read.loading", { what: t("payload.page.what") })}
+        empty={props.empty}
+        columns={columnsOf(isMobile, props)}
+        idKey="key"
+        isTwoLines={isMobile}
+      />
     </VStack>
   );
 }

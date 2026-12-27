@@ -12,7 +12,6 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { AddButton } from "../../app/AddButton.tsx";
 import { PageFrame } from "../../app/PageFrame.tsx";
 import { icons } from "../../components/icons.ts";
-import { LoadingTable } from "../../components/loadingRows.tsx";
 import { NoMatch, ResultCount } from "../../components/Narrowed.tsx";
 import { providerIcon } from "../../components/ProviderIcon.tsx";
 import { ReadError } from "../../components/ReadError.tsx";
@@ -20,7 +19,7 @@ import { label } from "../../lib/credentials.ts";
 import { t } from "../../lib/i18n.ts";
 import { layout } from "../../themes/site/layout.ts";
 import { roles } from "../../themes/site/roles.ts";
-import { Grouped } from "./Grouped.tsx";
+import { GroupedTable } from "./GroupedTable.tsx";
 import { modelColumns, useFocusBack, type ModelActions } from "./modelColumns.tsx";
 import {
   channels,
@@ -177,6 +176,7 @@ function Filters({
           isLabelHidden
           value={view.provider ?? "all"}
           onChange={view.setProvider}
+          hasSearch
           options={[
             { value: "all", label: t("models.filter.allFamilies") },
             ...channels.map((id) => ({ value: id, label: label(id), icon: providerIcon(id) })),
@@ -193,13 +193,13 @@ function Filters({
   );
 }
 
-/** One tab's table: a skeleton, an empty state or the grouped rows. */
+/** One tab's table, or what stands in place of its rows. */
 function Listing<T extends Record<string, unknown> & { key: string; group: string }>({
   page,
   rows,
   columns,
   what,
-  lines,
+  isTwoLines,
   empty,
   noMatch,
 }: {
@@ -207,25 +207,30 @@ function Listing<T extends Record<string, unknown> & { key: string; group: strin
   rows: T[] | undefined;
   columns: TableColumn<T>[];
   what: string;
-  lines: 1 | 2;
+  isTwoLines?: boolean;
   /** Undefined where no rows can also mean that they could not be read. */
   empty: string | undefined;
   noMatch: string;
 }) {
   const { view, settings, items } = page;
-  if (!rows)
-    return settings.config.isError ? null : (
-      <LoadingTable label={t("app.read.loading", { what })} columns={columns} lines={lines} />
-    );
-  if (rows.length)
-    return <Grouped rows={rows} columns={columns} folded={items.folded} onFold={items.onFold} />;
-  if (view.query || view.provider) return <NoMatch title={noMatch} onClear={view.clear} />;
-  if (!empty) return null;
-  return (
+  if (!rows && settings.config.isError) return null;
+  const isNarrowed = !!(view.query || view.provider);
+  const none = empty ? (
     <EmptyState
       icon={<Icon icon={icons.models} size="lg" />}
       title={empty}
       headingLevel={roles.heading.section}
+    />
+  ) : null;
+  return (
+    <GroupedTable
+      rows={rows}
+      columns={columns}
+      folded={items.folded}
+      onFold={items.onFold}
+      loadingLabel={t("app.read.loading", { what })}
+      empty={isNarrowed ? <NoMatch title={noMatch} onClear={view.clear} /> : none}
+      isTwoLines={isTwoLines}
     />
   );
 }
@@ -251,7 +256,7 @@ function Rows({ page, isNarrow, isPhone }: { page: Page; isNarrow: boolean; isPh
         rows={items.rules}
         columns={ruleColumns(isNarrow, page.removeRule, page.bind)}
         what={t("models.tab.rules")}
-        lines={isNarrow ? 2 : 1}
+        isTwoLines={isNarrow}
         empty={t("models.empty.rules")}
         noMatch={t("models.empty.noRuleMatch")}
       />
@@ -262,7 +267,6 @@ function Rows({ page, isNarrow, isPhone }: { page: Page; isNarrow: boolean; isPh
       rows={items.models}
       columns={modelColumns(isNarrow, isPhone, page.open?.key, actions, page.bind)}
       what={t("models.tab.models")}
-      lines={1}
       empty={data.failed.length ? undefined : t("models.empty.catalog")}
       noMatch={t("models.empty.noMatch")}
     />
@@ -324,8 +328,8 @@ function Dialogs({ page }: { page: Page }) {
         canExclude={settings.canExclude}
         isExcluded={settings.isExcluded}
         busy={settings.busy}
-        exclude={async (channel, pattern) => {
-          const isStored = await settings.exclude(channel, pattern);
+        exclude={async (channel, patterns) => {
+          const isStored = await settings.exclude(channel, patterns);
           if (isStored) dialog.stored?.();
           return isStored;
         }}

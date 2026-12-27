@@ -2,6 +2,7 @@
 // group serves the models in its list, or the whole catalog when it has none. A model ID can be in
 // several catalogs, so a row is called down only when no source that may serve has the ID.
 import { accountsHref, type Row } from "../../lib/accountRows.ts";
+import type { Config } from "../../lib/api/config.ts";
 import { countKeys, showOf, type Entry, type Group, type Model } from "../../lib/providerGroups.ts";
 import { keyStepOf, stepOf } from "../../lib/triage.ts";
 import { keyFamiliesOf } from "./exclusions.ts";
@@ -18,6 +19,10 @@ const normal = (name: unknown) => String(name).trim().toLowerCase();
 /** What clients ask a listed model by: the server registers an alias in place of the name. */
 export const askedAs = ({ name, alias }: Model) =>
   String(alias ?? "").trim() || String(name ?? "").trim();
+
+/** Whether a group with a prefix serves its models under that alone. */
+export const forcesPrefix = (config: Config | undefined) =>
+  !!(config?.routing as { "force-model-prefix"?: boolean } | undefined)?.["force-model-prefix"];
 
 /**
  * The IDs the server registers for one of a group's models: the ID itself and, under the group's

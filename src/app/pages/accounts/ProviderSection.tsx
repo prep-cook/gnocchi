@@ -12,13 +12,13 @@ import {
 import * as stylex from "@stylexjs/stylex";
 import { colorVars, radiusVars } from "@astryxdesign/core/theme/tokens.stylex";
 import { Button } from "@astryxdesign/core/Button";
-import { Card } from "@astryxdesign/core/Card";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { Icon } from "@astryxdesign/core/Icon";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { Section } from "@astryxdesign/core/Section";
-import { pixel, Table, useTableSelection, type TablePlugin } from "@astryxdesign/core/Table";
+import { pixel, useTableSelection, type TablePlugin } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
+import { DataTable, TableFrame } from "../../../components/DataTable.tsx";
 import { providerName } from "../../../components/keyFamilies.ts";
 import { providerIcon } from "../../../components/ProviderIcon.tsx";
 import { StateText, type State } from "../../../components/Titled.tsx";
@@ -69,13 +69,8 @@ export const CardFrame = ({
   /** About how tall it is; with it the browser leaves the card out while it is far from the window. */
   height?: number;
   children: ReactNode;
-} & Pick<ComponentProps<typeof Card>, "ref" | "role" | "aria-label">) => (
-  <Card
-    padding={0}
-    variant={isNarrow ? "transparent" : "default"}
-    xstyle={height ? styles.offscreen(height) : undefined}
-    {...props}
-  >
+} & Pick<ComponentProps<typeof TableFrame>, "role" | "aria-label">) => (
+  <TableFrame isPhone={isNarrow} xstyle={height ? styles.offscreen(height) : undefined} {...props}>
     {/* The table reaches the card's edges through this inset, as through the card's own. */}
     <Section
       padding={isNarrow ? 0 : 2}
@@ -84,7 +79,7 @@ export const CardFrame = ({
     >
       {children}
     </Section>
-  </Card>
+  </TableFrame>
 );
 
 /** The line a card folds and unfolds by: the mark and the name, then how many are usable. */
@@ -166,16 +161,16 @@ function useCardSelection(
   // draw every row again.
   const boxed = useMemo((): TablePlugin<DrawnItem> => {
     const [box] = selection.transformColumns!([]);
-    const onTile = (content: ReactNode, place: "onTile" | "onTileHeader") => (
-      <HStack hAlign="center" xstyle={columnStyles[place]}>
+    const onTile = (content: ReactNode) => (
+      <HStack hAlign="center" xstyle={columnStyles.onTile}>
         {content}
       </HStack>
     );
     const column = {
       ...box,
       width: pixel(layout.columns.cardSelect),
-      header: onTile(box.header, "onTileHeader"),
-      renderCell: (item: DrawnItem) => onTile(box.renderCell?.(item), "onTile"),
+      header: onTile(box.header),
+      renderCell: (item: DrawnItem) => onTile(box.renderCell?.(item)),
     };
     return { transformColumns: ([, ...others]) => [column, ...others] };
   }, [selection]);
@@ -254,16 +249,13 @@ function Rows({
         if (link) page.touch(id, link.dataset.row ?? "");
       }}
     >
-      <Table<DrawnItem>
-        data={painted}
+      <DataTable<DrawnItem>
+        rows={painted}
         columns={columns}
         plugins={shape.isNarrow ? { selection: unboxed } : { selection, boxed }}
         idKey="id"
         rowCount={items.length}
-        density={shape.isNarrow ? roles.table.density : "spacious"}
-        dividers="rows"
-        textOverflow="truncate"
-        hasHover
+        inCard={{ isPhone: shape.isNarrow }}
       />
       {rest > 0 && (
         <Button

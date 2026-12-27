@@ -8,10 +8,10 @@ const filled: KeyForm = {
   name: "relay",
   baseUrl: "https://a.example/v1",
   secret: "sk-1",
-  models: "m1, m2 = two，m3",
+  models: "m1\nm2 = two\nm3",
 };
 
-test("models are separated by commas of either width", () => {
+test("an OpenAI-compatible provider is stored with its models, renamed or not", () => {
   assert.deepEqual(errorsOf(filled), {});
   assert.deepEqual(newGroup(draftOf(filled)), {
     name: "relay",

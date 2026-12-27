@@ -4,8 +4,8 @@ import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { useClipboard } from "@astryxdesign/core/hooks";
 import { Icon } from "@astryxdesign/core/Icon";
 import { IconButton } from "@astryxdesign/core/IconButton";
-import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
+import { ModelField } from "../../components/ModelsField.tsx";
 import { base } from "../../lib/api/client.ts";
 import { mask } from "../../lib/clientKeys.ts";
 import { t } from "../../lib/i18n.ts";
@@ -61,10 +61,11 @@ export function SettingsStep({ tool, choice }: { tool: Tool; choice: KeyChoice }
   return (
     <FormLayout>
       {namesModel(tool) && (
-        <Selector
+        <ModelField
           label={t("use.settings.model")}
-          options={choice.models}
-          value={choice.model || undefined}
+          served={choice.models}
+          isServedOnly
+          model={choice.model}
           isLoading={choice.checking}
           description={modelProblem(choice)}
           onChange={choice.onModel}

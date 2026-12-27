@@ -4,8 +4,8 @@ import { useCallback, useState } from "react";
 import * as stylex from "@stylexjs/stylex";
 import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
 import { VStack } from "@astryxdesign/core/Layout";
-import { Table, TableCell, type TableColumn, type TablePlugin } from "@astryxdesign/core/Table";
-import { roles } from "../themes/site/roles.ts";
+import { TableCell, type TableColumn, type TablePlugin } from "@astryxdesign/core/Table";
+import { DataTable, type TableState } from "./DataTable.tsx";
 import { scrollParent, useScrollMargin } from "./useScrollMargin.ts";
 import { useTouched } from "./useTouched.ts";
 import { itemsOf, withHeld, type Item } from "./windowed.ts";
@@ -16,7 +16,7 @@ const styles = stylex.create({
 
 // First guesses for the heights; every drawn row is measured, so they only steer the scrollbar
 // until then.
-const ROW_ESTIMATE = 45;
+const ROW_ESTIMATE = 53;
 const TWO_LINES_ESTIMATE = 61;
 const OVERSCAN = 8;
 
@@ -69,22 +69,29 @@ function useWindow<R>(rows: R[], keys: string[], estimate: number, held: readonl
   return { anchor, items, measure: virtualizer.measureElement };
 }
 
-export function WindowedTable<R extends Record<string, unknown>>({
+type Props<R extends Record<string, unknown>> = {
+  keyOf: (row: R) => string;
+  columns: TableColumn<R>[];
+  /** The key of the row whose details are open. */
+  openKey?: string;
+  plugins?: Record<string, TablePlugin<Item<R>>>;
+} & TableState<R>;
+
+/** The window reads the table's place where it is mounted, so it stands only over rows. */
+export function WindowedTable<R extends Record<string, unknown>>({ rows, ...props }: Props<R>) {
+  if (rows?.length) return <WindowedRows {...props} rows={rows} />;
+  const { loadingLabel, empty, columns, isTwoLines } = props;
+  return <DataTable<R> {...{ rows, loadingLabel, empty, columns, isTwoLines }} />;
+}
+
+function WindowedRows<R extends Record<string, unknown>>({
   rows,
   keyOf,
   columns,
   openKey = "",
   isTwoLines,
   plugins,
-}: {
-  rows: R[];
-  keyOf: (row: R) => string;
-  columns: TableColumn<R>[];
-  /** The key of the row whose details are open. */
-  openKey?: string;
-  isTwoLines: boolean;
-  plugins?: Record<string, TablePlugin<Item<R>>>;
-}) {
+}: Props<R> & { rows: R[] }) {
   const keys = rows.map(keyOf);
   const [touched, setTouched] = useTouched(openKey);
   const estimate = isTwoLines ? TWO_LINES_ESTIMATE : ROW_ESTIMATE;
@@ -98,17 +105,13 @@ export function WindowedTable<R extends Record<string, unknown>>({
         if (at) setTouched(keys[Number(at)] ?? "");
       }}
     >
-      <Table<Item<R>>
-        data={items}
+      <DataTable<Item<R>>
+        rows={items}
         columns={columns.map((column) => ({
           ...column,
           renderCell: ({ row }: Item<R>) => row && column.renderCell?.(row),
         }))}
         idKey="key"
-        density={roles.table.density}
-        dividers="rows"
-        textOverflow="truncate"
-        hasHover
         plugins={{ ...plugins, window: windowPlugin<R>(measure) }}
         rowCount={rows.length}
       />

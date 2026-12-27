@@ -101,7 +101,7 @@ export const connectFlows = {
     await field("Name").fill("flowprovider");
     await field("URL").fill("https://flow.example.invalid/v1");
     await field("API key").fill("sk-flow-0123456789");
-    await field("Models").fill("flow-model");
+    await dialog(page).getByRole("combobox", { name: "Models" }).fill("flow-model");
     await add.click();
     await dialog(page).getByText("API key added").waitFor();
     assert.equal(sent.length, 1, sent.map((w) => w.line).join(", "));

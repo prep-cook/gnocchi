@@ -5,8 +5,6 @@ import {
   detailWords,
   draftOf,
   isBehind,
-  modelChoices,
-  namesKept,
   refusedField,
   resetWords,
   specOf,
@@ -93,19 +91,6 @@ test("the models and the two request limits are read, written, changed and remov
   assert.equal(specOf({ key: "k" }, { ...none, concurrent: 0 }, now)["max-concurrent-requests"], 0);
 });
 
-test("a name is kept once in any casing, without blanks around it", () => {
-  assert.deepEqual(namesKept([" Claude-* ", "claude-*", "", "  ", "o3"]), ["Claude-*", "o3"]);
-});
-
-test("the model field offers what was typed first, spelled as served where it is one", () => {
-  const served = ["GPT-5-mini", "gpt-5", "claude-x"];
-  assert.deepEqual(modelChoices(served, ""), served);
-  assert.deepEqual(modelChoices(served, " gpt-5 "), ["gpt-5", "GPT-5-mini"]);
-  assert.deepEqual(modelChoices(served, "Claude-X"), ["claude-x"]);
-  assert.deepEqual(modelChoices(served, "gpt"), ["gpt", "GPT-5-mini", "gpt-5"]);
-  assert.deepEqual(modelChoices(served, "claude-*"), ["claude-*"]);
-});
-
 test("the tooltip names the reset and what limits requests, and nothing for a key without", () => {
   assert.deepEqual(detailWords({ key: "k" }, null), []);
   const spec = {
@@ -117,8 +102,8 @@ test("the tooltip names the reset and what limits requests, and nothing for a ke
   assert.deepEqual(detailWords(spec, iso(at(16))), [
     "Resets on Jan 16, 2027",
     "Allowed models: a and b",
-    "Requests at once: 2",
-    "Requests per minute: 1,000",
+    "Concurrency limit: 2 requests",
+    "Rate limit: 1,000 requests/min",
   ]);
 });
 

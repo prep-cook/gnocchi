@@ -13,7 +13,8 @@ export const configFlows = {
   async "an alias is added, and removed after a question"({ open }) {
     const page = await open("models");
     await page.getByRole("button", { name: "Add alias", exact: true }).click();
-    await dialog(page).getByRole("textbox", { name: "Model" }).fill("claude-opus-4-1");
+    await dialog(page).getByRole("combobox", { name: "Model" }).fill("opus-4-1");
+    await page.getByRole("option", { name: "claude-opus-4-1", exact: true }).click();
     await dialog(page).getByRole("textbox", { name: "Alias" }).fill("flow-opus");
     await dialog(page).getByRole("button", { name: "Add", exact: true }).click();
     await gone(page);
@@ -21,24 +22,32 @@ export const configFlows = {
     const row = rows(page).filter({ hasText: "flow-opus" });
     await row.filter({ hasText: "claude-opus-4-1" }).waitFor();
     const sent = writes(page);
-    await row.getByRole("button", { name: "Remove flow-opus" }).click();
+    await row.getByRole("button", { name: "Remove: flow-opus" }).click();
     await page.getByRole("alertdialog", { name: /flow-opus/ }).waitFor();
     assert.deepEqual(sent, []);
     await dialog(page).getByRole("button", { name: "Remove alias" }).click();
     await row.waitFor({ state: "detached" });
   },
 
-  async "a model is excluded"({ open }) {
+  async "a served model and a typed pattern are excluded in one write"({ open }) {
     const page = await open("models");
     await page.getByRole("button", { name: "Exclude model" }).click();
-    await dialog(page).getByRole("textbox", { name: "Model" }).fill("claude-haiku-4-5");
+    const model = dialog(page).getByRole("combobox", { name: "Model" });
+    await model.fill("haiku");
+    await page.getByRole("option", { name: "claude-haiku-4-5", exact: true }).click();
+    // Typed without Enter: leaving the field takes it.
+    await model.fill("flow-*");
+    const sent = writes(page);
     await dialog(page).getByRole("button", { name: "Exclude", exact: true }).click();
     await gone(page);
+    const applied = sent.filter((w) => w.line.endsWith("/config/apply"));
+    assert.equal(applied.length, 1, sent.map((w) => w.line).join(", "));
     await rulesTab(page);
-    await rows(page)
-      .filter({ hasText: "claude-haiku-4-5" })
-      .filter({ hasText: "Hidden and refused" })
-      .waitFor();
+    for (const pattern of ["claude-haiku-4-5", "flow-*"])
+      await rows(page)
+        .filter({ hasText: pattern })
+        .filter({ hasText: "Hidden and refused" })
+        .waitFor();
   },
 
   async "a compatible group's model is found by search, under the group's name"({ open }) {
@@ -62,21 +71,37 @@ export const configFlows = {
     const page = await open("models?view=payload");
     await rows(page).first().waitFor();
     const before = await rows(page).count();
-    await page.getByRole("button", { name: "Add rule" }).click();
-    await dialog(page).getByRole("textbox", { name: "Models" }).fill("flow-*");
-    await dialog(page).getByRole("textbox", { name: "Field" }).fill("temperature");
-    await dialog(page).getByRole("textbox", { name: "Value" }).fill("0.5");
-    await dialog(page).getByRole("button", { name: "Add", exact: true }).click();
-    await gone(page);
-    const row = rows(page).filter({ hasText: "flow-*" });
-    await row.filter({ hasText: "temperature" }).waitFor();
     const sent = writes(page);
-    await row.getByRole("button", { name: "Remove the rule for flow-*" }).click();
+    /** Adds a rule on `path` and resolves with the models that were written for it. */
+    const add = async (path, chooseModels) => {
+      await page.getByRole("button", { name: "Add rule" }).click();
+      await chooseModels?.();
+      await dialog(page).getByRole("textbox", { name: "Field" }).fill(path);
+      await dialog(page).getByRole("textbox", { name: "Value" }).fill("0.5");
+      sent.length = 0;
+      await dialog(page).getByRole("button", { name: "Add", exact: true }).click();
+      await gone(page);
+      const rules = JSON.parse(sent[0].body).ops.find((op) => op.path?.includes("payload")).value;
+      return rules.find((rule) => path in rule.params).models;
+    };
+    // The one chosen model, and no "every model" beside it.
+    const chosen = await add("flow_one", async () => {
+      await dialog(page).getByRole("combobox", { name: "Models" }).fill("haiku");
+      await page.getByRole("option", { name: "claude-haiku-4-5", exact: true }).click();
+    });
+    assert.deepEqual(chosen, [{ name: "claude-haiku-4-5" }]);
+    assert.deepEqual(await add("flow_every"), [{ name: "*" }]);
+    await rows(page).filter({ hasText: "flow_every" }).waitFor();
+    assert.equal(await rows(page).count(), before + 2);
+
+    const row = rows(page).filter({ hasText: "flow_one" });
+    sent.length = 0;
+    await row.getByRole("button", { name: "Remove rule: claude-haiku-4-5" }).click();
     await dialog(page).getByRole("heading", { name: "Remove this rule?" }).waitFor();
     assert.deepEqual(sent, []);
     await dialog(page).getByRole("button", { name: "Remove" }).click();
     await row.waitFor({ state: "detached" });
-    assert.equal(await rows(page).count(), before);
+    assert.equal(await rows(page).count(), before + 1);
   },
 
   async "a client key is added and revoked"({ open }) {

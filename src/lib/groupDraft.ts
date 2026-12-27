@@ -48,6 +48,9 @@ export const draftOf = (group: Group): GroupDraft => ({
   })),
 });
 
+/** The draft's models as the entries of their field. */
+export const modelLines = (models: string) => models.split("\n").filter(Boolean);
+
 /** The typed lines as models; null when a line is not `name` or `name = alias`. */
 export function parseModels(typed: string): Model[] | null {
   const models: Model[] = [];

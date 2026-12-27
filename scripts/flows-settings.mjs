@@ -39,6 +39,41 @@ export const settingsFlows = {
     await page.getByRole("button", { name: "Save changes" }).waitFor({ state: "detached" });
   },
 
+  async "a duration is a number and its unit, and is written as the server reads it"({ open }) {
+    const page = await open("overview");
+    const path = "routing/session-affinity-ttl";
+    const show = async (value) => {
+      await configure(page, [{ op: "set", path, value }]);
+      await page.goto(new URL("#overview?open=settings&section=routing", page.url()).href);
+      await page.reload();
+    };
+    const name = "Affinity duration";
+    // The field alone: the group around it has the same name.
+    const field = dialog(page).getByLabel(name, { exact: true }).and(page.locator("input"));
+    const unit = dialog(page).getByRole("combobox", { name: `${name}: unit` });
+    // What one unit cannot say exactly stays text.
+    await show("1h500ms");
+    await until(async () => (await field.inputValue()) === "1h500ms", "the text of the duration");
+    assert.equal(await unit.count(), 0);
+    await show("1h30m");
+    await unit.filter({ hasText: "minutes" }).waitFor();
+    assert.equal(await field.inputValue(), "90");
+    await unit.click();
+    await page.getByRole("option", { name: "hours", exact: true }).click();
+    // An emptied number is refused in words, and does not come back by itself.
+    await field.fill("");
+    await field.press("Tab");
+    await shows(page, "Enter a duration from 1 second");
+    assert.equal(await field.inputValue(), "");
+    await field.fill("2");
+    await field.press("Tab");
+    const sent = writes(page);
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await dialog(page).getByRole("button", { name: "Save 1 change" }).click();
+    await shows(page, "Settings saved.");
+    assert.equal(JSON.parse(sent[0].body).ops[0].value, "2h");
+  },
+
   async "closing Settings with a change asks before it is dropped"({ open }) {
     const page = await open("overview");
     await change(page);

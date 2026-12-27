@@ -107,10 +107,9 @@ test("a changed key drops the old result and an answer still on its way", async 
 });
 
 test("the listed models are added to what was typed, never taking any away", () => {
-  assert.equal(addModels("a = x\nb\n", ["a", "x", "c"], "\n"), "a = x\nb\nc");
-  assert.equal(addModels("mine, ", ["mine", "c"], ", "), "mine, c");
-  assert.equal(addModels("", ["c", "d"], ", "), "c, d");
-  assert.equal(addModels("a\n", ["a"], "\n"), "a\n");
+  assert.equal(addModels("a = x\nb", ["a", "x", "c"]), "a = x\nb\nc");
+  assert.equal(addModels("", ["c", "d"]), "c\nd");
+  assert.equal(addModels("a", ["a"]), "a");
 });
 
 test("a typed key's test says that the stored proxy, hidden from the page, was left out", () => {

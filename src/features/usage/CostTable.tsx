@@ -7,13 +7,12 @@ import { ProgressBar } from "@astryxdesign/core/ProgressBar";
 import {
   pixel,
   proportional,
-  Table,
   useTableSortable,
   useTableSortableState,
   type TableColumn,
 } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { LoadingTable } from "../../components/loadingRows.tsx";
+import { DataTable } from "../../components/DataTable.tsx";
 import { providerIcon } from "../../components/ProviderIcon.tsx";
 import { useWidth } from "../../components/useWidth.ts";
 import type { ClientKey } from "../../lib/api/clientKeys.ts";
@@ -123,7 +122,7 @@ const narrowColumns = (group: Group): TableColumn<Line>[] => [
   {
     key: "cost",
     header: t("usage.cost.title"),
-    width: pixel(layout.columns.expiry),
+    width: pixel(layout.columns.costNarrow),
     align: "end",
     renderCell: (r) => (
       <VStack gap={1} hAlign="end">
@@ -219,23 +218,14 @@ export function CostTable({
     : wideColumns(group, Number(costs?.cost_usd ?? 0));
   return (
     <VStack ref={ref}>
-      {costs ? (
-        <Table<Line>
-          data={sortedData}
-          columns={columns}
-          idKey="id"
-          density={roles.table.density}
-          dividers="rows"
-          hasHover
-          plugins={{ sortable }}
-        />
-      ) : (
-        <LoadingTable
-          label={t("app.read.loading", { what: t("usage.cost.what") })}
-          columns={columns}
-          lines={isNarrow ? 2 : 1}
-        />
-      )}
+      <DataTable<Line>
+        rows={costs && sortedData}
+        loadingLabel={t("app.read.loading", { what: t("usage.cost.what") })}
+        columns={columns}
+        idKey="id"
+        isTwoLines={isNarrow}
+        plugins={{ sortable }}
+      />
     </VStack>
   );
 }

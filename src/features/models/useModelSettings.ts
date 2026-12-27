@@ -56,12 +56,16 @@ function namedPart(error: unknown) {
 const keyName = (name: string, n: number) => t("models.remove.holderKey", { name, n });
 
 /** What the toast says of a saved exclusion: also who serves the model yet, and keys left out. */
-function excludedNotice(entries: Entry[], channel: Channel, pattern: string) {
-  const groups = stillServing(entries, pattern);
+function excludedNotice(entries: Entry[], channel: Channel, patterns: string[]) {
+  const model = list(patterns);
+  const each = (named: (pattern: string) => string[]) => [...new Set(patterns.flatMap(named))];
+  const groups = each((pattern) => stillServing(entries, pattern));
   const said = groups.length
-    ? t("models.exclude.addedPartly", { model: pattern, groups: list(groups) })
-    : t("models.exclude.added", { model: pattern });
-  const off = skippedKeys(entries, channel, pattern).map(({ name, key }) => keyName(name, key));
+    ? t("models.exclude.addedPartly", { model, groups: list(groups) })
+    : t("models.exclude.added", { model });
+  const off = each((pattern) =>
+    skippedKeys(entries, channel, pattern).map(({ name, key }) => keyName(name, key)),
+  );
   return off.length ? t("models.exclude.offKeys", { done: said, keys: list(off) }) : said;
 }
 
@@ -81,17 +85,17 @@ export function useModelSettings() {
     const unnamed = (n: number) => t("providers.group.unnamed", { n });
     return data ? entriesOf(data, undefined, unnamed).flatMap(([, groups]) => groups) : [];
   };
-  /** Excludes the pattern, or allows it again, for the accounts and every key group at once. */
+  /** Excludes the patterns, or allows them again, for the accounts and every key group at once. */
   const setExcluded = async (
     channel: Channel,
-    pattern: string,
+    patterns: readonly string[],
     to: "excluded" | "allowed",
     done: string,
   ) => {
     if (!data) return false;
     return apply(
       () => {
-        const changes = exclusionChanges(data, channel, pattern, to);
+        const changes = exclusionChanges(data, channel, patterns, to);
         if (!changes.length) throw new ConfigChangedError(exclusionPath(channel));
         return changes.map((change) => ({ ...change, unset: absent }));
       },
@@ -124,15 +128,15 @@ export function useModelSettings() {
       holders(entries(), row.channel, row.pattern).map(({ name, key }) =>
         key ? keyName(name, key) : name,
       ),
-    exclude: (channel: Channel, pattern: string) => {
-      const done = excludedNotice(entries(), channel, pattern);
-      return setExcluded(channel, pattern, "excluded", done);
+    exclude: (channel: Channel, patterns: string[]) => {
+      const done = excludedNotice(entries(), channel, patterns);
+      return setExcluded(channel, patterns, "excluded", done);
     },
     /** Removes the alias, or allows the pattern again; true when it was stored. */
     removeRule: async (row: RuleRow) => {
       if (row.kind === "excluded") {
         const allowed = t("models.rules.allowed", { model: row.pattern });
-        return setExcluded(row.channel, row.pattern, "allowed", allowed);
+        return setExcluded(row.channel, [row.pattern], "allowed", allowed);
       }
       const stored = aliases(row.channel);
       if (!stored) return false;

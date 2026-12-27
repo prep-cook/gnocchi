@@ -209,13 +209,11 @@ export function createKeyTest(show: (state: KeyTestState) => void) {
 }
 
 /**
- * `typed` with the listed models it does not name added at its end; nothing typed is removed.
- * `separator` is the field's own: a line each, or commas.
+ * `typed`, one model per line, with the listed models it does not name added at its end; nothing
+ * typed is removed.
  */
-export function addModels(typed: string, listed: readonly string[], separator: "\n" | ", ") {
-  const named = new Set(typed.split(/[\n,，=]/).map((name) => name.trim()));
+export function addModels(typed: string, listed: readonly string[]) {
+  const named = new Set(typed.split(/[\n=]/).map((name) => name.trim()));
   const added = listed.filter((name) => !named.has(name));
-  if (!added.length) return typed;
-  const kept = typed.replace(separator === "\n" ? /\s+$/ : /[\s,，]+$/, "");
-  return [kept, ...added].filter(Boolean).join(separator);
+  return [typed, ...added].filter(Boolean).join("\n");
 }

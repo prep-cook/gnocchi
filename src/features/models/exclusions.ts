@@ -108,24 +108,26 @@ export function coverage(config: Config, channel: Channel, id: string): "all" | 
   return hidden === sources.length ? "all" : "some";
 }
 
-const added = (list: readonly string[], pattern: string) =>
-  list.includes(pattern) ? list : [...list, pattern];
-const removed = (list: readonly string[], pattern: string) =>
-  list.includes(pattern) ? list.filter((p) => p !== pattern) : list;
+/** Both give back `list` itself where nothing changes. */
+type Edit = (list: readonly string[], patterns: readonly string[]) => readonly string[];
+const added: Edit = (list, patterns) => {
+  const fresh = patterns.filter((p) => !list.includes(p));
+  return fresh.length ? [...list, ...fresh] : list;
+};
+const removed: Edit = (list, patterns) =>
+  list.some((p) => patterns.includes(p)) ? list.filter((p) => !patterns.includes(p)) : list;
 
-type Edit = (list: readonly string[], pattern: string) => readonly string[];
-
-/** The group with `pattern` added to or taken off its list and each of its keys' own lists. */
-function editGroup(group: Group, pattern: string, edit: Edit): Group {
+/** The group with `patterns` added to or taken off its list and each of its keys' own lists. */
+function editGroup(group: Group, patterns: readonly string[], edit: Edit): Group {
   const before = patternsOf(listOf(group));
-  const after = edit(before, pattern);
+  const after = edit(before, patterns);
   const next: Group = after === before ? group : { ...group, "excluded-models": after };
   if (next !== group && !after.length) delete next["excluded-models"];
   let isChanged = next !== group;
   const keys = group.keys?.map((key) => {
     const own = ownList(key);
     if (!own) return key;
-    const list = edit(own, onKey(pattern));
+    const list = edit(own, patterns.map(onKey));
     if (list === own) return key;
     isChanged = true;
     // An emptied list stays: without one the key would take the group's.
@@ -152,30 +154,35 @@ export const exclusionPath = (channel: Channel) =>
     : `api-keys/${keyFamiliesOf[channel][0]}`;
 
 /** The accounts' part of the write. */
-function accountsPart(config: Config, channel: Channel, pattern: string, edit: Edit): Part {
+function accountsPart(
+  config: Config,
+  channel: Channel,
+  patterns: readonly string[],
+  edit: Edit,
+): Part {
   const path = configPath("excluded-models", channel);
   const list = readList<string>(config, "excluded-models", channel);
-  const next = edit(list, pattern);
+  const next = edit(list, patterns);
   return next === list
     ? unchanged(config, path)
     : { path, before: storedValue(config, path), next };
 }
 
 /**
- * The writes that exclude `pattern` for the channel, or allow it again, in every place at once. A
- * place that needs no change is written as it is, so the server refuses when it changed meanwhile.
- * Empty when no place would change.
+ * The writes that exclude `patterns` for the channel, or allow them again, in every place at once.
+ * A place that needs no change is written as it is, so the server refuses when it changed
+ * meanwhile. Empty when no place would change.
  */
 export function exclusionChanges(
   config: Config,
   channel: Channel,
-  pattern: string,
+  patterns: readonly string[],
   to: "excluded" | "allowed",
 ): Part[] {
-  const edit: Edit = to === "excluded" ? added : removed;
-  const accounts = hasAccountRules(channel) ? [accountsPart(config, channel, pattern, edit)] : [];
+  const edit = to === "excluded" ? added : removed;
+  const accounts = hasAccountRules(channel) ? [accountsPart(config, channel, patterns, edit)] : [];
   const keys = groupsIn(config, channel).map(([family, groups]) => {
-    const edited = groups.map((group) => editGroup(group, pattern, edit));
+    const edited = groups.map((group) => editGroup(group, patterns, edit));
     const at = `api-keys/${family}`;
     if (edited.every((group, i) => group === groups[i])) return unchanged(config, at);
     return { path: at, before: storedValue(config, at), next: edited };

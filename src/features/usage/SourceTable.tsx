@@ -7,18 +7,16 @@ import { ProgressBar } from "@astryxdesign/core/ProgressBar";
 import {
   pixel,
   proportional,
-  Table,
   useTableSortable,
   useTableSortableState,
   type TableColumn,
 } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
+import { DataTable } from "../../components/DataTable.tsx";
 import { icons } from "../../components/icons.ts";
-import { LoadingTable } from "../../components/loadingRows.tsx";
 import { providerIcon } from "../../components/ProviderIcon.tsx";
 import { currentLocale, t } from "../../lib/i18n.ts";
 import { layout } from "../../themes/site/layout.ts";
-import { roles } from "../../themes/site/roles.ts";
 import { sourceName } from "./sourceName.ts";
 import type { Source } from "./summary.ts";
 
@@ -65,7 +63,12 @@ function Rate({ line }: { line: Line }) {
   );
 }
 
-function columnsOf(chosen: string, all: number, isNarrow: boolean): TableColumn<Line>[] {
+function columnsOf(
+  chosen: string,
+  all: number,
+  isNarrow: boolean,
+  hasShare: boolean,
+): TableColumn<Line>[] {
   const name: TableColumn<Line> = {
     key: "name",
     header: t("usage.sources.source"),
@@ -95,7 +98,7 @@ function columnsOf(chosen: string, all: number, isNarrow: boolean): TableColumn<
   const rate: TableColumn<Line> = {
     key: "rate",
     header: t("usage.sources.failedShare"),
-    width: pixel(layout.columns.rate),
+    width: pixel(isNarrow ? layout.columns.rateNarrow : layout.columns.rate),
     align: "end",
     sortable: !isNarrow,
     renderCell: (r) => <Rate line={r} />,
@@ -126,12 +129,14 @@ function columnsOf(chosen: string, all: number, isNarrow: boolean): TableColumn<
     sortable: true,
     renderCell: (r) => count(r.failed),
   };
-  return [name, requests, share, failed, rate];
+  return hasShare ? [name, requests, share, failed, rate] : [name, requests, failed, rate];
 }
 
 /** `rows` undefined: still on their way. */
 export function SourceTable({ rows, chosen }: { rows: Source[] | undefined; chosen: string }) {
   const isNarrow = useMediaQuery(layout.phone);
+  // Beside the side nav a tablet has room for the figures alone.
+  const hasShare = useMediaQuery(layout.panelRoom);
   const lines = (rows ?? []).map(lineOf);
   const all = lines.reduce((n, r) => n + (r.requests ?? 0), 0);
   const { sortedData, sortConfig } = useTableSortableState<Line>({
@@ -144,16 +149,12 @@ export function SourceTable({ rows, chosen }: { rows: Source[] | undefined; chos
     },
   });
   const sortable = useTableSortable<Line>(sortConfig);
-  const columns = columnsOf(chosen, all, isNarrow);
-  if (!rows) return <LoadingTable label={t("usage.sources.loading")} columns={columns} />;
   return (
-    <Table<Line>
-      data={sortedData}
-      columns={columns}
+    <DataTable<Line>
+      rows={rows && sortedData}
+      loadingLabel={t("usage.sources.loading")}
+      columns={columnsOf(chosen, all, isNarrow, hasShare)}
       idKey="id"
-      density={roles.table.density}
-      dividers="rows"
-      hasHover
       plugins={{ sortable }}
     />
   );

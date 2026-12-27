@@ -52,16 +52,16 @@ export default {
     "providers.keyTest.moved": "Type the key again to test it at the new address.",
     "providers.keyTest.notInUse":
       "The server is not using this key, so it cannot be tested. Type it again to test it.",
-    "providers.add.modelsHint": "One model per line. Write name = alias to give it another name.",
+    "providers.add.modelsHint": "Write name = alias to give a model another name.",
     "providers.add.modelsRequired": "Enter at least one model.",
-    "providers.add.modelsInvalid": "Enter one model per line, as name or name = alias.",
+    "providers.add.modelsInvalid": "Enter each model as name or name = alias.",
     "providers.edit.title": "Edit {family} key group",
     "providers.edit.submit": "Save",
     "providers.edit.saved": "Key group saved",
     "providers.edit.changed":
       "This group changed on the server, so nothing was written. The form now builds on the server's values: check them and save again.",
     "providers.edit.modelsHint":
-      "One model per line, as name or name = alias. Leave empty to serve every model of the provider.",
+      "Write name = alias to give a model another name. Leave empty to serve every model of the provider.",
     "providers.edit.prefix": "Model prefix",
     "providers.edit.prefixHint": "Clients ask for prefix/model to use this group.",
     "providers.edit.keyKept": "Key {n} (leave empty to keep it)",

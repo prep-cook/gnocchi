@@ -7,11 +7,9 @@ export default {
 
     "keys.table.key": "Key",
     "keys.table.state": "Status",
-    "keys.table.limit": "Token limit",
+    "keys.table.limit": "Usage limit",
     "keys.table.expiry": "Expires",
-    "keys.table.actions": "Actions",
     "keys.row.copy": "Copy",
-    "keys.row.copyKey": "Copy {key}",
     "keys.row.copied": "Copied.",
     "keys.row.copyFailed": "Could not copy the key.",
     "keys.row.menu": "Actions for {key}",
@@ -27,12 +25,13 @@ export default {
     "keys.state.full": "Limit reached",
 
     "keys.limit.none": "No limit",
-    "keys.limit.of": "Token limit of {key}",
+    "keys.limit.of": "Usage limit of {key}",
     "keys.limit.used": "{used} of {limit} tokens",
     "keys.limit.percent": "{used}%",
     "keys.limit.models": "Allowed models: {models}",
-    "keys.limit.concurrent": "Requests at once: {count, number}",
-    "keys.limit.perMinute": "Requests per minute: {count, number}",
+    "keys.limit.concurrent":
+      "Concurrency limit: {count, plural, one {# request} other {# requests}}",
+    "keys.limit.perMinute": "Rate limit: {count, number} requests/min",
 
     "keys.reset.on": "Resets on {date}",
 
@@ -42,8 +41,8 @@ export default {
     "keys.expiry.date": "On a date",
 
     "keys.limits.title": "Limits (optional)",
-    "keys.limits.tokens": "Token limit",
-    "keys.limits.unit": "tokens",
+    "keys.limits.tokens": "Usage limit",
+    "keys.limits.tokensUnit": "tokens",
     "keys.limits.reset": "Resets",
     "keys.limits.expiry": "Expires",
     "keys.limits.date": "Expiry date",
@@ -51,8 +50,10 @@ export default {
     "keys.limits.models": "Allowed models",
     "keys.limits.modelsHint":
       "Leave empty to allow every model. * stands for any text, for example claude-*.",
-    "keys.limits.concurrent": "Requests at once",
-    "keys.limits.perMinute": "Requests per minute",
+    "keys.limits.concurrent": "Concurrency limit",
+    "keys.limits.concurrentUnit": "requests",
+    "keys.limits.perMinute": "Rate limit",
+    "keys.limits.perMinuteUnit": "requests/min",
 
     "keys.period.never": "Never",
     "keys.period.day": "Daily",

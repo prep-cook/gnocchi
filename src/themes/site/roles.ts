@@ -14,8 +14,8 @@ export const roles = {
   // CARD_PADDING the one Card padding. `heading` stands between a heading and what it heads.
   gap: { section: 6, card: 4, heading: 3 },
   card: { padding: 5 },
-  // Balanced, on every table.
-  table: { density: "balanced" },
+  // Every table (DataTable): roomy in its card, and closer on a phone, where it has no frame.
+  table: { density: "spacious", phoneDensity: "balanced" },
   // The house style's page rules: the page, a section outside cards, a card's title, a
   // sub-block. The page's title is drawn as level 2 and announced as level 1 (PageFrame). Never two
   // headings stacked.

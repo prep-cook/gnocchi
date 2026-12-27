@@ -21,9 +21,9 @@ async function typeNumber(page, label, text) {
   await field(page, label).press("Tab");
 }
 
-const typeLimit = (page, tokens) => typeNumber(page, "Token limit", tokens);
-const atOnce = "Requests at once";
-const perMinute = "Requests per minute";
+const typeLimit = (page, tokens) => typeNumber(page, "Usage limit", tokens);
+const atOnce = "Concurrency limit";
+const perMinute = "Rate limit";
 
 const modelField = (page) => dialog(page).getByRole("combobox", { name: "Allowed models" });
 const offered = (page) => page.getByRole("option").filter({ visible: true });
@@ -32,7 +32,8 @@ const offered = (page) => page.getByRole("option").filter({ visible: true });
 async function typeModel(page, name) {
   await modelField(page).fill(name);
   // Enter takes the list's first entry, which is what was typed.
-  await offered(page).first().and(page.getByRole("option", { name, exact: true })).waitFor();
+  const typed = page.getByRole("option", { name: `Use “${name}”`, exact: true });
+  await offered(page).first().and(typed).waitFor();
   await page.keyboard.press("Enter");
   await page.keyboard.press("Tab");
 }
@@ -116,7 +117,7 @@ export const keyFlows = {
 
     const row = rows(page).filter({ hasText: "flow policy" });
     await row.getByText("No limit", { exact: true }).hover();
-    await page.getByRole("tooltip").filter({ hasText: `${atOnce}: 2`, visible: true }).waitFor();
+    await page.getByRole("tooltip").filter({ hasText: `${atOnce}: 2 requests`, visible: true }).waitFor();
 
     const edit = row.getByRole("button", { name: /^Edit: flow policy/ });
     await edit.click();
@@ -146,15 +147,47 @@ export const keyFlows = {
       assert.equal(member in cleared, false, `${member} is still written`);
   },
 
+  async "the served models are read once the field is used, and a pasted list is taken apart"({
+    open,
+  }) {
+    const page = await open("clients");
+    await rows(page).first().waitFor();
+    const read = [];
+    page.on("request", (r) => {
+      if (r.url().includes("/models/definitions")) read.push(r.url());
+    });
+    await page.getByRole("button", { name: "Add key" }).click();
+    await dialog(page).getByRole("textbox", { name: "Name" }).fill("flow paste");
+    await page.waitForLoadState("networkidle");
+    assert.deepEqual(read, []);
+    // The list opens by itself with the names it had to read first.
+    await modelField(page).focus();
+    await offered(page).first().waitFor();
+    assert.ok(read.length > 0, "no catalog was read");
+    await modelField(page).evaluate((input) => {
+      const clipboardData = new DataTransfer();
+      clipboardData.setData("text", "paste-one\r\npaste-two, paste-three\n");
+      input.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }));
+    });
+    await page.keyboard.press("Tab");
+    const sent = writes(page);
+    await dialog(page).getByRole("button", { name: "Add and copy" }).click();
+    await gone(page);
+    assert.deepEqual(operation(sent, 0).spec.models, ["paste-one", "paste-two", "paste-three"]);
+  },
+
   async "the request limits share a row, and a model typed without Enter counts"({ open }) {
     for (const phone of [false, true]) {
       const page = await open("clients", { phone });
       await rows(page).first().waitFor();
       await page.getByRole("button", { name: "Add key" }).click();
-      const [first, second] = await Promise.all(
-        [atOnce, perMinute].map((label) => field(page, label).boundingBox()),
+      // Read at one moment: the dialog still moves while it opens.
+      const boxes = [atOnce, perMinute].map((label) => field(page, label).elementHandle());
+      const [first, second] = await page.evaluate(
+        (fields) => fields.map((one) => one.getBoundingClientRect().y),
+        await Promise.all(boxes),
       );
-      assert.equal(second.y, first.y, `phone: ${phone}`);
+      assert.equal(second, first, `phone: ${phone}`);
 
       await modelField(page).fill("only-this");
       await page.keyboard.press("Tab");
@@ -288,10 +321,10 @@ export const keyFlows = {
     await message.waitFor();
     // Under its own field, before the next one.
     const [at, limit, next] = await Promise.all(
-      [message, field(page, "Token limit"), dialog(page).getByRole("combobox", { name: "Resets" })]
+      [message, field(page, "Usage limit"), dialog(page).getByRole("combobox", { name: "Resets" })]
         .map((locator) => locator.boundingBox()),
     );
-    assert.ok(at.y > limit.y && at.y < next.y, "the refusal is not under the token limit");
+    assert.ok(at.y > limit.y && at.y < next.y, "the refusal is not under the usage limit");
   },
 };
 

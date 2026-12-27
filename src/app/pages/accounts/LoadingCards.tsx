@@ -2,12 +2,11 @@
 import { memo } from "react";
 import { VStack } from "@astryxdesign/core/Layout";
 import { pixel, type TableColumn } from "@astryxdesign/core/Table";
+import { DataTable } from "../../../components/DataTable.tsx";
 import { Bone, LineSkeleton } from "../../../components/LineSkeleton.tsx";
-import { LoadingTable } from "../../../components/loadingRows.tsx";
 import { useIsPainted } from "../../../components/useIsPainted.ts";
 import { t } from "../../../lib/i18n.ts";
 import { layout } from "../../../themes/site/layout.ts";
-import { roles } from "../../../themes/site/roles.ts";
 import type { Shape } from "./cells.tsx";
 import { columnsOf } from "./columns.tsx";
 import { CardFrame, CardHeading } from "./ProviderSection.tsx";
@@ -40,11 +39,12 @@ function Skeletons({ page, shape }: Props) {
         summary={<LineSkeleton role="supporting" width={count} index={i} />}
       />
       <VStack paddingBlockStart={3}>
-        <LoadingTable
-          label={t("app.read.loading", { what: t("accounts.page.what") })}
+        <DataTable<DrawnItem>
+          rows={undefined}
+          loadingLabel={t("app.read.loading", { what: t("accounts.page.what") })}
           columns={columns}
-          lines={shape.isNarrow ? 2 : 1}
-          density={shape.isNarrow ? roles.table.density : "spacious"}
+          isTwoLines={shape.isNarrow}
+          inCard={{ isPhone: shape.isNarrow }}
         />
       </VStack>
     </CardFrame>

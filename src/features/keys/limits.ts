@@ -22,29 +22,6 @@ export type LimitDraft = {
   perMinute: number | null;
 };
 
-/** `names` without the blanks around them, each once in any casing, as first written. */
-export function namesKept(names: readonly string[]) {
-  const kept = new Map<string, string>();
-  for (const name of names.map((each) => each.trim())) {
-    const same = name.toLowerCase();
-    if (name && !kept.has(same)) kept.set(same, name);
-  }
-  return [...kept.values()];
-}
-
-/**
- * What the model field offers for `query`: what was typed, or the served name it spells, stands
- * first so that Enter takes it, and then the served names that hold it.
- */
-export function modelChoices(served: readonly string[], query: string) {
-  const typed = query.trim();
-  if (!typed) return [...served];
-  const sought = typed.toLowerCase();
-  const found = served.filter((name) => name.toLowerCase().includes(sought));
-  const spelled = found.find((name) => name.toLowerCase() === sought) ?? typed;
-  return [spelled, ...found.filter((name) => name !== spelled)];
-}
-
 /** The instant a key that expires on `day` stops: that day's last second, here. */
 function endOfDay(day: string) {
   const [year = 0, month = 1, date = 1] = day.split("-").map(Number);

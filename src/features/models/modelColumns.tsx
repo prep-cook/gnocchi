@@ -33,7 +33,7 @@ export type ModelActions = {
 export const providerCell = (row: { channel: string; groupName?: string }) => (
   <HStack gap={2} vAlign="center">
     <Icon icon={providerIcon(row.channel)} size="sm" />
-    <Text>{row.groupName ?? label(row.channel)}</Text>
+    <Text maxLines={1}>{row.groupName ?? label(row.channel)}</Text>
   </HStack>
 );
 
@@ -180,7 +180,6 @@ export function modelColumns(
     );
   };
   const last = actionsColumn<ModelItem>(
-    t("models.col.actions"),
     (row) =>
       isNarrow ? (
         <ActionMenu

@@ -68,18 +68,20 @@ Every screen starts from an Astryx template and is built from the library's comp
 | Overview | `dashboard-alert-rail` | `src/app/pages/OverviewPage.tsx` |
 | Needs handling | `incident-console` | `src/features/attention/Attention.tsx` |
 | Accounts | `table-collapsible` | `src/app/pages/AccountsPage.tsx` |
-| Client keys | `table` | `src/features/keys/ClientKeys.tsx` |
-| Models | None named; the one frame | `src/features/models/Models.tsx` |
-| Payload rules | `table` | `src/features/payload/PayloadRules.tsx` |
-| Usage | `dashboard` | `src/features/usage/Usage.tsx` |
+| Client keys | `table-page` | `src/features/keys/ClientKeys.tsx` |
+| Models, aliases and exclusions | `table-grouped` | `src/features/models/Models.tsx` |
+| Payload rules | `table-page` | `src/features/payload/PayloadRules.tsx` |
+| Usage, Cost | `dashboard`, its tables `table-collapsible` | `src/features/usage/Usage.tsx`, `src/features/usage/Cost.tsx` |
 | Application log, live requests | `table-filter` | `src/features/logs/AppLog.tsx`, `src/features/logs/LiveRequests.tsx` |
-| Error logs | `table` | `src/features/logs/ErrorLogs.tsx` |
+| Error logs | `table-page` | `src/features/logs/ErrorLogs.tsx` |
 | Details beside a list | `table-filter`, its panel | `src/components/Details.tsx` |
 | Settings | `settings-dialog` | `src/app/settings/SettingsDialog.tsx` |
 | Sign-in | `login-card` | `src/app/SignIn.tsx` |
 | Add an account, Set up a tool | `form-wizard-dialog` | `src/components/Wizard.tsx` |
-| Add key | The `DialogFormDialog` block | `src/features/keys/AddKeyDialog.tsx` |
+| Add key and the other form dialogs | The `DialogFormDialog` block, its fields as in `contact-form` and `payment-form` | `src/features/keys/AddKeyDialog.tsx` |
 | JSON editor | The `DialogFormDialog` block | `src/components/ConfigEditor.tsx` |
+
+Where a template and the Accounts table differ in the frame, the density or the head of a table, Accounts wins.
 
 ### Routes
 
@@ -137,8 +139,8 @@ Adding an account and setting up a tool are wizards of three steps in one frame 
 - Every page renders in `src/app/PageFrame.tsx`: `Layout height="fill"` with the padding set once, `LayoutHeader`, `LayoutContent` and, for details, a `LayoutPanel` at the end that stands beside the whole page. The title sits at the same place on every page.
 - The header is a title row, then the page's tabs, then a list's search and filters, with no divider. It stays while the content scrolls. A warning or an error is the page's own banner.
 - On Accounts, three vertical lines run down every card: the provider's mark and the checkboxes, its name and the rows' names, its chevron and the rows' menus. Rows stand problems first (accounts that need a person or wait, then key groups with a key that fails or with every key cooling), then soonest back, then by name; no column sorts. A row asks for something only where something is to be done (sign in again, reset the cooldown), then has its switch and its menu.
-- All rows of one table have one height; under a group heading that holds for the rows of the group. In a phone's row, and in a narrower card, the first line is the name; the second starts with the state, and what the state asks for follows on that line as a text link. Further facts stand on these lines, never on a third one: a model's alias and a masked key stand beside the name.
-- The client keys' table has three widths (`layout.ts`): whole; under `keysTightBelow` with icons for the actions and the expiry under the state; under `keysNarrowBelow` a phone's rows, with the used tokens and the percent after the state and no bar, and every action but the switch in a menu. A limit, its period and the expiry are set in the add and edit dialogs, and a refusal stands at its field. When a count starts anew is in the tooltip of the used tokens and in the edit dialog, under the period.
+- All rows of one table have one height; under a group heading that holds for the rows of the group. In a phone's row, and in a narrower card, the first line is the name; the second starts with the state, and what the state asks for follows on that line as a text link. Further facts stand on these lines, never on a third one: a model's alias and a masked key stand beside the name. A client key shown in full stands under the name, or beside it in a phone's row, on one line that is cut where it does not fit; the tooltip has the whole key.
+- The client keys' table has three widths (`layout.ts`): whole; under `keysTightBelow` with the expiry under the state; under `keysNarrowBelow` a phone's rows, with the used tokens and the percent after the state and no bar, and every action but the switch in a menu. A limit, its period and the expiry are set in the add and edit dialogs, and a refusal stands at its field. When a count starts anew is in the tooltip of the used tokens and in the edit dialog, under the period.
 - What a row says:
   - A ready account with models cooling says so in Ready's icon and colour: "Ready · N models cooling" in the details and on a phone, "Ready · N cooling" in the column where the cards are wide enough (`cardCountFrom`), else "Ready" with the count in the tooltip. The details name each model and when it is back, and the row's menu resets the cooldown.
   - A key group says the same of its keys: "Cooling" or "Back in 2h" once every key waits, with the row's button, and until then "Ready · N keys cooling" (or models), with the reset among the row's actions. The reset ends the waits of exactly the keys that wait; the details name each and reset it alone.
@@ -148,17 +150,17 @@ Adding an account and setting up a tool are wizards of three steps in one frame 
   - Quota kept past a refused sign-in is drawn disabled, with its age in a tooltip. A key group's quota cell is empty to the eye and reads "Not applicable".
   - The "Requests" header names the period the server counts, in a tooltip and in its accessible name.
 - A card draws its first 10 rows and adds up to 50 more at a press, and always the open and the focused row. A key group with a problem stands among the first rows.
-- No table scrolls sideways: it gives way by the width of its place, not of the window (`useWidth`). A card's table under 1136 px shows the type as its icon and drops the requests; under 966 px the quota is the percent alone and the state stands under the name with its link; under 540 px, and in the other tables at the widths in `layout.ts`, the rows are a phone's. In place of a quota a key group shows how many keys and models it holds. On a phone a row is its name over its state, and checkboxes appear after the page menu's "Select several", until Done.
+- No table scrolls sideways: its columns give way by the width of its place, not of the window (`useWidth`). Its card and its density follow the window alone (`layout.phone`); only a provider's card takes a phone's density with a phone's rows. A card's table under 1136 px shows the type as its icon and drops the requests; under 966 px the quota is the percent alone and the state stands under the name with its link; under 540 px, and in the other tables at the widths in `layout.ts`, the rows are a phone's. In place of a quota a key group shows how many keys and models it holds. On a phone a row is its name over its state, and checkboxes appear after the page menu's "Select several", until Done.
 - The details of an account add its plan, file name and last token refresh, each where set, and link to its live requests. Those of a key group list one line per key (masked key, or "Key N" where the server masks a short key whole; requests, failed, "Failing" where half or more failed, and for a key that waits when it is back and its reset), the first 10 and then the rest at a press, and link to its live requests ("View requests").
 - On Accounts the actions on the selection float over the end of the list, as wide as the cards, so nothing above moves and the search and the filter stay in reach. Every row, an account's or a key group's, has a checkbox. A selection spans cards and outlasts a search, a filter and folding; a card's header checkbox means the rows of that card that match, drawn or not; the bar and the delete question say how many selected rows are not shown: filtered out, past a card's cut or in a folded card. The bar counts each kind ("3 accounts and 2 API keys selected"). Each action reaches what it can: enable, disable and delete both kinds, refresh the accounts alone. The accounts go in one batch request and the key groups in one config write after it; the notice after a switch offers to undo the key groups' part.
 - The title row is as tall as a button (32 px) and always one line. Its end holds the secondary controls, then at most one primary action. Where they do not fit, the secondary ones go into a menu; if that is not enough, the primary action shows its short label and keeps the full one as its accessible name (`src/app/useTitleFit.ts`).
 - A section's title, a card's name and a provider's title have their icon before them (`Titled`); a page's title has none.
-- Cards hold a few related facts: a figure, a group of settings. A provider's card holds its table. Other lists, tables and logs are flat with hairline dividers. Where a page shows two or more lists (Needs handling), each stands in a card with padding 0 and `spacious` rows; on a phone they stay flat.
+- Cards hold a few related facts: a figure, a group of settings. Every table is `DataTable` and stands in a card with padding 0, as wide as the search and the buttons above it; a provider's card holds its heading and its table. On a phone a table has no frame. Lists are flat with hairline dividers; where a page shows two or more (Needs handling), each stands in a card with padding 0 and `spacious` rows, and on a phone they stay flat.
 - What a row opens is one component, `Details`, always in one order: name, state, one sentence, what can be done, the facts, the record. Where the window is narrower than 1024 px it is a bottom sheet.
 - A fact's label stands beside its value, in a column of `layout.detailLabel`; a long value wraps under itself. A value that is a list or code stands under its own heading in the record.
 - A view has one primary button. A button in the details is primary only where the page has no primary button of its own.
 - A list that its search or filter narrows ends its toolbar with the number of rows left and Clear; with none left it shows the search icon, a title and Clear filters. Both are `src/components/Narrowed.tsx`. On a phone the count may take a second row.
-- The application log and the live requests can be long: `WindowedTable` draws only the rows in view, and the open and focused ones wherever they are.
+- The application log and the live requests can be long: `WindowedTable` is `DataTable` that draws only the rows in view, and the open and focused ones wherever they are.
 - The record of a failed live request is the provider's failure text, then the request log, each in the log's code block with copy. The failure text is cut at 200 kB and is held only while Logs is open.
 
 ### States
@@ -185,16 +187,16 @@ A role that repeats across pages has one value. Spacing, heading levels and card
 | Card gap | 4 (16 px) between cards, between blocks inside one card and between a form's fields |
 | Heading gap | 3 (12 px) between a section's or a block's heading and what it heads (`roles.gap.heading`) |
 | Card | One style: `Card` with the theme's radius, hairline border, padding 5 (20 px), or 0 around rows |
-| Table density | `balanced`; a provider's table on a wide screen is `spacious` |
+| Table density | `spacious`, each row as tall as one with buttons (`layout.tableRow`); on a phone `balanced` |
 | Heading levels | Page title drawn at level 2 (20 px); section, card and details title at 3 (17 px); inside a card at 4; `accessibilityLevel` gives the outline; one level 1 per page; never two headings stacked |
 | Text types | `body` content and cells (14); `supporting` the line under a title and hints (12); `label` a field label; `code` identifiers (model IDs, keys, paths); `inherit` text inside another text. A `Heading` takes no `type` |
 | Text size and weight | No size. Weight: `semibold` for emphasis |
 | Primary action | At most one per page, 32 px, at the header's end |
-| Row actions | `ghost`, `sm`: 28 px with a 16 px glyph, ending on the page's right line (`actionsColumn`) |
+| Row actions | `ghost`, `sm`: 28 px with a 16 px glyph, in the table's last column (`actionsColumn`), right after the row's switch (`switchColumn`); on Accounts they end under the card's chevron |
 | Links | Accent text, no underline; navigation is a link, an action is a button |
 | Numbers | Every numeric column: `Text hasTabularNumbers` |
 | Detail panel | 380 px (320 to 480), padding 6. Where the window is narrower than 1024 px (`useHasPanelRoom`) a `BottomSheet height="tall"` |
-| Skeleton | Each region renders `Skeleton`s in the shape and size of its content: `LineSkeleton` is as tall as its text's line, `LoadingTable` draws the table's own columns; a refetch keeps the previous data on screen |
+| Skeleton | Each region renders `Skeleton`s in the shape and size of its content: `LineSkeleton` is as tall as its text's line, `DataTable` without rows yet draws its own columns; a refetch keeps the previous data on screen |
 
 Measured limits (`npm run measure`): CLS during load ≤ 0.02; the first region moves ≤ 2 px from its skeleton to its content; each page's answer element is inside 1440×900 and 390×844.
 
@@ -206,7 +208,11 @@ A row's name is a link or a button that opens its details, so each row's details
 
 | Need | Use |
 |---|---|
-| Rows | Astryx `Table`, or `List` where a row has one button |
+| Rows | `DataTable` (`src/components/DataTable.tsx`), which sets the frame, density, loading rows and empty state of every table; `List` where a row has one button |
+| A number | `NumberInput` with its unit in `units`; a priority has none |
+| A length of time | `DurationField`: a number joined to its unit; a value it cannot show exactly stays text |
+| Model names | `ModelsField` for several, `ModelField` for one (`src/components/ModelsField.tsx`): both suggest the served models, which `useServedModelNames` reads once the field is used |
+| A choice | `Selector`, with `hasSearch` where the list can be longer than eight |
 | State | `StateText` (`src/components/Titled.tsx`): icon and words, the icon in the state's colour |
 | Detail | `Details` in PageFrame's panel, a `BottomSheet` where the window is narrower than 1024 px |
 | Edits | `FormDialog` (Astryx `Dialog purpose="form"`, 480 px, Cancel at the start and the primary action at the end, as in every dialog; while the action runs Cancel is disabled and only the primary button is busy); config edits show what changes and reread before write |

@@ -1,10 +1,9 @@
-import { Icon } from "@astryxdesign/core/Icon";
-import { IconButton } from "@astryxdesign/core/IconButton";
 import { VStack } from "@astryxdesign/core/Layout";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { actionsColumn } from "../../components/actionsColumn.tsx";
 import { icons } from "../../components/icons.ts";
+import { RowAction } from "../../components/RowActions.tsx";
 import { t } from "../../lib/i18n.ts";
 import { providerCell } from "./modelColumns.tsx";
 import type { RuleRow } from "./modelConfig.ts";
@@ -21,13 +20,12 @@ export function ruleColumns(
   onRemove: (row: RuleRow) => void,
   bind: (key: string) => (el: HTMLButtonElement | null) => void,
 ): TableColumn<RuleItem>[] {
-  const remove = actionsColumn<RuleItem>(t("models.col.actions"), (row) => (
-    <IconButton
+  const remove = actionsColumn<RuleItem>((row) => (
+    <RowAction
       ref={bind(row.key)}
-      label={t("models.rules.removeNamed", { rule: nameOf(row) })}
-      variant="ghost"
-      size="sm"
-      icon={<Icon icon={icons.delete} size="sm" />}
+      label={t("models.rules.remove")}
+      name={nameOf(row)}
+      icon={icons.delete}
       onClick={() => onRemove(row)}
     />
   ));
@@ -39,8 +37,8 @@ export function ruleColumns(
         width: proportional(1),
         renderCell: (row) => (
           <VStack gap={1}>
-            <Text>{nameOf(row)}</Text>
-            <Text type="supporting" color="secondary">
+            <Text maxLines={1}>{nameOf(row)}</Text>
+            <Text type="supporting" color="secondary" maxLines={1}>
               {effectOf(row)}
             </Text>
           </VStack>
@@ -49,7 +47,11 @@ export function ruleColumns(
       remove,
     ];
   return [
-    { ...rule, width: proportional(2), renderCell: (row) => <Text>{nameOf(row)}</Text> },
+    {
+      ...rule,
+      width: proportional(2),
+      renderCell: (row) => <Text maxLines={1}>{nameOf(row)}</Text>,
+    },
     {
       key: "channel",
       header: t("models.col.family"),
@@ -60,7 +62,7 @@ export function ruleColumns(
       key: "target",
       header: t("models.col.target"),
       width: proportional(2),
-      renderCell: (row) => <Text>{effectOf(row)}</Text>,
+      renderCell: (row) => <Text maxLines={1}>{effectOf(row)}</Text>,
     },
     remove,
   ];
