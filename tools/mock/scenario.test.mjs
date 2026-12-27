@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { test } from "node:test";
 import { entriesOf, showOf, shows } from "../../src/lib/providerGroups.ts";
+import { DELETED_KEY } from "./costs.mjs";
 import { startMock } from "./start.mjs";
 
 // A module that makes the server's clock run a minute for every millisecond.
@@ -142,6 +143,38 @@ test("the mock refuses a token limit the server would not store", async () => {
     assert.deepEqual(await put({ tokens: 5 }), [422, "/limit/reset"]);
     assert.deepEqual(await put({ tokens: 0, reset: "never" }), [422, "/limit/tokens"]);
     assert.deepEqual(await put({ tokens: 1.5, reset: "never" }), [422, "/limit/tokens"]);
+  } finally {
+    child.kill();
+    await once(child, "exit");
+  }
+});
+
+test("the costs add up to one total however they are grouped, and a bad query is refused", async () => {
+  const { child, base } = await startMock();
+  const read = reader(base);
+  const nanos = (usd) => BigInt(usd.replace(".", ""));
+  try {
+    const totals = [];
+    for (const group of ["day", "client_key", "provider", "model"]) {
+      const { rows, ...sums } = await (await read(`usage/costs?group=${group}`)).json();
+      const added = rows.reduce((n, row) => n + nanos(row.cost_usd), 0n);
+      assert.equal(added, nanos(sums.cost_usd), group);
+      assert.equal(
+        rows.reduce((n, row) => n + row.input_tokens, 0),
+        sums.input_tokens,
+      );
+      totals.push(sums.cost_usd);
+      if (group === "client_key")
+        assert.ok(
+          rows.some(({ value }) => value === "") && rows.some(({ value }) => value === DELETED_KEY),
+        );
+      // 30 days, some of which have no usage.
+      if (group === "day") assert.ok(rows.length > 20 && rows.length < 30, String(rows.length));
+    }
+    assert.equal(new Set(totals).size, 1);
+    assert.equal((await read("usage/costs?group=week")).status, 400);
+    assert.equal((await read("usage/costs?from=2026-01-01&to=2026-04-01")).status, 400);
+    assert.equal((await read("usage/costs?from=2026-01-02&to=2026-04-01")).status, 200);
   } finally {
     child.kill();
     await once(child, "exit");

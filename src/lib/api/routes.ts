@@ -47,6 +47,7 @@ export const routes = {
     path: "/admin/v0/usage/upstream-keys/{provider}/{auth_index}/cooldown/reset",
   },
   clientKeyUsage: { method: "GET", path: "/admin/v0/usage/client-keys" },
+  usageCosts: { method: "GET", path: "/admin/v0/usage/costs" },
   drainUsageQueue: { method: "POST", path: "/admin/v0/usage/queue/drain" },
   readLogs: { method: "GET", path: "/admin/v0/logs" },
   clearLogs: { method: "DELETE", path: "/admin/v0/logs" },

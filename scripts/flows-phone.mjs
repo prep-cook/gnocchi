@@ -116,6 +116,21 @@ export const phoneFlows = {
     assert.match(hash, /open=settings&section=logs&setting=/);
   },
 
+  async "phone: the cost table fits, with rows of one height"({ open }) {
+    const page = await open("activity?tab=cost", phone);
+    const rows = page.getByRole("table").last().locator("tbody tr");
+    await rows.filter({ hasText: "Kimi" }).getByText("No price", { exact: true }).waitFor();
+    await rows.filter({ hasText: "OpenRouter" }).getByText("Partly without price").waitFor();
+    const heights = await rows.evaluateAll((all) =>
+      all.slice(0, -1).map((row) => Math.round(row.getBoundingClientRect().height)),
+    );
+    assert.equal(new Set(heights).size, 1, heights.join(" "));
+    assert.ok(
+      await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+      "the page scrolls sideways",
+    );
+  },
+
   async "phone: the tool wizard runs to its end inside the screen"({ open }) {
     const page = await open("clients", phone);
     await page.getByRole("button", { name: /^Actions for/ }).first().click();

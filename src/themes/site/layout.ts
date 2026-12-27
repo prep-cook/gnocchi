@@ -104,6 +104,9 @@ export const layout = {
   limitFieldMin: 140,
   // The width of the logs below which every tab draws a phone's rows.
   logNarrowBelow: 720,
+  // The width below which the cost table's rows are a phone's: a name with its note no longer fits
+  // beside four figures and the bar.
+  costNarrowBelow: 800,
   // The tile a provider's mark sits on in its card's heading.
   providerTile: "var(--spacing-6)",
   // A card heading's inset and mark tile, so a phone row's name starts under the card's.

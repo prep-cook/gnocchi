@@ -56,10 +56,11 @@ const configQuery = queryOptions({
 
 export const useConfig = () => useQuery(configQuery);
 
-export const useClientKeys = () =>
+export const useClientKeys = ({ enabled = true } = {}) =>
   useQuery({
     queryKey: serverKeys.clientKeys,
     queryFn: ({ signal }) => listClientKeys(signal),
+    enabled,
   });
 
 /**

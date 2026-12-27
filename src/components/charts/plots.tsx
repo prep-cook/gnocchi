@@ -1,8 +1,8 @@
 /**
  * The recharts-backed plot, loaded on demand through `loadPlots.ts` so recharts stays out of the
- * first paint. A pointer on a bar shows one tooltip for that bucket; on a traffic plot, focus and
- * the arrow keys (recharts' keyboard layer) do too. Animation is off: the data refreshes every 10 s
- * and must not replay.
+ * first paint. A pointer on a bar shows one tooltip for that bar; except on a card's small plot,
+ * focus and the arrow keys (recharts' keyboard layer) do too. Animation is off: the data refreshes
+ * by itself and must not replay.
  */
 import type { ReactNode } from "react";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
@@ -15,6 +15,7 @@ import type { Traffic } from "../../lib/traffic.ts";
 import { chartGeometry, series } from "../../themes/site/charts.ts";
 import { layout } from "../../themes/site/layout.ts";
 import type { Bucket } from "./buckets.ts";
+import type { CostDay } from "./DailyCost.tsx";
 
 const { margin, radius, tick, grid, cursor, minTickGap } = chartGeometry;
 const axis = { tick, axisLine: false, tickLine: false } as const;
@@ -27,11 +28,21 @@ const short = (n: number) =>
     n,
   );
 
+/** Dollars on the narrow axis: $1.25K, and $0.002 where a day costs next to nothing. */
+const shortUsd = (n: number) =>
+  new Intl.NumberFormat(currentLocale(), {
+    style: "currency",
+    currency: "USD",
+    currencyDisplay: "narrowSymbol",
+    notation: "compact",
+    maximumSignificantDigits: 3,
+  }).format(n);
+
 // The band behind the bar under the pointer.
 const hover = { isAnimationActive: false, cursor: { fill: cursor } } as const;
 
-/** The tooltip of both plots: a bar's time and its figures, one a line. */
-function BarNote({ time, figures }: { time: ReactNode; figures: [name: string, n: number][] }) {
+/** The tooltip of every plot: a bar's time and its figures, one a line. */
+function BarNote({ time, figures }: { time: string; figures: [name: string, value: string][] }) {
   return (
     <VStack aria-live="polite">
       <Card padding={3}>
@@ -39,14 +50,57 @@ function BarNote({ time, figures }: { time: ReactNode; figures: [name: string, n
           <Text type="supporting" color="secondary">
             {time}
           </Text>
-          {figures.map(([name, n]) => (
+          {figures.map(([name, value]) => (
             <Text key={name} type="label" hasTabularNumbers>
-              {`${name} ${count(n)}`}
+              {`${name} ${value}`}
             </Text>
           ))}
         </VStack>
       </Card>
     </VStack>
+  );
+}
+
+/** One bar per row over the row's `tick`, on the scale `yAxis` draws. */
+function BarPlot<Row extends { tick: string }>({
+  rows,
+  field,
+  fill,
+  yAxis,
+  noteOf,
+}: {
+  rows: Row[];
+  field: keyof Row;
+  fill: string;
+  yAxis: ReactNode;
+  noteOf: (row: Row) => ReactNode;
+}) {
+  return (
+    <ResponsiveContainer width="100%" height="100%">
+      <BarChart data={rows} margin={margin} barCategoryGap={chartGeometry.barGap}>
+        <CartesianGrid vertical={false} stroke={grid} />
+        <XAxis
+          dataKey="tick"
+          interval="equidistantPreserveStart"
+          minTickGap={minTickGap}
+          {...axis}
+        />
+        {yAxis}
+        <Tooltip
+          {...hover}
+          content={({ active, payload }) => {
+            const row = active ? (payload?.[0]?.payload as Row | undefined) : undefined;
+            return row ? noteOf(row) : null;
+          }}
+        />
+        <Bar
+          dataKey={(row: Row) => row[field]}
+          fill={fill}
+          radius={radius}
+          isAnimationActive={false}
+        />
+      </BarChart>
+    </ResponsiveContainer>
   );
 }
 
@@ -62,15 +116,11 @@ export function TrafficPlot({
   isShort: boolean;
 }) {
   return (
-    <ResponsiveContainer width="100%" height="100%">
-      <BarChart data={rows} margin={margin} barCategoryGap={chartGeometry.barGap}>
-        <CartesianGrid vertical={false} stroke={grid} />
-        <XAxis
-          dataKey="tick"
-          interval="equidistantPreserveStart"
-          minTickGap={minTickGap}
-          {...axis}
-        />
+    <BarPlot
+      rows={rows}
+      field={field}
+      fill={series[field]}
+      yAxis={
         <YAxis
           width={chartGeometry.axisWidth}
           tickCount={isShort ? chartGeometry.fewTicks : chartGeometry.ticks}
@@ -78,17 +128,32 @@ export function TrafficPlot({
           tickFormatter={count}
           {...axis}
         />
-        <Tooltip
-          {...hover}
-          content={({ active, payload, label }) =>
-            active && payload?.length ? (
-              <BarNote time={label} figures={[[name, Number(payload[0].value)]]} />
-            ) : null
-          }
+      }
+      noteOf={(row) => <BarNote time={row.tick} figures={[[name, count(row[field])]]} />}
+    />
+  );
+}
+
+/** The cost of each day; a day without usage keeps its slot. */
+export function CostPlot({ days }: { days: CostDay[] }) {
+  return (
+    <BarPlot
+      rows={days}
+      field="amount"
+      fill={series.total}
+      yAxis={
+        <YAxis width="auto" tickCount={chartGeometry.ticks} tickFormatter={shortUsd} {...axis} />
+      }
+      noteOf={(day) => (
+        <BarNote
+          time={day.date}
+          figures={[
+            [t("usage.cost.title"), day.cost],
+            [t("usage.cost.tokens"), day.tokens],
+          ]}
         />
-        <Bar dataKey={field} fill={series[field]} radius={radius} isAnimationActive={false} />
-      </BarChart>
-    </ResponsiveContainer>
+      )}
+    />
   );
 }
 
@@ -135,8 +200,8 @@ export function SparkPlot({ traffic, height }: { traffic: Traffic; height: numbe
                 <BarNote
                   time={bar.time}
                   figures={[
-                    [t("usage.traffic.requests"), bar.total],
-                    [t("usage.traffic.failed"), bar.failed],
+                    [t("usage.traffic.requests"), count(bar.total)],
+                    [t("usage.traffic.failed"), count(bar.failed)],
                   ]}
                 />
               ) : null;

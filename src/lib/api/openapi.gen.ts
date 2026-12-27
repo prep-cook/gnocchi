@@ -950,6 +950,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/v0/usage/costs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Usage and list prices
+         * @description The tokens of the requests per day, client key, provider or model, and what the same tokens
+         *     cost at the maker's own API. The amount is a list price, not a bill. Answered from memory.
+         */
+        get: operations["getUsageCosts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/v0/usage/queue/drain": {
         parameters: {
             query?: never;
@@ -1043,7 +1064,7 @@ export interface components {
          * @description The version of `/admin/v0`: `0.N`.
          * @enum {string}
          */
-        ApiVersion: "0.12";
+        ApiVersion: "0.13";
         /** @description What a batch did. */
         BatchResult: {
             /** @description Number of deleted credentials. */
@@ -2227,6 +2248,66 @@ export interface components {
             success: number;
             /** @description The ten minutes in the server's local time, such as `10:20-10:30`. */
             time: string;
+        };
+        /** @description Tokens, and what they cost at the list price of the maker's own API. */
+        UsageCost: {
+            /**
+             * Format: int64
+             * @description Input tokens written to a cache.
+             */
+            cache_write_tokens: number;
+            /**
+             * Format: int64
+             * @description Input tokens read from a cache.
+             */
+            cached_input_tokens: number;
+            /**
+             * @description US dollars as a decimal number with nine places. Not a bill: an account may pay less or
+             *     nothing.
+             */
+            cost_usd: string;
+            /**
+             * Format: int64
+             * @description Input tokens, those read from and written to a cache included.
+             */
+            input_tokens: number;
+            /**
+             * Format: int64
+             * @description Output tokens, reasoning and what the upstream counts only in its total included.
+             */
+            output_tokens: number;
+            /**
+             * Format: int64
+             * @description Attempts whose upstream reported usage. A request that was tried again can count more
+             *     than once.
+             */
+            requests: number;
+            /**
+             * Format: int64
+             * @description Input and output tokens of models without a known price, which `cost_usd` leaves out.
+             */
+            unpriced_tokens: number;
+        };
+        /** @description The usage of one group. */
+        UsageCostRow: components["schemas"]["UsageCost"] & {
+            /**
+             * @description The day, the id of the `client-key` resource (empty for requests without a key), the
+             *     provider, or the model that clients asked for (`other` past 500 models in a day).
+             */
+            value: string;
+        };
+        /** @description What the requests of some days used. */
+        UsageCosts: components["schemas"]["UsageCost"] & {
+            /** @description First day. */
+            from: string;
+            /** @description What a row stands for. */
+            group: string;
+            /** @description Date of the list prices. They come with the server and apply to a request when it ends. */
+            prices_as_of: string;
+            /** @description One entry per value with usage, in the order of the values. */
+            rows: components["schemas"]["UsageCostRow"][];
+            /** @description Last day. */
+            to: string;
         };
     };
     responses: {
@@ -4373,6 +4454,45 @@ export interface operations {
             503: components["responses"]["Errors"];
         };
     };
+    getUsageCosts: {
+        parameters: {
+            query?: {
+                /** @description First day, `YYYY-MM-DD` in the server's local time; 29 days before `to` when absent. */
+                from?: string;
+                /** @description Last day, at most 89 days after `from`; today when absent. */
+                to?: string;
+                /** @description What a row stands for: `day`, `client_key`, `provider` or `model`; `day` when absent. */
+                group?: string;
+            };
+            header?: {
+                /** @description The version the client speaks. Another value, or several, is refused with 406 and `api.version_mismatch`; a request without the header claims none. */
+                "Ck-API-Version"?: components["parameters"]["ApiVersion"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The sums. */
+            200: {
+                headers: {
+                    "Ck-API-Version": components["headers"]["ApiVersion"];
+                    /** @description Id of this request, also in the access log. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsageCosts"];
+                };
+            };
+            400: components["responses"]["Errors"];
+            401: components["responses"]["Errors"];
+            403: components["responses"]["Errors"];
+            406: components["responses"]["Errors"];
+            413: components["responses"]["Errors"];
+            503: components["responses"]["Errors"];
+        };
+    };
     drainUsageQueue: {
         parameters: {
             query?: {
@@ -4491,7 +4611,7 @@ type ReadonlyArray<T> = [
 ] extends [
     unknown[]
 ] ? Readonly<Exclude<T, undefined>> : Readonly<Exclude<T, undefined>[]>;
-export const apiVersionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ApiVersion"]> = ["0.12"];
+export const apiVersionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ApiVersion"]> = ["0.13"];
 export const configOperationOneOf0OpValues: ReadonlyArray<Extract<FlattenedDeepRequired<components>["schemas"]["ConfigOperation"], {
     op: unknown;
 }>["op"]> = ["check"];

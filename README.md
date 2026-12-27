@@ -45,6 +45,7 @@ English / [繁體中文](README.zh-TW.md) / [简体中文](README.zh-CN.md)
 ### Usage and logs
 
 - Compare requests and failures over time and by provider.
+- See what the usage would cost at list prices, per day and by provider, client key or model.
 - Follow live requests, see why one failed, and read the application and error logs.
 
 ![Usage page with a chart of requests and failures](docs/img/usage.webp)

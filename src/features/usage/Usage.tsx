@@ -1,8 +1,10 @@
 // Usage: the traffic of every source or of the chosen one, and the figures behind it by provider.
+// Its second view is the cost (Cost.tsx).
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Icon } from "@astryxdesign/core/Icon";
 import { VStack } from "@astryxdesign/core/Layout";
 import { Selector } from "@astryxdesign/core/Selector";
+import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Heading } from "@astryxdesign/core/Text";
 import { PageFrame } from "../../app/PageFrame.tsx";
 import { useHashParams } from "../../app/useHashRoute.ts";
@@ -16,6 +18,7 @@ import { t } from "../../lib/i18n.ts";
 import { familyOfUsage } from "../../lib/providerGroups.ts";
 import { periodMinutes } from "../../lib/traffic.ts";
 import { roles } from "../../themes/site/roles.ts";
+import { Cost, RangeFilter } from "./Cost.tsx";
 import { sourceName } from "./sourceName.ts";
 import { SourceTable } from "./SourceTable.tsx";
 import { trafficOf, type Source } from "./summary.ts";
@@ -88,9 +91,43 @@ function Providers({
   );
 }
 
+const COST = "cost";
+
+/** The tabs for the two views. Each has its own filters, which the other does not keep. */
+function Views({ isCost }: { isCost: boolean }) {
+  const [, setParams] = useHashParams();
+  const show = (tab: string) =>
+    setParams(
+      {
+        tab: tab === COST ? tab : undefined,
+        provider: undefined,
+        days: undefined,
+        by: undefined,
+      },
+      "push",
+    );
+  return (
+    <TabList value={isCost ? COST : "requests"} onChange={show} hasDivider>
+      <Tab
+        value="requests"
+        label={t("usage.traffic.requests")}
+        icon={<Icon icon={icons.requests} size="sm" />}
+      />
+      <Tab value={COST} label={t("usage.cost.title")} icon={<Icon icon={icons.cost} size="sm" />} />
+    </TabList>
+  );
+}
+
 export default function Usage() {
-  const { rows, reads, isPartial } = useSources();
   const [params, setParams] = useHashParams();
+  const isCost = params.tab === COST;
+  const { rows, reads, isPartial } = useSources(!isCost);
+  if (isCost)
+    return (
+      <PageFrame title={t("usage.page.title")} actions={<RangeFilter />} toolbar={<Views isCost />}>
+        <Cost />
+      </PageFrame>
+    );
   // `provider` names a row, or a provider whose first row it then is.
   const chosen =
     rows?.find((r) => r.key === params.provider) ??
@@ -110,6 +147,7 @@ export default function Usage() {
           choose={(provider) => setParams({ provider }, "replace")}
         />
       }
+      toolbar={<Views isCost={false} />}
     >
       {reads.map((read) => (
         <ReadError key={read.what} {...read} />

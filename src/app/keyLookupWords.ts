@@ -4,7 +4,8 @@ import { windowLabel } from "../components/windowLabel.ts";
 import { ApiError, ConnectionError } from "../lib/api/client.ts";
 import type { KeyUsage } from "../lib/api/keyUsage.ts";
 import { t } from "../lib/i18n.ts";
-import { compact, expiryWords, percentUsed, stateOf, written } from "../lib/keyWords.ts";
+import { compact } from "../lib/compact.ts";
+import { expiryWords, percentUsed, stateOf, written } from "../lib/keyWords.ts";
 import { windowByLength } from "../lib/quotaWindows.ts";
 import { ago, span } from "../lib/time.ts";
 

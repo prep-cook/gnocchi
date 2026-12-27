@@ -6,10 +6,11 @@ import { sources } from "./summary.ts";
 /**
  * The sources once both reads have answered, so one still loading never reads as no traffic, and
  * the reads that failed. `isPartial`: a read has given no answer, so no rows is not "no sources".
+ * `isShown`: they are on screen, so they are kept up to date.
  */
-export function useSources() {
-  const accounts = useCredentials({ poll: true });
-  const keys = useApiKeyUsage({ poll: true });
+export function useSources(isShown: boolean) {
+  const accounts = useCredentials({ poll: isShown });
+  const keys = useApiKeyUsage({ poll: isShown });
   const isLoading = !accounts.isFetched || !keys.isFetched;
   const files = accounts.data?.credentials;
   const usage = keys.data;

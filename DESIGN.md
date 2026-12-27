@@ -92,7 +92,7 @@ There are six hash routes. A second page of a route is a view (`?view=`), and a 
 | Accounts (`accounts`) | Which account needs attention, and what has each left? | Every account and API key group, one collapsible card per provider that has something (`table-collapsible`), problems first. `?q=` searches all the cards; `?provider=<id>`, `?type=account` or `key`, and `?state=` filter them; `?open=<account or key group>` shows its details beside them. Accounts and API key groups are selected, switched and deleted alike, together; only accounts are refreshed |
 | Clients (`clients`) | Which key do I use, and how do I revoke one? | One table of client keys, each by its name with the masked key beside it, with its state, limit and expiry, a switch and a search by name. Dialogs: Add key (`?open=add`) and Edit, which set the limits, and Set up a tool (`?open=use`), which the toast after adding a key also offers, with that key chosen |
 | Models (`models`) | Which models can clients ask for, and which can nothing serve now? | Two tabs, models and rules, each one table in foldable groups. The models include those the OpenAI-compatible groups list, under the group's name. Beside a model's name stand its aliases, or for a group's model with an alias the provider's name (clients can only ask for the alias). Why it cannot be used stands there too, on a phone under the name. View: Payload rules (`?view=payload`), one row per rule in the order the server applies them. The add forms are `?open=alias` and, on Payload rules, `?open=add` |
-| Activity (`activity`) | Does something fail, and where does traffic come from? | Usage: the traffic of all sources or a chosen one, then the figures by provider. View: Logs (`?view=logs`), with tabs for live requests, the application log and error logs; an error log opens beside the list, its first 200 kB as text and the whole file as a download |
+| Activity (`activity`) | Does something fail, where does traffic come from, and what is it worth? | Usage, with two tabs. Requests: the traffic of all sources or a chosen one, then the figures by provider. Cost (`?tab=cost`): four figures of the last 30 days (`&days=7` or `90`), the cost per day, and a table by provider, client key or model (`&by=client_key`, `&by=model`). View: Logs (`?view=logs`), with tabs for live requests, the application log and error logs; an error log opens beside the list, its first 200 kB as text and the whole file as a download |
 
 - Two dialogs open over any page: Add an account (`?open=connect`) and Settings (`?open=settings&section=<id>`, with `&setting=<path>` at one field). Closing one drops its own query keys.
 - One hash form: `#<route>[/<arg>][?<query>]`. A hash that names no route opens the first page. The page's tab, search, filter, sort and open item live in the hash, so Back restores them; the searches on Logs and Client keys do not, because a pasted key fragment would land in the browser's history. The logs' filter does (`&filter=`): a level, `failed`, or on the live tab the id of one key group (`src/lib/logsHref.ts`).
@@ -166,6 +166,7 @@ Adding an account and setting up a tool are wizards of three steps in one frame 
 `src/lib/triage.ts` is the only mapping from a state to what it asks of the operator, and `src/components/stepState.ts` gives each its icon and colour. An account state the dashboard does not know counts as one that needs a person.
 
 - Accounts: needs handling, comes back by itself, runs low, serves, switched off.
+- A cost is an estimate at list prices, and one line under the figures says so. Usage without a known price reads "No price", never $0.00; a row or a total that leaves out part of its tokens says so. Amounts are US dollars with two decimals, and "< $0.01" below one cent.
 - Unknown is not zero: a figure or a count without a history reads "—", a counted zero reads 0, and a rate of no requests is "—". A period that a heading names comes from the buckets it counts. An Overview count whose key report is unread reads "—", and its rail never says that nothing needs handling.
 - A time that the server writes without a zone is its clock, shown as written and named so, with the date unless it is today's.
 - API key groups: needs handling (no key, no model, every key failing), partly working, serves, unknown (no usage report has been read), switched off.
@@ -237,11 +238,12 @@ One component is restyled, for reduced motion: `Bone` (`src/components/LineSkele
 
 - Charts use recharts; Astryx has no chart component. They live in one module (`src/components/charts/`), loaded on demand.
 - The traffic is two charts: requests, and under them failures on their own scale. Usage shows every source or the chosen one.
-- Colours are theme tokens passed as CSS variables: requests take `--color-data-categorical-blue`, which the theme sets to the chart role, and failures `--color-error`.
+- The cost is one chart with a bar per day; a day without usage keeps its empty slot.
+- Colours are theme tokens passed as CSS variables: requests and the cost take `--color-data-categorical-blue`, which the theme sets to the chart role, and failures `--color-error`.
 - `isAnimationActive` is off: the 10 s poll must not replay an animation.
 - Hover or focus shows a bucket's tooltip, and the arrow keys step through buckets; a mouse click draws no browser outline, and keyboard focus draws Astryx's focus ring.
 - Bars, grid lines across the value axis only. The plot is 14rem high, 12rem on a phone, and the failures 8rem (`src/themes/site/charts.ts`).
-- Charts draw only what the API has: total and failed requests in twenty 10-minute buckets. The same numbers follow as a table for a screen reader.
+- Charts draw only what the API has: total and failed requests in twenty 10-minute buckets, and the cost of up to 90 days. The same numbers follow as a table for a screen reader.
 - Without a history the plot's box shows a compact `EmptyState` "No data yet", and with a history but no request "No requests in this period". The box keeps the plot's height.
 
 ## Not doing
