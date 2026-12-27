@@ -2,9 +2,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   dayOf,
+  detailWords,
   draftOf,
   expiryWords,
   isBehind,
+  modelChoices,
+  namesKept,
   percentUsed,
   refusedField,
   resetWords,
@@ -19,7 +22,7 @@ import {
 const at = (day: number, hour = 12) => new Date(2027, 0, day, hour).getTime();
 const now = at(10);
 const iso = (time: number) => new Date(time).toISOString();
-const none: LimitDraft = { tokens: null, reset: "never", span: "never", date: "" };
+const none: LimitDraft = draftOf();
 
 test("each of the server's states has its look, and an unread or unknown one none", () => {
   const looks = ["ready", "limit_reached", "expired", "disabled"].map((s) => stateOf(s)?.look);
@@ -56,7 +59,7 @@ test("a reset is said as its date, and a count that never starts anew says nothi
 
 test("an empty form adds nothing to the key, and a filled one a limit and an expiry", () => {
   assert.deepEqual(specOf({ key: "k" }, none, now), { key: "k" });
-  const filled: LimitDraft = { tokens: 500, reset: "month", span: "7", date: "" };
+  const filled: LimitDraft = { ...none, tokens: 500, reset: "month", span: "7" };
   const spec = specOf({ key: "k" }, filled, now);
   assert.deepEqual(spec.limit, { tokens: 500, reset: "month" });
   assert.equal(dayOf(spec["expires-at"] ?? ""), "2027-01-17");
@@ -90,6 +93,60 @@ test("a period set back to never is written over the stored one", () => {
   assert.deepEqual(next.limit, { tokens: 9, reset: "never" });
 });
 
+test("the models and the two request limits are read, written, changed and removed", () => {
+  const stored = {
+    key: "k",
+    models: ["claude-*", "gpt-5.6-sol"],
+    "max-concurrent-requests": 4,
+    "requests-per-minute": 60,
+    note: "kept",
+  };
+  const draft = draftOf(stored);
+  assert.deepEqual([draft.models, draft.concurrent, draft.perMinute], [stored.models, 4, 60]);
+  assert.deepEqual(specOf(stored, draft, now), stored);
+  const moved = { ...draft, models: ["o3"], concurrent: 1, perMinute: 2 };
+  assert.deepEqual(specOf(stored, moved, now), {
+    key: "k",
+    models: ["o3"],
+    "max-concurrent-requests": 1,
+    "requests-per-minute": 2,
+    note: "kept",
+  });
+  const cleared = { ...draft, models: [], concurrent: null, perMinute: null };
+  assert.deepEqual(specOf(stored, cleared, now), { key: "k", note: "kept" });
+  // A number the server refuses is sent as typed, so that the refusal says so.
+  assert.equal(specOf({ key: "k" }, { ...none, concurrent: 0 }, now)["max-concurrent-requests"], 0);
+});
+
+test("a name is kept once in any casing, without blanks around it", () => {
+  assert.deepEqual(namesKept([" Claude-* ", "claude-*", "", "  ", "o3"]), ["Claude-*", "o3"]);
+});
+
+test("the model field offers what was typed first, spelled as served where it is one", () => {
+  const served = ["GPT-5-mini", "gpt-5", "claude-x"];
+  assert.deepEqual(modelChoices(served, ""), served);
+  assert.deepEqual(modelChoices(served, " gpt-5 "), ["gpt-5", "GPT-5-mini"]);
+  assert.deepEqual(modelChoices(served, "Claude-X"), ["claude-x"]);
+  assert.deepEqual(modelChoices(served, "gpt"), ["gpt", "GPT-5-mini", "gpt-5"]);
+  assert.deepEqual(modelChoices(served, "claude-*"), ["claude-*"]);
+});
+
+test("the tooltip names the reset and what limits requests, and nothing for a key without", () => {
+  assert.deepEqual(detailWords({ key: "k" }, null), []);
+  const spec = {
+    key: "k",
+    models: ["a", "b"],
+    "max-concurrent-requests": 2,
+    "requests-per-minute": 1_000,
+  };
+  assert.deepEqual(detailWords(spec, iso(at(16))), [
+    "Resets on Jan 16, 2027",
+    "Allowed models: a and b",
+    "Requests at once: 2",
+    "Requests per minute: 1,000",
+  ]);
+});
+
 test("the switch writes disabled and takes it away again", () => {
   const spec = { key: "k", limit: { tokens: 1, reset: "never" as const } };
   assert.deepEqual(switched(spec, false), { ...spec, disabled: true });
@@ -100,6 +157,10 @@ test("a refusal goes to the field it concerns, or to none", () => {
   assert.equal(refusedField("invalid_config", "/limit/tokens"), "tokens");
   assert.equal(refusedField("invalid_config", "/expires-at"), "expiry");
   assert.equal(refusedField("duplicate_key", "/key"), "key");
+  assert.equal(refusedField("invalid_config", "/models"), "models");
+  assert.equal(refusedField("invalid_config", "/models/1"), "models");
+  assert.equal(refusedField("invalid_config", "/max-concurrent-requests"), "concurrent");
+  assert.equal(refusedField("invalid_config", "/requests-per-minute"), "perMinute");
   assert.equal(refusedField("invalid_value", undefined), "key");
   assert.equal(refusedField("invalid_config", undefined), null);
 });

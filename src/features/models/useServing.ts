@@ -48,6 +48,7 @@ export function useServing(config: Config | undefined, aliasesOf: (channel: Chan
   return {
     credentials,
     catalogOf,
+    sources,
     entries,
     isPrefixForced,
     isPending: !isRead && !hasWaited,

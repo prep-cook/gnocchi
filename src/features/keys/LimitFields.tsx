@@ -4,7 +4,7 @@ import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { DateInput } from "@astryxdesign/core/DateInput";
 import { Grid } from "@astryxdesign/core/Grid";
 import { VStack } from "@astryxdesign/core/Layout";
-import { NumberInput } from "@astryxdesign/core/NumberInput";
+import { NumberInput, type NumberInputProps } from "@astryxdesign/core/NumberInput";
 import { Selector } from "@astryxdesign/core/Selector";
 import { PanelBlock } from "../../components/PanelBlock.tsx";
 import type { Reset } from "../../lib/api/clientKeys.ts";
@@ -12,6 +12,7 @@ import { t } from "../../lib/i18n.ts";
 import { layout } from "../../themes/site/layout.ts";
 import { Quiet } from "./cells.tsx";
 import { dayOf, resets, spans, type LimitDraft } from "./limits.ts";
+import { ModelsField } from "./ModelsField.tsx";
 import { statusAt, type Problem } from "./refusal.ts";
 
 const periods: Record<Reset, () => string> = {
@@ -48,6 +49,55 @@ function ExpiryDate({ draft, problem, onChange }: Fields) {
   );
 }
 
+type CountProps = {
+  label: string;
+  units?: string;
+  value: number | null;
+  status: NumberInputProps["status"];
+  onChange: (value: number | null) => void;
+};
+
+/** A number that limits the key; empty is no limit. */
+function CountField(props: CountProps) {
+  return (
+    <NumberInput
+      {...props}
+      placeholder={t("keys.limit.none")}
+      // No min or isIntegerOnly: the field would swap what was typed for the nearest value.
+      hasClear
+      width="100%"
+      formatValue={(value) => value.toLocaleString("en-US")}
+    />
+  );
+}
+
+/** What limits the key's requests: the models they may name, and how many there may be. */
+function RequestFields({ draft, problem, onChange }: Fields) {
+  return (
+    <>
+      <ModelsField
+        models={draft.models}
+        status={statusAt(problem, "models")}
+        onChange={(models) => onChange({ ...draft, models })}
+      />
+      <Grid columns={{ minWidth: layout.limitFieldMin, max: 2 }} gap={3}>
+        <CountField
+          label={t("keys.limits.concurrent")}
+          value={draft.concurrent}
+          status={statusAt(problem, "concurrent")}
+          onChange={(concurrent) => onChange({ ...draft, concurrent })}
+        />
+        <CountField
+          label={t("keys.limits.perMinute")}
+          value={draft.perMinute}
+          status={statusAt(problem, "perMinute")}
+          onChange={(perMinute) => onChange({ ...draft, perMinute })}
+        />
+      </Grid>
+    </>
+  );
+}
+
 /** The limits as a section of a dialog. `nextReset` says when the stored count starts anew. */
 export function LimitFields({
   draft,
@@ -58,17 +108,12 @@ export function LimitFields({
   return (
     <PanelBlock title={t("keys.limits.title")}>
       <VStack gap={3}>
-        <NumberInput
+        <CountField
           label={t("keys.limits.tokens")}
-          placeholder={t("keys.limit.none")}
           units={t("keys.limits.unit")}
-          // No min or isIntegerOnly: the field would swap what was typed for the nearest value.
-          hasClear
-          width="100%"
-          formatValue={(value) => value.toLocaleString("en-US")}
           value={draft.tokens}
           status={statusAt(problem, "tokens")}
-          onChange={(tokens: number | null) => onChange({ ...draft, tokens })}
+          onChange={(tokens) => onChange({ ...draft, tokens })}
         />
         <Grid columns={{ minWidth: layout.limitFieldMin, max: 2 }} gap={3}>
           <VStack gap={1}>
@@ -95,6 +140,7 @@ export function LimitFields({
         {draft.span === "date" && (
           <ExpiryDate draft={draft} problem={problem} onChange={onChange} />
         )}
+        <RequestFields draft={draft} problem={problem} onChange={onChange} />
       </VStack>
     </PanelBlock>
   );

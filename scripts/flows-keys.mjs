@@ -12,13 +12,36 @@ async function choose(page, selector, option) {
   await page.getByRole("option", { name: option, exact: true }).click();
 }
 
-/** Types a token limit and leaves the field, which takes the number. */
-async function typeLimit(page, tokens) {
+/** Types a number into a field of the dialog and leaves the field, which takes the number. */
+async function typeNumber(page, label, text) {
   // Focus swaps in the text without separators, so select it as a person does, and then type.
-  await field(page, "Token limit").focus();
+  await field(page, label).focus();
   await page.keyboard.press("ControlOrMeta+a");
-  await page.keyboard.type(tokens);
-  await field(page, "Token limit").press("Tab");
+  await page.keyboard.type(text);
+  await field(page, label).press("Tab");
+}
+
+const typeLimit = (page, tokens) => typeNumber(page, "Token limit", tokens);
+const atOnce = "Requests at once";
+const perMinute = "Requests per minute";
+
+const modelField = (page) => dialog(page).getByRole("combobox", { name: "Allowed models" });
+const offered = (page) => page.getByRole("option").filter({ visible: true });
+
+/** Types a name into the model field and takes it with Enter, then leaves the field. */
+async function typeModel(page, name) {
+  await modelField(page).fill(name);
+  // Enter takes the list's first entry, which is what was typed.
+  await offered(page).first().and(page.getByRole("option", { name, exact: true })).waitFor();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Tab");
+}
+
+/** Takes a served name from the list that a part of it brings up. */
+async function pickModel(page, part, name) {
+  await modelField(page).fill(part);
+  await page.getByRole("option", { name, exact: true }).click();
+  await page.keyboard.press("Tab");
 }
 
 export const keyFlows = {
@@ -63,6 +86,83 @@ export const keyFlows = {
       .first()
       .click();
     await anew.waitFor({ state: "detached" });
+  },
+
+  async "a client key's models and request limits are set, changed and cleared"({ open }) {
+    const page = await open("clients");
+    await rows(page).first().waitFor();
+    await page.getByRole("button", { name: "Add key" }).click();
+    const sent = writes(page);
+    await dialog(page).getByRole("textbox", { name: "Name" }).fill("flow policy");
+    await typeModel(page, "claude-*");
+    // The same name in another casing is kept once, and Enter takes no other name in its place.
+    await modelField(page).fill("Claude-*");
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Tab");
+    await pickModel(page, "sonnet", "claude-sonnet-4-5");
+    await typeNumber(page, atOnce, "0");
+    await typeNumber(page, perMinute, "30");
+    await dialog(page).getByRole("button", { name: "Add and copy" }).click();
+    await shows(page, /max-concurrent-requests must be a positive integer/);
+    assert.equal(await page.locator("dialog[open]").count(), 1);
+    await typeNumber(page, atOnce, "2");
+    sent.length = 0;
+    await dialog(page).getByRole("button", { name: "Add and copy" }).click();
+    await gone(page);
+    const added = operation(sent, 0).spec;
+    assert.deepEqual(added.models, ["claude-*", "claude-sonnet-4-5"]);
+    assert.equal(added["max-concurrent-requests"], 2);
+    assert.equal(added["requests-per-minute"], 30);
+
+    const row = rows(page).filter({ hasText: "flow policy" });
+    await row.getByText("No limit", { exact: true }).hover();
+    await page.getByRole("tooltip").filter({ hasText: `${atOnce}: 2`, visible: true }).waitFor();
+
+    const edit = row.getByRole("button", { name: /^Edit: flow policy/ });
+    await edit.click();
+    await dialog(page).getByRole("button", { name: "Remove claude-*", exact: true }).click();
+    await typeModel(page, "my-model");
+    await typeNumber(page, atOnce, "8");
+    await dialog(page).getByRole("button", { name: `Clear ${perMinute}` }).click();
+    sent.length = 0;
+    await dialog(page).getByRole("button", { name: "Save" }).click();
+    await gone(page);
+    const changed = operation(sent, 0).spec;
+    assert.deepEqual(changed.models, ["claude-sonnet-4-5", "my-model"]);
+    assert.equal(changed["max-concurrent-requests"], 8);
+    assert.equal("requests-per-minute" in changed, false);
+
+    await edit.click();
+    for (const model of changed.models)
+      await dialog(page).getByRole("button", { name: `Remove ${model}`, exact: true }).click();
+    // Closes the list that the model field may have opened over the fields below.
+    await page.keyboard.press("Tab");
+    await dialog(page).getByRole("button", { name: `Clear ${atOnce}` }).click();
+    sent.length = 0;
+    await dialog(page).getByRole("button", { name: "Save" }).click();
+    await gone(page);
+    const cleared = operation(sent, 0).spec;
+    for (const member of ["models", "max-concurrent-requests", "requests-per-minute"])
+      assert.equal(member in cleared, false, `${member} is still written`);
+  },
+
+  async "the request limits share a row, and a model typed without Enter counts"({ open }) {
+    for (const phone of [false, true]) {
+      const page = await open("clients", { phone });
+      await rows(page).first().waitFor();
+      await page.getByRole("button", { name: "Add key" }).click();
+      const [first, second] = await Promise.all(
+        [atOnce, perMinute].map((label) => field(page, label).boundingBox()),
+      );
+      assert.equal(second.y, first.y, `phone: ${phone}`);
+
+      await modelField(page).fill("only-this");
+      await page.keyboard.press("Tab");
+      const sent = writes(page);
+      await dialog(page).getByRole("button", { name: "Add and copy" }).click();
+      await gone(page);
+      assert.deepEqual(operation(sent, 0).spec.models, ["only-this"]);
+    }
   },
 
   async "a client key's limit is saved with the period the form starts with"({ open }) {

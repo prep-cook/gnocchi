@@ -30,6 +30,9 @@ export default {
     "keys.limit.of": "{key} 的用量上限",
     "keys.limit.used": "{used} / {limit} Token",
     "keys.limit.percent": "{used}%",
+    "keys.limit.models": "可用模型：{models}",
+    "keys.limit.concurrent": "同時請求數上限：{count, number}",
+    "keys.limit.perMinute": "每分鐘請求數上限：{count, number}",
 
     "keys.reset.on": "{date} 重設",
 
@@ -45,6 +48,10 @@ export default {
     "keys.limits.expiry": "到期時間",
     "keys.limits.date": "到期日期",
     "keys.limits.dateRequired": "請選擇到期日期。",
+    "keys.limits.models": "可用模型",
+    "keys.limits.modelsHint": "留空表示所有模型都可用。可以用 * 代表任意文字，例如 claude-*。",
+    "keys.limits.concurrent": "同時請求數上限",
+    "keys.limits.perMinute": "每分鐘請求數上限",
 
     "keys.period.never": "不重設",
     "keys.period.day": "每天",

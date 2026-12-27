@@ -14,7 +14,7 @@ import { t } from "../../lib/i18n.ts";
 import { notify } from "../../lib/notify.ts";
 import { roles } from "../../themes/site/roles.ts";
 import { LimitFields } from "./LimitFields.tsx";
-import { draftOf, specOf } from "./limits.ts";
+import { draftOf, limitFields, specOf } from "./limits.ts";
 import { dateProblem, saveForm, statusAt, type Problem } from "./refusal.ts";
 
 /** The key itself, which can be typed over or made again. */
@@ -99,7 +99,7 @@ export function AddKeyDialog({ onClose }: { onClose: () => void }) {
       made = await createClientKey(specOf({ key }, limits), name.trim());
       copied = await copy(key);
     };
-    if (!(await saveForm(write, add, ["key", "tokens", "reset", "expiry"], setProblem))) return;
+    if (!(await saveForm(write, add, ["key", ...limitFields], setProblem))) return;
     announce(made.id, copied, action.saved);
     if (made.restartRequired) notify("warning", t("app.restart.pending"));
     onClose();
