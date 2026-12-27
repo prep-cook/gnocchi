@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import { configure, dialog, rows, shows, until, writes } from "./flows-kit.mjs";
 
 const gone = (page) => page.locator("dialog[open]").waitFor({ state: "detached" });
-const field = (page, label) => dialog(page).getByLabel(label, { exact: true });
+/** The field alone: a group around it has the same name. */
+const field = (page, label) =>
+  dialog(page).getByLabel(label, { exact: true }).and(page.locator("input"));
 /** The first operation of the `i`-th write. */
 const operation = (sent, i) => JSON.parse(sent[i].body).ops[0];
 
@@ -21,7 +23,12 @@ async function typeNumber(page, label, text) {
   await field(page, label).press("Tab");
 }
 
-const typeLimit = (page, tokens) => typeNumber(page, "Usage limit", tokens);
+const typeLimit = async (page, count, unit) => {
+  await typeNumber(page, "Usage limit", count);
+  await choose(page, "Usage limit: unit", unit);
+  // Another unit leaves the number as it was typed.
+  assert.equal(await field(page, "Usage limit").inputValue(), count);
+};
 const atOnce = "Concurrency limit";
 const perMinute = "Rate limit";
 
@@ -52,20 +59,22 @@ export const keyFlows = {
     await page.getByRole("button", { name: "Add key" }).click();
     const sent = writes(page);
     await dialog(page).getByRole("textbox", { name: "Name" }).fill("flow limit");
-    await typeLimit(page, "5000000");
+    // An empty limit starts at millions.
+    await typeNumber(page, "Usage limit", "1.5");
     await choose(page, "Resets", "Monthly");
     await choose(page, "Expires", "in 30 days");
     await dialog(page).getByRole("button", { name: "Add and copy" }).click();
     await gone(page);
     const row = rows(page).filter({ hasText: "flow limit" });
-    await row.getByText("0 of 5M tokens").waitFor();
+    await row.getByText("0 of 1.5M tokens").waitFor();
     await row.getByText("in 30 days").waitFor();
     const added = operation(sent, 0).spec;
-    assert.deepEqual(added.limit, { tokens: 5_000_000, reset: "month" });
+    assert.deepEqual(added.limit, { tokens: 1_500_000, reset: "month" });
     assert.ok(Date.parse(added["expires-at"]) > Date.now());
 
     await row.getByRole("button", { name: /^Edit: flow limit/ }).click();
-    await typeLimit(page, "2000");
+    assert.equal(await field(page, "Usage limit").inputValue(), "1.5");
+    await typeLimit(page, "2", "K");
     sent.length = 0;
     await dialog(page).getByRole("button", { name: "Save" }).click();
     await gone(page);
@@ -204,7 +213,12 @@ export const keyFlows = {
     await page.getByRole("button", { name: "Add key" }).click();
     const sent = writes(page);
     await dialog(page).getByRole("textbox", { name: "Name" }).fill("flow forever");
-    await typeLimit(page, "3000");
+    // Part of a token is refused at the field, not rounded.
+    await typeLimit(page, "1.5", "Token");
+    await dialog(page).getByRole("button", { name: "Add and copy" }).click();
+    await shows(page, /tokens must be a positive integer/);
+    sent.length = 0;
+    await typeLimit(page, "3", "K");
     await dialog(page).getByRole("button", { name: "Add and copy" }).click();
     await gone(page);
     await rows(page).filter({ hasText: "flow forever" }).getByText("0 of 3K tokens").waitFor();
@@ -312,7 +326,7 @@ export const keyFlows = {
       }),
     );
     await dialog(page).getByRole("textbox", { name: "Key" }).fill("sk-flow-other-0123456789");
-    await typeLimit(page, "5");
+    await typeLimit(page, "5", "B");
     await dialog(page).getByRole("button", { name: "Add and copy" }).click();
     // The visible message, not its copy in the screen reader's live region.
     const message = dialog(page)

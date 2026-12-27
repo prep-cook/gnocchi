@@ -24,7 +24,7 @@ export function nanoseconds(text: string): number | null {
 const letters = { hours: "h", minutes: "m", seconds: "s" } as const;
 export type DurationUnit = keyof typeof letters;
 export const durationUnits = Object.keys(letters) as DurationUnit[];
-export type Duration = { count: number | null; unit: DurationUnit };
+type Duration = { count: number | null; unit: DurationUnit };
 
 /**
  * `text` as one number of one unit; null where that would not be the same length, or where the sum is

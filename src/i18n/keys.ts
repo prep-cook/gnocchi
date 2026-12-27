@@ -42,7 +42,6 @@ export default {
 
     "keys.limits.title": "Limits (optional)",
     "keys.limits.tokens": "Usage limit",
-    "keys.limits.tokensUnit": "tokens",
     "keys.limits.reset": "Resets",
     "keys.limits.expiry": "Expires",
     "keys.limits.date": "Expiry date",
