@@ -6,13 +6,24 @@ import contract from "../../contract/openapi.json" with { type: "json" };
 
 const PAGE = "https://static.example/gnocchi/pr-14/";
 const API = `${PAGE}admin/v0/`;
-// As the dashboard sends them; the mock answers 406 to another version.
-const DASHBOARD = { "X-Ck-Dashboard": "1", "Ck-API-Version": contract.info.version };
+// The one name the dashboard keeps its token under, for a page in this folder.
+const TOKEN = "cooker-dashboard-token:/gnocchi/pr-14/";
+/** The page's localStorage. */
+const stored = new Map();
+Object.defineProperty(globalThis, "localStorage", {
+  configurable: true,
+  value: {
+    getItem: (name) => stored.get(name) ?? null,
+    setItem: (name, value) => stored.set(name, value),
+    removeItem: (name) => stored.delete(name),
+  },
+});
 
 // As vite.demo.config.ts: the mock gets the stand-ins. The dashboard itself needs a browser; in
 // its place a module asks, as it does first, whether there is a session.
 const standIns = new URL("./node.mjs", import.meta.url).href;
-const page = `globalThis.atStart = fetch("${API}session", { headers: { "X-Ck-Dashboard": "1" } });`;
+const sent = `{ "X-Ck-Dashboard": localStorage.getItem("${TOKEN}") }`;
+const page = `globalThis.atStart = fetch("${API}session", { headers: ${sent} });`;
 registerHooks({
   resolve(specifier, context, next) {
     const found = (url) => ({ url, format: "module", shortCircuit: true });
@@ -34,8 +45,13 @@ globalThis.fetch = async (...args) => {
 await import("./start.mjs");
 const { Buffer: pageBuffer, isDeepStrictEqual: pageEqual } = await import("./node.mjs");
 
+// As the dashboard sends them; the mock answers 406 to another version.
+const headers = () => ({
+  "X-Ck-Dashboard": stored.get(TOKEN) ?? "1",
+  "Ck-API-Version": contract.info.version,
+});
 const ask = (path, init = {}) =>
-  fetch(`${API}${path}`, { ...init, headers: { ...DASHBOARD, ...init.headers } });
+  fetch(`${API}${path}`, { ...init, headers: { ...headers(), ...init.headers } });
 const accounts = async () => (await (await ask("credentials")).json()).credentials;
 
 test("the page starts signed in, under a sub-path, and reads the mock's accounts", async () => {
@@ -48,8 +64,14 @@ test("the page starts signed in, under a sub-path, and reads the mock's accounts
   assert.deepEqual(passedOn, []);
 });
 
+test("the cookie alone is refused", async () => {
+  const bare = { headers: { "X-Ck-Dashboard": "1" } };
+  assert.equal((await ask("session", bare)).status, 401);
+  assert.equal((await ask("credentials", bare)).status, 401);
+});
+
 test("passkeys work at the page's own address, and the list has one of another host", async () => {
-  assert.equal((await (await fetch(`${PAGE}admin`, { headers: DASHBOARD })).json()).passkeys, true);
+  assert.equal((await (await fetch(`${PAGE}admin`, { headers: headers() })).json()).passkeys, true);
   const { passkeys } = await (await ask("passkeys")).json();
   assert.deepEqual(
     passkeys.map((p) => p.rp_id),
@@ -86,7 +108,9 @@ test("signing out ends the session, and the key opens a new one", async () => {
     ask("session", { method: "POST", headers: { Authorization: `Bearer ${key}` }, body: "{}" });
   assert.equal((await signIn("wrong")).status, 401);
   assert.equal((await ask("credentials")).status, 401);
-  assert.equal((await signIn("mock")).status, 204);
+  const opened = await signIn("mock");
+  assert.equal(opened.status, 200);
+  stored.set(TOKEN, (await opened.json()).dashboard_token);
   assert.equal((await ask("credentials")).status, 200);
 });
 

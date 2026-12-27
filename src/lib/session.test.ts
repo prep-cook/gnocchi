@@ -23,16 +23,23 @@ const zhTW = (await import("../i18n/zh-TW/app.ts")).default;
 
 const hooks = { unauthorized() {}, server() {} };
 const SESSION = "/router/admin/v0/session";
+const TOKEN = "cooker-dashboard-token:/router/";
+/** A sign-in's answer. */
+const opened = (token = "token") => Response.json({ dashboard_token: token });
 /** A refusal in the format of /admin/v0. */
 const refused = (status: number, detail: string) =>
   Response.json({ errors: [{ status, detail }] }, { status });
 const line = (s: Sent) => `${s.method} ${s.url.pathname}`;
+/** How the session routes answer where a test names no answer of its own. */
+const accepted: Record<string, () => Response> = {
+  GET: () => new Response(null, { status: 204 }),
+  POST: () => opened(),
+  DELETE: () => new Response(null, { status: 204 }),
+};
 /** The server's answers: the session routes by method, everything else 200. */
 const answers =
   (session: Partial<Record<string, () => Response | Promise<Response>>>) => (s: Sent) =>
-    s.url.pathname === SESSION
-      ? (session[s.method] ?? (() => new Response(null, { status: 204 })))()
-      : Response.json({});
+    s.url.pathname === SESSION ? (session[s.method] ?? accepted[s.method])() : Response.json({});
 const signedOutNow = () =>
   assert.rejects(
     request(routes.readConfig),
@@ -119,8 +126,9 @@ test("the key goes once, to the session route; every later request rides the coo
   assert.equal(server.sent.at(-1)?.headers.Authorization, undefined);
 });
 
-test("a load resumes the cookie's session without a key, or fails without one", async () => {
+test("a load resumes the session without a key, or fails without one", async () => {
   closeSession();
+  server.stored.set(TOKEN, "stale");
   server.sent.length = 0;
   server.answer = answers({
     GET: () => refused(401, "invalid or expired session"),
@@ -129,6 +137,7 @@ test("a load resumes the cookie's session without a key, or fails without one", 
   assert.deepEqual(server.sent.map(line), [`GET ${SESSION}`], "no key, no counted attempt");
   await signedOutNow();
 
+  server.stored.set(TOKEN, "kept");
   server.answer = answers({});
   await resumeSession(hooks);
   assert.equal(
@@ -136,6 +145,42 @@ test("a load resumes the cookie's session without a key, or fails without one", 
     0,
   );
   await request(routes.readConfig);
+});
+
+test("the token is kept at sign-in, sent on every request and dropped at sign-out", async () => {
+  closeSession();
+  server.stored.clear();
+  server.sent.length = 0;
+  server.answer = answers({ POST: () => opened("from-sign-in") });
+  await openSession("secret", false, hooks);
+  assert.deepEqual([...server.stored], [[TOKEN, "from-sign-in"]]);
+  await request(routes.readConfig);
+  await revokeSession();
+  assert.equal(server.stored.size, 0);
+  // Before the sign-in any value does; from its answer on, the token.
+  assert.deepEqual(
+    server.sent.map((s) => [s.method, s.headers["X-Ck-Dashboard"]]),
+    [
+      ["POST", "1"],
+      ["GET", "from-sign-in"],
+      ["GET", "from-sign-in"],
+      ["DELETE", "from-sign-in"],
+    ],
+  );
+  for (const sent of server.sent) assert.ok(!sent.url.href.includes("from-sign-in"));
+  closeSession();
+});
+
+test("a tab without a token does not ask the server about a session", async () => {
+  closeSession();
+  server.stored.clear();
+  server.sent.length = 0;
+  server.answer = answers({});
+  const error = await resumeSession(hooks).catch((e: unknown) => e);
+  assert.ok(error instanceof SignInError);
+  assert.equal(restoreRefusal(error), "");
+  assert.deepEqual(server.sent, []);
+  await signedOutNow();
 });
 
 test("a sign-out elsewhere during the check cancels the sign-in and ends its session", async () => {
@@ -174,7 +219,7 @@ test("a sign-in answered after a sign-out elsewhere ends the session it set", as
     const pending = openSession("secret", false, hooks);
     await new Promise((resolve) => setTimeout(resolve, 0));
     cancelSignIns();
-    answerSignIn(new Response(null, { status: 204 }));
+    answerSignIn(opened());
     await assert.rejects(pending, (e) => {
       assert.ok(e instanceof SignInError);
       assert.equal(e.message, t("app.signIn.signedOutElsewhere"));
@@ -182,15 +227,13 @@ test("a sign-in answered after a sign-out elsewhere ends the session it set", as
     });
   });
   await signedOutNow();
-  assert.deepEqual(server.sent.map(line), [
-    `POST ${SESSION}`,
-    `GET ${SESSION}`,
-    `DELETE ${SESSION}`,
-  ]);
-  const revocation = server.sent[2];
+  assert.deepEqual(server.sent.map(line), [`POST ${SESSION}`, `DELETE ${SESSION}`]);
+  const revocation = server.sent[1];
+  // Its token was never stored, and a revocation takes any value.
   assert.equal(revocation.headers["X-Ck-Dashboard"], "1");
   assert.equal(revocation.headers.Authorization, undefined);
   assert.deepEqual(heard, [], "the other tabs already signed out");
+  assert.equal(server.stored.size, 0);
 });
 
 /** What the other tabs hear on the sign-out channel while `work` runs. */
@@ -236,8 +279,10 @@ test("a sign-out the server did not confirm fails and tells no tab", async () =>
     () => new Response(null, { status: 502 }),
   ]) {
     server.answer = answers({ DELETE: answer });
+    server.stored.set(TOKEN, "live");
     const heard = await heardDuring(() => assert.rejects(revokeSession()));
     assert.deepEqual(heard, []);
+    assert.equal(server.stored.get(TOKEN), "live", "the session may still be live");
   }
 });
 
@@ -263,6 +308,7 @@ test("a revocation waits for the sign-out's last requests, and a sign-in waits f
 test("on page load only a refused host name has something to say on the sign-in form", async () => {
   setLocale("en");
   const onLoad = async (answer: () => Response | Promise<Response>) => {
+    server.stored.set(TOKEN, "held");
     server.answer = answers({ GET: answer });
     return restoreRefusal(await resumeSession(hooks).catch((e: unknown) => e));
   };
@@ -309,6 +355,7 @@ test("a sign-in whose check fails ends the session it opened", async () => {
       `GET ${SESSION}`,
       `DELETE ${SESSION}`,
     ]);
+    assert.equal(server.stored.size, 0);
     await signedOutNow();
   }
 });

@@ -1,4 +1,5 @@
-// A fetch stand-in for API tests: records each request and answers from `answer`.
+// Stand-ins for API tests: a fetch that records each request and answers from `answer`, the page's
+// address and its localStorage.
 export type Sent = {
   method: string;
   url: URL;
@@ -7,10 +8,26 @@ export type Sent = {
   body: unknown;
 };
 
+/** A localStorage that holds what it is given in `stored`. */
+function fakeStorage(stored: Map<string, string>) {
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true,
+    value: {
+      getItem: (name: string) => stored.get(name) ?? null,
+      setItem: (name: string, value: string) => void stored.set(name, value),
+      removeItem: (name: string) => void stored.delete(name),
+    },
+  });
+}
+
 export function fakeServer(href = "http://cpa.test/management.html") {
   const sent: Sent[] = [];
+  const stored = new Map<string, string>();
+  fakeStorage(stored);
   const server = {
     sent,
+    /** What the page keeps in localStorage. */
+    stored,
     answer: (_: Sent): Response | Promise<Response> => Response.json({}),
   };
   Object.assign(globalThis, { location: { href } });

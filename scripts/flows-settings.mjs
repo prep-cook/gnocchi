@@ -1,15 +1,14 @@
 // The flows of flows-check.mjs in the Settings dialog: search, review and save, the question about
 // unsaved changes and a write someone else got in first.
 import assert from "node:assert/strict";
-import { configure, dialog, shows, until, writes } from "./flows-kit.mjs";
+import { configure, dashboard, dialog, shows, until, writes } from "./flows-kit.mjs";
 import { signIn } from "./sign-in.mjs";
 
-const requestLog = (page) =>
-  page.evaluate(async () => {
-    const headers = { "X-Ck-Dashboard": "1" };
+const requestLog = async (page) =>
+  page.evaluate(async (headers) => {
     const config = await (await fetch("/admin/v0/config/effective", { headers })).json();
     return (config.config ?? config).observability?.logs?.["request-log"] === true;
-  });
+  }, await dashboard(page));
 
 /** The dialog, with the request log switched on and not saved. */
 async function change(page) {

@@ -1,9 +1,30 @@
-// The dashboard stores no key: after sign-in the server's HttpOnly session cookie authenticates
-// every request, and no script can read it. This module carries the sign-out to the other tabs,
-// which share that cookie.
+// The dashboard stores no key. A session is the server's HttpOnly cookie, which no script can read,
+// and the dashboard token of the sign-in's answer, which every request carries beside it. A browser
+// sends the cookie to every port of its host name but keeps localStorage apart for each, so the
+// cookie alone is no session. This module keeps that token, and carries the sign-out to the other
+// tabs, which share both.
 
 const CHANNEL = "cooker.session";
 const SIGNED_OUT = "signed-out";
+
+// One for each path, as the cookie is: a proxy may serve several dashboards under one origin.
+const tokenName = () => `cooker-dashboard-token:${new URL(".", location.href).pathname}`;
+
+/** Runs `act` on the storage; null where the browser blocks it. */
+function stored<T>(act: (storage: Storage) => T): T | null {
+  try {
+    return act(localStorage);
+  } catch {
+    return null;
+  }
+}
+
+/** Read afresh each time: another tab may have signed in since. */
+export const dashboardToken = () => stored((storage) => storage.getItem(tokenName()));
+export const keepToken = (token: string) =>
+  stored((storage) => storage.setItem(tokenName(), token));
+export const dropToken = () => stored((storage) => storage.removeItem(tokenName()));
+
 function channel(): BroadcastChannel | null {
   try {
     return new BroadcastChannel(CHANNEL);
@@ -12,8 +33,9 @@ function channel(): BroadcastChannel | null {
   }
 }
 
-/** Sign-out: tell the other tabs to sign out too. */
+/** Sign-out: drop the token and tell the other tabs to sign out too. */
 export function forget() {
+  dropToken();
   const out = channel();
   out?.postMessage(SIGNED_OUT);
   out?.close();

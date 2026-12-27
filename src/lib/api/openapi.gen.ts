@@ -637,10 +637,11 @@ export interface paths {
         /**
          * Start adding a passkey
          * @description Answers the options with which the browser creates a passkey. Needs a live session and, beside
-         *     it, the management key again as `Authorization: Bearer <key>`; a wrong or missing key counts
-         *     toward the ban of the address. Only the page at `management.passkey-origin` may ask, and 404
-         *     `passkeys_disabled` says that the setting is empty. An address may have 8 attempts under way.
-         *     No precondition applies: nothing is stored yet.
+         *     it, the management key again as `Authorization: Bearer <key>`. A wrong key counts toward the
+         *     ban of the address; a request without a key answers 401 and is not counted. Only the page at
+         *     `management.passkey-origin` may ask, and 404 `passkeys_disabled` says that the setting is
+         *     empty. An address may have 8 attempts under way. No precondition applies: nothing is stored
+         *     yet.
          */
         post: operations["startPasskeyEnrolment"];
         delete?: never;
@@ -731,26 +732,29 @@ export interface paths {
         };
         /**
          * Check the dashboard's session
-         * @description Answers 204 while the cookie names a live session, and 401 otherwise. The 401 counts no
-         *     failure, so loading the dashboard signed out cannot ban the address. A management key is not
-         *     looked at.
+         * @description Answers 204 while the cookie names a live session and `X-Ck-Dashboard` carries its
+         *     `dashboard_token`, and 401 otherwise. The 401 counts no failure, so loading the dashboard
+         *     signed out cannot ban the address. The answer does not repeat the token. A management key is
+         *     not looked at.
          */
         get: operations["getSession"];
         put?: never;
         /**
          * Sign in to the dashboard
-         * @description Exchanges the management key, sent as `Authorization: Bearer <key>`, for a session cookie
-         *     (`HttpOnly`, `SameSite=Strict`, and `Secure` over HTTPS) that ends after 7 or 30 days. It
-         *     replaces the session whose cookie the request carries. A missing or wrong key counts toward
-         *     the ban of the address, and a correct one resets the count. A request from another origin is
-         *     refused. No precondition applies.
+         * @description Exchanges the management key, sent as `Authorization: Bearer <key>`, for a session that ends
+         *     after 7 or 30 days: a cookie (`HttpOnly`, `SameSite=Strict`, and `Secure` over HTTPS), and in
+         *     the body the `dashboard_token` that every request with the cookie carries as `X-Ck-Dashboard`.
+         *     It replaces the session whose cookie the request carries. A wrong key counts toward the ban of
+         *     the address, and a correct one resets the count; a request without a key answers 401 and is
+         *     not counted. A request from another origin is refused. No precondition applies.
          */
         post: operations["createSession"];
         /**
          * Sign out of the dashboard
          * @description Ends the session the cookie names and clears the cookie, whether or not the session was
          *     still live. Without a cookie there is nothing to end, and the answer is the same. A request
-         *     from another origin, or without the dashboard's header, is refused and ends nothing. No
+         *     from another origin, or without `X-Ck-Dashboard`, is refused and ends nothing. The header may
+         *     have any value, so a dashboard that lost its `dashboard_token` can still sign out. No
          *     precondition applies.
          */
         delete: operations["deleteSession"];
@@ -770,11 +774,11 @@ export interface paths {
         put?: never;
         /**
          * Sign in with a passkey
-         * @description Checks the browser's answer and sets the session cookie, as `POST /admin/v0/session` does. It
-         *     replaces the session whose cookie the request carries. An attempt is spent by its first
-         *     answer, right or wrong. 401 `passkey_refused` is the one refusal, for an unknown passkey as for
-         *     a wrong signature; it counts toward no ban, and the management key signs in as before. After a
-         *     503 no session is open. No precondition applies.
+         * @description Checks the browser's answer and opens a session, as `POST /admin/v0/session` does: it sets the
+         *     cookie, answers the `dashboard_token`, and replaces the session whose cookie the request
+         *     carries. An attempt is spent by its first answer, right or wrong. 401 `passkey_refused` is the
+         *     one refusal, for an unknown passkey as for a wrong signature; it counts toward no ban, and the
+         *     management key signs in as before. After a 503 no session is open. No precondition applies.
          */
         post: operations["finishPasskeySignIn"];
         delete?: never;
@@ -1039,7 +1043,7 @@ export interface components {
          * @description The version of `/admin/v0`: `0.N`.
          * @enum {string}
          */
-        ApiVersion: "0.11";
+        ApiVersion: "0.12";
         /** @description What a batch did. */
         BatchResult: {
             /** @description Number of deleted credentials. */
@@ -2116,6 +2120,15 @@ export interface components {
             provider: string;
             /** @description `pending`; `completed` once its credential is stored; `failed`. */
             status: string;
+        };
+        /** @description What a sign-in answers beside the session cookie. */
+        SignedIn: {
+            /**
+             * @description The second secret of the session, 32 random bytes as text. Every request with the session
+             *     cookie carries it as `X-Ck-Dashboard`. No other answer has it: a dashboard that loses it
+             *     signs in again.
+             */
+            dashboard_token: string;
         };
         /** @description The credential to bind. */
         SiwcSignInRequest: {
@@ -3913,7 +3926,7 @@ export interface operations {
         };
         responses: {
             /** @description Signed in. */
-            204: {
+            200: {
                 headers: {
                     "Ck-API-Version": components["headers"]["ApiVersion"];
                     /** @description The session cookie, `cooker_session`. */
@@ -3922,7 +3935,9 @@ export interface operations {
                     "X-Request-Id"?: string;
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["SignedIn"];
+                };
             };
             400: components["responses"]["Errors"];
             401: components["responses"]["Errors"];
@@ -3981,7 +3996,7 @@ export interface operations {
         };
         responses: {
             /** @description Signed in. */
-            204: {
+            200: {
                 headers: {
                     "Ck-API-Version": components["headers"]["ApiVersion"];
                     /** @description The session cookie, `cooker_session`. `cooker_passkey` is cleared unless another sign-in of the browser waits. */
@@ -3990,7 +4005,9 @@ export interface operations {
                     "X-Request-Id"?: string;
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["SignedIn"];
+                };
             };
             400: components["responses"]["Errors"];
             401: components["responses"]["Errors"];
@@ -4474,7 +4491,7 @@ type ReadonlyArray<T> = [
 ] extends [
     unknown[]
 ] ? Readonly<Exclude<T, undefined>> : Readonly<Exclude<T, undefined>[]>;
-export const apiVersionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ApiVersion"]> = ["0.11"];
+export const apiVersionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ApiVersion"]> = ["0.12"];
 export const configOperationOneOf0OpValues: ReadonlyArray<Extract<FlattenedDeepRequired<components>["schemas"]["ConfigOperation"], {
     op: unknown;
 }>["op"]> = ["check"];

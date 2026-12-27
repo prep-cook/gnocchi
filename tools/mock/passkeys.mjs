@@ -79,8 +79,7 @@ function addSignIn({ on, obj, startSession, off, refused, worksAt, attempts, ent
     if (!worksAt(ctx)) return off();
     const answer = attempts.finish("sign-in", ctx);
     if (!entries.some((e) => e.credential === answer?.credential)) return refused();
-    const headers = { "Set-Cookie": startSession(answer.terms) };
-    return { status: 204, raw: "", type: "json", headers };
+    return startSession(answer.terms, ctx.req);
   };
   on("POST", `${SESSION}/options`, start, true);
   on("POST", `${SESSION}/finish`, finish, true);

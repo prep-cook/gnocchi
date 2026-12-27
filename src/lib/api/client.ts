@@ -1,10 +1,12 @@
 import { t } from "../i18n.ts";
+import { dashboardToken, dropToken } from "../keyStore.ts";
 import { apiVersionValues } from "./openapi.gen.ts";
 import type { Route } from "./routes.ts";
 
-// The browser holds the sign-in as an HttpOnly session cookie the server set; no script here sees
-// a key after sign-in. Requests go only to the server that served this page: the API sits next to
-// it (/management.html -> /admin, also under a reverse-proxy path prefix).
+// The browser holds the sign-in as an HttpOnly session cookie the server set, beside the dashboard
+// token the sign-in answered; no script here sees a key after sign-in. Requests go only to the
+// server that served this page: the API sits next to it (/management.html -> /admin, also under a
+// reverse-proxy path prefix).
 export const base = new URL(".", location.href).href.replace(/\/$/, "");
 // The version of /admin/v0 this dashboard was built for; a server of another one answers 406.
 const [apiVersion] = apiVersionValues;
@@ -179,11 +181,12 @@ function url(route: Route, call: Call) {
 
 /**
  * The key goes only with the sign-in request and the two passkey writes that ask for it again;
- * everything else rides the session cookie. The server accepts the cookie only with X-Ck-Dashboard,
- * which an image, form or other origin cannot send.
+ * everything else rides the session cookie. The server accepts the cookie only with the session's
+ * token in X-Ck-Dashboard, which another port of this host cannot read, and which an image, form or
+ * other origin cannot send. A request that needs no session may carry any value.
  */
-function headersFor(path: string, call: Call) {
-  const headers: Record<string, string> = { ...call.headers, "X-Ck-Dashboard": "1" };
+function headersFor(path: string, call: Call, token: string | null) {
+  const headers: Record<string, string> = { ...call.headers, "X-Ck-Dashboard": token ?? "1" };
   if (path.startsWith("/admin/v0/")) headers["Ck-API-Version"] = apiVersion;
   if (call.ifMatch !== undefined) headers["If-Match"] = `"${call.ifMatch}"`;
   const key = call.key ?? call.outside?.key;
@@ -193,12 +196,12 @@ function headersFor(path: string, call: Call) {
   return headers;
 }
 
-async function send(route: Route, call: Call) {
+async function send(route: Route, call: Call, token: string | null) {
   if (!connected && !call.outside) throw new ConnectionError("signed-out");
   const at = revision;
   const { path, href } = url(route, call);
   const isEncoded = call.body instanceof FormData || call.body instanceof Blob;
-  const headers = headersFor(path, call);
+  const headers = headersFor(path, call, token);
   // A refresh waits for the provider; what a drain takes off the queue is lost if it is cut short.
   const isLong = path.includes("/refresh") || path.endsWith("/queue/drain");
   const timeout = AbortSignal.timeout(isLong ? 300_000 : 30_000);
@@ -232,14 +235,23 @@ async function send(route: Route, call: Call) {
   return response;
 }
 
-/** Whether an answer says the session is over: a refused passkey or key says nothing about it. */
-const endsSession = (status: number, code: string | undefined, call: Call) =>
-  status === 401 && code !== "passkey_refused" && !call.outside && call.key === undefined;
+/** Acts on a 401 to a request that carried `token`: the session it names may be over. */
+function unauthorized(code: string | undefined, call: Call, token: string | null) {
+  // A refused passkey or key says nothing about the session.
+  const hasKey = (call.key ?? call.outside?.key) !== undefined;
+  if (code === "passkey_refused" || hasKey) return;
+  // Another tab signed in while this request was out: the answer is about the session before.
+  const now = dashboardToken();
+  if (now !== null && now !== token) return;
+  if (code === "unauthorized") dropToken();
+  if (!call.outside) hooks.unauthorized();
+}
 
 /** One management request. Errors are ApiError (the server answered) or ConnectionError. */
 export async function request<T>(route: Route, call: Call = {}): Promise<T> {
   const at = revision;
-  const response = await send(route, call);
+  const token = dashboardToken();
+  const response = await send(route, call, token);
   const as = call.as ?? "json";
   let value;
   try {
@@ -268,7 +280,7 @@ export async function request<T>(route: Route, call: Call = {}): Promise<T> {
     return value as T;
   }
   const { message, code, details } = failure(value as Failure | null);
-  if (endsSession(response.status, code, call)) hooks.unauthorized();
+  if (response.status === 401) unauthorized(code, call, token);
   const error = new ApiError(
     String(message || `HTTP ${response.status}`),
     response.status,

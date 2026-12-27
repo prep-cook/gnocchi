@@ -19,6 +19,7 @@ import { phoneFlows } from "./flows-phone.mjs";
 import { recordFlows } from "./flows-records.mjs";
 import { rowFlows } from "./flows-rows.mjs";
 import { selectionFlows } from "./flows-selection.mjs";
+import { sessionFlows } from "./flows-session.mjs";
 import { settingsFlows } from "./flows-settings.mjs";
 import { shellFlows } from "./flows-shell.mjs";
 
@@ -27,6 +28,7 @@ const WORKERS = Math.min(6, availableParallelism());
 const LIMIT = 60_000;
 const queue = Object.entries({
   ...shellFlows,
+  ...sessionFlows,
   ...accountFlows,
   ...selectionFlows,
   ...connectFlows,

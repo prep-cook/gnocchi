@@ -10,10 +10,12 @@ import type { components } from "./api/openapi.gen.ts";
 import { startPasskeySignIn } from "./api/passkeys.ts";
 import { routes } from "./api/routes.ts";
 import { t } from "./i18n.ts";
-import { forget } from "./keyStore.ts";
+import { dashboardToken, dropToken, forget, keepToken } from "./keyStore.ts";
 import { dismissNotice, dismissNotices, notify } from "./notify.ts";
 import { getPasskey } from "./passkey.ts";
 import { isCancelled, passkeyErrorText } from "./passkeyErrors.ts";
+
+type SignedIn = components["schemas"]["SignedIn"];
 
 /** Sign-in failed; `message` says what to do about it. */
 export class SignInError extends Error {}
@@ -47,7 +49,7 @@ let revoking: Promise<unknown> = Promise.resolve();
 
 /**
  * Sign out: end the server session once `before` settles (the requests a sign-out still sends with
- * the cookie, cancelling a pending account sign-in, go first), then tell the other tabs. Resolves
+ * the session, cancelling a pending account sign-in, go first), then tell the other tabs. Resolves
  * once the server confirmed, or answered 401 because the session had already ended. Otherwise it
  * rejects and tells no tab: the session may still be live, so the tab stays signed in.
  */
@@ -62,7 +64,8 @@ function endSession(before: Promise<unknown> = Promise.resolve()) {
     .then(() => request(routes.signOut, { outside: {} }))
     .catch((e: unknown) => {
       if (!(e instanceof ApiError && e.status === 401)) throw e;
-    });
+    })
+    .then(() => void dropToken());
   revoking = done.catch(() => undefined);
   return done;
 }
@@ -78,7 +81,8 @@ const terms = (remember: boolean): components["schemas"]["SignIn"] => ({
 
 /**
  * Sign in with `secret`: the key goes once, in the header of the session request, and the server
- * answers with an HttpOnly cookie that every later request carries. No copy of the key is kept.
+ * answers with an HttpOnly cookie and a dashboard token that every later request carries. No copy
+ * of the key is kept.
  * Aborting `signal` gives up the check, which counts as a server that could not be reached.
  */
 export function openSession(
@@ -88,12 +92,12 @@ export function openSession(
   signal?: AbortSignal,
 ) {
   const call = { body: terms(remember), signal, outside: { key: secret } };
-  return exchange(signOuts, () => request(routes.signIn, call), hooks, signal);
+  return exchange(signOuts, () => request<SignedIn>(routes.signIn, call), hooks, signal);
 }
 
 /**
  * Sign in with a passkey: the server's options, the browser's prompt, then its answer for the same
- * cookie a key gets. A cancelled prompt rejects with the browser's own error (`isCancelled`).
+ * session a key gets. A cancelled prompt rejects with the browser's own error (`isCancelled`).
  * `finishing` runs as that answer is asked for: from then on the server may open a session.
  */
 export async function openPasskeySession(
@@ -113,45 +117,51 @@ export async function openPasskeySession(
   }
   const finish = () => {
     finishing();
-    return request(routes.finishPasskeySignIn, { body, signal, outside: {} });
+    return request<SignedIn>(routes.finishPasskeySignIn, { body, signal, outside: {} });
   };
   await exchange(at, finish, hooks, signal);
 }
 
 /**
- * Trade a proof for the session cookie with `ask`, then start this tab's session. A sign-out
+ * Trade a proof for a session with `ask`, keep its token, then start this tab's session. A sign-out
  * elsewhere since `at`, the count when the sign-in began, cancels it and ends the session it opened.
  */
 async function exchange(
   at: number,
-  ask: () => Promise<unknown>,
+  ask: () => Promise<SignedIn>,
   hooks: SessionHooks,
   signal?: AbortSignal,
 ) {
   await revoking;
   stopIfSignedOut(at);
+  let opened: SignedIn;
   try {
-    await ask();
+    opened = await ask();
   } catch (e) {
     throw failure(e, at, signal);
   }
   try {
+    stopIfSignedOut(at);
+    keepToken(opened.dashboard_token);
     await enter(at, hooks, signal, true);
   } catch (e) {
     // The server opened a session that this tab will not use, so it ends here. That holds after a
     // sign-out elsewhere too: its revocation may have gone out before the browser stored this
     // sign-in's cookie, and the tab cannot tell.
+    dropToken();
     await endSession().catch(() => undefined);
     throw e;
   }
 }
 
-/** Resume the session this browser's cookie holds, on page load. Fails when there is none. */
+/** Resume the session this browser holds, on page load. Fails when there is none. */
 export function resumeSession(hooks: SessionHooks, signal?: AbortSignal) {
+  // Without its token the cookie is no session, so the server is not asked.
+  if (dashboardToken() === null) return Promise.reject(new SignInError(""));
   return enter(signOuts, hooks, signal, false);
 }
 
-/** Confirm the cookie names a live session, then start this tab's session. */
+/** Confirm the server takes the cookie and token as a live session, then start this tab's. */
 async function enter(
   at: number,
   hooks: SessionHooks,

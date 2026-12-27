@@ -81,7 +81,7 @@ Classify by what can break, not by file type. Take the higher class when uncerta
 
 ### Secrets
 
-Keep secrets, tokens, credentials and card numbers out of logs, source and client storage (localStorage, sessionStorage, IndexedDB, and cookies readable by script).
+Keep secrets, tokens, credentials and card numbers out of logs, source and client storage (localStorage, sessionStorage, IndexedDB, and cookies readable by script). The one exception is the dashboard token ("Dashboard sessions").
 
 ### Tests (if present)
 
@@ -178,7 +178,9 @@ Use the scales, frames and dimensions in `DESIGN.md`; keep values there rather t
 
 ### Dashboard sessions
 
-Sign in by exchanging the management key once for the server-issued session cookie. Keep no key or token in script-readable storage.
+Sign in by exchanging the management key once for the server-issued session cookie. Keep no key in script-readable storage.
+
+The sign-in also returns a dashboard token, kept in `localStorage`. A browser sends a cookie to every port of its host name, so another service there can receive the session cookie; `localStorage` is separate for each port. The server accepts the cookie only together with this token, and the token alone opens nothing. Keep no other credential there.
 
 ### API error notifications
 

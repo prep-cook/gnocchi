@@ -142,11 +142,16 @@ export async function open(browser, base, hash, options) {
   return page;
 }
 
+/** Where the dashboard of a preview keeps the token of its session. */
+export const TOKEN = "cooker-dashboard-token:/";
+
+/** What the dashboard sends to have the page's session cookie accepted. */
+export const dashboard = (page) =>
+  page.evaluate((name) => ({ "X-Ck-Dashboard": localStorage.getItem(name) }), TOKEN);
+
 /** Writes settings as another client of the server would, past what the page holds. */
 export async function configure(page, ops) {
-  const status = await page.evaluate(async (ops) => {
-    // What the dashboard sends to have its session cookie accepted.
-    const dashboard = { "X-Ck-Dashboard": "1" };
+  const write = async ({ ops, dashboard }) => {
     const { headers } = await fetch("/admin/v0/config/effective", { headers: dashboard });
     const written = await fetch("/admin/v0/config/apply", {
       method: "POST",
@@ -158,7 +163,8 @@ export async function configure(page, ops) {
       body: JSON.stringify({ ops }),
     });
     return written.status;
-  }, ops);
+  };
+  const status = await page.evaluate(write, { ops, dashboard: await dashboard(page) });
   if (status !== 200) throw new Error(`config write answered ${status}`);
 }
 
