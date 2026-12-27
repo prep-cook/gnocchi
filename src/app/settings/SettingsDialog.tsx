@@ -65,10 +65,14 @@ function useSettings() {
   const isSearching = term.trim() !== "";
   const open: SectionId = isSection(params.section) ? params.section : "routing";
   const passkeys = usePasskeyEntries(draft, isSearching || open === "access");
-  const [management, passkeyCard] = settingsGroups("access", draft);
+  const [management, keyLookup, passkeyCard] = settingsGroups("access", draft);
   const groups: Record<SectionId, SettingsGroup[]> = {
     routing: settingsGroups("routing", draft),
-    access: [management, { ...passkeyCard, entries: [...passkeyCard.entries, ...passkeys] }],
+    access: [
+      management,
+      keyLookup,
+      { ...passkeyCard, entries: [...passkeyCard.entries, ...passkeys] },
+    ],
     network: settingsGroups("network", draft),
     requests: settingsGroups("requests", draft),
     logs: settingsGroups("logs", draft),

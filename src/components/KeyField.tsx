@@ -32,6 +32,8 @@ type KeyFieldProps = {
   kind: "sign-in" | "new";
   /** The input's name attribute, for a password manager. */
   htmlName?: string;
+  /** While what was typed is being checked: it stays as sent, and keeps the focus. */
+  isReadOnly?: boolean;
   /** Off when the field is not the dialog's first, so focus lands on the first one. */
   hasAutoFocus?: boolean;
   /** `lg` on the sign-in card, whose button is as tall. */
@@ -50,6 +52,7 @@ export function KeyField({
   inputRef,
   kind,
   htmlName,
+  isReadOnly,
   hasAutoFocus = true,
   size = "md",
   action,
@@ -86,6 +89,7 @@ export function KeyField({
         value={secret}
         onChange={onChange}
         htmlName={htmlName}
+        isReadOnly={isReadOnly}
         onEnter={signIn ? undefined : submit}
         onKeyDown={signIn ? holdComposingEnter : undefined}
         hasAutoFocus={hasAutoFocus}

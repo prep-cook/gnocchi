@@ -4,7 +4,8 @@
 //   openapi.json, examples.json  copied from the checkout's api/
 //   cooker.json                  the commit and API version they were taken from
 //   public-routes.json           the GET routes that need no management key: each
-//                                `.route("<path>", get(..))` in routes.rs
+//                                `.route("<path>", get(..))` in routes.rs, and in the file of a route that
+//                                has a guard of its own and is merged into it
 //
 // tools/check-api.mjs compares the dashboard's registry with openapi.json and public-routes.json.
 //
@@ -16,7 +17,10 @@ import { fileURLToPath } from "node:url";
 
 const contract = fileURLToPath(new URL("../contract/", import.meta.url));
 const REPOSITORY = "prep-cook/cooker";
-const ROUTES_FILE = "crates/ck-server/src/routes.rs";
+const ROUTES_FILES = [
+  "crates/ck-server/src/routes.rs",
+  "crates/ck-server/src/net/key_usage.rs",
+];
 
 // The server's other routes (the proxy itself) have no dashboard caller and need no registry entry.
 function publicServerRoutes(source) {
@@ -24,7 +28,7 @@ function publicServerRoutes(source) {
     method: "GET",
     path: m[1],
   }));
-  if (!rows.length) throw new Error('no .route("..", get(..)) calls found in routes.rs');
+  if (!rows.length) throw new Error('no .route("..", get(..)) calls found in the route files');
   return rows;
 }
 
@@ -40,12 +44,12 @@ function refresh(checkout) {
     execFileSync("git", ["--no-optional-locks", "-C", checkout, ...args], { encoding: "utf8" }).trim();
   const commit = git("rev-parse", "HEAD");
   // cooker.json names a commit, so the files read here must be that commit's.
-  const dirty = git("status", "--porcelain", "--", "api", ROUTES_FILE);
+  const dirty = git("status", "--porcelain", "--", "api", ...ROUTES_FILES);
   if (dirty) throw new Error(`the checkout has uncommitted changes:\n${dirty}`);
   const openapi = read("api/openapi.json");
   const examples = read("api/examples.json");
   const apiVersion = JSON.parse(openapi).info.version;
-  const keyless = publicServerRoutes(read(ROUTES_FILE));
+  const keyless = publicServerRoutes(ROUTES_FILES.map(read).join("\n"));
   const files = {
     "openapi.json": openapi,
     "examples.json": examples,

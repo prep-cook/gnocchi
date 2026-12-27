@@ -9,9 +9,10 @@ import { Selector } from "@astryxdesign/core/Selector";
 import { PanelBlock } from "../../components/PanelBlock.tsx";
 import type { Reset } from "../../lib/api/clientKeys.ts";
 import { t } from "../../lib/i18n.ts";
+import { dayOf } from "../../lib/keyWords.ts";
 import { layout } from "../../themes/site/layout.ts";
 import { Quiet } from "./cells.tsx";
-import { dayOf, resets, spans, type LimitDraft } from "./limits.ts";
+import { resets, spans, type LimitDraft } from "./limits.ts";
 import { ModelsField } from "./ModelsField.tsx";
 import { statusAt, type Problem } from "./refusal.ts";
 

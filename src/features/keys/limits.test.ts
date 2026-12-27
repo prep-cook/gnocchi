@@ -1,18 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { dayOf } from "../../lib/keyWords.ts";
 import {
-  dayOf,
   detailWords,
   draftOf,
-  expiryWords,
   isBehind,
   modelChoices,
   namesKept,
-  percentUsed,
   refusedField,
   resetWords,
   specOf,
-  stateOf,
   switched,
   usedWords,
   type LimitDraft,
@@ -24,31 +21,9 @@ const now = at(10);
 const iso = (time: number) => new Date(time).toISOString();
 const none: LimitDraft = draftOf();
 
-test("each of the server's states has its look, and an unread or unknown one none", () => {
-  const looks = ["ready", "limit_reached", "expired", "disabled"].map((s) => stateOf(s)?.look);
-  assert.deepEqual(looks, ["ready", "attention", "waiting", "off"]);
-  assert.equal(stateOf("limit_reached")?.word(), "Limit reached");
-  assert.equal(stateOf(undefined), null);
-  assert.equal(stateOf("toString"), null);
-});
-
-test("used of limit is a whole percent up to 100, and unread use is not zero", () => {
-  assert.equal(percentUsed(0, 8), 0);
-  assert.equal(percentUsed(7, 8), 87);
-  assert.equal(percentUsed(12, 8), 100);
-  // 29 / 100 * 100 is a little under 29.
-  assert.equal(percentUsed(29, 100), 29);
-  assert.equal(percentUsed(0, 0), 100);
+test("unread use of a limit is not zero", () => {
   assert.equal(usedWords(1_200_000, 5_000_000), "1.2M of 5M tokens");
   assert.equal(usedWords(null, 500), "— of 500 tokens");
-});
-
-test("an expiry reads as days left, today, or the day once it has passed", () => {
-  assert.equal(expiryWords(undefined, now), "Never");
-  assert.equal(expiryWords(iso(at(10, 23)), now), "Today");
-  assert.equal(expiryWords(iso(at(11, 1)), now), "in 1 day");
-  assert.equal(expiryWords(iso(at(22)), now), "in 12 days");
-  assert.equal(expiryWords(iso(at(7)), now), "Jan 7, 2027");
 });
 
 test("a reset is said as its date, and a count that never starts anew says nothing", () => {

@@ -10,11 +10,11 @@ import { useHashParams } from "../../app/useHashRoute.ts";
 import type { ClientKey, ClientKeyUsage } from "../../lib/api/clientKeys.ts";
 import { keyName } from "../../lib/clientKeys.ts";
 import { t } from "../../lib/i18n.ts";
+import { expiryWords } from "../../lib/keyWords.ts";
 import { layout } from "../../themes/site/layout.ts";
 import { roles } from "../../themes/site/roles.ts";
 import { Limit, Line, Quiet, State } from "./cells.tsx";
 import { KeyActions, type Revealed, type Shape } from "./KeyActions.tsx";
-import { expiryWords } from "./limits.ts";
 import { showFor } from "./shown.ts";
 import type { KeySwitch } from "./useKeySwitch.ts";
 

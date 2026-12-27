@@ -74,6 +74,8 @@ export default {
     "config.hint.disableControlPanel": "管理 API 仍可使用。",
     "config.label.passkeyOrigin": "通行密钥网址",
     "config.hint.passkeyOrigin": "例如 https://router.example。留空即关闭通行密钥。",
+    "config.label.showAccountQuota": "查询密钥时显示账号剩余额度",
+    "config.hint.showAccountQuota": "拿到 API 密钥的人可以看到各供应商账号的合计剩余额度。",
     "config.label.host": "监听地址",
     "config.hint.host":
       "127.0.0.1 只接受本机连接。留空时，没有客户端密钥则限本机，有密钥后监听所有网络接口。",
@@ -111,6 +113,7 @@ export default {
     "config.card.cooldown": "冷却",
     "config.card.management": "管理页",
     "config.card.passkeys": "通行密钥",
+    "config.card.keyLookup": "密钥查询",
     "config.card.listen": "监听",
     "config.card.https": "HTTPS",
     "config.card.proxies": "代理",

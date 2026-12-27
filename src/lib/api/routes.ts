@@ -67,4 +67,6 @@ export const publicRoutes = {
   healthz: { method: "GET", path: "/healthz" },
   // Asked with a client key, as a tool asks.
   listClientModels: { method: "GET", path: "/v1/models" },
+  // A client key asks for its own standing, from the sign-in page.
+  keyUsage: { method: "GET", path: "/v1/key/usage" },
 } as const satisfies Record<string, Route>;
