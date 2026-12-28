@@ -147,11 +147,24 @@ const figure = (
   renderCell: (r) => <Text hasTabularNumbers>{words(r[key])}</Text>,
 });
 
-const wideColumns = (group: Group, all: number): TableColumn<Line>[] => [
+/** The name takes the room up to `costBarFrom`, then the bar, then both share it. */
+const widthsAt = (width: number) => ({
+  name:
+    width >= layout.costBarFrom && width < layout.costSharedFrom
+      ? pixel(layout.columns.costName)
+      : proportional(2, { minWidth: layout.columns.source }),
+  bar: width < layout.costBarFrom ? pixel(layout.columns.bar) : proportional(3),
+});
+
+const wideColumns = (
+  group: Group,
+  all: number,
+  widths: ReturnType<typeof widthsAt>,
+): TableColumn<Line>[] => [
   {
     key: "name",
     header: groupWords[group](),
-    width: proportional(1.5, { minWidth: layout.columns.source }),
+    width: widths.name,
     renderCell: (r) => (
       <HStack gap={2} vAlign="center" wrap="nowrap">
         {r.mark && <Icon icon={r.mark} size="sm" />}
@@ -178,7 +191,7 @@ const wideColumns = (group: Group, all: number): TableColumn<Line>[] => [
   {
     key: "share",
     header: t("usage.sources.share"),
-    width: proportional(1, { minWidth: layout.columns.bar }),
+    width: widths.bar,
     renderCell: (r) =>
       r.cost === null ? (
         <Text color="secondary">—</Text>
@@ -215,7 +228,7 @@ export function CostTable({
   const sortable = useTableSortable<Line>(sortConfig);
   const columns = isNarrow
     ? narrowColumns(group)
-    : wideColumns(group, Number(costs?.cost_usd ?? 0));
+    : wideColumns(group, Number(costs?.cost_usd ?? 0), widthsAt(width));
   return (
     <VStack ref={ref}>
       <DataTable<Line>

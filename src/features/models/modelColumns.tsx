@@ -4,7 +4,7 @@ import type { DropdownMenuOption } from "@astryxdesign/core/DropdownMenu";
 import { Icon } from "@astryxdesign/core/Icon";
 import { HStack, StackItem, VStack } from "@astryxdesign/core/Layout";
 import { Link } from "@astryxdesign/core/Link";
-import { proportional, type TableColumn } from "@astryxdesign/core/Table";
+import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
@@ -229,13 +229,32 @@ const priceHeader = () => (
   </>
 );
 
-/** A column's share of the width is its least one: any other share makes the table's least width
- *  larger than the sum of its columns'. */
-const fromLeast = (width: number) => proportional(width, { minWidth: width });
+/** How the table is drawn: a phone's rows, or columns that share the width of its place. */
+export type Shape = { isNarrow: boolean; isPhone: boolean; width: number };
+
+/**
+ * The name takes the room up to `modelsTightBelow`. Beyond it the price is filled first, then the
+ * provider, then name and provider share, so that no column gets narrower in a wider place.
+ */
+function widthsAt(width: number) {
+  const { modelName, modelNameWhole, providerTight, price, priceTight } = layout.columns;
+  const more = width - layout.modelsTightBelow;
+  if (more < 0)
+    return {
+      name: proportional(1, { minWidth: modelName }),
+      provider: pixel(providerTight),
+      price: pixel(priceTight),
+    };
+  return {
+    // A least width would not do: the Table widens for it instead of taking from the others.
+    name: width < layout.modelsSharedFrom ? pixel(modelNameWhole) : proportional(3),
+    provider: proportional(2),
+    price: pixel(Math.min(price, priceTight + more)),
+  };
+}
 
 export function modelColumns(
-  isNarrow: boolean,
-  isPhone: boolean,
+  { isNarrow, isPhone, width }: Shape,
   openKey: string | undefined,
   actions: ModelActions,
   bind: (key: string) => (el: HTMLButtonElement | null) => void,
@@ -293,18 +312,19 @@ export function modelColumns(
     const renderCell = isPhone ? markedCell : nameCell;
     return [{ ...model, width: proportional(1), renderCell }, last];
   }
+  const widths = widthsAt(width);
   return [
-    { ...model, width: fromLeast(layout.columns.modelName), renderCell: nameCell },
+    { ...model, width: widths.name, renderCell: nameCell },
     {
       key: "channel",
       header: t("models.col.family"),
-      width: fromLeast(layout.columns.modelProvider),
+      width: widths.provider,
       renderCell: providerCell,
     },
     {
       key: "prices",
       header: priceHeader(),
-      width: fromLeast(layout.columns.modelPrice),
+      width: widths.price,
       align: "end",
       renderCell: (row) => <PriceCell prices={row.prices} />,
     },

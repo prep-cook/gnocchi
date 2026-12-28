@@ -257,7 +257,7 @@ function wideColumns(props: ColumnsProps): TableColumn<DrawnItem>[] {
   const name: TableColumn<DrawnItem> = {
     key: "name",
     header: <HStack xstyle={styles.underName}>{t("accounts.columns.account")}</HStack>,
-    // Of the free width, the name takes more than the quota bar.
+    // Where the quota bar shares the free width, the name takes more of it.
     width: fluid(shape.isCompact ? 1 : 7),
     renderCell: (item) => <NameCell item={item} props={props} />,
   };

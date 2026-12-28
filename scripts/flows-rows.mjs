@@ -160,6 +160,71 @@ export const rowFlows = Object.fromEntries(
       }
       assert.deepEqual(found, []);
     },
+    async "a shown key is whole from 1440 px on, in rows of one height"({ open }) {
+      const page = await open("clients");
+      await page.getByRole("button", { name: /^Show: / }).first().click();
+      const shown = page.getByRole("button", { name: /^Copy the key of / });
+      const heights = new Set();
+      for (const width of [1440, 1600, 1920]) {
+        await page.setViewportSize({ width, height: 900 });
+        await page.waitForTimeout(300);
+        const isWhole = await shown.evaluate((key) => key.scrollWidth <= key.clientWidth);
+        assert.ok(isWhole, `a cut key at ${width} px`);
+        const row = page.locator("[role=main] tbody tr").first();
+        heights.add(Math.round((await row.boundingBox()).height));
+      }
+      assert.equal(heights.size, 1, `row heights ${[...heights]}`);
+    },
+    async "a wider window shares its room between the name and the bar, or the texts"({ open }) {
+      const page = await open("clients");
+      // The places of the columns that grow: the row's name with the bar, or a table's text columns.
+      for (const [hash, growing] of [
+        ["clients", [0, 2]],
+        ["accounts", [1, 4]],
+        ["models", [0, 1]],
+        ["models?tab=rules", [0, 1, 2]],
+        ["models?view=payload", [0, 1, 2]],
+        ["activity", [0, 2]],
+        ["activity?tab=cost", [0, 5]],
+      ]) {
+        await page.evaluate((hash) => (location.hash = hash), hash);
+        await page.waitForTimeout(300);
+        const widths = [];
+        for (const width of [1440, 1600]) {
+          await page.setViewportSize({ width, height: 900 });
+          await measure(page, `${hash} at ${width} px`);
+          const heads = page.locator("[role=main] table").last().locator("thead th");
+          widths.push(await heads.evaluateAll((ths) => ths.map((th) => th.offsetWidth)));
+        }
+        const [before, after] = widths;
+        const grown = after.flatMap((width, i) => (width > before[i] + 1 ? [i] : []));
+        assert.deepEqual(grown, growing, `the columns of ${hash} that grow`);
+      }
+    },
+    async "a wider window makes no column of the models or the costs narrower"({ open }) {
+      const page = await open("models");
+      for (const hash of ["models", "activity?tab=cost"]) {
+        await page.evaluate((hash) => (location.hash = hash), hash);
+        let before = [];
+        // Both sides of each width at which a column starts or stops growing.
+        for (const width of [1120, 1163, 1165, 1197, 1199, 1290, 1397, 1405, 1407, 1431, 1433, 1440]) {
+          await page.setViewportSize({ width, height: 900 });
+          await page.waitForTimeout(200);
+          await measure(page, `${hash} at ${width} px`);
+          const table = page.locator("[role=main] table").last();
+          const now = await table
+            .locator("thead th")
+            .evaluateAll((ths) => ths.map((th) => th.offsetWidth));
+          const isWhole = await table.evaluate(
+            ({ parentElement: place }) => place.scrollWidth <= place.clientWidth,
+          );
+          assert.ok(isWhole, `${hash} scrolls sideways at ${width} px`);
+          const lost = before.flatMap((was, i) => (now[i] < was - 1 ? [`${i}: ${was} to ${now[i]}`] : []));
+          assert.deepEqual(lost, [], `narrower columns of ${hash} at ${width} px`);
+          before = now;
+        }
+      }
+    },
     async "the client keys' rows have one height at 1440, 1024, 390 and 320 px, a shown key's too"({
       open,
     }) {
@@ -167,7 +232,7 @@ export const rowFlows = Object.fromEntries(
       const page = await open("clients");
       const found = [];
       await page.getByRole("button", { name: /^Show: / }).first().click();
-      const shown = page.locator("[role=main] tbody").getByText(/^sk-/);
+      const shown = page.getByRole("button", { name: /^Copy the key of / });
       const key = await shown.textContent();
       for (const width of [1440, 1024, 390, 320]) {
         await page.setViewportSize({ width, height: 900 });

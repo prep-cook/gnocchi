@@ -12,6 +12,8 @@ export default {
     "keys.row.copy": "複製",
     "keys.row.copied": "已複製",
     "keys.row.copyFailed": "無法複製金鑰",
+    "keys.row.copyOf": "複製 {key} 的金鑰",
+    "keys.row.copyHint": "點擊即可複製",
     "keys.row.menu": "{key} 的操作",
     "keys.row.show": "顯示",
     "keys.row.hide": "隱藏",

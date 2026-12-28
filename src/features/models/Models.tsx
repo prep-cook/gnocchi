@@ -20,7 +20,7 @@ import { t } from "../../lib/i18n.ts";
 import { layout } from "../../themes/site/layout.ts";
 import { roles } from "../../themes/site/roles.ts";
 import { GroupedTable } from "./GroupedTable.tsx";
-import { modelColumns, useFocusBack, type ModelActions } from "./modelColumns.tsx";
+import { modelColumns, useFocusBack, type ModelActions, type Shape } from "./modelColumns.tsx";
 import {
   channels,
   groupFilter,
@@ -246,15 +246,17 @@ function Tables({ page }: { page: Page }) {
   const [ref, width] = useWidth();
   const isPhone = useMediaQuery(layout.phone);
   const limit = page.view.tab === "rules" ? layout.rulesNarrowBelow : layout.modelsNarrowBelow;
+  const shape = { isNarrow: isPhone || (width > 0 && width < limit), isPhone, width };
   return (
     <VStack ref={ref}>
-      <Rows page={page} isNarrow={isPhone || (width > 0 && width < limit)} isPhone={isPhone} />
+      <Rows page={page} shape={shape} />
     </VStack>
   );
 }
 
-function Rows({ page, isNarrow, isPhone }: { page: Page; isNarrow: boolean; isPhone: boolean }) {
+function Rows({ page, shape }: { page: Page; shape: Shape }) {
   const { view, data, items, actions } = page;
+  const { isNarrow } = shape;
   if (view.tab === "rules")
     return (
       <Listing
@@ -271,7 +273,7 @@ function Rows({ page, isNarrow, isPhone }: { page: Page; isNarrow: boolean; isPh
     <Listing
       page={page}
       rows={items.models}
-      columns={modelColumns(isNarrow, isPhone, page.open?.key, actions, page.bind)}
+      columns={modelColumns(shape, page.open?.key, actions, page.bind)}
       what={t("models.tab.models")}
       isTwoLines={isNarrow}
       empty={data.failed.length ? undefined : t("models.empty.catalog")}

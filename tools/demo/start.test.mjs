@@ -44,6 +44,7 @@ globalThis.fetch = async (...args) => {
 };
 await import("./start.mjs");
 const { Buffer: pageBuffer, isDeepStrictEqual: pageEqual } = await import("./node.mjs");
+const { clientKeyOf } = await import("../mock/scenario.mjs");
 
 // As the dashboard sends them; the mock answers 406 to another version.
 const headers = () => ({
@@ -73,7 +74,7 @@ test("the cookie alone is refused", async () => {
 test("each of the mock's client keys looks up its own state inside the page", async () => {
   const lookUp = (end) =>
     fetch(`${PAGE}v1/key/usage`, {
-      headers: { Authorization: `Bearer sk-mock-client-key-${end}` },
+      headers: { Authorization: `Bearer ${clientKeyOf(end)}` },
     });
   const states = { abcd: "ready", cdef: "limit_reached", def0: "expired", ef01: "disabled" };
   for (const [end, state] of Object.entries(states)) {

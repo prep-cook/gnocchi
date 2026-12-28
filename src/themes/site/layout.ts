@@ -38,15 +38,19 @@ export const layout = {
     menu: 72,
     // A model's five places, and the same inset.
     modelActions: 184,
-    // The least widths of a model's name, its provider ("Antigravity" after its mark) and its price
-    // as two ranges.
+    // The least a model's name takes, and what it has at `modelsTightBelow`, where the other columns
+    // start to grow: that width less the card's border and those columns.
     modelName: 190,
-    modelProvider: 128,
-    modelPrice: 216,
+    modelNameWhole: 370,
+    // A price as two ranges with what is said of it; then a provider and the price where the table is
+    // tight: "Antigravity", and the ranges alone.
+    price: 304,
+    providerTight: 128,
+    priceTight: 216,
     // A provider's card: the least a name takes, the type, the state with its button beside it, the
     // switch, and the row's five places, the last two with the cell's own inset.
     cardFluid: 140,
-    // A bar with its percent, beside the name's larger share of the free width.
+    // A bar with its percent: the least, beside the name's larger share of the free width.
     cardQuota: 130,
     type: 112,
     state: 288,
@@ -67,20 +71,31 @@ export const layout = {
     word: 72,
     // "Requests" without the sort mark.
     countNarrow: 88,
-    // A provider's mark and name, and a bar still long enough to compare.
+    // "Limit reached" after its icon, or "Add if missing".
+    words: 136,
+    // The least a provider's mark and name take, and a bar long enough to compare.
     source: 88,
-    bar: 64,
+    bar: 152,
+    // What the cost table's name has at `costBarFrom`, where the bar starts to grow: that width less
+    // the card's border and the other columns.
+    costName: 280,
     percent: 40,
     // The attention mark, a gap and 100.0%.
     rate: 120,
     // The same with the insets of a phone's rows.
     rateNarrow: 104,
+    // A client key shown in full, on one line.
+    wholeKey: 460,
     // A key's five places, with the last cell's inset.
     keyActions: 172,
     // A phone's menu, with the inset the last cell takes from the page's padding.
     menuNarrow: 56,
     // A day written out, in Chinese the longest.
-    expiry: 152,
+    expiry: 144,
+    // The use of a key's limit: the least for a bar, the words and the percent on one line, or the bar
+    // over them.
+    limit: 360,
+    limitStacked: 200,
     // An amount on a phone, over the note on what it leaves out.
     costNarrow: 128,
     // "1.2M of 5M tokens", so every row's bar ends on one line.
@@ -104,10 +119,18 @@ export const layout = {
   cardHeights: { folded: 56, open: 116, row: 53, button: 40 },
   // The widths below which a table draws a phone's rows: its columns and its actions no longer fit.
   modelsNarrowBelow: 720,
-  rulesNarrowBelow: 560,
+  // Below this the provider and the price take the least, so that a model's name stays whole.
+  modelsTightBelow: 900,
+  // From here three fifths of the free room are more than `modelNameWhole`.
+  modelsSharedFrom: 1108,
+  // Above the width at which the action's quarter of the free room holds its longest words.
+  rulesNarrowBelow: 620,
   keysNarrowBelow: 700,
-  // Below this the key table has no room for an expiry column.
-  keysTightBelow: 900,
+  // Below the first the key table has no room for a whole key beside a limit on one line and an expiry
+  // column, and below the second none beside a stacked limit either: each is the sum of the columns
+  // and the card's border.
+  keysStackedBelow: 1330,
+  keysTightBelow: 1026,
   // What a key shown in full has of a phone's line, beside a name of any length.
   shownKeyMin: "50%",
   // The narrowest field of a key's limits before two stack.
@@ -117,6 +140,10 @@ export const layout = {
   // The width below which the cost table's rows are a phone's: a name with its note no longer fits
   // beside four figures and the bar.
   costNarrowBelow: 800,
+  // From the first the cost table's name keeps `costName` and its bar takes the further room; from the
+  // second two fifths of the free room are more than that, and name and bar share it.
+  costBarFrom: 866,
+  costSharedFrom: 1134,
   // A computer's table row: a small button, its padding and the divider, also where it has text alone.
   tableRow: "calc(var(--size-element-sm) + 2 * var(--spacing-3) + var(--border-width))",
   // The tile a provider's mark sits on in its card's heading.

@@ -1,13 +1,14 @@
 // The flows of flows-check.mjs on the key lookup of the sign-in page.
 import assert from "node:assert/strict";
+import { clientKeyOf } from "../tools/mock/scenario.mjs";
 import { KEY, answer, configure, dialog, hold, refusal, shows, until } from "./flows-kit.mjs";
 import { pageTitle } from "./page-title.mjs";
 import { signIn } from "./sign-in.mjs";
 
 // The mock's client keys: one with a limit and an expiry, one limited by cost, and one with neither.
-const LIMITED = "sk-mock-client-key-abcd";
-const PAID = "sk-mock-client-key-0123";
-const UNLIMITED = "sk-mock-client-key-f012";
+const LIMITED = clientKeyOf("abcd");
+const PAID = clientKeyOf("0123");
+const UNLIMITED = clientKeyOf("f012");
 const PATH = "**/v1/key/usage";
 
 const openLookup = (page) => page.getByRole("button", { name: "Check a key's quota" }).click();

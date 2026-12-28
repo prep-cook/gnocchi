@@ -12,6 +12,8 @@ export default {
     "keys.row.copy": "复制",
     "keys.row.copied": "已复制",
     "keys.row.copyFailed": "无法复制密钥",
+    "keys.row.copyOf": "复制 {key} 的密钥",
+    "keys.row.copyHint": "点击即可复制",
     "keys.row.menu": "{key} 的操作",
     "keys.row.show": "显示",
     "keys.row.hide": "隐藏",
