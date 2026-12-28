@@ -14,7 +14,8 @@ Object.assign(globalThis, {
     }),
 });
 const { connect } = await import("../../lib/api/client.ts");
-const { queueDrain } = await import("./queries.ts");
+const { logKeys, queueDrain } = await import("./queries.ts");
+const { dropOld } = await import("./useLiveRequests.ts");
 connect({ unauthorized: () => undefined, server: () => undefined });
 
 const settled = () => new Promise((done) => setTimeout(done, 10));
@@ -90,6 +91,17 @@ test("a read that leaving the page overtakes is not cancelled", async () => {
   sent[0].answer(["a"]);
   await settled();
   assert.deepEqual(logs.batches, [["a"]]);
+});
+
+test("opening the page drops the held requests that are over an hour old", () => {
+  const client = new QueryClient();
+  dropOld(client);
+  assert.equal(client.getQueryData(logKeys.live), undefined);
+  const fresh = { seq: 2, at: Date.now() - 60_000 };
+  client.setQueryData(logKeys.live, [{ seq: 1, at: Date.now() - 3_700_000 }, fresh]);
+  dropOld(client);
+  assert.deepEqual(client.getQueryData(logKeys.live), [fresh]);
+  client.clear();
 });
 
 test("a read that waited for the network goes out only if the live view is open", async () => {

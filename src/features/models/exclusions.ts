@@ -11,7 +11,7 @@ import {
   type Key,
 } from "../../lib/providerGroups.ts";
 import { wildcard } from "../../lib/modelNames.ts";
-import { configPath, hasAccountRules, readList, type Channel } from "./modelConfig.ts";
+import { configPath, excludedBy, hasAccountRules, readList, type Channel } from "./modelConfig.ts";
 
 /** The key families that serve each channel's models. */
 export const keyFamiliesOf: Record<Channel, readonly Family[]> = {
@@ -50,6 +50,13 @@ const patternsOf = (value: unknown) => (Array.isArray(value) ? (value as string[
 function ownList(key: Key): string[] | null {
   const own = listOf(key);
   return Array.isArray(own) && !own.includes(KEY_OFF) ? (own as string[]) : null;
+}
+
+/** Whether the key does not serve the model: its own list replaces its group's, even when empty. */
+export function isHiddenOn(group: Group, key: Key, id: string) {
+  const own = listOf(key);
+  const patterns = Array.isArray(own) ? (own as string[]) : patternsOf(listOf(group));
+  return excludedBy(patterns, id) !== undefined;
 }
 
 const groupsIn = (config: Config, channel: Channel) =>

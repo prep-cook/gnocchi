@@ -37,6 +37,8 @@ const names: Record<string, string> = {
   interactions: "Interactions",
   // The name the usage report gives an Interactions key.
   "gemini-interactions": "Interactions",
+  // A protocol of the payload rules, not a provider.
+  responses: "OpenAI Responses",
 };
 export const label = (id: string) => names[id] || id;
 /** What a search finds a provider by: its label, or a full name that holds the label. */

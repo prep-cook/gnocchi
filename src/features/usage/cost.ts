@@ -44,6 +44,12 @@ export const isPartlyPriced = (sum: UsageCost) => sum.unpriced_tokens > 0 && !is
 export const costWords = (sum: UsageCost) =>
   isUnpriced(sum) ? t("usage.cost.noPrice") : usd(sum.cost_usd);
 
+/** Why a period has no cost to draw; undefined where it has one, which can be a known 0. */
+export function missingCost(sum: UsageCost) {
+  if (!sum.requests) return t("usage.traffic.noRequests");
+  return isUnpriced(sum) ? t("usage.cost.noPrices") : undefined;
+}
+
 /** The share of the input that came from a cache; null without input. */
 export const cachedShare = (sum: UsageCost) =>
   sum.input_tokens ? sum.cached_input_tokens / sum.input_tokens : null;

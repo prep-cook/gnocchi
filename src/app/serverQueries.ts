@@ -65,6 +65,10 @@ export const useClientKeys = ({ enabled = true } = {}) =>
     enabled,
   });
 
+/** The prices name each model's sources, so what an account may serve changes them too. */
+export const rereadPrices = (queryClient: QueryClient) =>
+  queryClient.invalidateQueries({ queryKey: serverKeys.modelPrices });
+
 /**
  * Rereads what a write of the configuration can make stale, and resolves once it is read: the
  * configuration, the prices it sets, and where the write can have touched them the client keys it
@@ -73,7 +77,7 @@ export const useClientKeys = ({ enabled = true } = {}) =>
 export const rereadConfig = (queryClient: QueryClient, withClientKeys = true) =>
   Promise.all([
     queryClient.invalidateQueries({ queryKey: serverKeys.config }),
-    queryClient.invalidateQueries({ queryKey: serverKeys.modelPrices }),
+    rereadPrices(queryClient),
     ...(withClientKeys ? [queryClient.invalidateQueries({ queryKey: serverKeys.clientKeys })] : []),
   ]);
 

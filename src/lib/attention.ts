@@ -26,12 +26,17 @@ export const keyItems = (entries: Entry[]): KeyItem[] =>
     return keyStepOf(show) === "act" ? [{ kind: "key", id: entryId(entry), entry, show }] : [];
   });
 
+/** What the server says of a file whose `type` it does not know. */
+const UNSUPPORTED = "unsupported credential type";
+
 /**
  * What brings an account back: signing in again where the wizard can, switching it on once the
- * provider has restored it, or trying it again once what the provider said is dealt with.
+ * provider has restored it, trying it again once what the provider said is dealt with, or another
+ * file in place of one the server cannot use.
  */
-export function fixOf({ account, view }: AccountItem): "signIn" | "enable" | "retry" {
+export function fixOf({ account, view }: AccountItem): "signIn" | "enable" | "retry" | "replace" {
   if (view.state.state === "suspended") return "enable";
+  if (account.status_message === UNSUPPORTED) return "replace";
   return view.state.state === "signIn" && canConnect(provider(account)) ? "signIn" : "retry";
 }
 

@@ -14,6 +14,8 @@ import {
   signedIn,
   stateOf,
   takesAlias,
+  upstreamName,
+  type Alias,
   type AliasTarget,
   type ModelRow,
 } from "./modelConfig.ts";
@@ -31,6 +33,14 @@ test("readList reads a stored null and a missing key as the empty list", () => {
   assert.deepEqual(readAliases(config, "codex"), [{ name: "a", alias: "b" }]);
   const gemini = { oauth: { "model-alias": { gemini: [{ name: "a", alias: "b" }] } } };
   assert.deepEqual(readAliases(gemini, "gemini"), []);
+});
+
+test("an alias entry without a name or an alias is left out, as the server ignores it", () => {
+  const whole = { name: "a", alias: "b" };
+  const list = [{ name: "a" }, { alias: "b" }, { name: "a", alias: " " }, whole];
+  const read = readAliases({ oauth: { "model-alias": { codex: list } } }, "codex");
+  assert.deepEqual(read, [whole]);
+  assert.equal(modelRows("codex", [{ id: "a" }], read, [])[0].id, "b");
 });
 
 test("aliasProblems follows the server: required, same as upstream, taken, all ignoring case", () => {
@@ -52,7 +62,7 @@ test("modelRows reads either limit spelling, its aliases and the pattern that hi
       { ...base, id: "g", display_name: "G", input_token_limit: 1_048_576 },
     ],
     [
-      { name: " claude-3-opus ", alias: "opus" },
+      { name: " claude-3-opus ", alias: "opus", fork: true },
       { name: "g", alias: "gee", fork: true },
     ],
     ["*-preview", "CLAUDE-3-*"],
@@ -69,6 +79,29 @@ test("modelRows reads either limit spelling, its aliases and the pattern that hi
   });
   assert.equal(gemini.name, "G");
   assert.equal(gemini.excludedBy, undefined);
+});
+
+test("a model goes by the alias that replaces its name, and stays priced and excluded by the name", () => {
+  const list: Alias[] = [
+    { name: "Sonnet-5", alias: " mid " },
+    { name: "sonnet-5", alias: "work" },
+  ];
+  const rowOf = (aliases: Alias[], isKept?: (id: string) => boolean) =>
+    modelRows("claude", [{ id: "sonnet-5" }], aliases, ["sonnet-*"], isKept)[0];
+  const replaced = rowOf(list);
+  assert.deepEqual([replaced.id, replaced.aliases], ["mid", ["work"]]);
+  assert.deepEqual([replaced.key, replaced.bareId], ["claude/sonnet-5", "sonnet-5"]);
+  assert.equal(upstreamName(replaced), "sonnet-5");
+  assert.equal(replaced.excludedBy, "sonnet-*");
+
+  // One fork keeps the name for all, and so does a key group that serves it.
+  const both = ["sonnet-5", ["mid", "work"], undefined];
+  const forked = rowOf([list[0], { ...list[1], fork: true }]);
+  const kept = rowOf(list, (id) => id === "sonnet-5");
+  for (const { id, aliases, upstream } of [forked, kept])
+    assert.deepEqual([id, aliases, upstream], both);
+  // The server drops an alias that is the name itself.
+  assert.deepEqual(rowOf([{ name: "sonnet-5", alias: "SONNET-5" }]).id, "sonnet-5");
 });
 
 test("ruleRows keeps each entry's stored index, and a key that outlives a removal above it", () => {

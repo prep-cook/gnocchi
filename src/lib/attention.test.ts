@@ -31,6 +31,7 @@ test("only accounts that need a person are listed, each with what brings it back
       broken("no way to sign in", "401 unauthorized", { provider: "gemini" }),
       account("suspended", { disabled: true, status_message: "organization suspended" }),
       broken("denied", "403 PERMISSION_DENIED"),
+      broken("new type", "unsupported credential type", { provider: "new", unavailable: true }),
     ],
     now,
   );
@@ -41,6 +42,7 @@ test("only accounts that need a person are listed, each with what brings it back
       ["no way to sign in", "retry", false],
       ["suspended", "enable", false],
       ["denied", "retry", true],
+      ["new type", "replace", false],
     ],
   );
 });

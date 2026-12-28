@@ -1,6 +1,7 @@
 // The current sign-in, and what follows once the server confirms it: the new account is named and
 // its usage read once. Apart from React so it can be tested.
 import type { QueryClient } from "@tanstack/react-query";
+import { rereadPrices } from "../../app/serverQueries.ts";
 import type { Credential } from "../../lib/api/credentials.ts";
 import type { createQuotaChecker, QuotaReading } from "../../lib/quota.ts";
 import { signedInAccount, type Phase, type Seen } from "./flow.ts";
@@ -92,6 +93,7 @@ async function verify(ctx: Ctx, id: number, account: Credential | null) {
 export async function confirm(ctx: Ctx, id: number, known: Credential | null) {
   const flow = update(ctx, id, { phase: "verifying", reread: null });
   if (!flow) return;
+  void rereadPrices(ctx.queryClient);
   let list: Credential[];
   try {
     list = (await reloadCredentials(ctx.queryClient)).credentials;

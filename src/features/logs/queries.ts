@@ -14,6 +14,7 @@ export const logKeys = {
   errors: ["logs", "errors"] as const,
   errorFile: (name: string) => ["logs", "error-file", name] as const,
   queue: ["logs", "usage-queue"] as const,
+  live: ["logs", "live"] as const,
 };
 
 const FOLLOW_MS = 3_000;
@@ -22,8 +23,9 @@ const PAGE_LINES = 300;
 /**
  * The application log tail: each read asks only for lines after the last one this tab holds.
  * While following it is read every 3 s, paused while the tab is hidden and reread when it is
- * shown again; paused, it is not read at all. While its page tab is not shown (`isShown`, the
- * Error logs tab is open, or the server writes no log file) it is not read either, not even once on entry.
+ * shown again; paused, it is read only where no read was made yet. While its page tab is not shown
+ * (`isShown`, the Error logs tab is open, or the server writes no log file) it is not read either,
+ * not even once on entry.
  */
 export function useLogTail(isFollowing: boolean, isShown: boolean) {
   const client = useQueryClient();
@@ -36,7 +38,7 @@ export function useLogTail(isFollowing: boolean, isShown: boolean) {
       const page = await readLogs({ limit: PAGE_LINES, marker: prev?.cursor || undefined }, signal);
       return appendPage(prev, page);
     },
-    enabled: isShown,
+    enabled: ({ state }) => isShown && (isFollowing || state.status === "pending"),
     refetchInterval: polls ? FOLLOW_MS : false,
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: polls,
@@ -88,7 +90,7 @@ type Handlers = {
 /**
  * The reads of the usage queue: up to 500 records every 3 s while `isOpen`. The server removes what
  * it hands out, so a read that was sent is never cancelled: its records go to `onBatch` whatever
- * happened meanwhile. They are not cached, and a failure is not retried. A read that waits for the
+ * happened meanwhile. A failure is not retried. A read that waits for the
  * network outlives `enabled`, so it asks what `follow` was last told just before it goes out.
  */
 export function queueDrain() {

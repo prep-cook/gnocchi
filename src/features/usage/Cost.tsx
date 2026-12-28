@@ -31,6 +31,7 @@ import {
   groupOf,
   groups,
   groupWords,
+  missingCost,
   rangeOf,
   ranges,
   tokensOf,
@@ -211,7 +212,10 @@ export function Cost() {
       {isDrawn && (
         <>
           <Figures sums={perDay} />
-          <DailyCost days={perDay ? daysOf(perDay) : null} isUnused={!perDay?.requests} />
+          <DailyCost
+            days={perDay ? daysOf(perDay) : null}
+            missing={perDay && missingCost(perDay)}
+          />
           <Breakdown costs={perGroup} failure={groupFailure} group={group} keys={keys} />
         </>
       )}

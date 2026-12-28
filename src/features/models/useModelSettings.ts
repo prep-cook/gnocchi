@@ -37,6 +37,7 @@ import {
 import {
   configPath,
   readAliases,
+  readList,
   signedIn,
   type Alias,
   type Channel,
@@ -110,6 +111,13 @@ function priceWrites(apply: ReturnType<typeof useConfigChanges>, client: QueryCl
   };
 }
 
+/** The stored aliases without the row's; entries that the page leaves out stay. */
+function withoutAlias(config: Config, { channel, index, confirmed }: RuleRow, path: string) {
+  const stored = readList<Alias>(config, "model-alias", channel);
+  const at = stored.indexOf(readAliases(config, channel)[index]);
+  return removeConfirmed(stored, at, confirmed, path);
+}
+
 /** Each family's aliases and exclusions and the prices from the config, with the stale-checked writes. */
 export function useModelSettings() {
   const config = useConfig();
@@ -157,8 +165,9 @@ export function useModelSettings() {
     prices: ownPrices(data),
     ...priceWrites(apply, useQueryClient()),
     addAlias: async (channel: Channel, alias: Alias) => {
-      const stored = aliases(channel);
-      if (!stored) return false;
+      if (!data) return false;
+      // With the entries the page leaves out, which the write keeps.
+      const stored = readList<Alias>(data, "model-alias", channel);
       const done = t("models.add.added", { alias: alias.alias });
       const path = configPath("model-alias", channel);
       return write(path, [...stored, alias], done, undefined, true);
@@ -182,12 +191,10 @@ export function useModelSettings() {
         const allowed = t("models.rules.allowed", { model: row.pattern });
         return setExcluded(row.channel, [row.pattern], "allowed", allowed);
       }
-      const stored = aliases(row.channel);
-      if (!stored) return false;
+      if (!data) return false;
       const done = t("models.rules.aliasRemoved", { alias: row.alias ?? "" });
       const path = configPath("model-alias", row.channel);
-      const without = () => removeConfirmed(stored, row.index, row.confirmed, path);
-      return write(path, without, done, undefined, true);
+      return write(path, () => withoutAlias(data, row, path), done, undefined, true);
     },
   };
 }

@@ -6,6 +6,7 @@ import type { Ctx, Flow } from "./settle.ts";
 // Load the API boundary only after supplying the page address it reads at module initialization.
 Object.assign(globalThis, { location: { href: "http://cpa.test/management.html" } });
 const { commit, confirm, latestFlow } = await import("./settle.ts");
+const { serverKeys } = await import("../../app/serverQueries.ts");
 
 const added = { name: "new.json", provider: "claude" } as Credential;
 const flow = { id: 1, provider: "claude", phase: "wait", seen: new Map() } as unknown as Flow;
@@ -13,6 +14,7 @@ const flow = { id: 1, provider: "claude", phase: "wait", seen: new Map() } as un
 /** A confirmed sign-in whose account list is still on its way, and the accounts it had checked. */
 function confirming() {
   const checked: string[] = [];
+  const reread: unknown[] = [];
   let answer = () => {};
   const list = new Promise<{ credentials: Credential[] }>((resolve) => {
     answer = () => resolve({ credentials: [added] });
@@ -20,7 +22,11 @@ function confirming() {
   const ctx = {
     latest: latestFlow(),
     setFlow: () => undefined,
-    queryClient: { fetchQuery: () => list },
+    queryClient: {
+      fetchQuery: () => list,
+      invalidateQueries: ({ queryKey }: { queryKey: unknown }) =>
+        Promise.resolve(reread.push(queryKey)),
+    },
     quota: {
       canCheck: () => true,
       wait: () => 0,
@@ -30,14 +36,15 @@ function confirming() {
   } as unknown as Ctx;
   commit(ctx, flow);
   const done = confirm(ctx, flow.id, null);
-  return { ctx, checked, done, answer };
+  return { ctx, checked, reread, done, answer };
 }
 
-test("a confirmed sign-in names the new account and reads its usage once", async () => {
-  const { ctx, checked, done, answer } = confirming();
+test("a confirmed sign-in names the new account, reads its usage once and rereads the prices", async () => {
+  const { ctx, checked, reread, done, answer } = confirming();
   answer();
   await done;
   assert.deepEqual(checked, ["new.json"]);
+  assert.deepEqual(reread, [serverKeys.modelPrices]);
   assert.equal(ctx.latest.get()?.phase, "ok");
   assert.equal(ctx.latest.get()?.account, added);
 });

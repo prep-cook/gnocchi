@@ -5,7 +5,7 @@ export const SHOWN_BYTES = 200_000;
 
 /**
  * Usage records also carry IPs and the like: keep display fields only. A failed answer's body is
- * one, for the open Logs page's memory and nowhere else.
+ * one, for the tab's memory until sign-out and nowhere else.
  */
 export type UsageEvent = {
   at: number;
@@ -13,6 +13,7 @@ export type UsageEvent = {
   ttft: number;
   failed: boolean;
   status: number;
+  /** What the client asked for, else the provider's name for it. */
   model: string;
   provider: string;
   auth: string;
@@ -25,7 +26,7 @@ export type UsageEvent = {
   error?: { text: string; isCut: boolean };
 };
 type UsageRecord = Data & {
-  alias?: string;
+  public_route?: string;
   model?: string;
   provider?: string;
   auth_index?: string;
@@ -50,7 +51,7 @@ export function cleanEvent(raw: UsageRecord): UsageEvent {
     ttft: Number(raw.ttft_ms) || 0,
     failed: raw.failed === true,
     status: Number((raw.fail as Data | undefined)?.status_code) || (raw.failed === true ? 0 : 200),
-    model: String(raw.alias || raw.model || "unknown"),
+    model: String(raw.public_route || raw.model || "unknown"),
     provider: String(raw.provider || "unknown"),
     auth: String(raw.auth_index || ""),
     clientKey: String(raw.api_key || ""),

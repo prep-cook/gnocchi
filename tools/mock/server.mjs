@@ -17,13 +17,14 @@
 // every other account serialises to identical bytes. Unknown routes answer an empty 404.
 // GET /v1/models answers a client key from access.api-keys as the proxy does, for the Use page's test,
 // and anyone while there is none. GET /v1/key/usage tells such a key where it stands, also one that
-// is off or expired; access.show-account-quota adds made-up account quota. It holds nobody off.
+// is off or expired; access.show-account-quota adds made-up account quota. Ten wrong
+// keys in a minute hold the address off with 429, as the server does.
 import http from "node:http";
 import { readFileSync } from "node:fs";
 import { parseArgs, isDeepStrictEqual } from "node:util";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { addPasskeyRoutes } from "./passkeys.mjs";
-import { checkClientKey, clientKeyUsage, dropCounts, keyUsage, refusalOf } from "./clientKeys.mjs";
+import { checkClientKey, clientKeyUsage, createRefusals, dropCounts, keyUsage, refusalOf } from "./clientKeys.mjs";
 import { usageCosts } from "./costs.mjs";
 import { modelPrices, priceList, priceProblem } from "./prices.mjs";
 import {
@@ -1033,10 +1034,11 @@ const FAILURE = JSON.stringify({ type: "error", error: { type: "api_error", mess
 on("GET", "/admin/v0/usage/client-keys", () =>
   ok({ client_keys: clientKeyUsage(config.access?.["api-keys"] ?? [], clientKeys.counts), links: [] }),
 );
+// The keys that the past days were used with: one deleted since keeps its cost, under its own id.
+const costKeys = (config.access?.["api-keys"] ?? []).map((entry) => entry["@id"]);
 on("GET", "/admin/v0/usage/costs", ({ q }) => {
-  const ids = (config.access?.["api-keys"] ?? []).map((entry) => entry["@id"]);
   try {
-    return ok(usageCosts(Object.fromEntries(q), ids, priceList(config, startedAt).as_of));
+    return ok(usageCosts(Object.fromEntries(q), costKeys, priceList(config, startedAt).as_of));
   } catch (error) {
     return refuse(400, "invalid_query", error.message);
   }
@@ -1046,6 +1048,9 @@ const drainedKey = () => {
   const keys = config.access?.["api-keys"] ?? [];
   return keys.length ? pick(keys)["@id"] : "";
 };
+/** The name the client asked for: the alias of the provider's model, where it has one. */
+const publicRoute = (provider, model) =>
+  config.oauth?.["model-alias"]?.[provider]?.find((alias) => alias.name === model)?.alias ?? model;
 on("POST", "/admin/v0/usage/queue/drain", (ctx) => {
   const raw = str(ctx.q.get("count"));
   const count = raw ? Number(raw) : 1;
@@ -1054,13 +1059,16 @@ on("POST", "/admin/v0/usage/queue/drain", (ctx) => {
   for (let i = 0; i < Math.min(count, int(0, 3)); i++) {
     const a = accounts.length ? pick(accounts) : null;
     const failed = chance(0.08);
+    const provider = a?.provider || "claude";
+    const model = pick(MODELS[provider] || ["claude-sonnet-4-5"]);
     out.push({
       timestamp: iso(Date.now()),
       request_id: hex(8),
-      provider: a?.provider || "claude",
+      provider,
       auth_index: a?.auth_index || "",
       api_key: drainedKey(),
-      model: pick(MODELS[a?.provider] || ["claude-sonnet-4-5"]),
+      model,
+      public_route: publicRoute(provider, model),
       latency_ms: int(300, 9000),
       ttft_ms: int(80, 1500),
       failed,
@@ -1176,16 +1184,27 @@ function clientModels(req, send) {
   return 200;
 }
 
+const lookups = createRefusals();
+const LOOKUP_REFUSALS = {
+  401: "Invalid API key",
+  404: "No client keys are configured",
+  429: "Too many refused keys from this address; try again later",
+};
 // A client key asks where it stands.
 function keyLookup(req, send) {
   const keys = config.access?.["api-keys"] || [];
-  const entry = keys.find((stored) => req.headers.authorization === `Bearer ${stored.key}`);
-  const status = !keys.length ? 404 : entry ? 200 : 401;
-  const message = status === 404 ? "No client keys are configured" : "Invalid API key";
+  // The demo's page has no socket, and no other address either.
+  const from = req.socket?.remoteAddress;
+  const held = keys.length ? lookups.held(from) : 0;
+  // As the server, a held address is told so before its key is read: a right guess looks like a wrong one.
+  const entry = held ? undefined : keys.find((stored) => req.headers.authorization === `Bearer ${stored.key}`);
+  const status = !keys.length ? 404 : held ? 429 : entry ? 200 : 401;
+  if (status === 401) lookups.count(from);
   const body = entry
     ? keyUsage(entry, clientKeys.counts, config.access["show-account-quota"] === true)
-    : { error: { message } };
-  send(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }, JSON.stringify(body));
+    : { error: { message: LOOKUP_REFUSALS[status] } };
+  const headers = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" };
+  send(status, held ? { ...headers, "Retry-After": String(held) } : headers, JSON.stringify(body));
   return status;
 }
 

@@ -7,7 +7,7 @@ export type LiveRequest = UsageEvent & { seq: number };
 const HOUR_MS = 3_600_000;
 const KEPT = 2_000;
 
-/** The requests of the last hour; the tab keeps nothing older. */
+/** The requests of the last hour. */
 export const recent = (requests: LiveRequest[], now: number) =>
   requests.filter((r) => r.at > now - HOUR_MS);
 

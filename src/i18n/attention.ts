@@ -18,6 +18,9 @@ export default {
       "Check the account on the provider’s website first, then reset the cooldown.",
     "attention.note.failing": "Replace the key, or check the balance on the provider’s website.",
     "attention.note.unused": "No request can use this key group.",
+    "attention.note.unsupported":
+      "This server does not support this type of account file. Replace or delete it.",
+    "attention.fix.openAccount": "Open account",
     "attention.fix.signIn": "Sign in again",
     "attention.fix.enable": "Enable",
     "attention.fix.disable": "Disable",

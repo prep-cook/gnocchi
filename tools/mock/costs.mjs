@@ -105,8 +105,8 @@ function sumOf(entries) {
 }
 
 /**
- * The answer for `ids`, the stored keys' ids, with the date of the price list in use; throws what is
- * wrong with the query.
+ * The answer for `ids`, the keys that asked, with the date of the price list in use; throws what is
+ * wrong with the query. Each key's part goes by its place in `ids`, so these stay the same.
  */
 export function usageCosts({ from, to, group = "day" }, ids, prices_as_of, now = Date.now()) {
   if (!["day", "client_key", "provider", "model"].includes(group))

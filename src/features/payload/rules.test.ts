@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { label } from "../../lib/credentials.ts";
 import {
   fieldsOf,
   lineErrors,
   paramsOf,
+  protocols,
   rowsOf,
   rulesOf,
   survivorOf,
@@ -17,6 +19,14 @@ const rule = (name: string, params: Rule["params"] = { x: 1 }): Rule => ({
   params,
 });
 const configOf = (payload: Record<string, Rule[]>) => ({ requests: { payload } });
+
+test("a rule can name every protocol the server sends upstream, each by its own words", () => {
+  const known = ["antigravity", "claude", "codex", "devin", "gemini", "interactions", "meta"];
+  assert.deepEqual([...protocols].sort(), [...known, "openai", "responses"]);
+  const words = protocols.map(label);
+  assert.equal(new Set(words).size, protocols.length);
+  words.forEach((word, i) => assert.notEqual(word, protocols[i]));
+});
 
 test("a value that is JSON goes out as that value and anything else as text", () => {
   for (const [typed, value] of [

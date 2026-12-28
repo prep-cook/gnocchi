@@ -2,8 +2,9 @@
 // and a failed request's text.
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { configure, dashboard, dialog, rows, shows, until, writes } from "./flows-kit.mjs";
+import { configure, dashboard, dialog, KEY, rows, shows, until, writes } from "./flows-kit.mjs";
 import { pageTitle } from "./page-title.mjs";
+import { signIn } from "./sign-in.mjs";
 
 const gone = (page) => page.locator("dialog[open]").waitFor({ state: "detached" });
 
@@ -148,7 +149,9 @@ export const moreFlows = {
     await shows(page, restart);
   },
 
-  async "a failed request's text is shown, and gone once the page is left"({ open }) {
+  async "live requests outlive the page, also a batch under way, and are gone after sign-out"({
+    open,
+  }) {
     const page = await open("overview");
     await configure(page, [
       { op: "set", path: "observability/usage/usage-statistics-enabled", value: true },
@@ -160,11 +163,15 @@ export const moreFlows = {
       failed: true,
       fail: { status_code: 529, body: "flow-failure-text" },
     };
-    let records = [record];
-    await page.route("**/usage/queue/drain*", (route) => {
-      const json = { records };
-      records = [];
-      return route.fulfill({ json });
+    const late = { ...record, request_id: "flowlate", model: "late-model" };
+    let takes = 0;
+    let release;
+    const released = new Promise((resolve) => (release = resolve));
+    await page.route("**/usage/queue/drain*", async (route) => {
+      takes += 1;
+      const records = [[record], [late]][takes - 1] ?? [];
+      if (takes === 2) await released;
+      await route.fulfill({ json: { records } });
     });
     await page.goto(new URL("#activity?view=logs", page.url()).href);
     await page.reload();
@@ -176,11 +183,29 @@ export const moreFlows = {
         () => `${location.href} ${JSON.stringify(localStorage)} ${JSON.stringify(sessionStorage)}`,
       );
     assert.equal((await kept()).includes("flow-failure-text"), false);
-    // Within the app: a reload would drop it whatever the page did.
-    await page.evaluate(() => (location.hash = "#models"));
+    // The page is left while a read is under way; what that read brings is off the server's queue.
+    await until(() => takes === 2, "a second read");
+    const go = (hash) => page.evaluate((to) => (location.hash = to), hash);
+    await go("#models");
     await pageTitle(page, "Models").waitFor();
-    await page.evaluate(() => (location.hash = "#activity?view=logs&request=flowfail"));
+    const answered = page.waitForResponse((r) => r.url().includes("/usage/queue/drain"));
+    release();
+    await answered;
+    await go("#activity?view=logs");
+    await rows(page).filter({ hasText: "late-model" }).waitFor();
+    await rows(page).filter({ hasText: "flow-model" }).waitFor();
+    // A read is due every 3 s once started, and nothing has started it again.
+    await page.waitForTimeout(3_500);
+    assert.equal(takes, 2);
+    await page.getByRole("button", { name: "Resume updates" }).click();
+    await until(() => takes > 2, "a read after Resume updates");
+    assert.equal((await kept()).includes("flow-failure-text"), false);
+
+    await page.getByRole("button", { name: "Sign out", exact: true }).click();
+    await signIn(page, KEY);
+    await pageTitle(page).waitFor();
+    await go("#activity?view=logs");
     await shows(page, "Live requests are off");
-    assert.equal(await page.getByText("flow-failure-text").count(), 0);
+    assert.equal(await rows(page).filter({ hasText: "flow-model" }).count(), 0);
   },
 };

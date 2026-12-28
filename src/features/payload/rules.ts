@@ -18,7 +18,18 @@ const actionByKind: Record<Kind, Action> = {
 
 export const actionOf = (kind: Kind) => actionByKind[kind];
 
-export const protocols = ["openai", "claude", "gemini", "codex", "antigravity"] as const;
+/** What the server can send upstream, by the names its rules have for it. */
+export const protocols = [
+  "openai",
+  "responses",
+  "claude",
+  "gemini",
+  "interactions",
+  "codex",
+  "antigravity",
+  "devin",
+  "meta",
+] as const;
 
 export type RuleModel = { name?: string; protocol?: string };
 /**

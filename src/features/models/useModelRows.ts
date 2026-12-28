@@ -14,6 +14,7 @@ import {
   type ModelRow,
 } from "./modelConfig.ts";
 import { newModels, pricesBy } from "./prices.ts";
+import { keyNames } from "./serving.ts";
 import type { ModelSettings } from "./useModelSettings.ts";
 import { useServing } from "./useServing.ts";
 
@@ -61,6 +62,7 @@ export function useModelRows(settings: ModelSettings, provider: string | undefin
               [...(catalogOf(channel)?.data ?? []), ...(fresh.get(channel) ?? [])],
               aliases(channel) ?? [],
               hidingPatterns(config, channel),
+              keyNames(channel, serving.sources),
             ).map((row) => ({
               ...row,
               isPartial: coverage(config, channel, row.bareId ?? row.id) === "some",
@@ -71,7 +73,7 @@ export function useModelRows(settings: ModelSettings, provider: string | undefin
           ...others.flatMap(([from, served]) => modelRows(from, served, [], [])),
           ...chosen,
         ]
-          .filter((row) => matchesQuery([row.id, row.name, ...row.aliases], query))
+          .filter((row) => matchesQuery([row.id, row.upstream, row.name, ...row.aliases], query))
           .map((row) => ({ ...row, prices: pricesOf?.(row) }))
       : undefined;
   const rules = config

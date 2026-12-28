@@ -120,6 +120,26 @@ function accountQuota(now) {
   ];
 }
 
+const WINDOW_MS = 60_000;
+const MAX_REFUSED = 10;
+
+/** The refused lookups of each address within a minute of its first, as the server counts them. */
+export function createRefusals() {
+  const counted = new Map();
+  return {
+    /** The seconds for which `from` still gets no answer; 0 while it gets one. */
+    held: (from, now = Date.now()) => {
+      const { since, refused } = counted.get(from) ?? { since: now, refused: 0 };
+      return refused < MAX_REFUSED ? 0 : Math.max(0, Math.ceil((since + WINDOW_MS - now) / 1000));
+    },
+    count: (from, now = Date.now()) => {
+      const known = counted.get(from);
+      if (known && now - known.since < WINDOW_MS) known.refused += 1;
+      else counted.set(from, { since: now, refused: 1 });
+    },
+  };
+}
+
 /** `GET /v1/key/usage` for the stored `entry`; `showsAccounts` is the server's setting. */
 export function keyUsage(entry, counts, showsAccounts, now = Date.now()) {
   const [{ state, tokens, cost_usd, resets_at }] = clientKeyUsage([entry], counts, now);
