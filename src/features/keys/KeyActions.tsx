@@ -14,6 +14,16 @@ import { notify } from "../../lib/notify.ts";
 /** A key shown in full; it belongs to the revision it was read from. */
 export type Revealed = { rev: number; key: string };
 
+/** Copies a key and says whether that worked. */
+export function useCopyKey() {
+  const { copy, isCopied } = useClipboard();
+  const copyKey = async (key: string) => {
+    const ok = await copy(key);
+    notify(ok ? "success" : "error", ok ? t("keys.row.copied") : t("keys.row.copyFailed"));
+  };
+  return { copyKey, isCopied };
+}
+
 /** Copy and Show share one request at a time: the one that runs spins, the other waits. */
 function useReveal() {
   const action = useAction("keys");
@@ -53,13 +63,8 @@ export function KeyActions({
   onEdit: () => void;
   onRevoke: () => void;
 }) {
-  const { copy, isCopied } = useClipboard();
+  const { copyKey, isCopied } = useCopyKey();
   const { run, state } = useReveal();
-  const copyKey = () =>
-    run("copy", async () => {
-      const ok = await copy(await revealClientKey(resource.id));
-      notify(ok ? "success" : "error", ok ? t("keys.row.copied") : t("keys.row.copyFailed"));
-    });
   const reveal = () => {
     if (isShown) return onShow();
     run("show", async () => onShow({ rev: resource.rev, key: await revealClientKey(resource.id) }));
@@ -68,7 +73,7 @@ export function KeyActions({
     {
       label: t("keys.row.copy"),
       icon: isCopied ? "check" : "copy",
-      onClick: copyKey,
+      onClick: () => run("copy", async () => copyKey(await revealClientKey(resource.id))),
       ...state("copy"),
     },
     { label: t("use.page.title"), icon: icons.terminal, onClick: onSetUp },

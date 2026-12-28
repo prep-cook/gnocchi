@@ -72,7 +72,7 @@ function columnsOf(
   const name: TableColumn<Line> = {
     key: "name",
     header: t("usage.sources.source"),
-    width: proportional(1, { minWidth: layout.columns.source }),
+    width: proportional(2, { minWidth: layout.columns.source }),
     renderCell: (r) => (
       <HStack gap={2} vAlign="center" wrap="nowrap">
         <Icon icon={providerIcon(r.provider)} size="sm" />
@@ -107,7 +107,7 @@ function columnsOf(
   const share: TableColumn<Line> = {
     key: "share",
     header: t("usage.sources.share"),
-    width: proportional(1, { minWidth: layout.columns.bar }),
+    width: proportional(3, { minWidth: layout.columns.word }),
     renderCell: (r) =>
       r.requests === null ? (
         <Text color="secondary">—</Text>

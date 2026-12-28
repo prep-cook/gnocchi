@@ -49,19 +49,19 @@ export function ruleColumns(
   return [
     {
       ...rule,
-      width: proportional(2),
+      width: proportional(3),
       renderCell: (row) => <Text maxLines={1}>{nameOf(row)}</Text>,
     },
     {
       key: "channel",
       header: t("models.col.family"),
-      width: proportional(1, { minWidth: layout.columns.word }),
+      width: proportional(2, { minWidth: layout.columns.providerTight }),
       renderCell: providerCell,
     },
     {
       key: "target",
       header: t("models.col.target"),
-      width: proportional(2),
+      width: proportional(3),
       renderCell: (row) => <Text maxLines={1}>{effectOf(row)}</Text>,
     },
     remove,

@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { entriesOf, showOf, shows } from "../../src/lib/providerGroups.ts";
 import { clientKeyUsage, countOf, createRefusals, dropCounts } from "./clientKeys.mjs";
 import { DELETED_KEY } from "./costs.mjs";
+import { clientKeyOf } from "./scenario.mjs";
 import { startMock } from "./start.mjs";
 
 // A module that makes the server's clock run a minute for every millisecond.
@@ -268,7 +269,7 @@ test("ten wrong keys in a minute hold the address off the key lookup, a right on
   const { child, base } = await startMock();
   const lookUp = (key) =>
     fetch(`${base}/v1/key/usage`, { headers: { Authorization: `Bearer ${key}` } });
-  const right = "sk-mock-client-key-abcd";
+  const right = clientKeyOf("abcd");
   try {
     assert.equal((await lookUp(right)).status, 200);
     for (let i = 0; i < 10; i++) assert.equal((await lookUp(`wrong-${i}`)).status, 401);
@@ -299,7 +300,7 @@ test("the model list refuses a client key that is off or expired", async () => {
   const { child, base } = await startMock();
   try {
     const answer = async (end) => {
-      const headers = { Authorization: `Bearer sk-mock-client-key-${end}` };
+      const headers = { Authorization: `Bearer ${clientKeyOf(end)}` };
       const response = await fetch(`${base}/v1/models`, { headers });
       return [response.status, (await response.json()).error?.message];
     };

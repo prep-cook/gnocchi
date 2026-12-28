@@ -354,6 +354,9 @@ const CLIENT_KEYS = [
   ["", "f012"],
 ];
 
+/** The client key that ends in `end`, as long as the keys the dashboard makes. */
+export const clientKeyOf = (end) => `sk-mock-client-key-${end.padStart(32, "0123456789")}`;
+
 /** What holds back the requests of the first key, the one that has all of it. */
 const REQUEST_LIMITS = {
   models: ["claude-*", "gpt-5-codex"],
@@ -365,7 +368,7 @@ const REQUEST_LIMITS = {
 export function scenarioClientKeys(now) {
   const entries = CLIENT_KEYS.map(([name, end, limit, , days, disabled], i) => ({
     "@id": `key-${i + 1}`,
-    key: `sk-mock-client-key-${end}`,
+    key: clientKeyOf(end),
     ...(name && { "@description": name }),
     ...(limit && { limit }),
     ...(days && { "expires-at": new Date(now + days * DAY).toISOString() }),

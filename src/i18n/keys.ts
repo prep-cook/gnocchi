@@ -12,6 +12,8 @@ export default {
     "keys.row.copy": "Copy",
     "keys.row.copied": "Copied.",
     "keys.row.copyFailed": "Could not copy the key.",
+    "keys.row.copyOf": "Copy the key of {key}",
+    "keys.row.copyHint": "Click to copy",
     "keys.row.menu": "Actions for {key}",
     "keys.row.show": "Show",
     "keys.row.hide": "Hide",

@@ -355,6 +355,40 @@ export const keyFlows = {
     assert.deepEqual(operation(sent, 0).spec.limit, { tokens: 3000, reset: "never" });
   },
 
+  async "a key shown in full is copied by a press on it, without reading it again"({ open }) {
+    for (const phone of [false, true]) {
+      const page = await open("clients", { phone });
+      await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+      const row = rows(page).first();
+      if (phone) {
+        await row.getByRole("button", { name: /^Actions for / }).click();
+        await page.getByRole("menuitem", { name: "Show", exact: true }).click();
+      } else await row.getByRole("button", { name: /^Show: / }).click();
+      const key = row.getByRole("button", { name: /^Copy the key of / });
+      const full = await key.textContent();
+      assert.match(full, /^sk-[^…]+$/);
+
+      const read = [];
+      page.on("request", (request) => {
+        if (request.url().includes("/resources/client-key/")) read.push(request.url());
+      });
+      const clipboard = () => page.evaluate(() => navigator.clipboard.readText());
+      const presses = [
+        () => (phone ? key.tap() : key.click()),
+        () => key.press("Enter"),
+        () => key.press("Space"),
+      ];
+      for (const press of presses) {
+        await page.evaluate(() => navigator.clipboard.writeText("before"));
+        await press();
+        await until(async () => (await clipboard()) === full, "the key in the clipboard");
+        await shows(page, "Copied.");
+      }
+      assert.deepEqual(read, []);
+      assert.equal(await page.getByRole("menuitem").filter({ visible: true }).count(), 0);
+    }
+  },
+
   async "a client key is switched off and on again"({ open }) {
     const page = await open("clients");
     const row = rows(page).first();

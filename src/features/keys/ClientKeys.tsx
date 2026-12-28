@@ -69,7 +69,7 @@ function KeyList({
       empty={empty}
       columns={columns}
       idKey="id"
-      isTwoLines={shape !== "wide"}
+      isTwoLines={shape === "narrow"}
     />
   );
 }
@@ -84,7 +84,9 @@ function useShape() {
       ? "narrow"
       : isBelow(layout.keysTightBelow)
         ? "tight"
-        : "wide";
+        : isBelow(layout.keysStackedBelow)
+          ? "stacked"
+          : "wide";
   return [ref, shape] as const;
 }
 

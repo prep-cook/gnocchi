@@ -107,17 +107,17 @@ function columnsOf(isMobile: boolean, props: Props): TableColumn<RuleRow>[] {
       remove,
     ];
   return [
-    { key: "model", header: t("payload.col.model"), width: proportional(2), renderCell: model },
+    { key: "model", header: t("payload.col.model"), width: proportional(4), renderCell: model },
     {
       key: "action",
       header: t("payload.col.action"),
-      width: proportional(1, { minWidth: layout.columns.word }),
+      width: proportional(3, { minWidth: layout.columns.words }),
       renderCell: (row) => <Text>{actionWord(actionOf(row.kind))}</Text>,
     },
     {
       key: "fields",
       header: t("payload.col.fields"),
-      width: proportional(3),
+      width: proportional(5),
       renderCell: (row) => <Text maxLines={1}>{fieldNames(row.rule)}</Text>,
     },
     remove,
