@@ -35,7 +35,8 @@ export const moreFlows = {
     assert.ok(key);
     assert.ok(await hasFocus(copy), "the row's Copy lost the focus");
     await row.getByRole("button", { name: /^Show: / }).click();
-    await row.getByText(key, { exact: true }).waitFor();
+    // The tooltip has the whole key as well.
+    await row.getByText(key, { exact: true }).first().waitFor();
 
     await row.getByRole("button", { name: /^Set up a tool: / }).click();
     await dialog(page).getByText("Claude Code", { exact: true }).click();
