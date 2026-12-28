@@ -36,8 +36,13 @@ export const layout = {
   columns: {
     // One button, with the last cell's inset or on a phone's row the page's.
     menu: 72,
-    // A model's four places, and the same inset.
-    modelActions: 156,
+    // A model's five places, and the same inset.
+    modelActions: 184,
+    // The least widths of a model's name, its provider ("Antigravity" after its mark) and its price
+    // as two ranges.
+    modelName: 190,
+    modelProvider: 128,
+    modelPrice: 216,
     // A provider's card: the least a name takes, the type, the state with its button beside it, the
     // switch, and the row's five places, the last two with the cell's own inset.
     cardFluid: 140,
@@ -98,7 +103,7 @@ export const layout = {
   // error only moves the scrollbar.
   cardHeights: { folded: 56, open: 116, row: 53, button: 40 },
   // The widths below which a table draws a phone's rows: its columns and its actions no longer fit.
-  modelsNarrowBelow: 600,
+  modelsNarrowBelow: 720,
   rulesNarrowBelow: 560,
   keysNarrowBelow: 700,
   // Below this the key table has no room for an expiry column.

@@ -221,7 +221,7 @@ export default {
     "app.sectionHint.access": "谁可以打开管理页。",
     "app.sectionHint.network": "此页的设置在重启后生效。",
     "app.sectionHint.requests": "发往供应商的连接和内容大小。",
-    "app.sectionHint.logs": "保留哪些记录，最多占用多少空间。",
+    "app.sectionHint.logs": "保留哪些记录、最多占用多少空间，以及费用按哪份价目表估算。",
     "app.sectionHint.advanced": "用 JSON 编辑的设置。",
     "app.sectionHint.appearance": "只影响此浏览器。",
     "app.sectionHint.about": "当前运行的版本。",

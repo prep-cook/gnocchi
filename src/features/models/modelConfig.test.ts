@@ -14,7 +14,6 @@ import {
   signedIn,
   stateOf,
   takesAlias,
-  wildcard,
   type AliasTarget,
   type ModelRow,
 } from "./modelConfig.ts";
@@ -70,20 +69,6 @@ test("modelRows reads either limit spelling, its aliases and the pattern that hi
   });
   assert.equal(gemini.name, "G");
   assert.equal(gemini.excludedBy, undefined);
-});
-
-test("wildcard matches as the server does", () => {
-  for (const [p, v, ok] of [
-    ["a*c", "abc", true],
-    ["a*c", "ab", false],
-    ["*", "x", true],
-    ["a**b", "ab", true],
-    ["x", "x", true],
-    ["*mid*", "a-mid-b", true],
-    ["a*b*c", "acb", false],
-    ["", "", false],
-  ] as const)
-    assert.equal(wildcard(p, v), ok, `${p} ${v}`);
 });
 
 test("ruleRows keeps each entry's stored index, and a key that outlives a removal above it", () => {

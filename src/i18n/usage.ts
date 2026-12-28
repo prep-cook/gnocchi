@@ -34,7 +34,8 @@ export default {
     "usage.cost.tokens": "Tokens",
     "usage.cost.cached": "Cached input",
     "usage.cost.note":
-      "An estimate in US dollars at the model makers' list prices as of {date}, not a bill.",
+      "An estimate in US dollars at your own prices and the price list as of {date}, not a bill.",
+    "usage.cost.seePrices": "See prices",
     "usage.cost.left": "{tokens} tokens have no known price and are left out.",
     "usage.cost.perDay": "Cost per day",
     "usage.cost.day": "Day",

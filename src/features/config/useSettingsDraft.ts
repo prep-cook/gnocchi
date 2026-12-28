@@ -1,6 +1,13 @@
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { keptDraft, serverKeys, useConfig, useConfigChanges } from "../../app/serverQueries.ts";
+import {
+  keptDraft,
+  serverKeys,
+  useConfig,
+  useConfigChanges,
+  useModelPrices,
+  type AwaitedList,
+} from "../../app/serverQueries.ts";
 import { useAction } from "../../app/useAction.ts";
 import { useUnsavedChanges } from "../../app/useHashRoute.ts";
 import { ConfigChangedError, type Config } from "../../lib/api/config.ts";
@@ -8,18 +15,24 @@ import { absent } from "../../lib/configPath.ts";
 import { t } from "../../lib/i18n.ts";
 import { changes, draftAfterFailure, editDraft, type Change, type Draft } from "./settings.ts";
 
+/** How long the update that a new source of the price list starts is waited for. */
+const LIST_WAIT = 30_000;
+
 /**
  * The changed settings of every group, kept until they are saved or dropped; leaving with some
  * asks first. `round` is bumped when the draft is dropped, so the fields' typed text starts again
- * from the server's.
+ * from the server's. The price list is read only while `showsPrices`, and again each time that
+ * begins.
  */
-export function useSettingsDraft() {
+export function useSettingsDraft(showsPrices: boolean) {
   const config = useConfig();
   const [{ values, baseline }, setDraft] = useState<{ values: Draft; baseline: Draft }>({
     values: {},
     baseline: {},
   });
   const [round, setRound] = useState(0);
+  const [awaited, setAwaited] = useState<AwaitedList>();
+  const prices = useModelPrices({ enabled: showsPrices, awaited, isReread: true });
   const queryClient = useQueryClient();
   const action = useAction("config");
   const apply = useConfigChanges(action);
@@ -32,6 +45,7 @@ export function useSettingsDraft() {
   /** All of `list` or nothing, each against the stored value it was changed from; whether it is in. */
   const save = async (list: readonly Change[]) => {
     let isRefused = false;
+    const was = prices.data?.list;
     const ok = await apply(
       () =>
         list.map(({ setting, before, after }) => ({
@@ -48,6 +62,8 @@ export function useSettingsDraft() {
       true,
     );
     if (ok) {
+      if (list.some(({ setting }) => setting.path === "models/prices"))
+        setAwaited({ was, until: Date.now() + LIST_WAIT });
       reset();
       return true;
     }
@@ -58,6 +74,7 @@ export function useSettingsDraft() {
   };
   return {
     config,
+    prices,
     action,
     values,
     pending,

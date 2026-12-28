@@ -11,7 +11,7 @@ export const cards = {
   access: ["management", "keyLookup", "passkeys"],
   network: ["listen", "https", "proxies"],
   requests: ["connection"],
-  logs: ["appLog", "records"],
+  logs: ["appLog", "records", "prices"],
 } as const;
 export type Group = keyof typeof cards;
 type Card = (typeof cards)[Group][number];
@@ -31,7 +31,12 @@ export type Setting = Base &
   (
     | { kind: "switch"; fallback: boolean }
     | { kind: "number"; fallback: number; min?: number; max?: number; units?: Unit }
-    | { kind: "text"; fallback: string; format?: "duration" | "proxy" | "origin" }
+    | {
+        kind: "text";
+        fallback: string;
+        format?: "duration" | "proxy" | "origin";
+        placeholder?: string;
+      }
     | { kind: "list"; fallback: string[] }
     | { kind: "choice"; fallback: string; options: readonly string[] }
   );
@@ -155,6 +160,13 @@ export const settings: readonly Setting[] = [
     card: "records",
     kind: "switch",
     fallback: false,
+  },
+  {
+    path: "models/prices",
+    card: "prices",
+    kind: "text",
+    fallback: "",
+    placeholder: "models.dev",
   },
 ];
 

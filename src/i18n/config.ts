@@ -13,6 +13,7 @@ const ids = {
     "connection",
     "appLog",
     "records",
+    "prices",
   ],
   setting: [
     "strategy",
@@ -42,6 +43,7 @@ const ids = {
     "logsMaxTotalSizeMb",
     "requestLog",
     "usageStatisticsEnabled",
+    "prices",
   ],
   unit: ["seconds", "megabytes", "bytes", "rounds", "accounts"],
 };
@@ -70,6 +72,7 @@ export const hinted = [
   "logsMaxTotalSizeMb",
   "requestLog",
   "usageStatisticsEnabled",
+  "prices",
 ] as const;
 
 /** The sections edited as JSON. */
@@ -197,6 +200,15 @@ export default {
     "config.hint.requestLog": "Records the route, status and outcome, never headers or bodies.",
     "config.label.usageStatisticsEnabled": "Usage statistics",
     "config.hint.usageStatisticsEnabled": "The Usage page needs it.",
+    "config.card.prices": "Price list",
+    "config.label.prices": "Price list source",
+    "config.hint.prices":
+      "A URL or a file path. Empty uses models.dev, off uses only the list built into the server.",
+    "config.prices.what": "the price list",
+    "config.prices.updated": "Last update",
+    "config.prices.list": "List of {date}, updated {ago}",
+    "config.prices.builtIn": "Built-in list of {date}",
+    "config.prices.failed": "Update failed: {error}",
     "config.unit.seconds": "s",
     "config.unit.megabytes": "MB",
     "config.unit.bytes": "bytes",

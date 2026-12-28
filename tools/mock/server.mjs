@@ -25,6 +25,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { addPasskeyRoutes } from "./passkeys.mjs";
 import { checkClientKey, clientKeyUsage, keyUsage, refusalOf } from "./clientKeys.mjs";
 import { usageCosts } from "./costs.mjs";
+import { modelPrices, priceList, priceProblem } from "./prices.mjs";
 import {
   scenarioAccounts,
   scenarioClientKeys,
@@ -322,7 +323,7 @@ let config = {
   },
   "api-keys": {
     claude: [{ name: "team", keys: [{ "api-key": `sk-ant-${hex(32)}` }] }],
-    codex: [{ name: "relay", "base-url": "https://relay.example.invalid/v1", keys: [{ "api-key": `sk-${hex(32)}` }] }],
+    codex: [{ name: "relay", "base-url": "https://relay.example.invalid/v1", models: [{ name: "gpt-5-codex" }, { name: "relay-private" }], prices: { multiplier: 0.3 }, keys: [{ "api-key": `sk-${hex(32)}` }] }],
     gemini: [{ name: "studio", keys: [{ "api-key": `AIza${hex(35)}` }] }],
     vertex: [],
     "openai-compatibility": [{ name: "openrouter", "base-url": "https://openrouter.example.invalid/api/v1", keys: [{ "api-key": `sk-or-${hex(32)}` }] }],
@@ -334,13 +335,15 @@ let config = {
     "model-alias": { claude: [{ name: "claude-sonnet-4-5", alias: "sonnet" }], codex: [] },
     "excluded-models": { claude: ["claude-3-*"], codex: [] },
   },
+  // A fresh installation has no own prices either.
+  ...(!opt.keyless && { "model-prices": [{ match: "claude-opus-*", input: 12, output: 60 }] }),
   client: {},
   multimedia: {},
   observability: { logs: { "logging-to-file": true }, usage: { "usage-statistics-enabled": true } },
 };
 // The sections of the configuration; the server refuses a write that names any other.
 // ponytail: names below a section are not checked, which needs the server's schema.
-const SECTIONS = new Set([...Object.keys(config), "model-routers"]);
+const SECTIONS = new Set([...Object.keys(config), "model-routers", "models", "model-prices"]);
 const walk = (root, parts) => parts.reduce((v, k) => (v && typeof v === "object" && Object.hasOwn(v, k) ? v[k] : undefined), root);
 const emptyLike = (v) => v == null || (typeof v === "object" && Object.keys(v).length === 0);
 function withoutAuth(value) {
@@ -792,6 +795,8 @@ on("POST", "/admin/v0/config/apply", (ctx) => {
   }
   const unknown = Object.keys(next).find((name) => !SECTIONS.has(name));
   if (unknown !== undefined) return refuse(422, "invalid_config", `unknown setting config.${unknown}`);
+  const wrong = priceProblem(next);
+  if (wrong) return refuse(422, "invalid_config", "a price is out of range", wrong);
   const written = !dryRun && !isDeepStrictEqual(config, next);
   if (written) publishConfig(next);
   return ok({ revision: configVersion, written, dry_run: dryRun, changes: [], restart_required: needsRestart(next) });
@@ -950,6 +955,12 @@ on("GET", "/admin/v0/models/definitions", (ctx) => {
   });
 });
 
+// Prices
+on("GET", "/admin/v0/model-prices", () => {
+  const providers = new Set(accounts.filter((a) => !a.disabled).map((a) => a.provider));
+  return ok(modelPrices(config, [...providers].sort(), MODELS, startedAt));
+});
+
 // Probes
 /**
  * A provider's model list, for a key test: a host named `down` does not answer, a key holding
@@ -1024,7 +1035,7 @@ on("GET", "/admin/v0/usage/client-keys", () =>
 on("GET", "/admin/v0/usage/costs", ({ q }) => {
   const ids = (config.access?.["api-keys"] ?? []).map((entry) => entry["@id"]);
   try {
-    return ok(usageCosts(Object.fromEntries(q), ids));
+    return ok(usageCosts(Object.fromEntries(q), ids, priceList(config, startedAt).as_of));
   } catch (error) {
     return refuse(400, "invalid_query", error.message);
   }

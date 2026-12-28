@@ -1,7 +1,9 @@
 import type { Config } from "../../lib/api/config.ts";
 import type { ModelDefinition } from "../../lib/api/routing.ts";
 import type { Credential } from "../../lib/api/credentials.ts";
+import type { ModelPrice } from "../../lib/api/modelPrices.ts";
 import { provider } from "../../lib/credentials.ts";
+import { wildcard } from "../../lib/modelNames.ts";
 import { modelSteps, type ModelStep } from "../../lib/triage.ts";
 
 export const channels = [
@@ -109,29 +111,6 @@ export function aliasProblems(name: string, alias: string, list: Alias[]): Alias
   return { name: name ? undefined : "required", alias: problem };
 }
 
-/**
- * The server's `wildcard`, which it applies to the
- * lowercased pattern and model ID: `*` matches any run, the rest must match in order.
- */
-export function wildcard(pattern: string, value: string) {
-  if (!pattern) return false;
-  if (!pattern.includes("*")) return pattern === value;
-  const parts = pattern.split("*");
-  const first = parts[0];
-  const last = parts[parts.length - 1];
-  if (!value.startsWith(first)) return false;
-  let rest = value.slice(first.length);
-  if (!rest.endsWith(last)) return false;
-  rest = rest.slice(0, rest.length - last.length);
-  for (const segment of parts.slice(1, -1)) {
-    if (!segment) continue;
-    const at = rest.indexOf(segment);
-    if (at < 0) return false;
-    rest = rest.slice(at + segment.length);
-  }
-  return true;
-}
-
 /** The first stored pattern that hides `id`, as the server matches it. */
 function excludedBy(patterns: string[], id: string) {
   const lower = id.trim().toLowerCase();
@@ -151,10 +130,14 @@ export type Down = {
   href?: string;
 };
 
+/** A model's price from one source: the accounts, or the key group of the name `group`. */
+export type SourcePrice = ModelPrice & { group?: string };
+
 export interface ModelRow extends Record<string, unknown> {
   /** `<channel>/<id>`, or `<entryId of the group>/<id>`: one model ID can appear in two sources. */
   key: string;
-  channel: Channel | "openai-compatibility";
+  /** A family, `openai-compatibility`, or another provider that has an account. */
+  channel: string;
   /** The OpenAI-compatible group that lists the model; its name stands for the provider. */
   groupName?: string;
   id: string;
@@ -164,6 +147,10 @@ export interface ModelRow extends Record<string, unknown> {
   aliases: string[];
   /** The provider's own name for a model that clients ask for by an alias only. */
   upstream?: string;
+  /** Every such name where a group lists several models under one alias, which serve it in turn. */
+  upstreams?: readonly string[];
+  /** The ID without the prefix that a key group forces on it, which aliases and exclusions go by. */
+  bareId?: string;
   /** The first pattern that hides the model from the accounts or a provider key. */
   excludedBy?: string;
   /** Some accounts or keys still serve a model `excludedBy` hides elsewhere. */
@@ -172,7 +159,12 @@ export interface ModelRow extends Record<string, unknown> {
   servedBy?: string[];
   /** Given when nothing can serve it now. */
   down?: Down;
+  /** Its price from each source; undefined while they are read. */
+  prices?: readonly SourcePrice[];
 }
+
+/** The provider's own name for the model, which a price goes by; the first of several. */
+export const upstreamName = (row: ModelRow) => row.upstream ?? (row.groupName ? row.name : row.id);
 
 /** Hidden somewhere, but not everywhere: then the page never calls the model excluded. */
 const isPartlyExcluded = (row: ModelRow) =>
@@ -214,24 +206,32 @@ export function stateOf(row: ModelRow) {
   return stateOfStep[step];
 }
 
-/** One family's catalog with its aliases and exclusions. Gemini-format limits are read too. */
+/** A served model that no catalog defines, by what clients ask for; `aliases` are its other IDs. */
+export type NewModel = { id: string; upstream?: string; bareId?: string; aliases?: string[] };
+
+/** One provider's models with their aliases and exclusions. Gemini-format limits are read too. */
 export function modelRows(
-  channel: Channel,
-  models: ModelDefinition[],
+  channel: string,
+  models: (NewModel & Partial<ModelDefinition>)[],
   aliases: Alias[],
   excluded: string[],
 ): ModelRow[] {
   return models.map((m) => ({
-    key: `${channel}/${m.id}`,
+    key: `${channel}/${m.upstream ?? m.id}`,
     channel,
     id: m.id,
+    ...(m.upstream && { upstream: m.upstream }),
+    ...(m.bareId && { bareId: m.bareId }),
     name: m.display_name ?? "",
     context: m.context_length ?? m.input_token_limit ?? 0,
     output: m.max_completion_tokens ?? m.output_token_limit ?? 0,
-    aliases: aliases
-      .filter((a) => a.name.trim().toLowerCase() === m.id.toLowerCase())
-      .map((a) => a.alias),
-    excludedBy: excludedBy(excluded, m.id),
+    aliases: [
+      ...(m.aliases ?? []),
+      ...aliases
+        .filter((a) => a.name.trim().toLowerCase() === m.id.toLowerCase())
+        .map((a) => a.alias),
+    ],
+    excludedBy: excludedBy(excluded, m.bareId ?? m.id),
   }));
 }
 

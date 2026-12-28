@@ -27,10 +27,13 @@ import {
   inStepOrder,
   isChannel,
   ruleRows,
+  upstreamName,
   type ModelRow,
   type RuleRow,
 } from "./modelConfig.ts";
 import { ModelDetails } from "./ModelDetails.tsx";
+import { PriceDialog } from "./PriceDialog.tsx";
+import { ownSourcesFirst } from "./prices.ts";
 import { ruleColumns } from "./ruleColumns.tsx";
 import { AliasDialog, ExcludeDialog, type DialogStart } from "./RuleDialog.tsx";
 import { useModelRows } from "./useModelRows.ts";
@@ -42,7 +45,9 @@ import { useRuleRemoval } from "./useRuleRemoval.tsx";
 import { groupOf, stepName } from "./words.ts";
 
 /** `stored` is called once the dialog's write is in, for a dialog a row's menu opened. */
-type Dialog = { kind: "alias" | "exclude"; start: DialogStart; stored?: () => void };
+type Dialog =
+  | { kind: "alias" | "exclude"; start: DialogStart; stored?: () => void }
+  | { kind: "price"; row: ModelRow };
 
 type View = ReturnType<typeof useModelView>;
 type Data = ReturnType<typeof useModelRows>;
@@ -78,7 +83,7 @@ function useModelPage() {
   const [asked, setDialog] = useState<Dialog | null>(null);
   const start = (row?: ModelRow): DialogStart => ({
     channel: [row?.channel, view.provider].find(isChannel) ?? channels[0],
-    model: row?.id,
+    model: row?.bareId ?? row?.id,
   });
   // The add form is in the address, so "Go to page" can open it from anywhere.
   const dialog: Dialog | null = asked ?? (view.isAdding ? { kind: "alias", start: start() } : null);
@@ -98,6 +103,7 @@ function useModelPage() {
     canExclude: settings.canExclude,
     onOpen: (row) => view.setOpen(row.key),
     onCopy: (id) => void copy(id),
+    onPrice: (row) => setDialog({ kind: "price", row }),
     onAlias: (row) => setDialog({ kind: "alias", start: start(row) }),
     onExclude: (row) => setDialog({ kind: "exclude", start: start(row), stored: mark(row.key) }),
     // Allowing again removes the pattern that hides the model.
@@ -267,13 +273,14 @@ function Rows({ page, isNarrow, isPhone }: { page: Page; isNarrow: boolean; isPh
       rows={items.models}
       columns={modelColumns(isNarrow, isPhone, page.open?.key, actions, page.bind)}
       what={t("models.tab.models")}
+      isTwoLines={isNarrow}
       empty={data.failed.length ? undefined : t("models.empty.catalog")}
       noMatch={t("models.empty.noMatch")}
     />
   );
 }
 
-/** A failed config or account read, and the providers whose catalog failed, each with Retry. */
+/** A failed read of the config, the accounts, the prices or a provider's catalog, with Retry. */
 function ReadErrors({ settings, data, view }: { settings: ModelSettings; data: Data; view: View }) {
   const isModels = view.tab === "models";
   return (
@@ -299,6 +306,13 @@ function ReadErrors({ settings, data, view }: { settings: ModelSettings; data: D
           retry={data.retry}
         />
       )}
+      {isModels && data.prices.isError && (
+        <ReadError
+          error={data.prices.error}
+          what={t("models.read.prices")}
+          retry={() => void data.prices.refetch()}
+        />
+      )}
     </>
   );
 }
@@ -309,6 +323,21 @@ function Dialogs({ page }: { page: Page }) {
     setDialog(null);
     if (view.isAdding) view.setAdding(false);
   };
+  if (dialog?.kind === "price") {
+    // The row as it is now: its prices can arrive while the dialog is open.
+    const row = page.data.models?.find(({ key }) => key === dialog.row.key);
+    return (
+      <PriceDialog
+        model={upstreamName(dialog.row)}
+        stored={settings.prices}
+        prices={ownSourcesFirst(page.data.prices.data?.models ?? [], row)}
+        busy={settings.busy}
+        save={settings.savePrice}
+        remove={settings.removePrice}
+        onClose={onClose}
+      />
+    );
+  }
   if (dialog?.kind === "alias")
     return (
       <AliasDialog
@@ -369,7 +398,12 @@ export default function Models() {
         open && {
           label: t("models.panel.label", { model: open.id }),
           content: (
-            <ModelDetails row={open} onAlias={() => page.actions.onAlias(open)} onClose={close} />
+            <ModelDetails
+              row={open}
+              onPrice={() => page.actions.onPrice(open)}
+              onAlias={() => page.actions.onAlias(open)}
+              onClose={close}
+            />
           ),
           onClose: close,
         }

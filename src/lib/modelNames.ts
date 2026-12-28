@@ -1,4 +1,27 @@
-// The model names a field holds, and what it offers while one is typed.
+// The model names a field holds, what it offers while one is typed, and the patterns that name models.
+
+/**
+ * The server's `wildcard`, which it applies to the
+ * lowercased pattern and model ID: `*` matches any run, the rest must match in order.
+ */
+export function wildcard(pattern: string, value: string) {
+  if (!pattern) return false;
+  if (!pattern.includes("*")) return pattern === value;
+  const parts = pattern.split("*");
+  const first = parts[0];
+  const last = parts[parts.length - 1];
+  if (!value.startsWith(first)) return false;
+  let rest = value.slice(first.length);
+  if (!rest.endsWith(last)) return false;
+  rest = rest.slice(0, rest.length - last.length);
+  for (const segment of parts.slice(1, -1)) {
+    if (!segment) continue;
+    const at = rest.indexOf(segment);
+    if (at < 0) return false;
+    rest = rest.slice(at + segment.length);
+  }
+  return true;
+}
 
 /**
  * `names` with what was added: each part between commas, without the blanks around it. One that

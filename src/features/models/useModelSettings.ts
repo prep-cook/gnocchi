@@ -1,4 +1,7 @@
+import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import {
+  keptDraft,
+  serverKeys,
   useConfig,
   useConfigChanges,
   useConfigWrite,
@@ -7,10 +10,18 @@ import {
 import { familyName } from "../../components/keyFamilies.ts";
 import { failureNotice, useAction } from "../../app/useAction.ts";
 import { ApiError } from "../../lib/api/client.ts";
-import { ConfigChangedError } from "../../lib/api/config.ts";
+import { ConfigChangedError, type Config } from "../../lib/api/config.ts";
 import { removeConfirmed } from "../../lib/api/configRemoval.ts";
+import { equal } from "../../lib/compare.ts";
 import { absent } from "../../lib/configPath.ts";
 import { list, t } from "../../lib/i18n.ts";
+import {
+  ownPrices,
+  priceChange,
+  withoutPrice,
+  withPrice,
+  type PriceEntry,
+} from "../../lib/ownPrices.ts";
 import { entriesOf, type Entry } from "../../lib/providerGroups.ts";
 import {
   canExclude,
@@ -69,7 +80,37 @@ function excludedNotice(entries: Entry[], channel: Channel, patterns: string[]) 
   return off.length ? t("models.exclude.offKeys", { done: said, keys: list(off) }) : said;
 }
 
-/** Each family's aliases and exclusions from the config, with the stale-checked writes. */
+/**
+ * The writes of the operator's own prices over `shown`, the entries that the form was opened on.
+ * Each resolves with undefined once it is stored or where nothing would change, else with the
+ * entries that the next try is written over: the server's now where they had changed, which refused
+ * this one.
+ */
+function priceWrites(apply: ReturnType<typeof useConfigChanges>, client: QueryClient) {
+  const store = async (
+    shown: readonly PriceEntry[],
+    next: readonly PriceEntry[],
+    done: string,
+  ): Promise<readonly PriceEntry[] | undefined> => {
+    if (equal(next, shown)) return undefined;
+    let isRefused = false;
+    const reworded = (error: unknown) => {
+      isRefused = error instanceof ConfigChangedError;
+      return keptDraft(error);
+    };
+    if (await apply(() => [priceChange(shown, next)], done, reworded, true)) return undefined;
+    // The config was read again before the write settled.
+    return isRefused ? ownPrices(client.getQueryData<Config>(serverKeys.config)) : shown;
+  };
+  return {
+    savePrice: (shown: readonly PriceEntry[], entry: PriceEntry, from: string) =>
+      store(shown, withPrice(shown, entry, from), t("models.price.saved", { model: entry.match })),
+    removePrice: (shown: readonly PriceEntry[], match: string) =>
+      store(shown, withoutPrice(shown, match), t("models.price.removed", { model: match })),
+  };
+}
+
+/** Each family's aliases and exclusions and the prices from the config, with the stale-checked writes. */
 export function useModelSettings() {
   const config = useConfig();
   // Read with the page, so the alias form opens already knowing where a rule can work.
@@ -112,6 +153,9 @@ export function useModelSettings() {
     busy: action.busy,
     aliases,
     excluded,
+    /** The operator's own prices, by model or pattern. */
+    prices: ownPrices(data),
+    ...priceWrites(apply, useQueryClient()),
     addAlias: async (channel: Channel, alias: Alias) => {
       const stored = aliases(channel);
       if (!stored) return false;

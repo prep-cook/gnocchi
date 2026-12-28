@@ -5,6 +5,8 @@ import type { SettingsEntry, SettingsGroup } from "../../app/settings/SettingsRo
 import { hinted, jsonSections } from "../../i18n/config.ts";
 import { t } from "../../lib/i18n.ts";
 import { strategies, strategyHelp } from "../../lib/routing.ts";
+import { errorText } from "../../lib/serverErrors.ts";
+import { ago, dateWords } from "../../lib/time.ts";
 import { ExportButton, ImportButton } from "./Backup.tsx";
 import { SetManagementKey } from "./ManagementKey.tsx";
 import { SettingControl } from "./SettingControl.tsx";
@@ -52,12 +54,35 @@ const managementKeyEntry = ({ config, pending }: SettingsDraft): SettingsEntry =
   control: <SetManagementKey config={config.data} hasUnsaved={pending.length > 0} />,
 });
 
+/** The price list in use, and why it could not be updated. */
+function listWords({ data, error }: SettingsDraft["prices"]) {
+  const what = t("config.prices.what");
+  if (error) return `${t("app.read.failed", { what })} · ${errorText(error)}`;
+  if (!data) return t("app.read.loading", { what });
+  const { as_of, updated_at, error: failure } = data.list;
+  const date = dateWords(as_of);
+  const list = updated_at
+    ? t("config.prices.list", { date, ago: ago(updated_at) })
+    : t("config.prices.builtIn", { date });
+  return failure ? `${t("config.prices.failed", { error: failure })} · ${list}` : list;
+}
+
+const priceListEntry = ({ prices }: SettingsDraft): SettingsEntry => ({
+  id: "model-prices",
+  title: t("config.prices.updated"),
+  hint: listWords(prices),
+  isLive: true,
+  icon: prices.error || prices.data?.list.error ? icons.failed : icons.waiting,
+  control: null,
+});
+
 export const settingsGroups = (group: Group, draft: SettingsDraft): SettingsGroup[] =>
   cards[group].map((card) => ({
     title: t(`config.card.${card}`),
     entries: [
       ...(card === "management" ? [managementKeyEntry(draft)] : []),
       ...settingsOf(card).map((setting) => entryOf(setting, draft)),
+      ...(card === "prices" ? [priceListEntry(draft)] : []),
     ],
   }));
 

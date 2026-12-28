@@ -48,6 +48,7 @@ export const routes = {
   },
   clientKeyUsage: { method: "GET", path: "/admin/v0/usage/client-keys" },
   usageCosts: { method: "GET", path: "/admin/v0/usage/costs" },
+  modelPrices: { method: "GET", path: "/admin/v0/model-prices" },
   drainUsageQueue: { method: "POST", path: "/admin/v0/usage/queue/drain" },
   readLogs: { method: "GET", path: "/admin/v0/logs" },
   clearLogs: { method: "DELETE", path: "/admin/v0/logs" },

@@ -221,7 +221,7 @@ export default {
     "app.sectionHint.access": "誰可以開啟管理頁。",
     "app.sectionHint.network": "這一頁的設定在重新啟動後生效。",
     "app.sectionHint.requests": "送往供應商的連線和內容大小。",
-    "app.sectionHint.logs": "保留哪些記錄，最多佔用多少空間。",
+    "app.sectionHint.logs": "保留哪些記錄、最多佔用多少空間，以及費用依哪份價目表估算。",
     "app.sectionHint.advanced": "用 JSON 編輯的設定。",
     "app.sectionHint.appearance": "僅影響此瀏覽器。",
     "app.sectionHint.about": "目前執行的版本。",

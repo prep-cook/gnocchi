@@ -1,5 +1,5 @@
 // The cost view of Usage (`#activity?tab=cost[&days=7|90][&by=client_key|model]`): what the usage
-// would cost at list prices, on which day, and who or what used it.
+// would cost, on which day, and who or what used it.
 import type { ReactNode } from "react";
 import { Card } from "@astryxdesign/core/Card";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
@@ -7,6 +7,7 @@ import { Grid } from "@astryxdesign/core/Grid";
 import { Icon, type IconProps } from "@astryxdesign/core/Icon";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
+import { Link } from "@astryxdesign/core/Link";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Heading, Text } from "@astryxdesign/core/Text";
 import { useClientKeys } from "../../app/serverQueries.ts";
@@ -20,11 +21,11 @@ import { useHasPanelRoom } from "../../components/useHasPanelRoom.ts";
 import type { UsageCosts } from "../../lib/api/observability.ts";
 import { compact } from "../../lib/compact.ts";
 import { currentLocale, t } from "../../lib/i18n.ts";
+import { dateWords } from "../../lib/time.ts";
 import { roles } from "../../themes/site/roles.ts";
 import {
   cachedShare,
   costWords,
-  dateWords,
   daysOf,
   DEFAULT_RANGE,
   groupOf,
@@ -119,9 +120,14 @@ function Figures({ sums }: { sums: UsageCosts | undefined }) {
         </Figure>
       </Grid>
       <VStack gap={1}>
-        <Text type={roles.textType.supporting} color="secondary">
-          {sums ? t("usage.cost.note", { date: dateWords(sums.prices_as_of) }) : <BoneLine />}
-        </Text>
+        <HStack gap={2} wrap="wrap">
+          <Text type={roles.textType.supporting} color="secondary">
+            {sums ? t("usage.cost.note", { date: dateWords(sums.prices_as_of) }) : <BoneLine />}
+          </Text>
+          <Link isStandalone type={roles.textType.supporting} href="#models">
+            {t("usage.cost.seePrices")}
+          </Link>
+        </HStack>
         <Text type={roles.textType.supporting} color="secondary">
           {sums ? leftWords(sums) : <BoneLine index={1} />}
         </Text>

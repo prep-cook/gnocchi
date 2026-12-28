@@ -19,6 +19,7 @@ import {
   ListRestart,
   Lock,
   MapPin,
+  ReceiptText,
   RefreshCw,
   Repeat,
   Scale,
@@ -61,6 +62,7 @@ export const settingIcons: Record<ReturnType<typeof settingId>, LucideIcon> = {
   logsMaxTotalSizeMb: HardDrive,
   requestLog: Database,
   usageStatisticsEnabled: Gauge,
+  prices: ReceiptText,
 };
 
 export const sectionIcons = {

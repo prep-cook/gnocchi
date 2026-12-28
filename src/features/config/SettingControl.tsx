@@ -42,7 +42,7 @@ function TextControl({
     <TextInput
       label={t(`config.label.${settingId(setting)}`)}
       isLabelHidden
-      placeholder={t("config.row.notSet")}
+      placeholder={(setting.kind === "text" && setting.placeholder) || t("config.row.notSet")}
       value={typed ?? shown}
       hasSpellCheck={false}
       width={layout.shortControlWidth}

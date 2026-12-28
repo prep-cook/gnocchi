@@ -15,6 +15,7 @@ import {
 } from "../lib/api/config.ts";
 import { clientKeyUsage, listClientKeys } from "../lib/api/clientKeys.ts";
 import { listCredentials, type Credential, type CredentialList } from "../lib/api/credentials.ts";
+import { modelPrices, type PriceList } from "../lib/api/modelPrices.ts";
 import { apiKeyUsage } from "../lib/api/observability.ts";
 import { reconcile } from "../lib/compare.ts";
 import { absent, isSwitchOff, storedValue } from "../lib/configPath.ts";
@@ -30,6 +31,7 @@ export const serverKeys = {
   clientKeyUsage: ["server", "client-keys", "usage"] as const,
   credentials: ["server", "credentials"] as const,
   apiKeyUsage: ["server", "api-key-usage"] as const,
+  modelPrices: ["server", "model-prices"] as const,
 };
 
 const POLL_MS = 10_000;
@@ -65,12 +67,13 @@ export const useClientKeys = ({ enabled = true } = {}) =>
 
 /**
  * Rereads what a write of the configuration can make stale, and resolves once it is read: the
- * configuration, and where the write can have touched them the client keys it holds, whose usage is
- * read under their own key.
+ * configuration, the prices it sets, and where the write can have touched them the client keys it
+ * holds, whose usage is read under their own key.
  */
 export const rereadConfig = (queryClient: QueryClient, withClientKeys = true) =>
   Promise.all([
     queryClient.invalidateQueries({ queryKey: serverKeys.config }),
+    queryClient.invalidateQueries({ queryKey: serverKeys.modelPrices }),
     ...(withClientKeys ? [queryClient.invalidateQueries({ queryKey: serverKeys.clientKeys })] : []),
   ]);
 
@@ -126,6 +129,31 @@ export const apiKeyUsageQuery = queryOptions({
 
 export const useApiKeyUsage = ({ poll }: { poll?: boolean } = {}) =>
   useQuery({ ...apiKeyUsageQuery, ...polling(poll) });
+
+/** The price list when its source was written, and until when the one after it is awaited. */
+export type AwaitedList = { was: PriceList | undefined; until: number };
+
+/**
+ * With `awaited` every 2 s: the server updates the list after it has answered the write. With
+ * `isReread` again each time it is enabled, however fresh the last answer is.
+ */
+export const useModelPrices = ({
+  enabled = true,
+  awaited,
+  isReread = false,
+}: { enabled?: boolean; awaited?: AwaitedList; isReread?: boolean } = {}) =>
+  useQuery({
+    queryKey: serverKeys.modelPrices,
+    queryFn: ({ signal }) => modelPrices(signal),
+    enabled,
+    ...(isReread && { staleTime: 0 }),
+    refetchInterval: ({ state }) =>
+      awaited &&
+      Date.now() < awaited.until &&
+      JSON.stringify(state.data?.list) === JSON.stringify(awaited.was)
+        ? 2_000
+        : false,
+  });
 
 /** The reads of the side bar's count, sent before the shell is drawn and not after. */
 export function useEarlyReads() {

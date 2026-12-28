@@ -10,7 +10,8 @@ import {
   type Group,
   type Key,
 } from "../../lib/providerGroups.ts";
-import { configPath, hasAccountRules, readList, wildcard, type Channel } from "./modelConfig.ts";
+import { wildcard } from "../../lib/modelNames.ts";
+import { configPath, hasAccountRules, readList, type Channel } from "./modelConfig.ts";
 
 /** The key families that serve each channel's models. */
 export const keyFamiliesOf: Record<Channel, readonly Family[]> = {

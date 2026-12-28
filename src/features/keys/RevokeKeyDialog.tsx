@@ -67,7 +67,12 @@ function LastKeyDialog({ resource, name, onClose, writes }: Asking) {
       second={
         isOff
           ? undefined
-          : { label: t("keys.revoke.action"), isBusy: isRevoking, onPress: revokeAnyway }
+          : {
+              label: t("keys.revoke.action"),
+              isBusy: isRevoking,
+              isDestructive: true,
+              onPress: revokeAnyway,
+            }
       }
       onSubmit={isOff ? revokeAnyway : turnOff}
       onClose={onClose}
