@@ -19,7 +19,7 @@ let sequence = 0;
 function onAnswer(ctx: Ctx, id: number, answer: StatusAnswer) {
   const flow = ctx.latest.get();
   if (flow?.id !== id || flow.phase !== "wait" || answer.status === "wait") return;
-  if (answer.status === "ok") void confirm(ctx, id, answer.account);
+  if (answer.status === "ok") void confirm(ctx, id);
   else if (answer.status === "unknown") update(ctx, id, { phase: "unknown" });
   else update(ctx, id, { phase: "error", problem: answer.error });
 }
@@ -145,8 +145,7 @@ export function useSignIn() {
     /** Reread the account list after it failed; the sign-in itself is not started again. */
     reread: () => {
       const current = latest.get();
-      if (current?.phase === "ok" && current.reread !== null)
-        void confirm(ctx, current.id, current.account);
+      if (current?.phase === "ok" && current.reread !== null) void confirm(ctx, current.id);
     },
   };
 }

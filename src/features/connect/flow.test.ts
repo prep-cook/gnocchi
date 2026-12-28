@@ -1,14 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Credential } from "../../lib/api/credentials.ts";
-import {
-  forgottenAccount,
-  isWebAddress,
-  owner,
-  signedInAccount,
-  signInUrl,
-  type Seen,
-} from "./flow.ts";
+import { isWebAddress, owner, signedInAccount, signInUrl, type Seen } from "./flow.ts";
 
 const page = "https://host.example/prefix/management.html#connect";
 
@@ -42,24 +35,6 @@ const cred = (name: string, provider: string, updated_at = "2026-11-01T00:00:00Z
   ({ name, provider, updated_at }) as Credential;
 const seenOf = (...list: Credential[]): Seen => new Map(list.map((c) => [c.name, c]));
 const old = cred("old.json", "claude");
-
-test("a forgotten sign-in counts only one new name of exactly its built-in provider", () => {
-  const fresh = cred("new.json", "claude");
-  assert.equal(forgottenAccount("claude", seenOf(old), [old, fresh]), fresh);
-  assert.equal(
-    forgottenAccount("claude", seenOf(old), [old, fresh, cred("b.json", "claude")]),
-    null,
-  );
-  assert.equal(forgottenAccount("claude", seenOf(old), [old, cred("k.json", "kimi")]), null);
-  assert.equal(forgottenAccount("demo-oauth", seenOf(), [cred("p.json", "demo-oauth")]), null);
-  assert.equal(forgottenAccount("claude", null, [fresh]), null);
-  assert.equal(forgottenAccount("claude", seenOf(old), null), null);
-  // A rewritten file is not a new account.
-  assert.equal(
-    forgottenAccount("claude", seenOf(old), [cred("old.json", "claude", "later")]),
-    null,
-  );
-});
 
 test("a Copilot account is approved on GitHub and named once it is added", () => {
   assert.deepEqual(["codex", "copilot", "kimi"].map(owner), ["OpenAI", "GitHub", "Kimi"]);

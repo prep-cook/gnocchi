@@ -27,10 +27,23 @@ test("tool setup points at this server with the chosen key", () => {
     assert.ok(snippet(tool, base, "sk-secret-key", "m").includes("sk-secret-key"), tool);
 });
 
+test("Claude Code's small calls ask for the chosen model too", () => {
+  assert.equal(
+    snippet("Claude Code", "http://127.0.0.1:8317", "sk-k", "gpt-x"),
+    [
+      "export ANTHROPIC_BASE_URL=http://127.0.0.1:8317",
+      "export ANTHROPIC_AUTH_TOKEN='sk-k'",
+      "export ANTHROPIC_MODEL=gpt-x",
+      "export ANTHROPIC_DEFAULT_HAIKU_MODEL=gpt-x",
+      "claude",
+    ].join("\n"),
+  );
+});
+
 test("without a model to name, the CLI tools keep their own default", () => {
   const setup = (tool: "Claude Code" | "Codex CLI" | "OpenAI SDK") =>
     snippet(tool, "http://127.0.0.1:8317", "sk-k", "");
-  assert.ok(!setup("Claude Code").includes("ANTHROPIC_MODEL"));
+  assert.ok(!setup("Claude Code").includes("_MODEL"));
   assert.ok(!/^model =/m.test(setup("Codex CLI")));
   assert.ok(setup("OpenAI SDK").includes('model="MODEL_ID"'));
 });

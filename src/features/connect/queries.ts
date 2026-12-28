@@ -2,11 +2,10 @@ import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-quer
 import { serverKeys } from "../../app/serverQueries.ts";
 import { failureNotice } from "../../app/useAction.ts";
 import { ApiError } from "../../lib/api/client.ts";
-import type { Credential } from "../../lib/api/credentials.ts";
 import { listCredentials } from "../../lib/api/credentials.ts";
 import { readSignIn } from "../../lib/api/oauth.ts";
 import { errorText, serverErrorText } from "../../lib/serverErrors.ts";
-import { forgottenAccount, type Seen } from "./flow.ts";
+import type { Seen } from "./flow.ts";
 
 const connectKeys = {
   status: (id: number) => ["connect", "status", id] as const,
@@ -32,17 +31,17 @@ export function useGone() {
 }
 
 /**
- * What one status read says about a sign-in, with the server's forgetting already resolved. Only
- * the server's own answer is here: a read that fails throws, and the sign-in keeps waiting.
+ * What one status read says about a sign-in. Only the server's own answer is here: a read that
+ * fails throws, and the sign-in keeps waiting.
  */
 export type StatusAnswer =
   | { status: "wait" }
-  | { status: "ok"; account: Credential | null }
-  | { status: "error"; error: string }
-  | { status: "unknown" };
+  | { status: "ok" }
+  | { status: "unknown" }
+  | { status: "error"; error: string };
 
 /** The fields of a sign-in a status read needs. */
-type Polled = { id: number; provider: string; signIn: string; seen: Seen | null };
+type Polled = { id: number; signIn: string };
 
 /** The message a failed request carries, worded as useAction words it. */
 export const reason = (e: unknown) => failureNotice(e)?.message ?? errorText(e);
@@ -68,19 +67,19 @@ export const reloadCredentials = (queryClient: QueryClient) =>
     staleTime: 0,
   });
 
-async function readStatus(flow: Polled, signal: AbortSignal): Promise<StatusAnswer> {
-  const r = await readSignIn(flow.signIn, signal).catch((e: unknown) => {
+/**
+ * The server keeps a finished sign-in's result for 30 minutes. One it no longer knows may have
+ * expired unapproved, and an account that is new since can be another tab's.
+ */
+export async function readStatus(signIn: string, signal?: AbortSignal): Promise<StatusAnswer> {
+  const r = await readSignIn(signIn, signal).catch((e: unknown) => {
     if (e instanceof ApiError && e.code === "not_found") return null;
     throw e;
   });
-  if (r?.status === "completed") return { status: "ok", account: null };
-  if (r?.status === "failed") return { status: "error", error: serverErrorText(r.error ?? "") };
-  if (r) return { status: "wait" };
-  // The server keeps a finished sign-in's result for 30 minutes. Then only a new name, read
-  // successfully, says it worked.
-  const now = (await listCredentials(signal)).credentials;
-  const account = forgottenAccount(flow.provider, flow.seen, now);
-  return account ? { status: "ok", account } : { status: "unknown" };
+  if (!r) return { status: "unknown" };
+  if (r.status === "completed") return { status: "ok" };
+  if (r.status === "failed") return { status: "error", error: serverErrorText(r.error ?? "") };
+  return { status: "wait" };
 }
 
 /**
@@ -96,7 +95,7 @@ export const useSignInStatus = (
   useQuery({
     queryKey: connectKeys.status(flow?.id ?? 0),
     queryFn: async ({ signal }) => {
-      const answer = await readStatus(flow!, signal);
+      const answer = await readStatus(flow!.signIn, signal);
       onAnswer(flow!.id, answer);
       return answer;
     },

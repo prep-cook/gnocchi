@@ -6,6 +6,7 @@ import {
   detailWords,
   draftOf,
   isBehind,
+  rebaseLimits,
   refusedField,
   resetWords,
   specOf,
@@ -146,6 +147,38 @@ test("the models and the two request limits are read, written, changed and remov
   assert.equal(specOf({ key: "k" }, { ...none, concurrent: 0 }, now)["max-concurrent-requests"], 0);
 });
 
+test("a form over a key that changed meanwhile keeps what was typed and takes the rest", () => {
+  const was = { key: "k", limit: { tokens: 9, reset: "week" as const }, models: ["o3"] };
+  const typed = { ...draftOf(was), tokens: readTokens(10), perMinute: 5 };
+  const theirs = {
+    key: "k",
+    disabled: true,
+    limit: { tokens: 9, reset: "day" as const },
+    "expires-at": iso(at(20)),
+    "requests-per-minute": 7,
+  };
+  assert.deepEqual(specOf(theirs, rebaseLimits(was, theirs, typed), now), {
+    ...theirs,
+    limit: { tokens: 10, reset: "day" },
+    "requests-per-minute": 5,
+  });
+  assert.deepEqual(rebaseLimits(was, theirs, draftOf(was)), draftOf(theirs));
+  // The number and its kind are one field, as are the span and its date.
+  const paid = { key: "k", limit: { usd: 3, reset: "week" as const } };
+  assert.deepEqual(specOf(paid, rebaseLimits(was, paid, typed), now).limit, {
+    tokens: 10,
+    reset: "week",
+  });
+  const dated = { ...draftOf(theirs), date: "2027-01-25" };
+  const forever = rebaseLimits(theirs, { key: "k" }, dated);
+  assert.deepEqual([forever.span, forever.date], ["date", "2027-01-25"]);
+  // A field that shows text which is no number keeps the value under it.
+  const unread = { ...draftOf(was), unread: ["concurrent" as const] };
+  const limited = { ...was, "max-concurrent-requests": 2 };
+  const rebased = rebaseLimits(was, limited, unread);
+  assert.deepEqual([rebased.concurrent, rebased.unread], [null, ["concurrent"]]);
+});
+
 test("the tooltip names the reset and what limits requests, and nothing for a key without", () => {
   assert.deepEqual(detailWords({ key: "k" }, undefined), []);
   const spec = {
@@ -219,5 +252,9 @@ test("a report that the page's config cannot explain shows that the config is be
   assert.equal(isBehind(key(limited), says("expired"), now), true);
   assert.equal(isBehind(key({ ...limited, disabled: true }), says("ready"), now), true);
   assert.equal(isBehind(key(past), says("ready"), now), true);
-  assert.equal(isBehind([], says("ready"), now), false);
+  // Another set of keys: one added elsewhere, one revoked, and one in the place of another.
+  assert.equal(isBehind([], says("ready"), now), true);
+  assert.equal(isBehind(key(limited), [], now), true);
+  assert.equal(isBehind(key(limited), [{ ...says("ready")[0], id: "b" }], now), true);
+  assert.equal(isBehind([], [], now), false);
 });

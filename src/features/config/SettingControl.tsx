@@ -28,12 +28,19 @@ function problemOf(setting: Setting) {
 const statusOf = (setting: Setting, value: unknown) =>
   isValid(setting, value) ? undefined : { type: "error" as const, message: problemOf(setting) };
 
-type Props<S> = { setting: S; value: unknown; onChange: (value: unknown) => void };
+type Props<S> = {
+  setting: S;
+  value: unknown;
+  /** The field is empty, and another setting needs it. */
+  isMissing: boolean;
+  onChange: (value: unknown) => void;
+};
 
 /** Typed text goes to the draft as it is; Save refuses a draft the server would not accept. */
 function TextControl({
   setting,
   value,
+  isMissing,
   onChange,
 }: Props<Extract<Setting, { kind: "text" | "list" }>>) {
   const shown = Array.isArray(value) ? value.join(", ") : typeof value === "string" ? value : "";
@@ -46,7 +53,11 @@ function TextControl({
       value={typed ?? shown}
       hasSpellCheck={false}
       width={layout.shortControlWidth}
-      status={statusOf(setting, value)}
+      status={
+        isMissing
+          ? { type: "error", message: t("config.row.fileRequired") }
+          : statusOf(setting, value)
+      }
       onChange={(next) => {
         setTyped(next);
         if (setting.kind === "list")
@@ -64,7 +75,7 @@ function TextControl({
 }
 
 /** The control of `setting`; `value` is undefined while the config loads. */
-export function SettingControl({ setting, value, onChange }: Props<Setting>) {
+export function SettingControl({ setting, value, isMissing, onChange }: Props<Setting>) {
   const isSwitch = setting.kind === "switch";
   if (value === undefined)
     return (
@@ -101,7 +112,9 @@ export function SettingControl({ setting, value, onChange }: Props<Setting>) {
         onChange={onChange}
       />
     );
-  const text = <TextControl setting={setting} value={value} onChange={onChange} />;
+  const text = (
+    <TextControl setting={setting} value={value} isMissing={isMissing} onChange={onChange} />
+  );
   if (setting.kind !== "text" || setting.format !== "duration") return text;
   return (
     <DurationField

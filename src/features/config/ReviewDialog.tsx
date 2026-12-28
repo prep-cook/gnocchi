@@ -7,7 +7,7 @@ import { ConfirmDialog } from "../../components/ConfirmDialog.tsx";
 import { FormDialog } from "../../components/FormDialog.tsx";
 import { SaveKey } from "../../components/SaveKey.tsx";
 import { t } from "../../lib/i18n.ts";
-import { diffText, locksOut, type Change } from "./settings.ts";
+import { diffText, locksOut, removesHost, type Change } from "./settings.ts";
 
 const dotted = (c: Change) => c.setting.path.replaceAll("/", ".");
 
@@ -45,6 +45,9 @@ export function ReviewDialog({
         )}
         {locksOut(pending, location.host) && (
           <Banner status="warning" title={t("config.review.lockout", { host: location.host })} />
+        )}
+        {!locksOut(pending, location.host) && removesHost(pending) && (
+          <Banner status="warning" title={t("config.review.proxyLockout")} />
         )}
         <CodeBlock
           code={diffText(pending, t("config.review.unset"))}

@@ -1,5 +1,6 @@
 // A key group's prices as its form holds them: the multiplier, and own prices by model.
 import type { ModelPrice } from "./api/modelPrices.ts";
+import { equal } from "./compare.ts";
 import {
   covers,
   draftOfPrice,
@@ -7,13 +8,17 @@ import {
   isEmptyPrice,
   priceFields,
   priceUnder,
+  same,
   wrongPrices,
   type PriceDraft,
   type PriceEntry,
   type PriceField,
 } from "./ownPrices.ts";
 
-/** `row` tells the lines apart, whatever is removed before one: a stored one has its place. */
+/**
+ * `row` tells the lines apart, whatever is removed before one: a stored one has its place, and a
+ * new one a number below 0.
+ */
 export type PriceLine = { row: number; match: string; price: PriceDraft };
 /** `multiplier` null is an empty field, which is `NO_MULTIPLIER`. */
 export type GroupPrices = { multiplier: number | null; lines: PriceLine[] };
@@ -36,6 +41,55 @@ export function groupPricesOf(stored: unknown): GroupPrices {
       price: draftOfPrice(entry),
     })),
   };
+}
+
+const lineOf = (lines: readonly PriceLine[], { match }: PriceLine) =>
+  lines.find((line) => same(line.match) === same(match));
+
+/**
+ * `draft`, which was made from `was`, once the server holds `now` instead: the multiplier by itself
+ * and each line by its match. What was typed stays, also where `now` has another price for the same
+ * match, and the rest is `now`'s. A removed line comes back if its price changed meanwhile. The last
+ * line that names a model wins, so a line that `now` does not have keeps its place: a renamed one
+ * that of the line it was, another stored one after the line before it.
+ */
+export function rebaseGroupPrices(
+  was: GroupPrices,
+  now: GroupPrices,
+  draft: GroupPrices,
+): GroupPrices {
+  const isAsBefore = (line: PriceLine) => equal(line.price, lineOf(was.lines, line)?.price);
+  /** What `line` is called in the draft, where that is a name `now` does not have. */
+  const renamed = (line: PriceLine) => {
+    if (lineOf(draft.lines, line)) return undefined;
+    const row = lineOf(was.lines, line)?.row;
+    const own = draft.lines.find((each) => each.row === row);
+    return own && !lineOf(now.lines, own) ? own : undefined;
+  };
+  const inPlace = new Set(now.lines.map(renamed));
+  const lines = now.lines.flatMap((line) => {
+    const typed = lineOf(draft.lines, line);
+    if (typed) return [isAsBefore(typed) ? line : { ...line, price: typed.price }];
+    const own = renamed(line);
+    // In the place of the line it was, a renamed one takes its row, and so is known again in the
+    // next rebase.
+    if (isAsBefore(line)) return own ? [{ ...own, row: line.row }] : [];
+    return own ? [{ ...own, row: newPriceLine().row }, line] : [line];
+  });
+  for (const [at, line] of draft.lines.entries()) {
+    if (lineOf(now.lines, line) || inPlace.has(line) || isAsBefore(line)) continue;
+    const placeOf = (each: PriceLine) => lines.findIndex((l) => same(l.match) === same(each.match));
+    const isPlaced = (place: number) => place >= 0;
+    const before = draft.lines.slice(0, at).map(placeOf).filter(isPlaced).at(-1) ?? -1;
+    const next =
+      draft.lines
+        .slice(at + 1)
+        .map(placeOf)
+        .find(isPlaced) ?? lines.length;
+    lines.splice(line.row < 0 ? next : before + 1, 0, { ...line, row: newPriceLine().row });
+  }
+  const { multiplier } = draft.multiplier === was.multiplier ? now : draft;
+  return { multiplier, lines };
 }
 
 /** An untouched new line asks for nothing and is not stored. */

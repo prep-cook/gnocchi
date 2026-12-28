@@ -2,6 +2,7 @@
 import type { ClientKey, ClientKeySpec } from "../../lib/api/clientKeys.ts";
 import type { ClientKeyUsage, Counted, KeyLimit, Reset } from "../../lib/api/keyLimit.ts";
 import { compact } from "../../lib/compact.ts";
+import { equal } from "../../lib/compare.ts";
 import { list, t } from "../../lib/i18n.ts";
 import { dayOf, percentUsed, written } from "../../lib/keyWords.ts";
 import { dollars, usd, usdPercent } from "../../lib/usd.ts";
@@ -108,8 +109,8 @@ export function switched(spec: ClientKeySpec, on: boolean): ClientKeySpec {
 }
 
 /**
- * Whether a report says of a key what the page's copy of the config does not: another limit, or a
- * state that its switch and expiry do not explain, as after another client's write.
+ * Whether the reports say what the page's copy of the config does not, as after another client's
+ * write: other keys, another limit, or a state that a key's switch and expiry do not explain.
  */
 export function isBehind(
   keys: readonly ClientKey[],
@@ -117,9 +118,10 @@ export function isBehind(
   at: number,
 ) {
   const specs = new Map(keys.map((key) => [key.id, key.spec]));
+  if (reports.length !== keys.length) return true;
   return reports.some(({ id, tokens, cost_usd: cost, state }) => {
     const spec = specs.get(id);
-    if (!spec) return false;
+    if (!spec) return true;
     if (tokens?.limit !== spec.limit?.tokens) return true;
     if ((cost ? Number(cost.limit) : undefined) !== spec.limit?.usd) return true;
     const isOff = !!spec.disabled;
@@ -194,6 +196,40 @@ export const limitFields = [
   "perMinute",
 ] as const;
 export type Field = "key" | (typeof limitFields)[number];
+
+/** What of the draft each field holds. */
+const heldBy: Record<(typeof limitFields)[number], (keyof LimitDraft)[]> = {
+  limit: ["counted", "tokens", "usd"],
+  reset: ["reset"],
+  expiry: ["span", "date"],
+  models: ["models"],
+  concurrent: ["concurrent"],
+  perMinute: ["perMinute"],
+};
+
+/**
+ * `draft`, which was made from `was`, once the server holds `now` instead: a field that was changed
+ * in the form stays, and the rest is `now`'s.
+ */
+export function rebaseLimits(
+  was: ClientKeySpec | undefined,
+  now: ClientKeySpec | undefined,
+  draft: LimitDraft,
+): LimitDraft {
+  const before = draftOf(was);
+  const kept = limitFields
+    .filter(
+      (field) =>
+        draft.unread.includes(field) ||
+        heldBy[field].some((part) => !equal(draft[part], before[part])),
+    )
+    .flatMap((field) => heldBy[field]);
+  return {
+    ...draftOf(now),
+    ...Object.fromEntries(kept.map((part) => [part, draft[part]])),
+    unread: draft.unread,
+  };
+}
 
 const pointers: Record<string, Field> = {
   "/key": "key",

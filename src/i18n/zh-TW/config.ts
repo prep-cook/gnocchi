@@ -32,6 +32,8 @@ export default {
     "config.review.unset": "（未設定）",
     "config.review.lockout":
       "允許的主機名稱已不含 {host}。儲存後，這個瀏覽器無法再透過該名稱管理伺服器；請直接用伺服器的 IP 位址開啟面板，或在伺服器本機用 localhost 開啟。",
+    "config.review.proxyLockout":
+      "如果反向代理以移除的主機名稱轉送請求，儲存後可能無法再透過該代理開啟面板。",
     "config.review.save": "儲存 {count} 項變更",
     "config.review.discard": "捨棄變更",
     "config.review.discardHint": "所有未儲存的變更都會捨棄。",
@@ -115,6 +117,7 @@ export default {
     "config.save.invalid": "請先更正「{setting}」再儲存。",
     "config.row.proxy": "請輸入 direct、none，或 http、https、socks5、socks5h 位址。",
     "config.row.origin": "請輸入 https:// 加主機名稱，後面不加其他內容。不能使用 IP 位址。",
+    "config.row.fileRequired": "使用 HTTPS 需要此檔案。請輸入它在伺服器上的路徑。",
     "config.row.integer": "請輸入整數。",
     "config.row.atLeast": "請輸入不小於 {min, number} 的整數。",
     "config.row.range": "請輸入 {min, number} 到 {max, number} 的整數。",

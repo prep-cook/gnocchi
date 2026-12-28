@@ -5,6 +5,7 @@ import { dashboardToken, dropToken, forget, keepToken, onForgotten } from "./key
 
 const server = fakeServer("http://cpa.test/router/management.html#/accounts");
 const TOKEN = "cooker-dashboard-token:/router/";
+const CHANNEL = "cooker.session:/router/";
 const storageAccess = mock.fn(() => undefined);
 for (const name of ["sessionStorage", "indexedDB"])
   Object.defineProperty(globalThis, name, { configurable: true, get: storageAccess });
@@ -22,7 +23,7 @@ test("the token is kept in localStorage alone, under the name of the page's path
 test("forget drops the token and tells the other tabs once", async () => {
   // Another tab: a second listener on the channel, as a page in another tab would hold.
   const heard: string[] = [];
-  const watcher = new BroadcastChannel("cooker.session");
+  const watcher = new BroadcastChannel(CHANNEL);
   watcher.onmessage = (event: MessageEvent) => heard.push(String(event.data));
   const signedOut = new Promise<void>((resolve) => {
     const stop = onForgotten(() => {
@@ -41,10 +42,22 @@ test("forget drops the token and tells the other tabs once", async () => {
   assert.equal(storageAccess.mock.callCount(), 0);
 });
 
+test("a sign-out of the dashboard under another path is not heard", async () => {
+  let calls = 0;
+  const stop = onForgotten(() => calls++);
+  const { href } = location;
+  Object.assign(globalThis, { location: { href: "http://cpa.test/other/management.html" } });
+  forget();
+  Object.assign(globalThis, { location: { href } });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  stop();
+  assert.equal(calls, 0);
+});
+
 test("other messages on the channel are not a sign-out", async () => {
   let calls = 0;
   const stop = onForgotten(() => calls++);
-  const other = new BroadcastChannel("cooker.session");
+  const other = new BroadcastChannel(CHANNEL);
   other.postMessage("something-else");
   await new Promise((resolve) => setTimeout(resolve, 20));
   other.close();

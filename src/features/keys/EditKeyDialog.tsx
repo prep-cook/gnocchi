@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { VStack } from "@astryxdesign/core/Layout";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useClientKeyWrite } from "../../app/serverQueries.ts";
+import { keptDraft, useClientKeyWrite } from "../../app/serverQueries.ts";
 import { useAction } from "../../app/useAction.ts";
 import { FormDialog } from "../../components/FormDialog.tsx";
 import { revealClientKey, saveClientKey, type ClientKey } from "../../lib/api/clientKeys.ts";
@@ -16,11 +16,11 @@ import { useLimitForm } from "./useLimitForm.ts";
 
 /**
  * One key's name and limits; an empty name removes it. `name` is what the row called the key when
- * it asked, `resource` the revision the save is conditional on, and `held` the keys the table shows
- * in full. A new name is compared with those and with this key, which is read for it.
+ * it asked, `resource` the key as the page has it now, and `held` the keys the table shows in full.
+ * A new name is compared with those and with this key, which is read for it.
  */
 export function EditKeyDialog({
-  resource,
+  resource: latest,
   name,
   held,
   nextReset,
@@ -34,7 +34,14 @@ export function EditKeyDialog({
 }) {
   const action = useAction("keys");
   const write = useClientKeyWrite(action);
+  // The revision that the form builds on and the save is conditional on. It is held while a write
+  // is on its way: the list read after that changes under the dialog.
+  const [resource, setResource] = useState(latest);
   const [label, setLabel] = useState(resource.description ?? "");
+  if (!action.busy && latest !== resource) {
+    setResource(latest);
+    if (label === (resource.description ?? "")) setLabel(latest.description ?? "");
+  }
   const { setProblem, ...limits } = useLimitForm(resource.spec);
   /** True stops the save: the name holds a key, or this one could not be read to tell. */
   const isRefused = async (name: string) => {
@@ -53,7 +60,10 @@ export function EditKeyDialog({
     if (found) return setProblem(found);
     const spec = specOf(resource.spec, limits.draft);
     if (!isRenamed && equal(spec, resource.spec)) return onClose();
-    const store = () => saveClientKey(resource, spec, next);
+    const store = () =>
+      saveClientKey(resource, spec, next).catch((error: unknown) => {
+        throw keptDraft(error);
+      });
     if (!(await saveForm(write, store, limitFields, setProblem))) return;
     action.saved(t("keys.edit.saved"));
     onClose();

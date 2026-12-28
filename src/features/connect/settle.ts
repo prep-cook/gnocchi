@@ -90,7 +90,7 @@ async function verify(ctx: Ctx, id: number, account: Credential | null) {
  * the list cannot be read the account is connected all the same, with the failure and a reread,
  * since the usage checker reads accounts from that list.
  */
-export async function confirm(ctx: Ctx, id: number, known: Credential | null) {
+export async function confirm(ctx: Ctx, id: number) {
   const flow = update(ctx, id, { phase: "verifying", reread: null });
   if (!flow) return;
   void rereadPrices(ctx.queryClient);
@@ -98,10 +98,10 @@ export async function confirm(ctx: Ctx, id: number, known: Credential | null) {
   try {
     list = (await reloadCredentials(ctx.queryClient)).credentials;
   } catch (e) {
-    update(ctx, id, { phase: "ok", account: known, reread: e });
+    update(ctx, id, { phase: "ok", reread: e });
     return;
   }
   // The wizard may have been closed meanwhile, and then no usage is read.
   if (!isCurrent(ctx, id)) return;
-  await verify(ctx, id, known ?? signedInAccount(flow.provider, flow.seen, list));
+  await verify(ctx, id, signedInAccount(flow.provider, flow.seen, list));
 }

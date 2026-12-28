@@ -35,7 +35,7 @@ function confirming() {
     },
   } as unknown as Ctx;
   commit(ctx, flow);
-  const done = confirm(ctx, flow.id, null);
+  const done = confirm(ctx, flow.id);
   return { ctx, checked, reread, done, answer };
 }
 

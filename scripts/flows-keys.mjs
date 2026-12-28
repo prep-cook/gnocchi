@@ -1,6 +1,6 @@
 // The flows of flows-check.mjs on a client key's limits and its switch.
 import assert from "node:assert/strict";
-import { configure, dialog, rows, shows, until, writes } from "./flows-kit.mjs";
+import { configure, dashboard, dialog, rows, shows, until, writes } from "./flows-kit.mjs";
 
 const gone = (page) => page.locator("dialog[open]").waitFor({ state: "detached" });
 /** The field alone: a group around it has the same name. */
@@ -373,6 +373,60 @@ export const keyFlows = {
       assert.deepEqual(spec.limit, { tokens: 5_000_000, reset: "month" });
       assert.ok(spec["expires-at"], "the expiry was dropped");
     }
+  },
+
+  async "a key switched off elsewhere stays off when its open form is saved again"({ open }) {
+    const page = await open("clients");
+    const row = rows(page).first();
+    await row.getByRole("button", { name: /^Edit: / }).click();
+    await typeNumber(page, perMinute, "7");
+    // The page's poll of the usage would read the keys again and learn of the write below.
+    await page.route("**/admin/v0/usage/client-keys", (route) => route.abort());
+    const stored = await page.evaluate(async (headers) => {
+      const answer = await fetch("/admin/v0/config/resources/client-key", { headers });
+      return (await answer.json()).resources[0];
+    }, await dashboard(page));
+    const spec = { ...stored.spec, disabled: true };
+    await configure(page, [{ op: "put", kind: "client-key", id: stored.id, spec }]);
+
+    const sent = writes(page);
+    const save = dialog(page).getByRole("button", { name: "Save" });
+    await save.click();
+    await shows(page, /Your change is kept/);
+    // The row's words come from the usage, its switch from the key as it was read again.
+    await row.getByRole("switch", { checked: false, includeHidden: true }).waitFor();
+    await save.click();
+    await gone(page);
+    assert.equal(sent.length, 2);
+    assert.deepEqual(operation(sent, 1).spec, { ...spec, "requests-per-minute": 7 });
+  },
+
+  async "a key changed elsewhere is shown as it is now before it can be revoked"({ open }) {
+    const page = await open("clients");
+    await rows(page).first().getByRole("button", { name: /^Revoke: / }).click();
+    // The page's poll of the usage would read the keys again and learn of the write below.
+    await page.route("**/admin/v0/usage/client-keys", (route) => route.abort());
+    const stored = await page.evaluate(async (headers) => {
+      const answer = await fetch("/admin/v0/config/resources/client-key", { headers });
+      return (await answer.json()).resources[0];
+    }, await dashboard(page));
+    const put = { op: "put", kind: "client-key", id: stored.id, description: "renamed elsewhere" };
+    await configure(page, [{ ...put, spec: { ...stored.spec, disabled: true } }]);
+
+    const sent = writes(page);
+    const revoke = dialog(page).getByRole("button", { name: "Revoke", exact: true });
+    await revoke.click();
+    await shows(page, /^Changed on the server/);
+    await dialog(page).getByText(/^Revoke renamed elsewhere · /).first().waitFor();
+    await revoke.click();
+    await gone(page);
+    assert.deepEqual(
+      sent.map((_, i) => [operation(sent, i).op, operation(sent, i).if_rev > stored.rev]),
+      [
+        ["delete", false],
+        ["delete", true],
+      ],
+    );
   },
 
   async "the only client key is turned off first, and revoked as a second step"({ open }) {

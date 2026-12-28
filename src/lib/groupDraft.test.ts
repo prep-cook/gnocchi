@@ -166,6 +166,16 @@ test("an OpenAI-compatible group needs its endpoint and at least one model", () 
   });
 });
 
+test("an address the server masks is kept while the form leaves it alone", () => {
+  const group = { ...stored(), "base-url": "$secret" };
+  const was = draftOf(group);
+  const renamed = { ...was, name: "relay 2" };
+  assert.deepEqual(draftErrors(renamed, true, group), {});
+  assert.equal(applyDraft(group, was, renamed)["base-url"], "$secret");
+  assert.equal(draftErrors({ ...was, baseUrl: "$secret2" }, true, group).baseUrl, "invalid");
+  assert.equal(draftErrors({ ...was, baseUrl: "$secret" }, true, stored()).baseUrl, "invalid");
+});
+
 test("a key with spaces and a weight out of range are errors at their field", () => {
   const draft = (secret: string, weight: string) => ({
     name: "n",

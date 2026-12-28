@@ -65,7 +65,10 @@ export type Window = {
   used: number | null;
   reset: string;
   extra?: { spent: Money; limit: Money | null };
+  /** Which of Codex's two windows it is; its title says so only where the length is unknown. */
+  slot?: Slot;
 };
+type Slot = "primaryLimit" | "secondaryLimit";
 const clamp = (n: number) => Math.round(Math.max(0, Math.min(100, n)) * 10) / 10;
 /** A reset time as a window carries it; "", for unknown, when no date can hold `ms`. */
 const isoAt = (ms: number) => {
@@ -77,13 +80,14 @@ export function quotaWindows(p: string, payload: QuotaPayload): Window[] {
   const out: Window[] = [];
   if (p === "claude") return claudeWindows(payload);
   if (p === "codex") {
-    for (const [k, v] of Object.entries<CodexLimit>(payload.rate_limit || payload.rateLimit || {}))
+    for (const [k, v] of Object.entries<CodexLimit>(
+      payload.rate_limit || payload.rateLimit || {},
+    )) {
+      const slot = k === "primary_window" ? "primaryLimit" : "secondaryLimit";
       if (v && typeof v.used_percent === "number")
         out.push({
-          label: windowByLength(
-            Number(v.limit_window_seconds),
-            k === "primary_window" ? "primaryLimit" : "secondaryLimit",
-          ),
+          label: windowByLength(Number(v.limit_window_seconds), slot),
+          slot,
           used: clamp(v.used_percent),
           reset: v.reset_at
             ? isoAt(v.reset_at * 1000)
@@ -91,6 +95,7 @@ export function quotaWindows(p: string, payload: QuotaPayload): Window[] {
               ? isoAt(Date.now() + Number(v.reset_after_seconds) * 1000)
               : "",
         });
+    }
   } else if (p === "kimi" || p === "kimi-ai") {
     for (const [k, v] of Object.entries<KimiLimit>(payload.usages || {}))
       if (v?.limit > 0)
@@ -177,10 +182,7 @@ function claudeWindows(payload: QuotaPayload): Window[] {
 }
 
 /** A window by its length, as the Codex CLI names them; `fallback` where no length is known. */
-export const windowByLength = (
-  seconds: number,
-  fallback: "primaryLimit" | "secondaryLimit" = "primaryLimit",
-): WindowLabel =>
+export const windowByLength = (seconds: number, fallback: Slot = "primaryLimit"): WindowLabel =>
   seconds === 18_000
     ? { name: "fiveHourLimit" }
     : seconds === 604_800
@@ -207,8 +209,10 @@ export function signalWindows(p: string, quota: QuotaObservation | undefined): W
       if (Number.isNaN(used)) continue;
       const resetAt = Number(g("reset-at")),
         after = Number(g("reset-after-seconds"));
+      const slot = w === "primary" ? "primaryLimit" : "secondaryLimit";
       out.push({
-        label: windowByLength(minutes * 60, w === "primary" ? "primaryLimit" : "secondaryLimit"),
+        label: windowByLength(minutes * 60, slot),
+        slot,
         used: clamp(used),
         reset:
           resetAt > 0 ? isoAt(resetAt * 1000) : after >= 0 && at ? isoAt(at + after * 1000) : "",

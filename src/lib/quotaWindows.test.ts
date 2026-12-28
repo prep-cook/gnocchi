@@ -105,9 +105,9 @@ test("passive limits from Codex headers and Devin quota", () => {
     },
   });
   assert.deepEqual(codex, [
-    { label: { name: "fiveHourLimit" }, used: 42.5, reset: "2026-10-02T14:00:00.000Z" },
+    { label: { name: "fiveHourLimit" }, slot: "primaryLimit", used: 42.5, reset: "2026-10-02T14:00:00.000Z" },
     // Relative resets count from when the server observed them, not from now.
-    { label: { name: "weeklyLimit" }, used: 7, reset: "2026-10-02T13:00:00.000Z" },
+    { label: { name: "weeklyLimit" }, slot: "secondaryLimit", used: 7, reset: "2026-10-02T13:00:00.000Z" },
   ]);
   assert.deepEqual(signalWindows("codex", { signals: { "x-codex-primary-window-minutes": "300" } }), []);
   assert.deepEqual(

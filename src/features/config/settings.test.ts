@@ -12,6 +12,8 @@ import {
   groups,
   isValid,
   locksOut,
+  missingFiles,
+  removesHost,
   settingId,
   settings,
   settingsOf,
@@ -218,6 +220,29 @@ test("saving a list without the name the dashboard is open under locks this brow
     assert.equal(locksOut(after([]), host), false, host);
   // Another setting's change says nothing about the list.
   assert.equal(locksOut(changes(config, { "server/port": 9001 }), "panel.example"), false);
+});
+
+test("HTTPS switched on needs its certificate and its key", () => {
+  const missing = (tls: object, draft: Record<string, unknown> = {}) =>
+    missingFiles({ server: { tls } }, draft).map((s) => s.path);
+  const [enable, cert, key] = ["server/tls/enable", "server/tls/cert", "server/tls/key"];
+  assert.deepEqual(missing({}, { [enable]: true }), [cert, key]);
+  assert.deepEqual(missing({ cert: "/c.pem" }, { [enable]: true, [key]: " " }), [key]);
+  assert.deepEqual(missing({ enable: true, cert: "/c", key: "/k" }, { [cert]: "" }), [cert]);
+  assert.deepEqual(missing({ cert: "/c" }, { [enable]: true, [key]: "/k" }), []);
+  assert.deepEqual(missing({}), []);
+  assert.deepEqual(missing({ enable: true }, { [enable]: false }), []);
+});
+
+test("a name taken off the allowed hosts is one that a reverse proxy may send", () => {
+  const hosts = ["panel.example", "cooker.internal"];
+  const config = { management: { "allowed-hosts": hosts } };
+  const after = (list: string[]) => changes(config, { "management/allowed-hosts": list });
+  assert.equal(removesHost(after(["panel.example"])), true);
+  assert.equal(locksOut(after(["panel.example"]), "panel.example"), false);
+  assert.equal(removesHost(after(["Cooker.internal", "panel.example", "new.example"])), false);
+  assert.equal(removesHost(changes({}, { "management/allowed-hosts": ["panel.example"] })), false);
+  assert.equal(removesHost(changes(config, { "server/port": 9001 })), false);
 });
 
 test("every setting stands on one card, and every card has some", () => {
