@@ -13,7 +13,7 @@ import { routes } from "../../lib/api/routes.ts";
 import { buckets, provider, upstreamMessage } from "../../lib/credentials.ts";
 import { t } from "../../lib/i18n.ts";
 import { logsHref } from "../../lib/logsHref.ts";
-import { accountsHref } from "../../lib/accountRows.ts";
+import { accountsHref, rowId } from "../../lib/accountRows.ts";
 import { entryId } from "../../lib/providerGroups.ts";
 import { canConnect } from "../../lib/signInProviders.ts";
 import { layout } from "../../themes/site/layout.ts";
@@ -54,14 +54,23 @@ function AccountActions({ item, fix }: { item: AccountItem; fix: AccountFix }) {
     );
   return (
     <>
-      {kind === "signIn" ? (
+      {kind === "signIn" && (
         <Button
           label={t("attention.fix.signIn")}
           icon={<Icon icon={icons.signIn} size="sm" />}
           variant="primary"
           onClick={() => connect(own)}
         />
-      ) : (
+      )}
+      {kind === "replace" && (
+        <Button
+          label={t("attention.fix.openAccount")}
+          icon={<Icon icon={icons.accounts} size="sm" />}
+          variant="primary"
+          href={accountsHref({ provider: own, open: rowId(account) })}
+        />
+      )}
+      {kind === "retry" && (
         <Button
           label={t("attention.fix.retry")}
           icon={<Icon icon={icons.resetCooldown} size="sm" />}

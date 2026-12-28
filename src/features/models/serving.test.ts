@@ -5,7 +5,14 @@ import type { Config } from "../../lib/api/config.ts";
 import { required } from "../../lib/api/credential.testSupport.ts";
 import type { Credential } from "../../lib/api/credentials.ts";
 import { entriesOf } from "../../lib/providerGroups.ts";
-import { downModels, downOf, otherProviders, servedList, wholeCatalogs } from "./serving.ts";
+import {
+  downModels,
+  downOf,
+  keyNames,
+  otherProviders,
+  servedList,
+  wholeCatalogs,
+} from "./serving.ts";
 
 const now = Date.parse("2026-11-08T12:00:00Z");
 const quota = { limits: () => null, hasSource: () => false };
@@ -184,6 +191,45 @@ test("the served list names each ID as written, and none while a needed catalog 
     aliasesOf: (channel: string) =>
       channel === "codex" ? [{ name: "GPT-x", alias: "Quick" }] : [],
   };
-  assert.deepEqual(servedList(sources), ["GPT-x", "Quick", "Qwen/Max"]);
+  // The alias takes the place of the name, unless it is a fork or a key serves the catalog.
+  assert.deepEqual(servedList(sources), ["Quick", "Qwen/Max"]);
+  const both = ["GPT-x", "Quick", "Qwen/Max"];
+  const forked = { ...sources, aliasesOf: () => [{ name: "gpt-x", alias: "Quick", fork: true }] };
+  assert.deepEqual(servedList(forked), both);
+  const keys = entries({ "openai-compatibility": compat, codex: [oneKey] });
+  assert.deepEqual(servedList({ ...sources, entries: keys }), both);
+  const hiding = [{ ...oneKey, "excluded-models": ["gpt-*"] }];
+  const without = entries({ "openai-compatibility": compat, codex: hiding });
+  assert.deepEqual(servedList({ ...sources, entries: without }), ["Quick", "Qwen/Max"]);
   assert.equal(servedList({ ...sources, idsOf: () => undefined }), undefined);
+});
+
+test("a key serves a model by its own name, whatever the accounts' aliases", () => {
+  const isServed = (groups: object[], id: string, account = {}) =>
+    keyNames("claude", {
+      accounts: accounts("claude", account),
+      entries: entries({ claude: groups }, usageOf("claude", 9, 0)),
+      idsOf: () => claudeModels,
+      aliasesOf: () => [{ name: "claude-haiku-4-5", alias: "quick" }],
+    })(id);
+  assert.equal(isServed([], "claude-haiku-4-5"), false);
+  assert.equal(isServed([oneKey], "claude-haiku-4-5"), true);
+  assert.equal(isServed([oneKey], "quick"), false);
+  assert.equal(isServed([sonnetOnly], "claude-haiku-4-5"), false);
+  // A key without a model list lacks what it excludes; its own list replaces its group's.
+  const hides = (...patterns: string[]) => ({ "excluded-models": patterns });
+  const own = (...patterns: string[]) => ({
+    keys: [{ "@id": "k", auth_index: "k", ...hides(...patterns) }],
+  });
+  for (const [group, served] of [
+    [hides("Claude-Haiku-4-5"), false],
+    [hides("claude-haiku-*"), false],
+    [hides("claude-sonnet-*"), true],
+    [own("*haiku*"), false],
+    [{ ...hides("*haiku*"), ...own() }, true],
+  ] as const)
+    assert.equal(isServed([{ ...oneKey, ...group }], "claude-haiku-4-5"), served);
+  const keyFile = { account_type: "api_key" };
+  assert.equal(isServed([], "claude-haiku-4-5", keyFile), true);
+  assert.equal(isServed([], "quick", keyFile), false);
 });

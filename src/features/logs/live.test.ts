@@ -59,6 +59,12 @@ test("matching: model or ID, and failed requests only when asked", () => {
   );
 });
 
+test("matching: a request goes by the name the client asked for", () => {
+  const rows = addBatch([], [record("gpt-5-codex", { public_route: "daily" })], NOW);
+  assert.equal(rows[0].model, "daily");
+  assert.equal(matching(rows, "Daily", false).length, 1);
+});
+
 test("matching: only the requests of the given keys", () => {
   const batch = [record("a", { auth_index: "k1" }), record("b", { auth_index: "k2" }), record("c")];
   const rows = addBatch([], batch, NOW);

@@ -230,7 +230,9 @@ export default function Logs() {
   const filters = useFilters(tab);
   const records = useRecords(route, source?.keys, isPaused, filters);
   useFocusBack(arg);
-  const canPause = tab === "app" ? !records.isFileOff : records.live.isStarted;
+  const { isStarted, canResume } = records.live;
+  const canPause = tab === "app" ? !records.isFileOff : isStarted || canResume;
+  const isIdle = tab === "live" && canResume;
   const count = useCount(route, records, filters.term);
   const log = useLogActions(tab === "app", filters.showsOwn, filters.toggleOwn);
   const clear = () => {
@@ -248,7 +250,10 @@ export default function Logs() {
       actions={
         canPause &&
         tab !== "errors" && (
-          <PauseButton isPaused={isPaused} onToggle={() => setPaused((p) => !p)} />
+          <PauseButton
+            isPaused={isPaused || isIdle}
+            onToggle={isIdle ? start : () => setPaused((p) => !p)}
+          />
         )
       }
       toolbar={

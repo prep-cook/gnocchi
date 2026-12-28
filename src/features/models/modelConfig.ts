@@ -39,6 +39,15 @@ type Section = "model-alias" | "excluded-models";
 
 export const configPath = (section: Section, channel: Channel) => `oauth/${section}/${channel}`;
 
+const normal = (name: string) => name.trim().toLowerCase();
+
+/** The aliases of the model `id`; the server drops one that is the name itself. */
+export const aliasesFor = (aliases: Alias[], id: string) =>
+  aliases.filter((a) => normal(a.name) === normal(id) && normal(a.alias) !== normal(id));
+
+/** Whether these aliases of one model take the place of its name, which any `fork` keeps. */
+export const isReplacedBy = (own: Alias[]) => own.length > 0 && !own.some((a) => a.fork);
+
 /** One channel's list as the page shows it: a stored `null` and a key the file lacks are empty. */
 export function readList<T>(config: Config, section: Section, channel: Channel): T[] {
   let node: unknown = config;
@@ -47,17 +56,26 @@ export function readList<T>(config: Config, section: Section, channel: Channel):
   return (node ?? []) as T[];
 }
 
-/** A channel's stored aliases; one without accounts has none. */
+/**
+ * A channel's aliases; one without accounts has none. The server accepts an entry that lacks its
+ * name or its alias and ignores it, so it is left out.
+ */
 export const readAliases = (config: Config, channel: Channel): Alias[] =>
-  hasAccountRules(channel) ? readList<Alias>(config, "model-alias", channel) : [];
+  hasAccountRules(channel)
+    ? readList<Partial<Alias>>(config, "model-alias", channel).filter(
+        (a): a is Alias => !!a.name?.trim() && !!a.alias?.trim(),
+      )
+    : [];
 
 /**
- * The families whose alias rules can work: the server applies them to signed-in accounts only,
- * not to API key groups or to API keys stored as account files. Undefined while the accounts are
- * not read.
+ * Whether aliases apply to the account: the server applies them to signed-in accounts only, not to
+ * API key groups or to API keys stored as account files.
  */
+export const isSignedIn = (account: Credential) => account.account_type !== "api_key";
+
+/** The families whose alias rules can work. Undefined while the accounts are not read. */
 export const signedIn = (accounts: Credential[] | undefined): ReadonlySet<string> | undefined =>
-  accounts && new Set(accounts.filter((a) => a.account_type !== "api_key").map(provider));
+  accounts && new Set(accounts.filter(isSignedIn).map(provider));
 
 /** The family the alias form opens on: the one asked for, unless nothing asked and it cannot work. */
 export function aliasStart(
@@ -112,7 +130,7 @@ export function aliasProblems(name: string, alias: string, list: Alias[]): Alias
 }
 
 /** The first stored pattern that hides `id`, as the server matches it. */
-function excludedBy(patterns: string[], id: string) {
+export function excludedBy(patterns: string[], id: string) {
   const lower = id.trim().toLowerCase();
   return patterns.find((p) => wildcard(p.trim().toLowerCase(), lower));
 }
@@ -149,7 +167,10 @@ export interface ModelRow extends Record<string, unknown> {
   upstream?: string;
   /** Every such name where a group lists several models under one alias, which serve it in turn. */
   upstreams?: readonly string[];
-  /** The ID without the prefix that a key group forces on it, which aliases and exclusions go by. */
+  /**
+   * The ID without the prefix that a key group forces on it, or the name that an alias of the
+   * accounts replaces: aliases and exclusions go by it.
+   */
   bareId?: string;
   /** The first pattern that hides the model from the accounts or a provider key. */
   excludedBy?: string;
@@ -209,30 +230,37 @@ export function stateOf(row: ModelRow) {
 /** A served model that no catalog defines, by what clients ask for; `aliases` are its other IDs. */
 export type NewModel = { id: string; upstream?: string; bareId?: string; aliases?: string[] };
 
-/** One provider's models with their aliases and exclusions. Gemini-format limits are read too. */
+/**
+ * One provider's models with their aliases and exclusions. Gemini-format limits are read too. A
+ * model that the accounts serve by aliases alone goes by the first of them, unless a key serves it
+ * by its own name (`isKept`), since the aliases do not apply to keys.
+ */
 export function modelRows(
   channel: string,
   models: (NewModel & Partial<ModelDefinition>)[],
   aliases: Alias[],
   excluded: string[],
+  isKept: (id: string) => boolean = () => false,
 ): ModelRow[] {
-  return models.map((m) => ({
-    key: `${channel}/${m.upstream ?? m.id}`,
-    channel,
-    id: m.id,
-    ...(m.upstream && { upstream: m.upstream }),
-    ...(m.bareId && { bareId: m.bareId }),
-    name: m.display_name ?? "",
-    context: m.context_length ?? m.input_token_limit ?? 0,
-    output: m.max_completion_tokens ?? m.output_token_limit ?? 0,
-    aliases: [
-      ...(m.aliases ?? []),
-      ...aliases
-        .filter((a) => a.name.trim().toLowerCase() === m.id.toLowerCase())
-        .map((a) => a.alias),
-    ],
-    excludedBy: excludedBy(excluded, m.bareId ?? m.id),
-  }));
+  return models.map((m) => {
+    const own = aliasesFor(aliases, m.id);
+    const names = [...own.map((a) => a.alias.trim()), ...(m.aliases ?? [])];
+    const isReplaced = !m.upstream && isReplacedBy(own) && !isKept(m.id);
+    const [id, ...others] = isReplaced ? names : [m.id, ...names];
+    const { upstream, bareId } = isReplaced ? { upstream: m.id, bareId: m.id } : m;
+    return {
+      key: `${channel}/${m.upstream ?? m.id}`,
+      channel,
+      id,
+      ...(upstream && { upstream }),
+      ...(bareId && { bareId }),
+      name: m.display_name ?? "",
+      context: m.context_length ?? m.input_token_limit ?? 0,
+      output: m.max_completion_tokens ?? m.output_token_limit ?? 0,
+      aliases: others,
+      excludedBy: excludedBy(excluded, m.bareId ?? m.id),
+    };
+  });
 }
 
 export interface RuleRow extends Record<string, unknown> {
@@ -240,7 +268,7 @@ export interface RuleRow extends Record<string, unknown> {
   key: string;
   channel: Channel;
   kind: "alias" | "excluded";
-  /** An alias's position in the stored list, which the removal writes by. */
+  /** An alias's position in `readAliases`, which the removal finds the stored entry by. */
   index: number;
   confirmed: unknown;
   /** The upstream model of an alias, or the excluded pattern. */

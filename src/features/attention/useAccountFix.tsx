@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { ConfirmDialog } from "../../components/ConfirmDialog.tsx";
-import { serverKeys } from "../../app/serverQueries.ts";
+import { rereadPrices, serverKeys } from "../../app/serverQueries.ts";
 import { useAction } from "../../app/useAction.ts";
 import {
   switchCredentials,
@@ -30,6 +30,7 @@ export function useAccountFix(onDone: () => void) {
       try {
         await work();
       } finally {
+        void rereadPrices(queryClient);
         await queryClient.invalidateQueries({ queryKey: serverKeys.credentials });
       }
     }, success);

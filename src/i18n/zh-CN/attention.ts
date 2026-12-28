@@ -17,6 +17,8 @@ export default {
     "attention.note.noReply": "请先到供应商网站确认账号状态，再重置冷却。",
     "attention.note.failing": "请更换密钥，或到供应商网站确认余额。",
     "attention.note.unused": "没有请求可使用此密钥分组。",
+    "attention.note.unsupported": "服务器不支持此类账号文件，请更换或删除。",
+    "attention.fix.openAccount": "打开账号",
     "attention.fix.signIn": "重新登录",
     "attention.fix.enable": "启用",
     "attention.fix.disable": "停用",

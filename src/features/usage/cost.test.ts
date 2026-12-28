@@ -8,6 +8,7 @@ import {
   groupOf,
   isPartlyPriced,
   makerOf,
+  missingCost,
   nameOf,
   rangeOf,
   spanTo,
@@ -34,6 +35,16 @@ test("tokens without a price are never an amount of zero", () => {
   assert.equal(isPartlyPriced(sum({})), false);
   // A counted zero stays one.
   assert.equal(costWords(sum({ input_tokens: 0, output_tokens: 0, cost_usd: "0" })), "$0.00");
+});
+
+test("a period of free models has a cost to draw, one without prices or requests has none", () => {
+  const free = { cost_usd: "0.000000000" };
+  assert.equal(missingCost(sum(free)), undefined);
+  assert.equal(missingCost(sum({ ...free, unpriced_tokens: 50 })), undefined);
+  const unpriced = missingCost(sum({ ...free, unpriced_tokens: 107 }));
+  const unused = missingCost(sum({ ...free, requests: 0, input_tokens: 0, output_tokens: 0 }));
+  assert.ok(unpriced && unused);
+  assert.notEqual(unpriced, unused);
 });
 
 test("the cached share is of the input, and unknown without any", () => {

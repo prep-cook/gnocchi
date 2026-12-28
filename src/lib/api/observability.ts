@@ -53,7 +53,7 @@ export type UsageRecord = {
   fail: { status_code: number; body: string };
   provider: string;
   model: string;
-  alias: string;
+  public_route: string;
   auth_index: string;
   request_id: string;
   tokens: {

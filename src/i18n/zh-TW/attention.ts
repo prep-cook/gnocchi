@@ -17,6 +17,8 @@ export default {
     "attention.note.noReply": "請先到供應商網站確認帳號狀態，再重設冷卻。",
     "attention.note.failing": "請更換金鑰，或到供應商網站確認餘額。",
     "attention.note.unused": "沒有請求可使用此金鑰分組。",
+    "attention.note.unsupported": "伺服器不支援此類帳號檔案，請更換或刪除。",
+    "attention.fix.openAccount": "開啟帳號",
     "attention.fix.signIn": "重新登入",
     "attention.fix.enable": "啟用",
     "attention.fix.disable": "停用",

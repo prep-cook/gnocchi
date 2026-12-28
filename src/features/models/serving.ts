@@ -5,8 +5,17 @@ import { accountsHref, type Row } from "../../lib/accountRows.ts";
 import type { Config } from "../../lib/api/config.ts";
 import { countKeys, showOf, type Entry, type Group, type Model } from "../../lib/providerGroups.ts";
 import { keyStepOf, stepOf } from "../../lib/triage.ts";
-import { keyFamiliesOf } from "./exclusions.ts";
-import { channels, isChannel, type Alias, type Channel, type Down } from "./modelConfig.ts";
+import { isHiddenOn, keyFamiliesOf } from "./exclusions.ts";
+import {
+  aliasesFor,
+  channels,
+  isChannel,
+  isReplacedBy,
+  isSignedIn,
+  type Alias,
+  type Channel,
+  type Down,
+} from "./modelConfig.ts";
 
 /** Whether some of the keys can serve, or nothing says that they cannot. */
 export const mayServe = (entries: Entry[]) => countKeys(entries).ready !== 0;
@@ -99,17 +108,27 @@ type Sources = {
   isPrefixForced?: boolean;
 };
 
+/** The key groups that may serve and have no model list, and so serve the whole catalog. */
+const openGroups = (channel: Channel, entries: Entry[]) =>
+  entries.filter(
+    (e) => keyFamiliesOf[channel].includes(e.family) && !isLimited(e) && mayServe([e]),
+  );
+
+/** Whether a key that may serve has the catalog's model `id`, which its exclusions can take away. */
+const hasOpenKey = (channel: Channel, entries: Entry[], id: string) =>
+  openGroups(channel, entries).some((e) =>
+    e.keys.some((key) => mayServe([{ ...e, keys: [key] }]) && !isHiddenOn(e.group, key.key, id)),
+  );
+
 /**
  * The providers whose whole catalog is served: one with a ready account, or with a key group that
  * may serve and has no model list of its own. Only these catalogs are needed to tell what is served.
  */
 export function wholeCatalogs(accounts: Row[], entries: Entry[]): string[] {
   const ready = accounts.filter((row) => row.view.ready);
-  const families = entries.filter((e) => !isLimited(e) && mayServe([e])).map((e) => e.family);
   const own = channels.filter(
     (channel) =>
-      ready.some((row) => row.provider === channel) ||
-      keyFamiliesOf[channel].some((family) => families.includes(family)),
+      ready.some((row) => row.provider === channel) || openGroups(channel, entries).length > 0,
   );
   return [...own, ...otherProviders(ready)];
 }
@@ -139,13 +158,24 @@ function whyDown(
 /**
  * The model IDs of the sources that may serve, as written, one as often as it is had. Undefined
  * while a provider that serves its whole catalog, and so could serve any model, has not had it
- * read. Aliases are the accounts'.
+ * read. Aliases are the signed-in accounts': they replace a catalog's name that no key serves.
  */
 export function servedList(sources: Sources): string[] | undefined {
   const { accounts, entries, idsOf, aliasesOf, isPrefixForced = false } = sources;
-  const lists = wholeCatalogs(accounts, entries).map(idsOf);
+  const ready = accounts.filter((row) => row.view.ready);
+  const lists = wholeCatalogs(accounts, entries).map((provider) => {
+    const ids = idsOf(provider);
+    const hasKeyFile = ready.some((r) => r.provider === provider && !isSignedIn(r.account));
+    if (!isChannel(provider) || hasKeyFile) return ids;
+    const aliases = aliasesOf(provider);
+    return ids?.filter(
+      (id) => !isReplacedBy(aliasesFor(aliases, id)) || hasOpenKey(provider, entries, id),
+    );
+  });
   if (!lists.every(Boolean)) return undefined;
-  const signedIn = channels.filter((c) => accounts.some((r) => r.provider === c && r.view.ready));
+  const signedIn = channels.filter((c) =>
+    ready.some((r) => r.provider === c && isSignedIn(r.account)),
+  );
   return [
     ...lists.flatMap((ids) => ids ?? []),
     ...signedIn.flatMap((c) => aliasesOf(c).map((a) => a.alias)),
@@ -171,6 +201,13 @@ function servedBy(channel: Channel, { accounts, entries, ...sources }: Sources) 
     accounts: accounts.filter((row) => row.provider === channel),
     entries: keysOf(channel, entries),
   });
+}
+
+/** Tells whether a key of `channel` serves an ID, whatever the accounts' aliases replace. */
+export function keyNames(channel: Channel, sources: Sources) {
+  const accounts = sources.accounts.filter((row) => !isSignedIn(row.account));
+  const served = servedBy(channel, { ...sources, accounts });
+  return (id: string) => served?.(id) === true;
 }
 
 /**

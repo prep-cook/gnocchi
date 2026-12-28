@@ -212,6 +212,56 @@ export const recordFlows = {
       .waitFor();
   },
 
+  async "a paused application log stays paused over a visit to the error logs"({ open }) {
+    const page = await open("activity?view=logs&tab=app");
+    let reads = 0;
+    page.on("request", (r) => (reads += new URL(r.url()).pathname === "/admin/v0/logs" ? 1 : 0));
+    await rows(page).first().waitFor();
+    await until(() => reads > 0, "the log is followed");
+    await page.getByRole("button", { name: "Pause updates" }).click();
+    const paused = reads;
+    await page.getByRole("button", { name: "Error logs" }).click();
+    await page.getByRole("searchbox", { name: "Search file names" }).waitFor();
+    // Past the 3 s in which what was read last still counts as new.
+    await page.waitForTimeout(3_500);
+    await page.getByRole("button", { name: "Application log" }).click();
+    const resume = page.getByRole("button", { name: "Resume updates" });
+    await resume.waitFor();
+    await rows(page).first().waitFor();
+    await page.waitForTimeout(500);
+    assert.equal(reads, paused);
+    await resume.click();
+    await until(() => reads > paused, "a read after Resume updates");
+  },
+
+  async "an application log paused after a failed read is read again only at Retry"({ open }) {
+    let reads = 0;
+    const isLog = (url) => url.pathname === "/admin/v0/logs";
+    const page = await open("activity?view=logs&tab=app", {
+      prepare: (p) =>
+        p.route(isLog, (route) => {
+          reads += 1;
+          return route.fulfill(refusal(500, "internal", "The log is closed"));
+        }),
+    });
+    await shows(page, "Could not load the application log");
+    await page.getByRole("button", { name: "Pause updates" }).click();
+    await page.getByRole("button", { name: "Resume updates" }).waitFor();
+    // A read that was under way at the press has ended by then.
+    await page.waitForTimeout(500);
+    const paused = reads;
+    await page.getByRole("button", { name: "Error logs" }).click();
+    await page.getByRole("searchbox", { name: "Search file names" }).waitFor();
+    await page.getByRole("button", { name: "Application log" }).click();
+    await shows(page, "Could not load the application log");
+    await page.waitForTimeout(500);
+    assert.equal(reads, paused);
+    await page.unroute(isLog);
+    await page.getByRole("button", { name: "Retry" }).click();
+    await rows(page).first().waitFor();
+    await page.getByRole("button", { name: "Resume updates" }).waitFor();
+  },
+
   async "a server without request records says so; an unknown request is an error"({ open }) {
     const page = await open("activity?view=logs&tab=app");
     const answers = (code) =>

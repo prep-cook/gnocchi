@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { test } from "node:test";
 import { entriesOf, showOf, shows } from "../../src/lib/providerGroups.ts";
-import { clientKeyUsage, countOf, dropCounts } from "./clientKeys.mjs";
+import { clientKeyUsage, countOf, createRefusals, dropCounts } from "./clientKeys.mjs";
 import { DELETED_KEY } from "./costs.mjs";
 import { startMock } from "./start.mjs";
 
@@ -240,6 +240,59 @@ test("the costs add up to one total however they are grouped, and a bad query is
     child.kill();
     await once(child, "exit");
   }
+});
+
+test("a deleted client key keeps its cost, and no other key gets it", async () => {
+  const { child, base } = await startMock();
+  const read = reader(base);
+  const costs = async () => (await (await read("usage/costs?group=client_key")).json()).rows;
+  try {
+    const before = await costs();
+    const answer = await read("config/effective");
+    const id = (await answer.json()).access["api-keys"][0]["@id"];
+    assert.ok(before.some(({ value }) => value === id));
+    const deleted = await fetch(`${base}/admin/v0/config/apply`, {
+      method: "POST",
+      headers: { Authorization: "Bearer mock", "If-Match": answer.headers.get("etag") },
+      body: JSON.stringify({ ops: [{ op: "delete", kind: "client-key", id }] }),
+    });
+    assert.equal(deleted.status, 200);
+    assert.deepEqual(await costs(), before);
+  } finally {
+    child.kill();
+    await once(child, "exit");
+  }
+});
+
+test("ten wrong keys in a minute hold the address off the key lookup, a right one too", async () => {
+  const { child, base } = await startMock();
+  const lookUp = (key) =>
+    fetch(`${base}/v1/key/usage`, { headers: { Authorization: `Bearer ${key}` } });
+  const right = "sk-mock-client-key-abcd";
+  try {
+    assert.equal((await lookUp(right)).status, 200);
+    for (let i = 0; i < 10; i++) assert.equal((await lookUp(`wrong-${i}`)).status, 401);
+    const held = await lookUp(right);
+    assert.equal(held.status, 429);
+    const seconds = Number(held.headers.get("retry-after"));
+    assert.ok(Number.isInteger(seconds) && seconds > 0 && seconds <= 60, String(seconds));
+    assert.match((await held.json()).error.message, /^Too many refused keys/);
+  } finally {
+    child.kill();
+    await once(child, "exit");
+  }
+});
+
+test("an address is held for a minute from its first refusal, and alone", () => {
+  const { count, held } = createRefusals();
+  for (let i = 0; i < 9; i++) count("a", i * 1000);
+  assert.equal(held("a", 9_000), 0);
+  count("a", 9_000);
+  assert.deepEqual([held("a", 9_000), held("b", 9_000), held("a", 59_001)], [51, 0, 1]);
+  assert.equal(held("a", 60_000), 0);
+  // The next minute counts anew.
+  count("a", 60_000);
+  assert.equal(held("a", 60_000), 0);
 });
 
 test("the model list refuses a client key that is off or expired", async () => {

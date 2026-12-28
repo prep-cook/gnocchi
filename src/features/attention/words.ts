@@ -20,7 +20,9 @@ export function reasonOf(item: Item) {
 }
 
 export function accountNote(item: AccountItem) {
-  if (fixOf(item) !== "retry") return nextOf(item.view, item.account);
+  const fix = fixOf(item);
+  if (fix === "replace") return t("attention.note.unsupported");
+  if (fix !== "retry") return nextOf(item.view, item.account);
   return upstreamMessage(item.account) ? t("attention.note.reply") : t("attention.note.noReply");
 }
 

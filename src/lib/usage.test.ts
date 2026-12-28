@@ -13,7 +13,7 @@ test("usage events keep display fields only", () => {
     client_ip: "203.0.113.9",
     user_agent: "tool/1.0",
     model: "claude-sonnet-4-5",
-    alias: "daily",
+    public_route: "daily",
     tokens: { input_tokens: 10, output_tokens: 5 },
   };
   const e = cleanEvent(raw);

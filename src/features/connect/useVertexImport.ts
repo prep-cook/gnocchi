@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { serverKeys } from "../../app/serverQueries.ts";
+import { rereadPrices, serverKeys } from "../../app/serverQueries.ts";
 import { importVertex, type VertexImport } from "../../lib/api/oauth.ts";
 import { t } from "../../lib/i18n.ts";
 import { reason } from "./queries.ts";
@@ -23,6 +23,7 @@ export function useVertexImport() {
     setBusy(true);
     try {
       const imported = await importVertex(file, region.trim());
+      void rereadPrices(queryClient);
       await queryClient.invalidateQueries({ queryKey: serverKeys.credentials });
       setDone(imported);
     } catch (e) {

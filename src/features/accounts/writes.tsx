@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { ConfirmDialog } from "../../components/ConfirmDialog.tsx";
-import { rereadConfig, serverKeys } from "../../app/serverQueries.ts";
+import { rereadConfig, rereadPrices, serverKeys } from "../../app/serverQueries.ts";
 import { useAction } from "../../app/useAction.ts";
 import type { Row } from "../../lib/accountRows.ts";
 import { ApiError, ConnectionError, sessionMark } from "../../lib/api/client.ts";
@@ -399,8 +399,9 @@ export function useWrites(
           setUnderWay({ id, keys });
           await work();
         }, success),
-      reload: () =>
-        queryClient
+      reload: () => {
+        void rereadPrices(queryClient);
+        return queryClient
           .refetchQueries({ queryKey: serverKeys.credentials }, { throwOnError: true })
           .then(
             () => true,
@@ -408,7 +409,8 @@ export function useWrites(
               if (endsSession(e)) throw e;
               return false;
             },
-          ),
+          );
+      },
       isMounted,
       current: () =>
         queryClient.getQueryData<CredentialList>(serverKeys.credentials)?.credentials ?? [],

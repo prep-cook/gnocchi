@@ -2,6 +2,7 @@
 // selection and the writes on rows.
 import assert from "node:assert/strict";
 import { accounts, dialog, hold, many, refusal, shows, until, writes } from "./flows-kit.mjs";
+import { pageTitle } from "./page-title.mjs";
 
 /** A provider's card, its rows and the rows that are accounts, not key groups. */
 export const card = (page, name) =>
@@ -283,6 +284,30 @@ export const accountFlows = {
     await row.filter({ hasText: "Ready" }).waitFor();
     await busy.first().waitFor({ state: "detached" });
     assert.equal(sent.length, 1, sent.map((w) => w.line).join(", "));
+  },
+
+  async "Models rereads its sources after an account is switched, and not without a change"({
+    open,
+  }) {
+    const page = await open("models");
+    let reads = 0;
+    page.on("request", (r) => (reads += r.url().endsWith("/admin/v0/model-prices") ? 1 : 0));
+    const go = async (hash, title) => {
+      await page.evaluate((to) => (location.hash = to), hash);
+      await pageTitle(page, title).waitFor();
+    };
+    await page.locator("[role=main] tbody tr").first().waitFor();
+    reads = 0;
+    await go("#accounts", "Accounts");
+    const { name, row } = await firstOf(card(page, "Claude"), "Ready");
+    await go("#models", "Models");
+    await page.locator("[role=main] tbody tr").first().waitFor();
+    assert.equal(reads, 0, "what was just read is taken as it is");
+    await go("#accounts", "Accounts");
+    await row.getByRole("switch", { name: `Use ${name}` }).click();
+    await row.filter({ hasText: "Disabled" }).waitFor();
+    await go("#models", "Models");
+    await until(() => reads === 1, "the prices read again");
   },
 
   async "a refused switch goes back and says why"({ open }) {

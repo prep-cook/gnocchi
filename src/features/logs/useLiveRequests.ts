@@ -1,9 +1,16 @@
 import { useEffect, useMemo, useState } from "react";
-import { focusManager } from "@tanstack/react-query";
+import {
+  focusManager,
+  skipToken,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from "@tanstack/react-query";
 import { addBatch, recent, type LiveRequest } from "./live.ts";
-import { useUsageDrain } from "./queries.ts";
+import { logKeys, useUsageDrain } from "./queries.ts";
 
 const CLOCK_MS = 10_000;
+const none: LiveRequest[] = [];
 
 /**
  * While `isRunning`, sets the time now and every 10 s while the browser tab is shown, and as soon
@@ -27,9 +34,33 @@ function useClock(isRunning: boolean, setNow: (now: number) => void) {
   }, [isRunning, setNow]);
 }
 
+/** Drops the held requests that are over an hour old. */
+export const dropOld = (client: QueryClient) =>
+  client.setQueryData<LiveRequest[]>(logKeys.live, (list) => list && recent(list, Date.now()));
+
 /**
- * The opt-in live view: the requests this page took off the queue in the last hour, newest first,
- * whether it was started, and why it last stopped.
+ * The requests this tab took off the queue. The server no longer has them, so they outlive the page,
+ * also those of a read that ends after it was left. One over an hour old is dropped with the next
+ * batch or when the page is opened again. Sign-out clears the query cache, and them.
+ */
+function useHeld() {
+  const client = useQueryClient();
+  const { data = none } = useQuery<LiveRequest[]>({
+    queryKey: logKeys.live,
+    queryFn: skipToken,
+    gcTime: Infinity,
+  });
+  useEffect(() => void dropOld(client), [client]);
+  const add = (batch: Parameters<typeof addBatch>[1]) =>
+    client.setQueryData<LiveRequest[]>(logKeys.live, (list = none) =>
+      addBatch(list, batch, Date.now()),
+    );
+  return [data, add] as const;
+}
+
+/**
+ * The opt-in live view: the requests this tab took off the queue in the last hour, newest first,
+ * whether it was started since the page opened, and why it last stopped.
  */
 export function useLiveRequests({
   isOpenTab,
@@ -41,7 +72,7 @@ export function useLiveRequests({
   isOff: boolean;
 }) {
   const [isStarted, setStarted] = useState(false);
-  const [held, setHeld] = useState<LiveRequest[]>([]);
+  const [held, add] = useHeld();
   const [failure, setFailure] = useState<unknown>(null);
   const [now, setNow] = useState(() => Date.now());
   const requests = useMemo(() => recent(held, now).reverse(), [held, now]);
@@ -49,7 +80,7 @@ export function useLiveRequests({
   useUsageDrain({
     isLive: isStarted && !isPaused && !isOff,
     isOpenTab,
-    onBatch: (batch) => setHeld((list) => addBatch(list, batch, Date.now())),
+    onBatch: add,
     onError: (error) => {
       setStarted(false);
       setFailure(error);
@@ -59,5 +90,12 @@ export function useLiveRequests({
     setFailure(null);
     setStarted(true);
   };
-  return { requests, isStarted: isStarted && !isOff, failure, start };
+  return {
+    requests,
+    isStarted: isStarted && !isOff,
+    /** Held rows stand where the button that starts the reading would be. */
+    canResume: !isStarted && !isOff && failure === null && requests.length > 0,
+    failure,
+    start,
+  };
 }
