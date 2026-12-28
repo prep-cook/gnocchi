@@ -5,6 +5,7 @@ import { nameOfId } from "../../lib/clientKeys.ts";
 import { compact } from "../../lib/compact.ts";
 import { label } from "../../lib/credentials.ts";
 import { currentLocale, t } from "../../lib/i18n.ts";
+import { dateWords } from "../../lib/time.ts";
 
 /** The days the view can cover; the server's own span is the default. */
 export const ranges = [7, 30, 90] as const;
@@ -31,12 +32,6 @@ const addDays = (day: string, n: number) =>
 
 /** The `days` days that end with `to`. */
 export const spanTo = (to: string, days: number): DaySpan => ({ from: addDays(to, 1 - days), to });
-
-/** A day written out: "Dec 27, 2026". */
-export const dateWords = (day: string) =>
-  new Intl.DateTimeFormat(currentLocale(), { dateStyle: "medium", timeZone: "UTC" }).format(
-    Date.parse(day),
-  );
 
 export const tokensOf = (sum: UsageCost) => sum.input_tokens + sum.output_tokens;
 

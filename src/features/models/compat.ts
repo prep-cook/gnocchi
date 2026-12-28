@@ -5,13 +5,14 @@ import { entryId, type Entry } from "../../lib/providerGroups.ts";
 import type { Down, ModelRow } from "./modelConfig.ts";
 import { askedAs, mayServe, registeredIds, stepOfKeys } from "./serving.ts";
 
-/** What clients can ask for, each once, with the provider's own name where they ask by an alias. */
+/** What clients can ask for, each once, with the provider's own names of the models that serve it. */
 function listed({ group }: Entry) {
-  const models = new Map<string, string | undefined>();
+  const models = new Map<string, string[]>();
   for (const model of group.models ?? []) {
     const id = askedAs(model);
-    const name = String(model.name ?? "").trim();
-    if (id && !models.has(id)) models.set(id, name && name !== id ? name : undefined);
+    const name = String(model.name ?? "").trim() || id;
+    const names = models.get(id) ?? [];
+    if (id && !names.includes(name)) models.set(id, [...names, name]);
   }
   return models;
 }
@@ -31,7 +32,7 @@ export function compatRows(
     .filter((e) => e.family === "openai-compatibility" && e.group["base-url"])
     .flatMap((entry) => {
       const cannot = !mayServe([entry]);
-      return [...listed(entry)].map(([asked, upstream]): ModelRow => {
+      return [...listed(entry)].map(([asked, names]): ModelRow => {
         const [id, ...aliases] = registeredIds(entry.group, asked, isPrefixForced);
         const down: Down | undefined =
           cannot && isServed && !isServed(id)
@@ -42,11 +43,12 @@ export function compatRows(
           channel: "openai-compatibility",
           groupName: entry.name,
           id,
-          name: upstream ?? id,
+          name: names[0],
           context: 0,
           output: 0,
           aliases,
-          upstream,
+          upstream: names[0] === asked ? undefined : names[0],
+          ...(names.length > 1 && { upstreams: names }),
           down,
         };
       });

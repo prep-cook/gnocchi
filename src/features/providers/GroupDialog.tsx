@@ -31,6 +31,7 @@ import {
   type KeyDraft,
 } from "../../lib/groupDraft.ts";
 import { addModels, storedProxy, type KeyInput } from "../../lib/upstreamKey.ts";
+import { GroupPriceFields } from "./GroupPrices.tsx";
 
 const urlMessage = {
   required: () => t("providers.add.urlRequired"),
@@ -245,6 +246,15 @@ function EditFields({ form }: { form: Form }) {
           onClick={() => change({ keys: [...draft.keys, newKeyDraft()] })}
         />
       </HStack>
+      {draft.prices && (
+        <GroupPriceFields
+          id={form.stored?.["@id"]}
+          prices={draft.prices}
+          errors={form.errors.prices}
+          onChange={(prices) => change({ prices })}
+          onEnter={form.submit}
+        />
+      )}
     </>
   );
 }

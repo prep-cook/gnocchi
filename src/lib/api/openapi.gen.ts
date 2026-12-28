@@ -564,6 +564,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/v0/model-prices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Model prices
+         * @description Base-tier rates for upstream models currently served, including configured overrides.
+         *     Price overrides ignore case. `*` matches any run of text, including `/`.
+         *     Consecutive `*` act as one. Each override list rejects duplicate patterns, ignoring case.
+         */
+        get: operations["listModelPrices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/v0/models/definitions": {
         parameters: {
             query?: never;
@@ -961,9 +983,9 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Usage and list prices
-         * @description The tokens of the requests per day, client key, provider or model, and what the same tokens
-         *     cost at the maker's own API. The amount is a list price, not a bill. Answered from memory.
+         * Usage and recorded costs
+         * @description Tokens and costs per day, client key, provider or model. The cost is an estimate set at
+         *     settlement, not an upstream bill. Answered from memory.
          */
         get: operations["getUsageCosts"];
         put?: never;
@@ -1067,7 +1089,7 @@ export interface components {
          * @description The version of `/admin/v0`: `0.N`.
          * @enum {string}
          */
-        ApiVersion: "0.15";
+        ApiVersion: "0.16";
         /** @description What a batch did. */
         BatchResult: {
             /** @description Number of deleted credentials. */
@@ -1793,6 +1815,17 @@ export interface components {
             /** @description What the target is to this resource: `self`, `next` or `previous`. */
             rel: string;
         };
+        /** @description List rates in US dollars per million tokens, as decimal strings or null for unnamed rates. */
+        ListModelPrice: {
+            /** @description Listed input rate for tokens read from cache, or null if not listed. */
+            cache_read: string | null;
+            /** @description Listed input rate for tokens written to cache, or null if not listed. */
+            cache_write: string | null;
+            /** @description Listed uncached input rate, or null if not listed. */
+            input: string | null;
+            /** @description Listed output rate, or null if not listed. */
+            output: string | null;
+        };
         /** @description Lines of the application log. */
         LogLines: {
             /**
@@ -1886,6 +1919,43 @@ export interface components {
             /** @description The models. */
             models: components["schemas"]["ModelDefinition"][];
         };
+        /** @description Prices in US dollars per million tokens, as decimal strings. */
+        ModelPrice: {
+            /** @description Input rate for tokens read from cache. */
+            cache_read: string;
+            /** @description Input rate for tokens written to cache. */
+            cache_write: string;
+            /** @description Uncached input rate. */
+            input: string;
+            /** @description Output rate. */
+            output: string;
+        };
+        /** @description The base-tier price of one upstream model for a provider or key group. */
+        ModelPriceRow: {
+            /** @description List rates before overrides, the multiplier, or fallbacks. Null if neither input nor output is listed. */
+            default?: components["schemas"]["ListModelPrice"] | null;
+            /** @description Provider resource id, or null for models served without a configured key group. */
+            key_group?: string | null;
+            /** @description Upstream model name, before public aliases and prefixes. */
+            model: string;
+            /** @description Configured group multiplier as a decimal string, or null when unset. */
+            multiplier?: string | null;
+            /** @description Highest layer that supplied a rate, or null when unpriced. */
+            origin?: components["schemas"]["PriceOrigin"] | null;
+            /** @description Effective rates, or null when neither input nor output has a rate. */
+            price?: components["schemas"]["ModelPrice"] | null;
+            /** @description Provider that serves the model. */
+            provider: string;
+        };
+        /** @description The models available now and the status of the refreshed price list. */
+        ModelPrices: {
+            /** @description `next`: the following page, while there is one. */
+            links: components["schemas"]["Link"][];
+            /** @description Active list and refresh status. */
+            list: components["schemas"]["PriceListStatus"];
+            /** @description Models and prices, ordered by provider, key group and upstream model name. */
+            models: components["schemas"]["ModelPriceRow"][];
+        };
         /** @description How a model thinks. */
         ModelThinking: {
             /** @description The `thinking.type` that switches thinking off. */
@@ -1942,6 +2012,22 @@ export interface components {
             /** @description The whole address, with the `state` and the `code` or `error` of its query. */
             redirect_url: string;
         };
+        /** @description Source of the list prices in use. */
+        PriceListStatus: {
+            /** @description Date of the active list, `YYYY-MM-DD`. */
+            as_of: string;
+            /** @description The last refresh error, or null. */
+            error?: string | null;
+            /** @description Active path or URL, or `built_in` when only the built-in list is in use. */
+            source: string;
+            /** @description When a refreshed list was accepted, or null if none was accepted. */
+            updated_at?: string | null;
+        };
+        /**
+         * @description Highest layer that supplied a rate. A multiplier alone does not change the origin.
+         * @enum {string}
+         */
+        PriceOrigin: "key_group" | "model" | "list" | "built_in";
         /** @description What the probed server answered. */
         Probe: {
             /** @description Response body as text; bytes that are not UTF-8 are replaced. */
@@ -2229,7 +2315,7 @@ export interface components {
              */
             success: number;
         };
-        /** @description Tokens, and what they cost at the list price of the maker's own API. */
+        /** @description Tokens and what they cost when the attempt settled. */
         UsageCost: {
             /**
              * Format: int64
@@ -2282,7 +2368,7 @@ export interface components {
             from: string;
             /** @description What a row stands for. */
             group: string;
-            /** @description Date of the list prices. They come with the server and apply to a request when it ends. */
+            /** @description Date of the list in use now. Stored costs are not recalculated. */
             prices_as_of: string;
             /** @description One entry per value with usage, in the order of the values. */
             rows: components["schemas"]["UsageCostRow"][];
@@ -3675,6 +3761,43 @@ export interface operations {
             503: components["responses"]["Errors"];
         };
     };
+    listModelPrices: {
+        parameters: {
+            query?: {
+                /** @description Most entries to answer, at least 1; all of them when absent. */
+                limit?: number;
+                /** @description `marker` of a `next` link: answers the entries after that one. */
+                marker?: string;
+            };
+            header?: {
+                /** @description The version the client speaks. Another value, or several, is refused with 406 and `api.version_mismatch`; a request without the header claims none. */
+                "Ck-API-Version"?: components["parameters"]["ApiVersion"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The price list status and model prices. */
+            200: {
+                headers: {
+                    "Ck-API-Version": components["headers"]["ApiVersion"];
+                    /** @description Id of this request, also in the access log. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelPrices"];
+                };
+            };
+            400: components["responses"]["Errors"];
+            401: components["responses"]["Errors"];
+            403: components["responses"]["Errors"];
+            406: components["responses"]["Errors"];
+            413: components["responses"]["Errors"];
+            503: components["responses"]["Errors"];
+        };
+    };
     listModelDefinitions: {
         parameters: {
             query: {
@@ -4593,7 +4716,7 @@ type ReadonlyArray<T> = [
 ] extends [
     unknown[]
 ] ? Readonly<Exclude<T, undefined>> : Readonly<Exclude<T, undefined>[]>;
-export const apiVersionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ApiVersion"]> = ["0.15"];
+export const apiVersionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ApiVersion"]> = ["0.16"];
 export const configOperationOneOf0OpValues: ReadonlyArray<Extract<FlattenedDeepRequired<components>["schemas"]["ConfigOperation"], {
     op: unknown;
 }>["op"]> = ["check"];
@@ -4615,3 +4738,4 @@ export const configOperationOneOf5OpValues: ReadonlyArray<Extract<FlattenedDeepR
 export const configOperationOneOf6OpValues: ReadonlyArray<Extract<FlattenedDeepRequired<components>["schemas"]["ConfigOperation"], {
     op: unknown;
 }>["op"]> = ["unset"];
+export const priceOriginValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PriceOrigin"]> = ["key_group", "model", "list", "built_in"];

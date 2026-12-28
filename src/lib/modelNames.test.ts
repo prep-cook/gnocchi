@@ -1,6 +1,20 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { modelChoices, pastedNames, withNames } from "./modelNames.ts";
+import { modelChoices, pastedNames, wildcard, withNames } from "./modelNames.ts";
+
+test("wildcard matches as the server does", () => {
+  for (const [p, v, ok] of [
+    ["a*c", "abc", true],
+    ["a*c", "ab", false],
+    ["*", "x", true],
+    ["a**b", "ab", true],
+    ["x", "x", true],
+    ["*mid*", "a-mid-b", true],
+    ["a*b*c", "acb", false],
+    ["", "", false],
+  ] as const)
+    assert.equal(wildcard(p, v), ok, `${p} ${v}`);
+});
 
 test("a name is added once in any casing, without blanks around it", () => {
   assert.deepEqual(withNames([], [" Claude-* ", "claude-*", "", "  ", "o3"]), ["Claude-*", "o3"]);

@@ -290,7 +290,12 @@ const KEY_GROUPS = [
       [11, "ready"],
       [8, "failing"],
     ],
-    { "base-url": "https://relay.example.invalid/v1" },
+    {
+      "base-url": "https://relay.example.invalid/v1",
+      // No catalog defines the second.
+      models: [{ name: "gpt-5-codex" }, { name: "relay-private" }],
+      prices: { multiplier: 0.3 },
+    },
   ],
   ["codex", "relay-backup", [[5, "cooling"]], { "base-url": "https://backup.example.invalid/v1" }],
   // Both Gemini groups list their models, so no key serves the other models of AI Studio.
@@ -309,6 +314,7 @@ const KEY_GROUPS = [
     {
       "base-url": "https://lab.example.invalid/v1",
       models: [{ name: "lab-large" }, { name: "vendor/lab-mini-2026", alias: "lab-mini" }],
+      prices: { models: [{ match: "lab-large", input: 0.5, output: 2 }] },
     },
   ],
   [

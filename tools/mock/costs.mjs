@@ -2,7 +2,6 @@
 
 const DAY = 86_400_000;
 const DAYS = 90;
-const PRICES_AS_OF = "2026-12-01";
 /** A key that asked and was deleted since. */
 export const DELETED_KEY = "3f2a91bc-5d0e-4c1b-8a77-0b6d2e9c4f15";
 
@@ -105,8 +104,11 @@ function sumOf(entries) {
   return { ...sum, cost_usd: `${Math.floor(nanos / 1e9)}.${fraction}` };
 }
 
-/** The answer for `ids`, the stored keys' ids; throws what is wrong with the query. */
-export function usageCosts({ from, to, group = "day" }, ids, now = Date.now()) {
+/**
+ * The answer for `ids`, the stored keys' ids, with the date of the price list in use; throws what is
+ * wrong with the query.
+ */
+export function usageCosts({ from, to, group = "day" }, ids, prices_as_of, now = Date.now()) {
   if (!["day", "client_key", "provider", "model"].includes(group))
     throw new Error("invalid group: must be day, client_key, provider or model");
   const last = to ?? dayBefore(now, 0);
@@ -119,5 +121,5 @@ export function usageCosts({ from, to, group = "day" }, ids, now = Date.now()) {
   const rows = Object.entries(Object.groupBy(entries, (entry) => entry[group]))
     .map(([value, own]) => ({ value, ...sumOf(own) }))
     .sort((a, b) => (a.value < b.value ? -1 : 1));
-  return { from: first, to: last, group, prices_as_of: PRICES_AS_OF, ...sumOf(entries), rows };
+  return { from: first, to: last, group, prices_as_of, ...sumOf(entries), rows };
 }

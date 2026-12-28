@@ -1,4 +1,12 @@
 // A key group as its add and edit form holds it, and the stored group the form writes back.
+import { equal } from "./compare.ts";
+import {
+  groupPricesErrors,
+  groupPricesOf,
+  storedGroupPrices,
+  type GroupPrices,
+  type GroupPricesErrors,
+} from "./groupPrices.ts";
 import type { Family, Group, Key, Model } from "./providerGroups.ts";
 
 /**
@@ -20,6 +28,8 @@ export type GroupDraft = {
   /** One model per line, `name` or `name = alias`. */
   models: string;
   keys: KeyDraft[];
+  /** Absent in the form of a new group, which does not ask for them. */
+  prices?: GroupPrices;
   /** The stored headers typed again for a new URL, by `HiddenField` path. */
   hidden?: Record<string, string>;
 };
@@ -46,6 +56,7 @@ export const draftOf = (group: Group): GroupDraft => ({
     secret: "",
     weight: key.weight === undefined || key.weight === null ? "" : String(key.weight),
   })),
+  prices: groupPricesOf(group.prices),
 });
 
 /** The draft's models as the entries of their field. */
@@ -122,6 +133,7 @@ export type DraftErrors = {
   baseUrl?: "required" | "invalid";
   models?: "required" | "invalid";
   keys?: KeyErrors[];
+  prices?: GroupPricesErrors;
   /** Paths of the hidden fields still to be typed. */
   hidden?: string[];
 };
@@ -165,6 +177,8 @@ export function draftErrors(
     .map(({ path }) => path)
     .filter((path) => /^(\$secret)?$/.test(draft.hidden?.[path]?.trim() ?? ""));
   if (hidden.length) errors.hidden = hidden;
+  const prices = draft.prices && groupPricesErrors(draft.prices);
+  if (prices) errors.prices = prices;
   return errors;
 }
 
@@ -210,6 +224,8 @@ export function applyDraft(group: Group, was: GroupDraft, now: GroupDraft): Grou
   if (now.prefix.trim() !== was.prefix) put(next, "prefix", now.prefix.trim());
   if (now.models !== was.models)
     put(next, "models", mergeModels(group.models ?? [], parseModels(now.models) ?? []));
+  if (now.prices && !equal(now.prices, was.prices))
+    put(next, "prices", storedGroupPrices(now.prices));
   const drafts = new Map(now.keys.map((key) => [key.id, key]));
   const known = new Map(was.keys.map((key) => [key.id, key]));
   const kept = (group.keys ?? []).flatMap((key) => {
@@ -233,8 +249,8 @@ export function rebaseDraft(from: Group, to: Group, draft: GroupDraft): GroupDra
   const was = draftOf(from);
   const now = draftOf(to);
   const moved = now.baseUrl !== was.baseUrl;
-  const kept = (field: "name" | "prefix" | "models") =>
-    draft[field] === was[field] ? now[field] : draft[field];
+  const kept = <F extends "name" | "prefix" | "models" | "prices">(field: F) =>
+    equal(draft[field], was[field]) ? now[field] : draft[field];
   const asked = (key: KeyDraft): KeyDraft =>
     moved && key.secret.trim() ? { ...key, secret: "", resend: true } : key;
   const indexOf = (group: Group, id: string | undefined) =>
@@ -252,6 +268,7 @@ export function rebaseDraft(from: Group, to: Group, draft: GroupDraft): GroupDra
     baseUrl: moved ? now.baseUrl : draft.baseUrl,
     prefix: kept("prefix"),
     models: kept("models"),
+    prices: kept("prices"),
     keys: [...keys, ...draft.keys.filter((key) => !key.id).map(asked)],
     hidden: moved ? undefined : draft.hidden,
   };

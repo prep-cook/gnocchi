@@ -55,6 +55,8 @@ To release, set `version` in `package.json` and `package-lock.json`, then push t
 
 `npm run contract -- <path to a cooker checkout>` refreshes all of them. It reads the public routes from cooker's `crates/ck-server/src/routes.rs` and writes nothing if it finds none there, or if the files it reads have uncommitted changes. Run `npm run generate:api` afterwards.
 
+`GET /admin/v0/model-prices` is not in `contract/` yet, so its route and types are written by hand in `src/lib/api/modelPrices.ts`. Once the contract holds it, the route moves to the registry and the types come from the generated file.
+
 `npm run check:api` exits 1 when the registry (`src/lib/api/routes.ts`) names a route the server lacks, or when a server route has neither a registry entry nor a line with a reason in `tools/api-allowlist.json`. It exits 2 when it cannot read its inputs.
 
 ## Structure
@@ -88,13 +90,13 @@ Every screen also uses `GET /admin/v0/config/effective` and `GET /admin/v0/crede
 | Overview, Needs handling | `GET /admin/v0/credentials` and `GET /admin/v0/usage/upstream-keys` every 10 s while visible |
 | Accounts | `GET /admin/v0/credentials` every 10 s while visible; `POST /admin/v0/credentials` (upload); under `/admin/v0/credentials/{id}`: `PATCH`, `DELETE`, `GET /download`, `POST /refresh`, `POST /cooldown/reset`. Quota checks run by button only, one at a time and at most once per account every 2 minutes: `POST /admin/v0/probes` (Claude, Codex, Kimi usage). Batch actions send one request per account, or per file for refresh and delete. Edits, deletes and replacing uploads name the `document_hash` the page showed; a `412` writes nothing. Key groups selected with them are switched or deleted by one `POST /admin/v0/config/apply`. |
 | Connect | `POST /admin/v0/sign-ins`; `GET /admin/v0/sign-ins/{id}` every 2 s while waiting; `POST /admin/v0/sign-ins/{id}/callback`; `DELETE /admin/v0/sign-ins/{id}`; `POST /admin/v0/credentials/imports` |
-| Providers | `GET /admin/v0/usage/upstream-keys`; `POST /admin/v0/usage/upstream-keys/{provider}/{auth_index}/cooldown/reset`; while a key group is added or edited, the reads of Models, for the model names it suggests |
+| Providers | `GET /admin/v0/usage/upstream-keys`; `POST /admin/v0/usage/upstream-keys/{provider}/{auth_index}/cooldown/reset`; while a key group is added or edited, the reads of Models, for the model names it suggests and, when it is edited, its prices |
 | Client keys | `GET /admin/v0/config/resources/client-key`; `GET /admin/v0/config/export` when the user reveals a key; while a key is added or edited, the reads of Models, for the model names it suggests |
-| Models | `GET /admin/v0/models/definitions?channel=<channel>`, also with the name of each other provider that has an account; `GET /admin/v0/credentials` and `GET /admin/v0/usage/upstream-keys` every 10 s while visible |
+| Models | `GET /admin/v0/models/definitions?channel=<channel>`, also with the name of each other provider that has an account; `GET /admin/v0/model-prices`; `GET /admin/v0/credentials` and `GET /admin/v0/usage/upstream-keys` every 10 s while visible |
 | Payload rules | The shared configuration routes; while a rule is added, the reads of Models, for the model names it suggests |
 | Usage | `GET /admin/v0/usage/upstream-keys`; the cost view `GET /admin/v0/usage/costs`, per day and per group, every 60 s while visible, and, grouped by client key, `GET /admin/v0/config/resources/client-key` for the keys' names |
 | Logs | Opt-in `POST /admin/v0/usage/queue/drain?count=500`; `GET /admin/v0/logs` (marker, every 3 s); `DELETE /admin/v0/logs`; `GET /admin/v0/logs/errors`; `GET /admin/v0/logs/errors/<name>`; `GET /admin/v0/logs/requests/<id>` |
-| Settings | The shared configuration routes; `GET /admin/v0/server/latest-version` on request |
+| Settings | The shared configuration routes; each time the section Logs or a search opens, `GET /admin/v0/model-prices` for the state of the price list, and after its source is saved again every 2 s until the state changes, for 30 s at most; `GET /admin/v0/server/latest-version` on request |
 
 Each operation in an apply request carries the value (`expect`) or revision (`if_rev`) that the page showed. If the server answers `412`, the value changed after the page showed it; the dashboard writes nothing and reports the change.
 

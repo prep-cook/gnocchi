@@ -1,14 +1,18 @@
-import { useEffect, useRef, type MouseEvent } from "react";
+import { useEffect, useRef, type MouseEvent, type ReactNode } from "react";
+import * as stylex from "@stylexjs/stylex";
 import type { DropdownMenuOption } from "@astryxdesign/core/DropdownMenu";
 import { Icon } from "@astryxdesign/core/Icon";
 import { HStack, StackItem, VStack } from "@astryxdesign/core/Layout";
 import { Link } from "@astryxdesign/core/Link";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
+import { Tooltip } from "@astryxdesign/core/Tooltip";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { ActionMenu } from "../../components/ActionMenu.tsx";
 import { Beside } from "../../components/Beside.tsx";
 import { actionsColumn } from "../../components/actionsColumn.tsx";
 import { icons } from "../../components/icons.ts";
+import { BoneLine } from "../../components/LineSkeleton.tsx";
 import { providerIcon } from "../../components/ProviderIcon.tsx";
 import { RowAction, RowActions } from "../../components/RowActions.tsx";
 import { StateText } from "../../components/Titled.tsx";
@@ -16,13 +20,21 @@ import { label } from "../../lib/credentials.ts";
 import { t } from "../../lib/i18n.ts";
 import { layout } from "../../themes/site/layout.ts";
 import { hasAccountRules, isChannel, stateOf, type Channel, type ModelRow } from "./modelConfig.ts";
+import { priceWords } from "./prices.ts";
 import { reasonOf } from "./words.ts";
 
 type ModelItem = ModelRow & { group: string };
 
+const styles = stylex.create({
+  // The price is never cut; what is said of it gives way.
+  mark: { flexShrink: 1, minWidth: 0 },
+  price: { flexShrink: 0 },
+});
+
 export type ModelActions = {
   onOpen: (row: ModelRow) => void;
   onCopy: (id: string) => void;
+  onPrice: (row: ModelRow) => void;
   onAlias: (row: ModelRow) => void;
   onExclude: (row: ModelRow) => void;
   onAllow: (row: ModelRow) => void;
@@ -88,12 +100,18 @@ function actionsOf(row: ModelRow, actions: ModelActions) {
     icon: "copy" as const,
     onClick: () => actions.onCopy(row.id),
   };
+  const price = {
+    label: t("models.row.setPrice"),
+    icon: icons.cost,
+    onClick: () => actions.onPrice(row),
+  };
   // Aliases and exclusions are rules of the families; a group sets its own list.
   const { channel } = row;
-  if (!isChannel(channel)) return { copy };
+  if (!isChannel(channel)) return { copy, price };
   const canExclude = actions.canExclude(channel) && (!row.excludedBy || row.isPartial);
   return {
     copy,
+    price,
     alias: hasAccountRules(channel)
       ? { label: t("models.row.addAlias"), icon: icons.add, onClick: () => actions.onAlias(row) }
       : undefined,
@@ -118,7 +136,7 @@ function ModelButtons({
   actions: ModelActions;
   bind: Bind;
 }) {
-  const { copy, alias, allow, exclude } = actionsOf(row, actions);
+  const { copy, price, alias, allow, exclude } = actionsOf(row, actions);
   const writer = exclude ?? allow;
   const place = (action: typeof copy | typeof alias | undefined, ref?: ReturnType<Bind>) =>
     action && <RowAction {...action} name={row.id} ref={ref} />;
@@ -128,6 +146,7 @@ function ModelButtons({
         // Only a model that is partly excluded has both.
         place(allow, exclude ? undefined : bind(row.key)),
         place(copy, writer ? undefined : bind(row.key)),
+        place(price),
         place(alias),
         place(exclude, bind(row.key)),
       ]}
@@ -136,11 +155,83 @@ function ModelButtons({
 }
 
 function menuItems(row: ModelRow, actions: ModelActions): DropdownMenuOption[] {
-  const { copy, alias, allow, exclude } = actionsOf(row, actions);
-  const first = alias ? [copy, alias] : [copy];
+  const { copy, price, alias, allow, exclude } = actionsOf(row, actions);
+  const first = alias ? [copy, price, alias] : [copy, price];
   const rest = [allow, exclude].filter((action) => action !== undefined);
   return rest.length ? [...first, { type: "divider" }, ...rest] : first;
 }
+
+/** A model's name with the other ones that name it. */
+function withOthers(row: ModelRow, name: ReactNode) {
+  const others = [row.upstream, ...row.aliases].filter(Boolean).join(", ");
+  if (!others) return name;
+  return (
+    <Beside name={name}>
+      <Text type="supporting" color="secondary" maxLines={1}>
+        {others}
+      </Text>
+    </Beside>
+  );
+}
+
+/** The price under a name, after `reason` where something stops the model. */
+function PriceLine({ row, reason }: { row: ModelRow; reason?: string }) {
+  const words = row.prices && priceWords(row.prices);
+  const line = [reason, words?.amount, words?.mark].filter(Boolean).join(" · ");
+  if (reason)
+    return (
+      <StateText state={stateOf(row)} isOneLine>
+        {line}
+      </StateText>
+    );
+  return (
+    <Text type="supporting" color="secondary" hasTabularNumbers maxLines={1}>
+      {row.prices ? line || "—" : <BoneLine />}
+    </Text>
+  );
+}
+
+/** Input and output, which end on one line in every row; what is said of them stands before. */
+function PriceCell({ prices }: { prices: ModelRow["prices"] }) {
+  if (!prices)
+    return (
+      <Text>
+        <BoneLine />
+      </Text>
+    );
+  const words = priceWords(prices);
+  const isPriced = prices.some(({ price }) => price);
+  return (
+    <HStack gap={2} hAlign="end" vAlign="center">
+      {words?.mark && (
+        <StackItem xstyle={styles.mark}>
+          <Text type="supporting" color="secondary" maxLines={1}>
+            {words.mark}
+          </Text>
+        </StackItem>
+      )}
+      <StackItem xstyle={styles.price}>
+        <Text hasTabularNumbers color={isPriced ? "primary" : "secondary"}>
+          {words?.amount ?? "—"}
+        </Text>
+      </StackItem>
+    </HStack>
+  );
+}
+
+/** The price column's name, with what its two numbers are in a tooltip and its name. */
+const priceHeader = () => (
+  <>
+    <Tooltip content={t("models.price.columnHint")} hasHoverIndication={false}>
+      {t("models.col.prices")}
+    </Tooltip>
+    <VisuallyHidden>{t("models.price.columnHint")}</VisuallyHidden>
+  </>
+);
+
+/** A column's share of the width is its least one: any other share makes the table's least width
+ *  larger than the sum of its columns'. */
+const fromLeast = (width: number) => proportional(width, { minWidth: width });
 
 export function modelColumns(
   isNarrow: boolean,
@@ -153,30 +244,23 @@ export function modelColumns(
     <ModelLink row={row} isOpen={row.key === openKey} onOpen={() => actions.onOpen(row)} />
   );
   // The group already says that a model works; its other names stand beside its own. What stops a
-  // model is written in their place, under the name on a phone.
+  // model is written in their place, or on a phone before the price under the name.
   const nameCell = (row: ModelItem) => {
-    if (stateOf(row) === "ready") {
-      const others = [row.upstream, ...row.aliases].filter(Boolean).join(", ");
-      if (!others) return name(row);
+    const isReady = stateOf(row) === "ready";
+    if (isNarrow)
       return (
-        <Beside name={name(row)}>
-          <Text type="supporting" color="secondary" maxLines={1}>
-            {others}
-          </Text>
-        </Beside>
+        <VStack gap={1}>
+          {isReady ? withOthers(row, name(row)) : name(row)}
+          <PriceLine row={row} reason={isReady ? undefined : reasonOf(row)} />
+        </VStack>
       );
-    }
-    const reason = (
-      <StateText state={stateOf(row)} isOneLine={!isNarrow}>
-        {reasonOf(row)}
-      </StateText>
-    );
-    if (!isNarrow) return <Beside name={name(row)}>{reason}</Beside>;
+    if (isReady) return withOthers(row, name(row));
     return (
-      <VStack gap={1}>
-        {name(row)}
-        {reason}
-      </VStack>
+      <Beside name={name(row)}>
+        <StateText state={stateOf(row)} isOneLine>
+          {reasonOf(row)}
+        </StateText>
+      </Beside>
     );
   };
   const last = actionsColumn<ModelItem>(
@@ -210,12 +294,19 @@ export function modelColumns(
     return [{ ...model, width: proportional(1), renderCell }, last];
   }
   return [
-    { ...model, width: proportional(2), renderCell: nameCell },
+    { ...model, width: fromLeast(layout.columns.modelName), renderCell: nameCell },
     {
       key: "channel",
       header: t("models.col.family"),
-      width: proportional(1),
+      width: fromLeast(layout.columns.modelProvider),
       renderCell: providerCell,
+    },
+    {
+      key: "prices",
+      header: priceHeader(),
+      width: fromLeast(layout.columns.modelPrice),
+      align: "end",
+      renderCell: (row) => <PriceCell prices={row.prices} />,
     },
     last,
   ];

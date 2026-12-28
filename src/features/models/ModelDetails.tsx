@@ -20,6 +20,7 @@ import {
   type Down,
   type ModelRow,
 } from "./modelConfig.ts";
+import { ModelPrices } from "./ModelPrices.tsx";
 import { detailReasonOf } from "./words.ts";
 
 const nextSteps: Record<Required<Down>["to"], { label: () => string; icon: IconProps["icon"] }> = {
@@ -51,10 +52,12 @@ function Aliases({ aliases }: { aliases: readonly string[] }) {
 
 export function ModelDetails({
   row,
+  onPrice,
   onAlias,
   onClose,
 }: {
   row: ModelRow;
+  onPrice: () => void;
   onAlias: () => void;
   onClose: () => void;
 }) {
@@ -62,6 +65,7 @@ export function ModelDetails({
   // One excluded everywhere needs nobody, so it has no next step.
   const next = modelStepOf(row) === "excluded" ? undefined : row.down;
   const { channel, groupName } = row;
+  const upstream = row.upstreams?.join(", ") ?? row.upstream;
   return (
     <Details
       title={row.id}
@@ -96,11 +100,16 @@ export function ModelDetails({
             {groupName ?? label(channel)}
           </Link>,
         ],
-        ...(row.upstream ? [[t("models.panel.upstream"), row.upstream] as const] : []),
+        ...(upstream ? [[t("models.panel.upstream"), upstream] as const] : []),
         [t("models.panel.context"), limit(row.context)],
         [t("models.panel.output"), limit(row.output)],
       ]}
-      record={(!row.upstream || row.aliases.length > 0) && <Aliases aliases={row.aliases} />}
+      record={
+        <>
+          <ModelPrices row={row} onPrice={onPrice} />
+          {(!row.upstream || row.aliases.length > 0) && <Aliases aliases={row.aliases} />}
+        </>
+      }
       onClose={onClose}
     />
   );

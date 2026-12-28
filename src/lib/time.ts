@@ -62,6 +62,12 @@ function spanOf(units: [number, Unit][]): string {
   ).format(parts);
 }
 
+/** A UTC day, `YYYY-MM-DD`, written out: "Dec 27, 2026". */
+export const dateWords = (day: string) =>
+  new Intl.DateTimeFormat(currentLocale(), { dateStyle: "medium", timeZone: "UTC" }).format(
+    Date.parse(day),
+  );
+
 /**
  * How long ago `value` (epoch ms or a date string) was: "just now" under 45 s, else the largest
  * unit of `span` ("2h ago" for 2 h 5 min: a relative time takes one unit). Empty for no date.

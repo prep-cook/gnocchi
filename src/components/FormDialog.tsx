@@ -74,8 +74,8 @@ export function FormDialog({
   isSubmitWaiting?: boolean;
   /** The primary action destroys something, and looks it. */
   isDestructive?: boolean;
-  /** A destructive action beside the primary one, for where the primary one is the safe choice. */
-  second?: { label: string; isBusy: boolean; onPress: () => void };
+  /** Another action beside the primary one; destructive where the primary one is the safe choice. */
+  second?: { label: string; isBusy: boolean; isDestructive?: boolean; onPress: () => void };
   onSubmit: () => void;
   onClose: () => void;
   children: ReactNode;
@@ -108,7 +108,7 @@ export function FormDialog({
               {second && (
                 <Button
                   label={second.label}
-                  variant="destructive"
+                  variant={second.isDestructive ? "destructive" : "secondary"}
                   isLoading={second.isBusy}
                   onClick={second.onPress}
                 />

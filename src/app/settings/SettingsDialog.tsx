@@ -61,11 +61,11 @@ const styles = stylex.create({
 function useSettings() {
   const [params, setParams] = useHashParams();
   const [term, setTerm] = useState("");
-  const draft = useSettingsDraft();
-  const about = useAbout();
-  const appearance = useAppearance();
   const isSearching = term.trim() !== "";
   const open: SectionId = isSection(params.section) ? params.section : "routing";
+  const draft = useSettingsDraft(isSearching || open === "logs");
+  const about = useAbout();
+  const appearance = useAppearance();
   const passkeys = usePasskeyEntries(draft, isSearching || open === "access");
   const [management, keyLookup, passkeyCard] = settingsGroups("access", draft);
   const groups: Record<SectionId, SettingsGroup[]> = {

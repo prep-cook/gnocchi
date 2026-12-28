@@ -252,7 +252,8 @@ export default {
     "app.sectionHint.access": "Who can open the dashboard.",
     "app.sectionHint.network": "These settings apply after a restart.",
     "app.sectionHint.requests": "The connection to providers and the size of requests.",
-    "app.sectionHint.logs": "What is kept, and how much space it may take.",
+    "app.sectionHint.logs":
+      "What is kept, how much space it may take, and which prices the cost is estimated at.",
     "app.sectionHint.advanced": "Settings edited as JSON.",
     "app.sectionHint.appearance": "Only for this browser.",
     "app.sectionHint.about": "The version that is running.",
