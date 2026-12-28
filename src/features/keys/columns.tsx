@@ -8,7 +8,8 @@ import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table"
 import { Text } from "@astryxdesign/core/Text";
 import { useHashParams } from "../../app/useHashRoute.ts";
 import { actionsColumn, switchColumn } from "../../components/actionsColumn.tsx";
-import type { ClientKey, ClientKeyUsage } from "../../lib/api/clientKeys.ts";
+import type { ClientKey } from "../../lib/api/clientKeys.ts";
+import type { ClientKeyUsage } from "../../lib/api/keyLimit.ts";
 import { keyName } from "../../lib/clientKeys.ts";
 import { t } from "../../lib/i18n.ts";
 import { expiryWords } from "../../lib/keyWords.ts";

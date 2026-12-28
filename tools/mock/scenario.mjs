@@ -2,6 +2,7 @@
 // page must draw is on screen at once and two runs show the same page. Times count from the
 // server's start.
 import { createHash } from "node:crypto";
+import { countOf } from "./clientKeys.mjs";
 
 const HOUR = 3_600_000;
 const MIN = 60_000;
@@ -342,13 +343,14 @@ export function scenarioKeyGroups() {
 }
 
 const DAY = 86_400_000;
-// name, the key's end, the tokens of its limit, those used, the period, days to its expiry, off.
+// name, the key's end, its limit, what is used of it, days to its expiry, off.
 const CLIENT_KEYS = [
-  ["Claude Code", "abcd", 5_000_000, 1_200_000, "month", 12],
-  ["Codex CLI", "bcde", 2_000_000, 1_840_000, "week"],
-  ["CI pipeline", "cdef", 1_000_000, 1_000_000, "never", 80],
-  ["Old laptop", "def0", undefined, 0, undefined, -3],
-  ["Intern", "ef01", 500_000, 120_000, "day", 25, true],
+  ["Claude Code", "abcd", { tokens: 5_000_000, reset: "month" }, 1_200_000, 12],
+  ["Codex CLI", "bcde", { tokens: 2_000_000, reset: "week" }, 1_840_000],
+  ["CI pipeline", "cdef", { tokens: 1_000_000, reset: "never" }, 1_000_000, 80],
+  ["Old laptop", "def0", undefined, 0, -3],
+  ["Intern", "ef01", { tokens: 500_000, reset: "day" }, 120_000, 25, true],
+  ["Design team", "0123", { usd: 10, reset: "month" }, 3.2, 45],
   ["", "f012"],
 ];
 
@@ -359,19 +361,23 @@ const REQUEST_LIMITS = {
   "requests-per-minute": 60,
 };
 
-/** The config's client keys, one of each state, and the tokens each used, by id. */
+/** The config's client keys, one of each state, and the count of each that has a limit, by id. */
 export function scenarioClientKeys(now) {
-  const entries = CLIENT_KEYS.map(([name, end, tokens, , reset, days, disabled], i) => ({
+  const entries = CLIENT_KEYS.map(([name, end, limit, , days, disabled], i) => ({
     "@id": `key-${i + 1}`,
     key: `sk-mock-client-key-${end}`,
     ...(name && { "@description": name }),
-    ...(tokens && { limit: { tokens, reset } }),
+    ...(limit && { limit }),
     ...(days && { "expires-at": new Date(now + days * DAY).toISOString() }),
     ...(disabled && { disabled }),
     ...(i === 0 && REQUEST_LIMITS),
   }));
-  const used = new Map(CLIENT_KEYS.map(([, , , tokens = 0], i) => [`key-${i + 1}`, tokens]));
-  return { entries, used };
+  const counts = new Map(
+    CLIENT_KEYS.flatMap(([, , limit, used], i) =>
+      limit ? [[`key-${i + 1}`, { of: countOf(limit), used }]] : [],
+    ),
+  );
+  return { entries, counts };
 }
 
 /** What holds a key back: two hours over its quota for one that cools, else nothing. */

@@ -29,6 +29,8 @@ const typeLimit = async (page, count, unit) => {
   // Another unit leaves the number as it was typed.
   assert.equal(await field(page, "Usage limit").inputValue(), count);
 };
+const countBy = (page, kind) =>
+  dialog(page).getByRole("radio", { name: kind, exact: true }).click();
 const atOnce = "Concurrency limit";
 const perMinute = "Rate limit";
 
@@ -96,6 +98,134 @@ export const keyFlows = {
       .first()
       .click();
     await anew.waitFor({ state: "detached" });
+  },
+
+  async "a client key's limit counts money, then tokens, and is removed"({ open }) {
+    const page = await open("clients");
+    await rows(page).first().waitFor();
+    await rows(page).getByText("$3.20 / $10").waitFor();
+    await page.getByRole("button", { name: "Add key" }).click();
+    const sent = writes(page);
+    await dialog(page).getByRole("textbox", { name: "Name" }).fill("flow money");
+    await typeNumber(page, "Usage limit", "3");
+    await countBy(page, "Cost");
+    assert.equal(await field(page, "Usage limit").inputValue(), "");
+    const add = dialog(page).getByRole("button", { name: "Add and copy" });
+    for (const wrong of ["0", "-1", "2.0000001"]) {
+      await typeNumber(page, "Usage limit", wrong);
+      await add.click();
+      await shows(page, /^Enter more than 0 and at most 1,000,000/);
+    }
+    assert.deepEqual(sent, []);
+    await typeNumber(page, "Usage limit", "2.5");
+    // Each kind keeps what was typed while the dialog is open.
+    await countBy(page, "Tokens");
+    assert.equal(await field(page, "Usage limit").inputValue(), "3");
+    await countBy(page, "Cost");
+    assert.equal(await field(page, "Usage limit").inputValue(), "2.5");
+    await choose(page, "Resets", "Monthly");
+    await add.click();
+    await gone(page);
+    const row = rows(page).filter({ hasText: "flow money" });
+    await row.getByText("$0.00 / $2.50").waitFor();
+    assert.deepEqual(operation(sent, 0).spec.limit, { usd: 2.5, reset: "month" });
+
+    const edit = row.getByRole("button", { name: /^Edit: flow money/ });
+    const save = dialog(page).getByRole("button", { name: "Save" });
+    const anew = dialog(page).getByText("Saving restarts the count at 0.");
+    await edit.click();
+    assert.equal(await field(page, "Usage limit").inputValue(), "2.5");
+    await dialog(page).getByText(/^Resets on /).waitFor();
+    await countBy(page, "Tokens");
+    await typeLimit(page, "2", "K");
+    await anew.waitFor();
+    await save.click();
+    await gone(page);
+    await row.getByText("0 of 2K tokens").waitFor();
+    assert.deepEqual(operation(sent, 1).spec.limit, { tokens: 2000, reset: "month" });
+
+    await edit.click();
+    await choose(page, "Resets", "Daily");
+    await anew.waitFor();
+    await dialog(page).getByRole("button", { name: "Clear Usage limit" }).click();
+    await anew.waitFor({ state: "detached" });
+    await save.click();
+    await gone(page);
+    await row.getByText("No limit", { exact: true }).waitFor();
+    assert.equal("limit" in operation(sent, 2).spec, false);
+  },
+
+  async "text that is no number is refused at its field, and not saved as no limit"({ open }) {
+    const page = await open("clients");
+    await rows(page).first().waitFor();
+    await page.getByRole("button", { name: "Add key" }).click();
+    const sent = writes(page);
+    await dialog(page).getByRole("textbox", { name: "Name" }).fill("flow typo");
+    const message = dialog(page).getByText("Enter a number.").filter({ visible: true });
+    const refused = async (label, button) => {
+      await typeNumber(page, label, "abc");
+      await dialog(page).getByRole("button", { name: button }).click();
+      await message.first().waitFor();
+      const isFocused = () => field(page, label).evaluate((e) => e === document.activeElement);
+      await until(isFocused, `the focus on ${label}`);
+      assert.deepEqual(sent, []);
+    };
+    await refused("Usage limit", "Add and copy");
+    // The text goes with its field, and so does the complaint.
+    await countBy(page, "Cost");
+    await message.first().waitFor({ state: "detached" });
+    await refused("Usage limit", "Add and copy");
+    await typeNumber(page, "Usage limit", "2");
+    for (const label of [atOnce, perMinute]) {
+      await refused(label, "Add and copy");
+      await typeNumber(page, label, "3");
+      await message.first().waitFor({ state: "detached" });
+    }
+    await dialog(page).getByRole("button", { name: "Add and copy" }).click();
+    await gone(page);
+    const added = operation(sent, 0).spec;
+    assert.deepEqual(added.limit, { usd: 2, reset: "never" });
+    assert.equal(added["max-concurrent-requests"], 3);
+    assert.equal(added["requests-per-minute"], 3);
+
+    const row = rows(page).filter({ hasText: "flow typo" });
+    await row.getByRole("button", { name: /^Edit: flow typo/ }).click();
+    sent.length = 0;
+    await refused("Usage limit", "Save");
+    await countBy(page, "Tokens");
+    await refused("Usage limit", "Save");
+    await countBy(page, "Cost");
+    assert.equal(await field(page, "Usage limit").inputValue(), "2");
+    await refused(perMinute, "Save");
+    await dialog(page).getByRole("button", { name: `Clear ${perMinute}` }).click();
+    await dialog(page).getByRole("button", { name: "Save" }).click();
+    await gone(page);
+    const changed = operation(sent, 0).spec;
+    assert.deepEqual(changed.limit, added.limit);
+    assert.equal("requests-per-minute" in changed, false);
+  },
+
+  async "the unit of a token limit stays as chosen while the limit counts money"({ open }) {
+    const page = await open("clients");
+    await rows(page).first().waitFor();
+    await page.getByRole("button", { name: "Add key" }).click();
+    const sent = writes(page);
+    await dialog(page).getByRole("textbox", { name: "Name" }).fill("flow unit");
+    const unit = dialog(page).getByRole("combobox", { name: "Usage limit: unit" });
+    const thereAndBack = async () => {
+      await countBy(page, "Cost");
+      await unit.waitFor({ state: "detached" });
+      await countBy(page, "Tokens");
+      assert.equal(await unit.textContent(), "Token");
+    };
+    await choose(page, "Usage limit: unit", "Token");
+    await thereAndBack();
+    await typeNumber(page, "Usage limit", "1500");
+    await thereAndBack();
+    assert.equal(await field(page, "Usage limit").inputValue(), "1,500");
+    await dialog(page).getByRole("button", { name: "Add and copy" }).click();
+    await gone(page);
+    assert.deepEqual(operation(sent, 0).spec.limit, { tokens: 1500, reset: "never" });
   },
 
   async "a client key's models and request limits are set, changed and cleared"({ open }) {

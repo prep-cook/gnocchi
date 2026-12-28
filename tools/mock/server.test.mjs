@@ -128,7 +128,7 @@ async function assertResourceRevisions(apply, get) {
 
 async function assertClientResources(read, apply, get) {
   const clients = (await get("/admin/v0/config/resources/client-key")).resources;
-  assert.equal(clients.length, 6);
+  assert.equal(clients.length, 7);
   assert.ok(clients.every((resource) => resource.spec.key === "$secret" && resource.rev > 0));
   assert.deepEqual(
     (await read()).access["api-keys"],

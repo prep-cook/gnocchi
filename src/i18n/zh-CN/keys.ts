@@ -27,12 +27,14 @@ export default {
     "keys.limit.none": "不限",
     "keys.limit.of": "{key} 的用量上限",
     "keys.limit.used": "{used} / {limit} Token",
+    "keys.limit.spent": "{used} / {limit}",
     "keys.limit.percent": "{used}%",
     "keys.limit.models": "可用模型：{models}",
     "keys.limit.concurrent": "并发请求上限：{count, number} 个",
     "keys.limit.perMinute": "请求频率上限：{count, number} 次/分钟",
 
     "keys.reset.on": "{date} 重置",
+    "keys.reset.anew": "保存后用量从 0 重新计算。",
 
     "keys.expiry.never": "永不过期",
     "keys.expiry.today": "今天到期",
@@ -40,7 +42,14 @@ export default {
     "keys.expiry.date": "指定日期",
 
     "keys.limits.title": "限制（选填）",
-    "keys.limits.tokens": "用量上限",
+    "keys.limits.countedBy": "上限类型",
+    "keys.limits.byTokens": "Token",
+    "keys.limits.byCost": "金额",
+    "keys.limits.amount": "用量上限",
+    "keys.limits.costHint":
+      "费用按模型页和 API 密钥分组的价格计算，已登录账号的费用为估算值。此密钥不能使用未定价的模型。",
+    "keys.limits.notNumber": "请输入数字。",
+    "keys.limits.costInvalid": "请输入大于 0、不超过 1,000,000 的金额，最多 6 位小数。",
     "keys.limits.reset": "重置周期",
     "keys.limits.expiry": "到期时间",
     "keys.limits.date": "到期日期",

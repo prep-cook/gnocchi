@@ -1,8 +1,8 @@
 // What each model of the page costs, from the server's prices, and how a row says it.
 import type { ModelPrice } from "../../lib/api/modelPrices.ts";
 import { t } from "../../lib/i18n.ts";
-import { dollars } from "../../lib/ownPrices.ts";
 import { entryId, type Entry } from "../../lib/providerGroups.ts";
+import { dollars } from "../../lib/usd.ts";
 import { keyFamiliesOf } from "./exclusions.ts";
 import {
   channels,

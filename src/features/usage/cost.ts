@@ -6,6 +6,7 @@ import { compact } from "../../lib/compact.ts";
 import { label } from "../../lib/credentials.ts";
 import { currentLocale, t } from "../../lib/i18n.ts";
 import { dateWords } from "../../lib/time.ts";
+import { usd } from "../../lib/usd.ts";
 
 /** The days the view can cover; the server's own span is the default. */
 export const ranges = [7, 30, 90] as const;
@@ -39,18 +40,6 @@ export const tokensOf = (sum: UsageCost) => sum.input_tokens + sum.output_tokens
 export const isUnpriced = (sum: UsageCost) =>
   sum.unpriced_tokens > 0 && sum.unpriced_tokens >= tokensOf(sum);
 export const isPartlyPriced = (sum: UsageCost) => sum.unpriced_tokens > 0 && !isUnpriced(sum);
-
-/** Dollars and cents of a decimal string; an amount below one cent says so. */
-export function usd(amount: string) {
-  const money = new Intl.NumberFormat(currentLocale(), {
-    style: "currency",
-    currency: "USD",
-    currencyDisplay: "narrowSymbol",
-  });
-  if (Number(amount) > 0 && Number(amount) < 0.01) return `< ${money.format(0.01)}`;
-  // Given the string, it rounds the decimal itself; TypeScript's ES2022 types know only numbers.
-  return money.format(amount as unknown as number);
-}
 
 export const costWords = (sum: UsageCost) =>
   isUnpriced(sum) ? t("usage.cost.noPrice") : usd(sum.cost_usd);

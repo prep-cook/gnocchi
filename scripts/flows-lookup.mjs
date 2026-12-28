@@ -4,8 +4,9 @@ import { KEY, answer, configure, dialog, hold, refusal, shows, until } from "./f
 import { pageTitle } from "./page-title.mjs";
 import { signIn } from "./sign-in.mjs";
 
-// The mock's client keys: one with a limit and an expiry, and one with neither.
+// The mock's client keys: one with a limit and an expiry, one limited by cost, and one with neither.
 const LIMITED = "sk-mock-client-key-abcd";
+const PAID = "sk-mock-client-key-0123";
 const UNLIMITED = "sk-mock-client-key-f012";
 const PATH = "**/v1/key/usage";
 
@@ -94,6 +95,16 @@ export const lookupFlows = {
     await page.getByRole("button", { name: "Check another key" }).click();
     await focused(keyField(page), "the empty field focused");
     assert.equal(await keyField(page).inputValue(), "");
+  },
+
+  async "a key limited by cost shows the amounts and when it starts anew"({ visit }) {
+    const page = await visit("");
+    await openLookup(page);
+    await lookUp(page, PAID);
+    await result(page).waitFor();
+    for (const text of ["Amount left", "$3.20 used, $6.80 of $10 left", "68%", "Resets"])
+      await shows(page, text);
+    assert.equal(await page.getByText("Tokens left").count(), 0);
   },
 
   async "a key without a limit says so, and the accounts stay out by default"({ visit }) {

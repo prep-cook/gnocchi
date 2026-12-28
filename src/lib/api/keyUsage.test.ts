@@ -7,9 +7,16 @@ const server = fakeServer("http://cpa.test/proxy/management.html");
 const { ApiError, ConnectionError } = await import("./client.ts");
 const { lookUpKey } = await import("./keyUsage.ts");
 
+const answer = {
+  state: "ready",
+  tokens: null,
+  cost_usd: null,
+  resets_at: null,
+  expires_at: null,
+};
+
 test("the key goes in the header alone, without a cookie or the dashboard's header", async () => {
   server.sent.length = 0;
-  const answer = { state: "ready", limit: null, expires_at: null };
   server.answer = () => Response.json(answer);
   assert.deepEqual(await lookUpKey("fake-client-key"), answer);
   const [sent] = server.sent;
@@ -43,10 +50,11 @@ test("no answer, or one that is not JSON, reads as not reachable", async () => {
 });
 
 test("an answer that is not a key's usage reads as not reachable", async () => {
-  const answer = { state: "ready", limit: null, expires_at: null };
-  const limit = { tokens: 10, used: 1, remaining: 9, reset: "never", resets_at: null };
+  const tokens = { used: 1, limit: 10 };
+  const cost_usd = { used: "0.500000000", limit: "10" };
   for (const good of [
-    { ...answer, limit },
+    { ...answer, tokens },
+    { ...answer, cost_usd },
     { ...answer, accounts: [] },
     { ...answer, accounts: [{ provider: "claude", windows: [], observed_at: "" }] },
   ]) {
@@ -59,8 +67,10 @@ test("an answer that is not a key's usage reads as not reachable", async () => {
     {},
     { ...answer, state: "sleeping" },
     { state: "ready", expires_at: null },
-    { ...answer, limit: {} },
-    { ...answer, limit: { ...limit, used: "1" } },
+    { ...answer, cost_usd: undefined },
+    { ...answer, tokens: {} },
+    { ...answer, tokens: { ...tokens, used: "1" } },
+    { ...answer, cost_usd: { ...cost_usd, used: 0.5 } },
     { ...answer, accounts: {} },
     { ...answer, accounts: null },
     { ...answer, accounts: [null] },

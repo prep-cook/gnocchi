@@ -175,7 +175,13 @@ test("a key is named and limited when it is made, and saved at its revision", as
 
 test("the usage of the client keys is read without a page size", async () => {
   server.sent.length = 0;
-  const report = { id: "client-stable", used: 7, limit: 8, resets_at: null, state: "ready" };
+  const report = {
+    id: "client-stable",
+    tokens: { used: 7, limit: 8 },
+    cost_usd: null,
+    resets_at: null,
+    state: "ready",
+  };
   server.answer = () => Response.json({ client_keys: [report], links: [] });
   assert.deepEqual(await clientKeyUsage(), [report]);
   assert.deepEqual(

@@ -14,8 +14,9 @@ import { t } from "../../lib/i18n.ts";
 import { notify } from "../../lib/notify.ts";
 import { roles } from "../../themes/site/roles.ts";
 import { LimitFields } from "./LimitFields.tsx";
-import { draftOf, limitFields, specOf } from "./limits.ts";
-import { dateProblem, saveForm, statusAt, type Problem } from "./refusal.ts";
+import { limitFields, specOf } from "./limits.ts";
+import { limitProblem, saveForm, statusAt, type Problem } from "./refusal.ts";
+import { useLimitForm } from "./useLimitForm.ts";
 
 /** The key itself, which can be typed over or made again. */
 function NewKeyField({
@@ -78,8 +79,8 @@ export function AddKeyDialog({ onClose }: { onClose: () => void }) {
   const { copy } = useClipboard();
   const [name, setName] = useState("");
   const [draft, setDraft] = useState(newKey);
-  const [limits, setLimits] = useState(() => draftOf());
-  const [problem, setProblem] = useState<Problem | null>(null);
+  const { setProblem, ...limits } = useLimitForm();
+  const { problem } = limits;
 
   /** A change of any field takes the last complaint away. */
   const edited =
@@ -91,12 +92,12 @@ export function AddKeyDialog({ onClose }: { onClose: () => void }) {
 
   const submit = async () => {
     const key = draft.trim();
-    const found = ownProblem(key, name) ?? dateProblem(limits);
+    const found = ownProblem(key, name) ?? limitProblem(limits.draft);
     if (found) return setProblem(found);
     let copied = false;
     let made = { id: "", restartRequired: false };
     const add = async () => {
-      made = await createClientKey(specOf({ key }, limits), name.trim());
+      made = await createClientKey(specOf({ key }, limits.draft), name.trim());
       copied = await copy(key);
     };
     if (!(await saveForm(write, add, ["key", ...limitFields], setProblem))) return;
@@ -129,7 +130,7 @@ export function AddKeyDialog({ onClose }: { onClose: () => void }) {
           onChange={edited(setDraft)}
           onSubmit={() => void submit()}
         />
-        <LimitFields draft={limits} problem={problem} onChange={edited(setLimits)} />
+        <LimitFields {...limits} />
       </VStack>
     </FormDialog>
   );

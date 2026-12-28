@@ -1,19 +1,12 @@
 // Where a client key stands, asked with that key alone.
 import { ApiError, base, ConnectionError } from "./client.ts";
-import type { Reset } from "./clientKeys.ts";
+import type { KeyCount } from "./keyLimit.ts";
 import { publicRoutes } from "./routes.ts";
 
 const STATES = ["ready", "limit_reached", "expired", "disabled"] as const;
 
-export type KeyUsage = {
+export type KeyUsage = KeyCount & {
   state: (typeof STATES)[number];
-  limit: {
-    tokens: number;
-    used: number;
-    remaining: number;
-    reset: Reset;
-    resets_at: string | null;
-  } | null;
   expires_at: string | null;
   /** Only while the server is set to show it: what each provider's accounts have left together. */
   accounts?: {
@@ -23,13 +16,17 @@ export type KeyUsage = {
   }[];
 };
 
+const isCount = (count: unknown, type: "number" | "string") =>
+  count === null ||
+  ["used", "limit"].every(
+    (name) => typeof (count as Record<string, unknown> | undefined)?.[name] === type,
+  );
+
 /** Whatever answers at this address may send 200 with anything; these are the parts relied on. */
 function isKeyUsage(body: unknown): body is KeyUsage {
-  const { state, limit, accounts } = (body ?? {}) as Partial<Record<keyof KeyUsage, unknown>>;
-  const counts = limit as Partial<Record<string, unknown>> | null | undefined;
-  const isLimit =
-    limit === null ||
-    ["tokens", "used", "remaining"].every((name) => typeof counts?.[name] === "number");
+  const answer = (body ?? {}) as Partial<Record<keyof KeyUsage, unknown>>;
+  const { state, accounts } = answer;
+  const isLimit = isCount(answer.tokens, "number") && isCount(answer.cost_usd, "string");
   const isList =
     accounts === undefined ||
     (Array.isArray(accounts) &&

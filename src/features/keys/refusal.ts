@@ -9,9 +9,19 @@ export type Problem = { field: Field | "name"; message: string };
 export const statusAt = (problem: Problem | null, field: Problem["field"]) =>
   problem?.field === field ? { type: "error" as const, message: problem.message } : undefined;
 
-/** "On a date" without one would be saved as a key that never expires. */
-export const dateProblem = ({ span, date }: LimitDraft): Problem | null =>
-  span === "date" && !date ? { field: "expiry", message: t("keys.limits.dateRequired") } : null;
+/** The amounts the server takes: above 0, up to a million dollars, in whole millionths. */
+const isAmount = (usd: number) => usd > 0 && usd <= 1e6 && Number(usd.toFixed(6)) === usd;
+
+/** What is wrong with the limits before the server is asked. */
+export function limitProblem({ unread, counted, usd, span, date }: LimitDraft): Problem | null {
+  // The draft holds the value from before the text, often none, which would be saved as no limit.
+  if (unread[0]) return { field: unread[0], message: t("keys.limits.notNumber") };
+  if (counted === "usd" && usd !== null && !isAmount(usd))
+    return { field: "limit", message: t("keys.limits.costInvalid") };
+  // "On a date" without one would be saved as a key that never expires.
+  if (span === "date" && !date) return { field: "expiry", message: t("keys.limits.dateRequired") };
+  return null;
+}
 
 /**
  * Runs a form's write. A refusal of one of the form's `fields` is handed to `show`, to stand there;

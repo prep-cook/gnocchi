@@ -20,9 +20,14 @@ export function UnitField<Value, Unit extends string>({
   hasClear,
   placeholder,
   formatValue,
+  onEntryErrorChange,
+  ref,
   ...field
 }: Pick<InputGroupProps, "label" | "isLabelHidden" | "status"> &
-  Pick<NumberInputProps, "hasClear" | "placeholder" | "formatValue"> & {
+  Pick<
+    NumberInputProps,
+    "hasClear" | "placeholder" | "formatValue" | "onEntryErrorChange" | "ref"
+  > & {
     value: Value;
     units: { value: Unit; label: string }[];
     /** Null for a value that is not one number of one unit. */
@@ -46,6 +51,7 @@ export function UnitField<Value, Unit extends string>({
     <VStack width={width}>
       <InputGroup label={label} {...field}>
         <NumberInput
+          ref={ref}
           label={label}
           isLabelHidden
           value={shown.count}
@@ -56,6 +62,7 @@ export function UnitField<Value, Unit extends string>({
           formatValue={formatValue}
           // No min: the field would swap what was typed for the nearest value.
           isWheelEnabled={false}
+          onEntryErrorChange={onEntryErrorChange}
           onChange={(count: number | null) => set({ count })}
           // Left empty, the library's field would show the old number again without a word.
           onBlur={(event) => {
