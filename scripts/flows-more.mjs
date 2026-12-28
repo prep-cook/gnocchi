@@ -1,5 +1,5 @@
-// The flows of flows-check.mjs for a key's test, the undo of a save, the configuration as a file
-// and a failed request's text.
+// The flows of flows-check.mjs for a key's test, the undo of a save, the configuration as a file,
+// a failed request's text and copying over plain HTTP.
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { configure, dashboard, dialog, KEY, rows, shows, until, writes } from "./flows-kit.mjs";
@@ -13,7 +13,43 @@ const advanced = async (page) => {
   await dialog(page).getByRole("button", { name: "Advanced" }).click();
 };
 
+/** Makes the page one opened over plain HTTP; the test alone still reads the real clipboard. */
+async function withoutClipboard(page) {
+  await page.context().grantPermissions(["clipboard-read"]);
+  await page.addInitScript(() => {
+    window.realClipboard = navigator.clipboard;
+    Object.defineProperty(Navigator.prototype, "clipboard", { value: undefined });
+  });
+}
+
 export const moreFlows = {
+  async "over plain HTTP a key and a tool's settings are copied, and the focus stays"({ open }) {
+    const page = await open("clients", { prepare: withoutClipboard });
+    const clipboard = () => page.evaluate(() => window.realClipboard.readText());
+    const hasFocus = (locator) => locator.evaluate((node) => node === document.activeElement);
+    const row = rows(page).first();
+    const copy = row.getByRole("button", { name: /^Copy: / });
+    await copy.click();
+    await page.getByText("Copied.", { exact: true }).first().waitFor();
+    const key = await clipboard();
+    assert.ok(key);
+    assert.ok(await hasFocus(copy), "the row's Copy lost the focus");
+    await row.getByRole("button", { name: /^Show: / }).click();
+    await row.getByText(key, { exact: true }).waitFor();
+
+    await row.getByRole("button", { name: /^Set up a tool: / }).click();
+    await dialog(page).getByText("Claude Code", { exact: true }).click();
+    await dialog(page).getByRole("button", { name: "Continue" }).click();
+    const settings = dialog(page).getByRole("button", { name: "Copy settings" });
+    await settings.press("Enter");
+    await until(
+      async () => (await clipboard()).includes(`export ANTHROPIC_AUTH_TOKEN='${key}'`),
+      "the settings with the full key",
+    );
+    assert.ok(await hasFocus(settings), "Copy settings lost the focus");
+    assert.equal(await page.locator("dialog[open]").count(), 1);
+  },
+
   async "a typed key is tested: works, its models are used, a changed key is refused"({ open }) {
     const page = await open("accounts");
     await page.getByRole("button", { name: "Add account" }).click();
