@@ -275,6 +275,17 @@ function remove(
   });
 }
 
+/** When the server took no file of `unit`, its error is the first file's; the others get no reason. */
+const firstOnly = (unit: File[], refused: { name: string; why?: string }[]) => (e: unknown) => {
+  if (!(e instanceof ApiError) || e.code !== "invalid_credential") throw e;
+  refused.push(
+    ...unit.map((f, i) => ({
+      name: f.name,
+      why: i ? undefined : serverErrorText(e.code, e.message),
+    })),
+  );
+};
+
 /**
  * Send credential files: the new ones together, then each one that replaces a file of `known`,
  * which names the document it replaces. The outcome names each one refused here or by the server.
@@ -294,11 +305,11 @@ const sendUploads = (c: Context, files: File[], known: ReadonlyMap<string, strin
         const result = await uploadCredentials(unit, known.get(unit[0].name));
         saved += result.saved.length;
         refused.push(
-          ...result.failed.map((f) => ({ name: f.name, why: serverErrorText(f.detail) })),
+          ...result.failed.map((f) => ({ name: f.name, why: serverErrorText(f.code, f.detail) })),
         );
       };
-      const failed = await sendEach(c, units, send);
-      for (const { u, why } of failed) refused.push({ name: list(u.map((f) => f.name)), why });
+      const failed = await sendEach(c, units, (unit) => send(unit).catch(firstOnly(unit, refused)));
+      for (const { u, why } of failed) refused.push(...u.map((f) => ({ name: f.name, why })));
       report(t("accounts.done.uploaded", { count: saved }), refused);
     },
     t("accounts.done.uploaded", { count: files.length }),

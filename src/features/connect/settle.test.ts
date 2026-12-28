@@ -7,7 +7,7 @@ import type { Ctx, Flow } from "./settle.ts";
 Object.assign(globalThis, { location: { href: "http://cpa.test/management.html" } });
 const { commit, confirm, latestFlow } = await import("./settle.ts");
 
-const added = { name: "new.json", type: "claude", provider: "claude" } as Credential;
+const added = { name: "new.json", provider: "claude" } as Credential;
 const flow = { id: 1, provider: "claude", phase: "wait", seen: new Map() } as unknown as Flow;
 
 /** A confirmed sign-in whose account list is still on its way, and the accounts it had checked. */

@@ -187,7 +187,7 @@ async function assertClientResourceMutations(read, apply, get, clients) {
     spec: { key: "new-client-secret" },
     if_absent: true,
   };
-  await apply([create], 200, { dry_run: true });
+  await apply([create], 200, "?dry_run=true");
   await get("/admin/v0/config/resources/client-key/new-client", 404);
   await apply([create]);
   await apply([create], 412);
@@ -314,12 +314,9 @@ async function assertAtomicApply(read, apply) {
 async function assertDryRun(read, apply, send, revision) {
   const current = await read();
   const change = [{ op: "set", path: "routing/strategy", value: "fill-first" }];
-  const asked = await apply(change, 200, { dry_run: true });
+  const asked = await apply(change, 200, "?dry_run=true");
   assert.deepEqual([asked.dry_run, asked.written], [true, false]);
-  assert.deepEqual(await read(), current);
-  const queried = await send(change, {}, await revision(), "?dry_run=true");
-  const receipt = await queried.json();
-  assert.deepEqual([queried.status, receipt.dry_run, receipt.written], [200, true, false]);
+  assert.equal((await send(change, { dry_run: true }, await revision())).status, 400);
   assert.deepEqual(await read(), current);
 }
 
@@ -344,8 +341,8 @@ test(
       const response = await fetch(`${base}/admin/v0/config/revisions?limit=1`, { headers });
       return `"${(await response.json()).revisions[0].rev}"`;
     };
-    const apply = async (ops, expected = 200, extra = {}) => {
-      const response = await send(ops, extra, await revision());
+    const apply = async (ops, expected = 200, query = "") => {
+      const response = await send(ops, {}, await revision(), query);
       assert.equal(response.status, expected, await response.clone().text());
       const body = await response.json();
       if (expected === 200)
@@ -537,9 +534,9 @@ test("credential writes need the hash of the document they change", async () => 
       headers: { Authorization: "Bearer mock", ...headers },
       body,
     });
-  const upload = (headers) => {
+  const upload = (headers, files = { "a b.json": '{"type":"claude"}' }) => {
     const form = new FormData();
-    form.append("file", new Blob(['{"type":"claude"}']), "a b.json");
+    for (const [name, text] of Object.entries(files)) form.append("file", new Blob([text]), name);
     return send("POST", "", headers, form);
   };
   const list = async () => (await (await send("GET", "")).json()).credentials;
@@ -549,7 +546,12 @@ test("credential writes need the hash of the document they change", async () => 
     const added = await upload({ "If-None-Match": "*" });
     assert.deepEqual(await added.json(), { saved: ["a b.json"], failed: [] });
     assert.equal((await upload({ "If-None-Match": "*" })).status, 412);
-    const [{ document_hash: first }] = await list();
+    const [{ document_hash: first, ...shown }] = await list();
+    for (const old of ["type", "modtime", "created_at"]) assert.ok(!(old in shown), old);
+    assert.equal(shown.provider, "claude");
+    const starts = shown.recent_requests.map((b) => Date.parse(b.start));
+    assert.equal(starts.length, 20);
+    assert.ok(starts.every((at, i) => at % 600_000 === 0 && at === starts[0] + i * 600_000));
     const note = JSON.stringify({ note: "changed" });
     assert.equal((await send("PATCH", "/a%20b.json", {}, note)).status, 428);
     const edited = await send("PATCH", "/a%20b.json", { "If-Match": `"${first}"` }, note);
@@ -568,6 +570,17 @@ test("credential writes need the hash of the document they change", async () => 
     assert.equal(disabled, true);
     assert.equal((await send("DELETE", "/a%20b.json", { "If-Match": `"${last}"` })).status, 204);
     assert.deepEqual(await list(), []);
+    const isNew = { "If-None-Match": "*" };
+    const mixed = await upload(isNew, { "c.json": '{"type":"kimi"}', "d.json": "[]" });
+    assert.equal(mixed.status, 207);
+    const { saved, failed } = await mixed.json();
+    assert.deepEqual(saved, ["c.json"]);
+    assert.equal(failed.length, 1);
+    assert.deepEqual([failed[0].name, failed[0].code], ["d.json", "invalid_credential"]);
+    const none = await upload(isNew, { "e.txt": "{}", "d.json": "[]" });
+    assert.equal(none.status, 400);
+    const [error] = (await none.json()).errors;
+    assert.deepEqual([error.code, error.detail], ["invalid_credential", "file must be .json"]);
   } finally {
     child.kill();
     await once(child, "exit");

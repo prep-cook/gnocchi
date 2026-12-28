@@ -259,7 +259,8 @@ export interface paths {
         /**
          * Write and delete credential documents
          * @description The whole batch is committed, or nothing: a stale or a missing condition of one item
-         *     refuses all of them.
+         *     refuses all of them. A deletion waits for a refresh, then checks every hash again.
+         *     It returns 409 if retries are exhausted or shutdown ends the wait.
          */
         post: operations["batchCredentialSources"];
         delete?: never;
@@ -287,8 +288,8 @@ export interface paths {
          * Upload credentials
          * @description Stores one document that is the body, or the files of a form, together. `If-None-Match: *`
          *     stores documents of new names; `If-Match` with the hash of the stored document replaces it
-         *     by the one file sent. When some files of a form are refused, the others are stored and the
-         *     answer is 207.
+         *     by the one file sent. If no file passes validation, the first refusal is the error. A 207
+         *     lists the files stored and gives the name, code and detail of each refusal.
          */
         post: operations["uploadCredentials"];
         delete?: never;
@@ -309,7 +310,8 @@ export interface paths {
         /**
          * Delete or switch credentials
          * @description Deletes the named credentials together, or switches them off or on together. When one hash
-         *     is not that of the stored document, nothing is changed.
+         *     is not that of the stored document, nothing is changed. A deletion waits for a refresh,
+         *     then checks every hash again. It returns 409 if retries are exhausted or shutdown ends the wait.
          */
         post: operations["batchCredentials"];
         delete?: never;
@@ -355,7 +357,8 @@ export interface paths {
         post?: never;
         /**
          * Delete a credential
-         * @description Deletes the document of one credential. A credential without a document is not found.
+         * @description A credential without a document is not found. The server waits for a refresh before
+         *     checking the hash again. It returns 409 if retries are exhausted or shutdown ends the wait.
          */
         delete: operations["deleteCredential"];
         options?: never;
@@ -1064,7 +1067,7 @@ export interface components {
          * @description The version of `/admin/v0`: `0.N`.
          * @enum {string}
          */
-        ApiVersion: "0.14";
+        ApiVersion: "0.15";
         /** @description What a batch did. */
         BatchResult: {
             /** @description Number of deleted credentials. */
@@ -1121,10 +1124,6 @@ export interface components {
         };
         /** @description Operations committed together as one revision. */
         ConfigApply: {
-            /** @description Only answer what the operations would change. */
-            dry_run?: boolean;
-            /** @description Note of the revision, unless the query names one. */
-            message?: string;
             /** @description The operations, applied in order. */
             ops: components["schemas"]["ConfigOperation"][];
         };
@@ -1420,7 +1419,7 @@ export interface components {
             auth_index: string;
             /** @description Cooldowns in effect. */
             cooldowns: components["schemas"]["Cooldown"][];
-            /** @description When the document was last written, or the credential was first seen. */
+            /** @description When the server first saw this runtime-only credential. Absent for stored documents. */
             created_at?: string;
             /** @description Whether the credential is switched off. */
             disabled: boolean;
@@ -1453,11 +1452,9 @@ export interface components {
             model_quotas?: {
                 [key: string]: components["schemas"]["QuotaObservation"];
             };
-            /** @description When the document was last written. */
-            modtime?: string;
             /** @description File name of the document, or `id` without one. */
             name: string;
-            /** @description When a credential that cools down is tried again. */
+            /** @description When the server can retry the credential, in UTC (RFC 3339). */
             next_retry_after?: string;
             /** @description The operator's note. */
             note?: string;
@@ -1475,7 +1472,7 @@ export interface components {
             /** @description The latest quota signals. */
             quota: components["schemas"]["QuotaObservation"];
             /** @description The last twenty ten-minute windows, oldest first. */
-            recent_requests: components["schemas"]["RecentRequests"][];
+            recent_requests: components["schemas"]["UsageBucket"][];
             /**
              * Format: int64
              * @description Further attempts after a failed request.
@@ -1507,8 +1504,6 @@ export interface components {
             success: number;
             /** @description Whether the document declares a quota request of its own. */
             supports_quota?: boolean;
-            /** @description Type of the document; the same as `provider`. */
-            type: string;
             /** @description Whether the credential cannot be chosen now, though it is not switched off. */
             unavailable: boolean;
             /** @description When the document was last written, or the credential last changed. */
@@ -1961,10 +1956,7 @@ export interface components {
              */
             status_code: number;
         };
-        /**
-         * @description One HTTP request to make. Member names are matched as Go's `encoding/json` matches
-         *     them, so case does not count.
-         */
+        /** @description One HTTP request to make. Member names are case-sensitive. */
         ProbeRequest: {
             /**
              * @description `auth_index` of the credential whose token `$TOKEN$` stands for and whose proxy
@@ -2057,23 +2049,10 @@ export interface components {
             /** @description Name of the plan's tier; empty when unknown. */
             tier_name: string;
         };
-        /** @description The requests of one ten-minute window. */
-        RecentRequests: {
-            /**
-             * Format: int64
-             * @description Failed requests.
-             */
-            failed: number;
-            /**
-             * Format: int64
-             * @description Successful requests.
-             */
-            success: number;
-            /** @description The window in the server's time zone, such as `10:20-10:30`. */
-            time: string;
-        };
         /** @description A file of a form that was not stored. */
         RefusedFile: {
+            /** @description Error code from the management error catalog. */
+            code: string;
             /** @description Why it was refused. */
             detail: string;
             /** @description Name of the file. */
@@ -2121,8 +2100,6 @@ export interface components {
         };
         /** @description The provider to sign in to. */
         SignInRequest: {
-            /** @description The Kimi site, for `kimi` alone: `kimi.com`, which is the default, or `kimi.ai`. */
-            domain?: string | null;
             /** @description `claude`, `codex`, `antigravity`, `kimi`, `kimi-ai`, `meta`, `xai`, `devin` or `copilot`. */
             provider: string;
             /**
@@ -2234,20 +2211,23 @@ export interface components {
             /** @description One entry per provider and key, in the order of both. */
             upstream_keys: components["schemas"]["UpstreamKeyUsage"][];
         };
-        /** @description The requests of ten minutes. */
+        /** @description The requests of one ten-minute window. */
         UsageBucket: {
             /**
              * Format: int64
-             * @description Requests that failed.
+             * @description Failed requests.
              */
             failed: number;
             /**
+             * Format: date-time
+             * @description Start of the window in UTC (RFC 3339).
+             */
+            start: string;
+            /**
              * Format: int64
-             * @description Requests that succeeded.
+             * @description Successful requests.
              */
             success: number;
-            /** @description The ten minutes in the server's local time, such as `10:20-10:30`. */
-            time: string;
         };
         /** @description Tokens, and what they cost at the list price of the maker's own API. */
         UsageCost: {
@@ -2995,6 +2975,7 @@ export interface operations {
             401: components["responses"]["Errors"];
             403: components["responses"]["Errors"];
             406: components["responses"]["Errors"];
+            409: components["responses"]["Errors"];
             412: components["responses"]["Errors"];
             413: components["responses"]["Errors"];
             428: components["responses"]["Errors"];
@@ -3136,6 +3117,7 @@ export interface operations {
             403: components["responses"]["Errors"];
             404: components["responses"]["Errors"];
             406: components["responses"]["Errors"];
+            409: components["responses"]["Errors"];
             412: components["responses"]["Errors"];
             413: components["responses"]["Errors"];
             428: components["responses"]["Errors"];
@@ -4611,7 +4593,7 @@ type ReadonlyArray<T> = [
 ] extends [
     unknown[]
 ] ? Readonly<Exclude<T, undefined>> : Readonly<Exclude<T, undefined>[]>;
-export const apiVersionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ApiVersion"]> = ["0.14"];
+export const apiVersionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ApiVersion"]> = ["0.15"];
 export const configOperationOneOf0OpValues: ReadonlyArray<Extract<FlattenedDeepRequired<components>["schemas"]["ConfigOperation"], {
     op: unknown;
 }>["op"]> = ["check"];

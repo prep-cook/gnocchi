@@ -211,12 +211,18 @@ export default {
     "app.serverError.signInExchange": "The server could not get tokens from the provider.",
     "app.serverError.signInExchangeCause":
       "The server could not get tokens from the provider ({detail})",
+    "app.serverError.signInAccountCause":
+      "The server could not read the account from the provider ({detail})",
+    "app.serverError.causeAnswer": "the answer could not be used",
+    "app.serverError.causeTimeout": "no answer in time",
+    "app.serverError.causeTransport": "no connection",
     "app.serverError.signInSave": "The server could not save the sign-in's tokens.",
     "app.serverError.signInEnded": "This sign-in has ended. Start again.",
     "app.serverError.callback":
       "This address does not belong to this sign-in. Paste the whole address again.",
     "app.serverError.recovery": "The server has to recover its account files first.",
-    "app.serverError.busy": "The account file is being written. Try again.",
+    "app.serverError.busy": "The server is updating this account. Try again.",
+    "app.serverError.changed": "It was changed elsewhere meanwhile. Check it and try again.",
     "app.serverError.fileNotJson": "The file is not valid JSON.",
     "app.serverError.fileNoProject": "The file has no project_id.",
     "app.serverError.sensitive": "The file holds a secret or card number in a plain text field.",

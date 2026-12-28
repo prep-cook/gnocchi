@@ -14,7 +14,7 @@ const browser = (...args) =>
   execFileSync("agent-browser", ["--session", session, ...args], { encoding: "utf8", timeout: 45000 }).trim();
 const evaluate = (js) => JSON.parse(browser("eval", js));
 const settled = () => {
-  browser("wait", "--fn", "!document.querySelector('main [aria-busy=true]')");
+  browser("wait", "--fn", "!document.querySelector('[role=main] [aria-busy=true]')");
   browser("eval", "document.fonts.ready.then(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))))");
 };
 const results = [];
@@ -32,7 +32,7 @@ try {
   browser("wait", "--text", "operator@example.invalid");
   settled();
   // Refuse mutations against a backend other than the disposable fixture.
-  assert.equal(evaluate(`document.querySelector('main').textContent.includes('operator@example.invalid')`), true);
+  assert.equal(evaluate(`document.querySelector('[role=main]').textContent.includes('operator@example.invalid')`), true);
   for (const theme of ["dark", "light"]) {
     evaluate(`(()=>{if(document.documentElement.dataset.theme!=='${theme}')document.querySelector('[aria-label^="Switch to "]').click();return true})()`);
     for (const page of ["overview", "attention", "accounts", "clients", "models", "models?view=payload", "activity", "activity?view=logs"]) {
@@ -41,7 +41,7 @@ try {
       browser("wait", "800");
       settled();
       const state = evaluate(
-        `({theme:document.documentElement.dataset.theme,route:location.hash,error:document.querySelector('main [role=alert]')?.textContent||'',overflow:document.documentElement.scrollWidth>innerWidth,missing:document.querySelector('main').textContent.split('Not available on this server').length-1,calls:window.__calls.slice(${before})})`,
+        `({theme:document.documentElement.dataset.theme,route:location.hash,error:document.querySelector('[role=main] [role=alert]')?.textContent||'',overflow:document.documentElement.scrollWidth>innerWidth,missing:document.querySelector('[role=main]').textContent.split('Not available on this server').length-1,calls:window.__calls.slice(${before})})`,
       );
       assert.equal(state.theme, theme);
       assert.equal(state.route, `#${page}`);
@@ -96,7 +96,10 @@ try {
   });
   console.log(`PASS credential actions match server capabilities (${summary.join(", ")})`);
   // The note is dropped, so leaving the panel asks nothing.
-  browser("find", "label", "Note", "fill", "");
+  // Typed away: the tool's own "fill" with nothing does not reach the page's state.
+  browser("find", "label", "Note", "click");
+  browser("press", "Control+a");
+  browser("press", "Backspace");
 
   browser("click", 'nav a[href="#models?view=payload"]');
   settled();

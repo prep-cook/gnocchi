@@ -371,7 +371,10 @@ export const accountFlows = {
     const claude = card(page, "Claude");
     await accountRows(claude).first().waitFor();
     const { name, row } = await firstOf(claude);
-    const next = claude.getByRole("link", { name: await email(accountRows(claude).nth(1)) });
+    // An account or a key group, whichever stands under it.
+    const links = rowsOf(claude).locator("a[data-row]");
+    const drawn = (await links.allTextContents()).map((text) => text.trim());
+    const next = links.filter({ hasText: drawn[drawn.indexOf(name) + 1] });
     // Deleted from its details, which the address names.
     await row.getByRole("link", { name }).click();
     await page.getByRole("heading", { level: 3, name }).waitFor();

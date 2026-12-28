@@ -83,7 +83,7 @@ test("with the key report unread, a count with key groups is unknown, and so are
   // The account's own history, which alone would undercount the provider.
   const rows = rowsOf({ name: "a" }).map((r) => ({
     ...r,
-    account: { ...r.account, recent_requests: [{ time: "00:00-00:10", success: 1, failed: 0 }] },
+    account: { ...r.account, recent_requests: [{ start: "00:00", success: 1, failed: 0 }] },
   }));
   const reads = { rows, entries: [], now, usageAt: 0 };
   const [unread] = providersOf([card], { ...reads, usage: undefined });
@@ -104,7 +104,7 @@ test("a compatible group named like a native provider keeps its requests", () =>
     success,
     failed: 0,
     cooldowns: [],
-    recent_requests: [{ time: "00:00-00:10", success, failed: 0 }],
+    recent_requests: [{ start: "00:00", success, failed: 0 }],
   });
   const usage = { claude: { native: of(2), relay: of(5) } };
   const cards = ["claude", "openai-compatibility"].map(
@@ -119,14 +119,14 @@ test("a compatible group named like a native provider keeps its requests", () =>
 });
 
 test("requests are unknown, not 0, where a read they need is older than the period", () => {
-  const history = (time: string) => [{ time, success: 1, failed: 0 }];
+  const history = (start: string) => [{ start, success: 1, failed: 0 }];
   const rows = rowsOf({ name: "a" }).map((r) => ({
     ...r,
-    account: { ...r.account, recent_requests: history("04:00-04:10") },
+    account: { ...r.account, recent_requests: history("04:00") },
   }));
   const usage = {
     claude: {
-      key: { success: 1, failed: 0, recent_requests: history("00:00-00:10"), cooldowns: [] },
+      key: { success: 1, failed: 0, recent_requests: history("00:00"), cooldowns: [] },
     },
   };
   const old = now - 4 * 3_600_000;
@@ -147,7 +147,7 @@ test("requests are unknown, not 0, where a read they need is older than the peri
 
 test("a card adds up the period's requests and failures, of accounts and keys together", () => {
   const history = (...counts: [number, number][]) =>
-    counts.map(([success, failed], i) => ({ time: `00:${i}0-00:${i + 1}0`, success, failed }));
+    counts.map(([success, failed], i) => ({ start: `00:${i}0`, success, failed }));
   const rows = rowsOf({ name: "a" }).map((r) => ({
     ...r,
     account: { ...r.account, recent_requests: history([3, 1], [0, 0]) },

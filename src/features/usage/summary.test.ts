@@ -5,7 +5,7 @@ import { keysOf, reportOf, totalTraffic } from "../../lib/traffic.ts";
 import { sources, trafficOf } from "./summary.ts";
 
 const bucketsOf = (...pairs: [number, number][]) =>
-  pairs.map(([success, failed], i) => ({ time: `t${i}`, success, failed }));
+  pairs.map(([success, failed], i) => ({ start: `t${i}`, success, failed }));
 const at = { files: 1, usage: 1 };
 const times = ["t0", "t1"];
 const now = Date.parse("2026-11-08T12:00:00Z");
@@ -52,13 +52,13 @@ test("sources: an unread source adds no rows", () => {
 
 test("the chart takes its times from the key usage when there are no account files", () => {
   const recent_requests = [
-    { time: "14:40-14:50", success: 1, failed: 0 },
-    { time: "14:50-15:00", success: 0, failed: 0 },
+    { start: "2026-11-08T14:40:00Z", success: 1, failed: 0 },
+    { start: "2026-11-08T14:50:00Z", success: 0, failed: 0 },
   ];
   const usage = { claude: { a: { success: 1, failed: 0, cooldowns: [], recent_requests } } };
-  const spans = ["14:40-14:50", "14:50-15:00"];
-  assert.deepEqual(trafficOf(sources([], usage, at), "")?.times, spans);
-  assert.deepEqual(trafficOf(sources(null, usage, at), "")?.times, spans);
+  const starts = recent_requests.map((b) => b.start);
+  assert.deepEqual(trafficOf(sources([], usage, at), "")?.times, starts);
+  assert.deepEqual(trafficOf(sources(null, usage, at), "")?.times, starts);
   assert.equal(trafficOf(sources(null, null, at), ""), null);
 });
 
@@ -91,8 +91,8 @@ test("a source is failing at half of its requests, and failing sources come firs
 test("reads a bucket apart are on the same buckets", () => {
   const files = [account("a", { recent_requests: bucketsOf([1, 0], [2, 0]) })];
   const later = [
-    { time: "t1", success: 3, failed: 0 },
-    { time: "t2", success: 4, failed: 0 },
+    { start: "t1", success: 3, failed: 0 },
+    { start: "t2", success: 4, failed: 0 },
   ];
   const usage = { gemini: { k: { success: 0, failed: 0, cooldowns: [], recent_requests: later } } };
   const rows = sources(files, usage, { files: 1, usage: 2 });
@@ -100,27 +100,15 @@ test("reads a bucket apart are on the same buckets", () => {
   assert.deepEqual(trafficOf(rows, ""), { total: [5, 4], failed: [0, 0], times: ["t1", "t2"] });
 });
 
-test("a kept key report counts while the buckets reach it, as on Overview, and then has no rows", () => {
+test("a kept key report has rows while it shares a bucket, and counts as on Overview", () => {
   const files = [account("a", { recent_requests: bucketsOf([1, 0], [2, 0]) })];
-  const kept = { success: 0, failed: 0, cooldowns: [], recent_requests: bucketsOf([3, 0], [4, 1]) };
-  const usage = { gemini: { k: kept } };
-  const listed = (age: number) => {
-    const rows = sources(files, usage, { files: now, usage: now - age });
-    const reports = [reportOf(now, files), reportOf(now - age, keysOf(usage))];
-    assert.deepEqual(trafficOf(rows, ""), totalTraffic(reports));
-    return rows.map((r) => r.key);
-  };
-  // Two buckets cover 20 minutes.
-  assert.deepEqual(listed(20 * 60_000 - 1), ["keys:gemini", "accounts:codex"]);
-  assert.deepEqual(listed(20 * 60_000), ["accounts:codex"]);
-});
-
-test("a kept key report that shares no bucket with the ones shown has no rows, though it is recent", () => {
-  const files = [account("a", { recent_requests: bucketsOf([1, 0], [2, 0]) })];
-  const listed = (...spans: string[]) => {
-    const recent_requests = spans.map((time) => ({ time, success: 5, failed: 0 }));
+  const listed = (...starts: string[]) => {
+    const recent_requests = starts.map((start) => ({ start, success: 5, failed: 0 }));
     const usage = { gemini: { k: { success: 0, failed: 0, cooldowns: [], recent_requests } } };
-    const rows = sources(files, usage, { files: now, usage: now - 11 * 60_000 });
+    const kept = now - 11 * 60_000;
+    const rows = sources(files, usage, { files: now, usage: kept });
+    const reports = [reportOf(now, files), reportOf(kept, keysOf(usage))];
+    assert.deepEqual(trafficOf(rows, ""), totalTraffic(reports));
     return rows.map((r) => r.key);
   };
   assert.deepEqual(listed("before-1", "before-0"), ["accounts:codex"]);

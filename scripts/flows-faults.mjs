@@ -1,8 +1,18 @@
-// The flows of flows-check.mjs on what a page does when a read or a file fails, and two on reaching
-// rows.
+// The flows of flows-check.mjs on what a page does when a read, a write or a file fails, and two on
+// reaching rows.
 import assert from "node:assert/strict";
-import { card, rowsOf } from "./flows-accounts.mjs";
-import { accounts, answer, many, refusal, rows, shows, until } from "./flows-kit.mjs";
+import { bar, card, firstOf, rowsOf } from "./flows-accounts.mjs";
+import {
+  accounts,
+  answer,
+  dashboard,
+  dialog,
+  many,
+  refusal,
+  rows,
+  shows,
+  until,
+} from "./flows-kit.mjs";
 import { pageTitle } from "./page-title.mjs";
 
 const failTraffic = (page) =>
@@ -32,6 +42,26 @@ const showMore = async ({ open }) => {
   assert.equal(await page.evaluate(() => document.activeElement?.matches("a[data-row]")), false);
 };
 showMore.mock = ["--accounts", "1000"];
+
+/** Uploads files by name and text, past the page's own check of each. */
+const upload = (page, files) =>
+  page.locator('input[type="file"]').setInputFiles(
+    Object.entries(files).map(([name, text]) => ({
+      name,
+      mimeType: "application/json",
+      buffer: Buffer.from(text),
+    })),
+  );
+
+/** Selects the first Claude account and presses Delete; the answer is still to be given. */
+async function askDelete(page) {
+  const { name, row } = await firstOf(card(page, "Claude"));
+  await row.getByRole("checkbox").check();
+  await bar(page).getByRole("button", { name: "Delete" }).click();
+  await dialog(page).getByRole("button", { name: "Delete" }).waitFor();
+  return { name, row };
+}
+const confirmDelete = (page) => dialog(page).getByRole("button", { name: "Delete" }).click();
 
 export const faultFlows = {
   async "with the traffic unread, what needs handling is listed without a count"({ open }) {
@@ -79,6 +109,61 @@ export const faultFlows = {
   },
 
   "Show more by keyboard focuses the first new row, and a click focuses none": showMore,
+
+  async "an upload names each file the server refused, in the page's words"({ open }) {
+    const page = await open("accounts");
+    await rowsOf(card(page, "Claude")).first().waitFor();
+    // The page lets a list of accounts through, and the server takes one account a file.
+    const list = '[{"type":"claude"}]';
+    const why = "The server cannot read this account file (invalid auth file: not a JSON object";
+    await upload(page, { "good.json": '{"type":"claude"}', "list.json": list });
+    await shows(page, `1 file uploaded. 1 failed: list.json (${why}`);
+    await upload(page, { "other.json": list });
+    await shows(page, `0 files uploaded. 1 failed: other.json (${why}`);
+    // The server gives only the first file's error when it takes none.
+    await upload(page, { "one.json": list, "two.json": list });
+    await shows(page, /^0 files uploaded\. 2 failed: one\.json \(.+\),? and two\.json\.?$/);
+  },
+
+  async "an account whose tokens are being renewed is not deleted, and the page says why"({ open }) {
+    const page = await open("accounts");
+    const { row } = await askDelete(page);
+    const busy = refusal(409, "credential_busy", "credential refresh in progress; retry deletion");
+    await page.route("**/admin/v0/credentials/batch", (route) => route.fulfill(busy), { times: 1 });
+    await confirmDelete(page);
+    await shows(page, "The server is updating this account. Try again.");
+    // The account stays selected for the next try.
+    assert.ok(await row.getByRole("checkbox").isChecked());
+    await bar(page).getByRole("button", { name: "Delete" }).click();
+    await confirmDelete(page);
+    await row.waitFor({ state: "detached" });
+  },
+
+  async "an account that changed meanwhile is read again before it can be deleted"({ open }) {
+    const page = await open("accounts");
+    const { name, row } = await askDelete(page);
+    const status = await page.evaluate(
+      async ({ name, headers }) => {
+        const { credentials } = await (await fetch("/admin/v0/credentials", { headers })).json();
+        const { id, document_hash } = credentials.find((a) => a.email === name);
+        const changed = await fetch(`/admin/v0/credentials/${encodeURIComponent(id)}`, {
+          method: "PATCH",
+          headers: { ...headers, "If-Match": `"${document_hash}"` },
+          body: JSON.stringify({ note: "changed elsewhere" }),
+        });
+        return changed.status;
+      },
+      { name, headers: await dashboard(page) },
+    );
+    assert.equal(status, 200);
+    await confirmDelete(page);
+    await shows(page, "It was changed elsewhere meanwhile. Check it and try again.");
+    assert.equal(await row.count(), 1);
+    // The refusal read the account again, so the next press means it as it is.
+    await bar(page).getByRole("button", { name: "Delete" }).click();
+    await confirmDelete(page);
+    await row.waitFor({ state: "detached" });
+  },
 
   async "a Devin account's models are listed under its own filter entry"({ open }) {
     const page = await open("models", {

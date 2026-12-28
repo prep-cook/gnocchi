@@ -38,8 +38,8 @@ test("a pasted callback address is an absolute http or https URL", () => {
     assert.equal(isWebAddress(raw), false, raw);
 });
 
-const cred = (name: string, type: string, updated_at = "2026-11-01T00:00:00Z") =>
-  ({ name, type, provider: type, updated_at }) as Credential;
+const cred = (name: string, provider: string, updated_at = "2026-11-01T00:00:00Z") =>
+  ({ name, provider, updated_at }) as Credential;
 const seenOf = (...list: Credential[]): Seen => new Map(list.map((c) => [c.name, c]));
 const old = cred("old.json", "claude");
 

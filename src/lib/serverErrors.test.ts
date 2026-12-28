@@ -50,8 +50,17 @@ test("the server's errors for refresh, sign-in, Vertex file and update check are
       "此檔案不是有效的 JSON。",
     );
     assert.equal(worded("invalid_credential", "project_id missing"), "此檔案缺少 project_id。");
+    assert.equal(worded("credential_busy", "x"), "伺服器正在更新此帳號。請重試。");
     assert.equal(worded("invalid_callback", "x"), "此網址不屬於這次登入。請重新貼上完整網址。");
     // A failed sign-in has a message and no code.
+    assert.equal(
+      serverErrorText("Failed to fetch user info: timed out"),
+      "伺服器無法向供應商取得帳號資料（等候回應逾時）",
+    );
+    assert.equal(
+      serverErrorText("Failed to exchange token: HTTP 502"),
+      "伺服器無法向供應商取得權杖（HTTP 502）",
+    );
     assert.equal(
       serverErrorText("Failed to exchange authorization code for tokens"),
       "伺服器無法向供應商取得權杖。",

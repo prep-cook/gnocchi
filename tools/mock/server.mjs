@@ -118,11 +118,7 @@ const MODELS = {
 /** Server-relative bucket clock: bucket 0 starts at the 10-minute boundary before server start. */
 const bucketOrigin = Math.floor(startedAt / BUCKET_MS) * BUCKET_MS;
 let bucketIndex = 0;
-const clock = (t) => new Date(t).toTimeString().slice(0, 5);
-const bucketLabel = (back) => {
-  const s = bucketOrigin + (bucketIndex - back) * BUCKET_MS;
-  return `${clock(s)}-${clock(s + BUCKET_MS)}`;
-};
+const bucketStart = (back) => iso(bucketOrigin + (bucketIndex - back) * BUCKET_MS);
 
 function weighted() {
   let r = rand();
@@ -138,7 +134,6 @@ function makeAccount(i) {
     id: name,
     auth_index: hex(16),
     name,
-    type: provider,
     provider,
     label: "",
     status: "active",
@@ -156,9 +151,7 @@ function makeAccount(i) {
     email,
     account_type: "oauth",
     account: email,
-    created_at: iso(startedAt - int(1, 90) * 86_400_000),
     updated_at: iso(startedAt - int(1, 300) * 3_600_000),
-    modtime: iso(startedAt - int(1, 300) * 3_600_000),
     last_refresh: iso(startedAt - int(1, 48) * 3_600_000),
     path: `/var/lib/cooker/auth/${name}`,
     document_hash: createHash("sha256").update(name).digest("hex"),
@@ -258,7 +251,7 @@ function wire(a) {
   if (a._json) return a._json;
   const { _b, ...out } = a;
   delete out._json;
-  out.recent_requests = _b.map(([s, f], i) => ({ time: bucketLabel(19 - i), success: s, failed: f }));
+  out.recent_requests = _b.map(([s, f], i) => ({ start: bucketStart(19 - i), success: s, failed: f }));
   // The server's list is sorted by key.
   const sorted = {};
   for (const k of Object.keys(out).sort()) sorted[k] = out[k];
@@ -772,13 +765,13 @@ on("POST", "/admin/v0/config/import", (ctx) => {
   return replaceAll(ctx, documentOf(file.resources));
 });
 
-// As the server, `?dry_run=true` and the body's `dry_run` each ask only what would change.
+// As the server, `?dry_run=true` asks only what would change, and the body holds nothing but `ops`.
 function applyRequest(ctx) {
   const query = ctx.q.get("dry_run");
   if (query !== null && !["true", "false"].includes(query)) return { error: refuse(400, "invalid_query") };
   const body = obj(ctx);
-  if (!body || !Array.isArray(body.ops)) return { error: refuse(400, "invalid_body") };
-  return { body, dryRun: query === "true" || Boolean(body.dry_run) };
+  if (!Array.isArray(body?.ops) || Object.keys(body).length > 1) return { error: refuse(400, "invalid_body") };
+  return { body, dryRun: query === "true" };
 }
 on("POST", "/admin/v0/config/apply", (ctx) => {
   const condition = ctx.req.headers["if-match"];
@@ -809,6 +802,7 @@ const CREDENTIALS = "/admin/v0/credentials";
 /** A change of the stored document: the next write has to name its new hash. */
 function stored(a) {
   a.document_hash = createHash("sha256").update(randomUUID()).digest("hex");
+  a.updated_at = iso(Date.now());
   a._json = null;
 }
 /** The credential of `/credentials/{id}`, or the refusal of its write without the current hash. */
@@ -840,15 +834,18 @@ const uploadable = (file, replaces) => (replaces ? replaces === `"${old(file)?.d
 function sortUpload(parts) {
   const saved = [],
     failed = [];
+  const fail = (name, detail) => failed.push({ name, code: "invalid_credential", detail });
   for (const [, file, content] of parts) {
-    if (!file.endsWith(".json")) {
-      failed.push({ name: file, detail: "file must end with .json" });
+    if (!file.toLowerCase().endsWith(".json")) {
+      fail(file, "file must be .json");
       continue;
     }
     try {
-      saved.push([file, JSON.parse(content)]);
+      const meta = JSON.parse(content);
+      if (!meta || typeof meta !== "object" || Array.isArray(meta)) throw new Error("not an object");
+      saved.push([file, meta]);
     } catch {
-      failed.push({ name: file, detail: "invalid JSON" });
+      fail(file, "invalid auth file: not a JSON object, at line 1 column 0");
     }
   }
   return { saved, failed };
@@ -862,13 +859,13 @@ on("POST", CREDENTIALS, (ctx) => {
   const parts = [...raw.matchAll(/filename="([^"]+)"\r\n(?:[^\r\n]+\r\n)*\r\n([\s\S]*?)\r\n--/g)];
   if (!parts.length) return refuse(400, "invalid_request", "no files uploaded");
   const { saved, failed } = sortUpload(parts);
-  if (!saved.length) return refuse(400, "invalid_credential", failed[0].detail);
+  if (!saved.length) return refuse(400, failed[0].code, failed[0].detail);
   if (saved.some(([file]) => !uploadable(file, replaces))) return refuse(412, "precondition_failed");
   for (const [file, meta] of saved) {
     const a = makeAccount(accounts.length);
     a.name = a.id = file;
     a.path = `/var/lib/cooker/auth/${file}`;
-    if (typeof meta.type === "string") a.type = a.provider = meta.type;
+    if (typeof meta.type === "string") a.provider = meta.type;
     if (typeof meta.email === "string") a.email = a.account = meta.email;
     stored(a);
     if (replaces) accounts.splice(accounts.indexOf(old(file)), 1);
@@ -890,7 +887,7 @@ on("POST", `${CREDENTIALS}/batch`, (ctx) => {
   if (items.some((x) => !x.document_hash)) return refuse(428, "precondition_required");
   const named = items.map((x) => accounts.find((a) => a.id === x.id));
   if (named.includes(undefined)) return refuse(404, "not_found", "no such credential");
-  if (named.some((a, i) => a.document_hash !== items[i].document_hash)) return refuse(412, "precondition_failed");
+  if (named.some((a, i) => a.document_hash !== items[i].document_hash)) return refuse(412, "precondition_failed", "a credential precondition failed");
   for (const a of named.slice(0, deletions.length)) accounts.splice(accounts.indexOf(a), 1);
   updates.forEach((x, i) => {
     toggle(named[i], x.disabled);
@@ -996,7 +993,7 @@ on("GET", "/admin/v0/usage/upstream-keys", () => {
     Object.fromEntries(
       (group.keys || []).map((k, i) => {
         const history = (IS_CASES && scenarioKeyTraffic(group.name, i)) || generated;
-        const recent_requests = history.map(([success, failed], b) => ({ time: bucketLabel(19 - b), success, failed }));
+        const recent_requests = history.map(([success, failed], b) => ({ start: bucketStart(19 - b), success, failed }));
         const isWaiting = IS_CASES && !keysReset.has(k.auth_index);
         const cooldowns = isWaiting ? scenarioKeyWaits(group.name, i, Date.now()) : [];
         return [k.auth_index, { success: 120, failed: 3, recent_requests, cooldowns }];
@@ -1073,13 +1070,13 @@ function storeSignedIn(provider) {
   const [fresh] = scenarioAccounts(now, [[provider, email, "", "fresh", null, null, 0]]);
   let a = accounts.find((x) => x.id === fresh.id);
   if (!a) {
-    a = { ...fresh, auth_index: hex(16), created_at: iso(now) };
+    a = { ...fresh, auth_index: hex(16) };
     accounts.push(a);
     sortAccounts();
   }
   toggle(a, false);
   a.unavailable = false;
-  a.updated_at = a.modtime = a.last_refresh = iso(now);
+  a.updated_at = a.last_refresh = iso(now);
   stored(a);
 }
 on("POST", "/admin/v0/sign-ins", (ctx) => {

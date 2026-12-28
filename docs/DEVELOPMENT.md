@@ -77,7 +77,7 @@ Every read renders loading, empty, error, not available, or data. The dashboard 
 
 The dashboard is delivered with its server, so it does not probe for routes. A route that does not exist answers with an empty 404, `unknown_route` under `/admin`, or 501 or 405. An action that gets this answer renders disabled from then on; a read the server lacks shows "Not available on this server" with the route and status code. A refused request is shown in the page's language when `src/lib/serverErrors.ts` knows its code, and with the server's message otherwise. While the server's usage events or file log are off, the live view and Logs say so and link to the setting.
 
-Traffic comes from `recent_requests` in `GET /admin/v0/credentials` and `GET /admin/v0/usage/upstream-keys` (twenty 10-minute buckets, reported by the server). The live requests read `POST /admin/v0/usage/queue/drain`, which removes records for other consumers. They start only on a press and stay in the tab.
+Traffic comes from `recent_requests` in `GET /admin/v0/credentials` and `GET /admin/v0/usage/upstream-keys` (twenty 10-minute buckets, each with its start in UTC; the charts show the browser's time). The live requests read `POST /admin/v0/usage/queue/drain`, which removes records for other consumers. They start only on a press and stay in the tab.
 
 ## Endpoints
 

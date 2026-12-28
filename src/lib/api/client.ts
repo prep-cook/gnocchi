@@ -196,15 +196,22 @@ function headersFor(path: string, call: Call, token: string | null) {
   return headers;
 }
 
+/**
+ * A refresh waits for the provider, and a write of the same account waits for the refresh; what a
+ * drain takes off the queue is lost if it is cut short.
+ */
+const isLong = (route: Route, path: string) =>
+  (route.method !== "GET" && path.includes("/credentials")) ||
+  path.includes("/refresh") ||
+  path.endsWith("/queue/drain");
+
 async function send(route: Route, call: Call, token: string | null) {
   if (!connected && !call.outside) throw new ConnectionError("signed-out");
   const at = revision;
   const { path, href } = url(route, call);
   const isEncoded = call.body instanceof FormData || call.body instanceof Blob;
   const headers = headersFor(path, call, token);
-  // A refresh waits for the provider; what a drain takes off the queue is lost if it is cut short.
-  const isLong = path.includes("/refresh") || path.endsWith("/queue/drain");
-  const timeout = AbortSignal.timeout(isLong ? 300_000 : 30_000);
+  const timeout = AbortSignal.timeout(isLong(route, path) ? 300_000 : 30_000);
   let response: Response;
   try {
     response = await fetch(href, {
