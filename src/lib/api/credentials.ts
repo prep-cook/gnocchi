@@ -20,8 +20,8 @@ export type Cooldown = {
   http_status?: number;
 };
 
-/** One ten-minute traffic bucket; the server always sends 20, oldest first. */
-export type RequestBucket = { time: string; success: number; failed: number };
+/** Ten minutes of traffic from `start` (UTC) on; the server always sends 20, oldest first. */
+export type RequestBucket = { start: string; success: number; failed: number };
 
 /** Rate-limit headers and quota fields the server saw on real traffic, without asking the provider. */
 type QuotaObservation = { observed_at?: string; signals: Record<string, string> };
@@ -32,7 +32,6 @@ export type Credential = {
   document_hash?: string;
   auth_index: string;
   name: string;
-  type: string;
   provider: string;
   label: string;
   status: "active" | "disabled" | "error";
@@ -52,9 +51,9 @@ export type Credential = {
   project_id?: string;
   account_type?: "oauth" | "api_key";
   account?: string;
+  /** Only for a credential without a stored document. */
   created_at?: string;
   updated_at?: string;
-  modtime?: string;
   last_refresh?: string;
   next_retry_after?: string;
   path?: string;
@@ -79,8 +78,8 @@ export const listCredentials = (signal?: AbortSignal) =>
 const ifMatch = (hash: string | undefined): Record<string, string> =>
   hash ? { "If-Match": `"${hash}"` } : {};
 
-/** The names saved, and each file refused with its reason (HTTP 207). */
-type UploadResult = { saved: string[]; failed: { name: string; detail: string }[] };
+/** The names saved, and each file refused beside them; an upload that saves none is an error. */
+type UploadResult = { saved: string[]; failed: { name: string; code: string; detail: string }[] };
 
 /** `replaces` is the hash of the document that one file replaces; without it every file is new. */
 export function uploadCredentials(files: File[], replaces?: string) {

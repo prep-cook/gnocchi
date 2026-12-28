@@ -33,7 +33,7 @@ const accounts = (provider: string, ...states: object[]) =>
 const config = (keys: object): Config => ({ "api-keys": keys });
 const usageOf = (provider: string, success: number, failed: number) => ({
   [provider]: {
-    k: { success, failed, cooldowns: [], recent_requests: [{ time: "t", success, failed }] },
+    k: { success, failed, cooldowns: [], recent_requests: [{ start: "t", success, failed }] },
   },
 });
 const entries = (keys: object, usage?: Parameters<typeof entriesOf>[1]) =>

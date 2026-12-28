@@ -82,8 +82,8 @@ try {
     window.quotaFixture = {
       status: 200, used: 37, calls: 0, hold: false, batches: [], refreshed: [], now: Date.parse('2026-10-31T12:01:00Z'),
       files: [
-        {id:'claude-setup.json', name:'claude-setup.json', auth_index:'claude-test', type:'claude', status:'active', success:1},
-        {id:'codex.json', name:'codex.json', auth_index:'codex-test', type:'codex', status:'active', success:1, quota:{observed_at:'2026-10-31T12:00:00Z', signals:{'x-codex-primary-used-percent':'24','x-codex-primary-window-minutes':'300'}}}
+        {id:'claude-setup.json', name:'claude-setup.json', auth_index:'claude-test', provider:'claude', status:'active', success:1},
+        {id:'codex.json', name:'codex.json', auth_index:'codex-test', provider:'codex', status:'active', success:1, quota:{observed_at:'2026-10-31T12:00:00Z', signals:{'x-codex-primary-used-percent':'24','x-codex-primary-window-minutes':'300'}}}
       ]
     };
     Date.now = () => window.quotaFixture.now;
@@ -126,7 +126,7 @@ try {
         body = one;
       } else if (path.endsWith('/credentials')) {
         if (f.listDown) return refused(500, 'list unavailable');
-        body = {credentials:f.files.map((x) => ({provider:x.type, cooldowns:[], recent_requests:[], ...x})), links:[]};
+        body = {credentials:f.files.map((x) => ({cooldowns:[], recent_requests:[], ...x})), links:[]};
       }
       else if (path.endsWith('/admin/v0/probes')) {
         f.calls++;
@@ -223,10 +223,10 @@ try {
   // Batches: a shared file is one unit and every account it holds is named; failures do not
   // stop the rest.
   await evaluate(`window.quotaFixture.files.push(
-    {id:'multi.json', name:'multi.json', auth_index:'multi-a', type:'kimi', email:'one@example.com', status:'active'},
-    {id:'multi-b', name:'multi.json', auth_index:'multi-b', type:'kimi', email:'two@example.com', status:'active'},
-    {id:'bad.json', name:'bad.json', auth_index:'bad-test', type:'kimi', status:'active'},
-    {id:'kimi.json', name:'kimi.json', auth_index:'kimi-test', type:'kimi', status:'active'})`);
+    {id:'multi.json', name:'multi.json', auth_index:'multi-a', provider:'kimi', email:'one@example.com', status:'active'},
+    {id:'multi-b', name:'multi.json', auth_index:'multi-b', provider:'kimi', email:'two@example.com', status:'active'},
+    {id:'bad.json', name:'bad.json', auth_index:'bad-test', provider:'kimi', status:'active'},
+    {id:'kimi.json', name:'kimi.json', auth_index:'kimi-test', provider:'kimi', status:'active'})`);
   await go("accounts?provider=kimi");
   const kimi = main.getByRole("group", { name: "Kimi", exact: true });
   const all = kimi.getByRole("checkbox", { name: "Select all rows" });

@@ -24,8 +24,20 @@ const messages: Record<string, () => string> = {
 /** A sign-in's failures that the server sends as `<message>: <cause>`. */
 const caused: Record<string, (detail: string) => string> = {
   "Authentication failed": (detail) => t("app.serverError.signInCause", { detail }),
+  "Failed to create Devin authentication record": (detail) =>
+    t("app.serverError.signInCause", { detail }),
   "Failed to exchange authorization code for tokens": (detail) =>
     t("app.serverError.signInExchangeCause", { detail }),
+  "Failed to exchange token": (detail) => t("app.serverError.signInExchangeCause", { detail }),
+  "Failed to fetch project ID": (detail) => t("app.serverError.signInAccountCause", { detail }),
+  "Failed to fetch user info": (detail) => t("app.serverError.signInAccountCause", { detail }),
+};
+
+/** The causes the server has words of its own for; any other is a status such as `HTTP 502`. */
+const causes: Record<string, () => string> = {
+  "invalid response": () => t("app.serverError.causeAnswer"),
+  "timed out": () => t("app.serverError.causeTimeout"),
+  "transport failure": () => t("app.serverError.causeTransport"),
 };
 
 /**
@@ -47,6 +59,7 @@ const known: Record<string, (detail: string) => string> = {
   sign_in_failed: () => t("app.serverError.signInStart"),
   logging_disabled: () => t("app.serverError.logFileOff"),
   credential_busy: () => t("app.serverError.busy"),
+  precondition_failed: () => t("app.serverError.changed"),
   credential_recovery_required: () => t("app.serverError.recovery"),
   invalid_callback: () => t("app.serverError.callback"),
   sign_in_not_pending: () => t("app.serverError.signInEnded"),
@@ -62,7 +75,10 @@ const known: Record<string, (detail: string) => string> = {
 export function serverErrorText(code: string, message = code): string {
   if (Object.hasOwn(messages, message)) return messages[message]();
   const [failed, ...cause] = message.split(": ");
-  if (cause.length && Object.hasOwn(caused, failed)) return caused[failed](cause.join(": "));
+  if (cause.length && Object.hasOwn(caused, failed)) {
+    const detail = cause.join(": ");
+    return caused[failed](Object.hasOwn(causes, detail) ? causes[detail]() : detail);
+  }
   return Object.hasOwn(known, code) ? known[code](message) : message;
 }
 

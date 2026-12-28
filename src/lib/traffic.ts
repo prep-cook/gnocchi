@@ -4,7 +4,7 @@ import type { RequestBucket } from "./api/credentials.ts";
 import type { ApiKeyUsage } from "./api/observability.ts";
 import { sum, type Buckets } from "./credentials.ts";
 
-const BUCKET_MS = 600_000;
+export const BUCKET_MS = 600_000;
 
 /** One read's answer: when it was received, and the request history of each source in it. */
 type Report = { at: number; histories: RequestBucket[][] };
@@ -18,7 +18,7 @@ export const reportOf = (at: number, sources: { recent_requests?: RequestBucket[
 export const keysOf = (usage: ApiKeyUsage | null) =>
   Object.values(usage ?? {}).flatMap((perKey) => Object.values(perKey));
 
-/** Requests per ten-minute bucket, oldest first, with each one's span as the server writes it. */
+/** Requests per ten-minute bucket, oldest first, with each one's start. */
 export type Traffic = Buckets & { times: string[] };
 
 /** The buckets that reports are added up on, and when the last answer of all was received. */
@@ -35,20 +35,16 @@ export function axisOf(reports: Report[]): Axis {
   if (!known.length) return { at, times: [] };
   const last = known.reduce((a, b) => (b.at > a.at ? b : a));
   const longest = last.histories.reduce((a, b) => (b.length > a.length ? b : a));
-  return { at, times: longest.map((b) => b.time) };
+  return { at, times: longest.map((b) => b.start) };
 }
 
 /** Whether an answer received at `answered` is younger than what the buckets of `axis` cover. */
 const isRecent = (answered: number, { at, times }: Axis) =>
   at - answered < times.length * BUCKET_MS;
 
-/**
- * Whether a report adds to the numbers on `axis`: it has one of its buckets, and is not so old that
- * the same span is another day's.
- */
+/** Whether a report adds to the numbers on `axis`: it has one of its buckets. */
 export const isCounted = (report: Report, axis: Axis) =>
-  isRecent(report.at, axis) &&
-  report.histories.some((history) => history.some((bucket) => axis.times.includes(bucket.time)));
+  report.histories.some((history) => history.some((bucket) => axis.times.includes(bucket.start)));
 
 /** Whether a report says nothing about `axis`: it is too old, or none of its history is on it. */
 export const isStale = (report: Report, axis: Axis) =>
@@ -58,9 +54,8 @@ export const isStale = (report: Report, axis: Axis) =>
 
 /**
  * The reports together, on the buckets of the one received last or on `axis`; null when none has a
- * history. They add up by the bucket's span ("14:50-15:00"), because one read has the new bucket
- * before the other. A span comes back after a day, so a report older than what the buckets cover
- * adds nothing.
+ * history. They add up by the bucket's start, because one read has the new bucket before the
+ * other.
  */
 export function totalTraffic(reports: Report[], axis = axisOf(reports)): Traffic | null {
   if (!reports.some((r) => r.histories.length)) return null;
@@ -68,9 +63,8 @@ export function totalTraffic(reports: Report[], axis = axisOf(reports)): Traffic
   const place = new Map(times.map((time, i) => [time, i]));
   const total = times.map(() => 0);
   const failed = times.map(() => 0);
-  const recent = reports.filter((r) => isCounted(r, axis));
-  for (const bucket of recent.flatMap((r) => r.histories.flat())) {
-    const i = place.get(bucket.time);
+  for (const bucket of reports.flatMap((r) => r.histories.flat())) {
+    const i = place.get(bucket.start);
     if (i === undefined) continue;
     total[i] += (bucket.success || 0) + (bucket.failed || 0);
     failed[i] += bucket.failed || 0;

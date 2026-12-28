@@ -57,7 +57,7 @@ export function Traffic({ rows }: { rows: Bucket[] | null }) {
               { key: "total", header: nameOf("total") },
               { key: "failed", header: nameOf("failed") },
             ]}
-            idKey="tick"
+            idKey="start"
           />
         </VisuallyHidden>
       )}

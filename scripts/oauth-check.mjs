@@ -81,7 +81,7 @@ async function paste(redirect) {
 
 try {
   let loginUrl = `./oauth-guide#state=${"a".repeat(64)}`;
-  const fixture = { name: "fixture.json", type: "claude", disabled: true, email: "operator@example.invalid", updated_at: "2026-11-01T09:00:00Z" };
+  const fixture = { name: "fixture.json", provider: "claude", disabled: true, email: "operator@example.invalid", updated_at: "2026-11-01T09:00:00Z" };
   let files = [fixture],
     status = { status: "pending" },
     credsFail = false,
@@ -130,7 +130,7 @@ try {
         else if (path === "credentials") {
           // credsLeft: how many more account-list reads succeed before they start failing.
           if (credsFail || credsLeft-- <= 0) return route.fulfill({ status: 500, json: { errors: [{ code: "fixture", detail: "fixture: read failed" }] } });
-          body = { credentials: files.map((f) => ({ provider: f.type, cooldowns: [], recent_requests: [], ...f })), links: [] };
+          body = { credentials: files.map((f) => ({ cooldowns: [], recent_requests: [], ...f })), links: [] };
         }
         else if (path === "probes") {
           reads++;
@@ -209,8 +209,8 @@ try {
     // built-in provider between two successful reads; anything else is "Result unavailable".
     loginUrl = "https://provider.example.invalid/authorize?state=expired";
     const unknown = unknownTitle;
-    const kimi = { name: "kimi-old.json", type: "kimi", email: "old@example.invalid", updated_at: "2026-11-01T09:00:00Z" };
-    const fresh = (name, type) => ({ name, type, email: `${name}@example.invalid`, updated_at: "2026-11-03T09:00:00Z" });
+    const kimi = { name: "kimi-old.json", provider: "kimi", email: "old@example.invalid", updated_at: "2026-11-01T09:00:00Z" };
+    const fresh = (name, provider) => ({ name, provider, email: `${name}@example.invalid`, updated_at: "2026-11-03T09:00:00Z" });
     for (const [what, who, before, after, expected, fail] of [
       ["no new credential", "Kimi", [kimi], [kimi], unknown],
       ["one new name", "Kimi", [kimi], [kimi, fresh("kimi-new", "kimi")], "kimi-new@example.invalid"],
@@ -280,7 +280,7 @@ try {
 
     // A confirmed sign-in with a new Claude credential: its usage is read once, and Add another
     // starts the next sign-in.
-    const claudeNew = { name: "claude-new.json", type: "claude", auth_index: "claude-new", email: "new@example.invalid", status: "active", updated_at: "2026-11-05T09:00:00Z" };
+    const claudeNew = { name: "claude-new.json", provider: "claude", auth_index: "claude-new", email: "new@example.invalid", status: "active", updated_at: "2026-11-05T09:00:00Z" };
     const signedInTo = async (after, code, end = { status: "completed" }) => {
       (files = [fixture]), (status = { status: "pending" }), (usage = code), (reads = 0);
       await begin("Claude");
@@ -438,8 +438,7 @@ try {
     const { state } = await begin("Codex");
     await paste(`http://localhost:1455/auth/callback?code=fake-code&state=${state}`);
     await dialog.getByText("Codex sign-in failed").waitFor({ timeout: 30_000 });
-    const problem = await dialog.getByText(/exchange/i).first().textContent();
-    assert.ok(/exchange/i.test(problem), problem);
+    const problem = await dialog.getByText(/could not get tokens from the provider/).first().textContent();
     await noProgressToast("Codex failed");
     await page.screenshot({ path: `${out}/oauth-codex-failed.png` });
     pass(`Codex with an unreachable token endpoint fails honestly: "${problem.trim()}"`);

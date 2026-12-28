@@ -16,7 +16,7 @@ import {
   type Entry,
 } from "./providerGroups.ts";
 
-const bucket = (success: number, failed: number) => ({ time: "", success, failed });
+const bucket = (success: number, failed: number) => ({ start: "", success, failed });
 
 test("entryId follows the persisted provider when groups reorder and rejects missing IDs", () => {
   const first = { "@id": "provider-a", name: "a", keys: [] };
@@ -240,7 +240,7 @@ test("without a usage report a group set up to serve is unknown, never serving",
   assert.deepEqual(countKeys(unread), { total: 4, ready: null, failing: 0 });
   // Nothing here could serve, whatever a report says.
   assert.deepEqual(countKeys(unread.slice(1)), { total: 2, ready: 0, failing: 0 });
-  const recent_requests = [{ time: "", success: 0, failed: 2 }];
+  const recent_requests = [{ start: "", success: 0, failed: 2 }];
   // A report kept from before a failed read counts, and so does one without this group's keys.
   const kept = listed({
     claude: { bad: { success: 0, failed: 2, cooldowns: [], recent_requests } },

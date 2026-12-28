@@ -15,7 +15,7 @@ const now = Date.parse("2026-11-08T12:00:00Z");
 const account = (name: string, fields: Partial<Credential> = {}) =>
   ({ name, provider: "codex", status: "active", cooldowns: [], ...fields }) as Credential;
 const bucketsOf = (...pairs: [number, number][]) =>
-  pairs.map(([success, failed], i) => ({ time: `t${i}`, success, failed }));
+  pairs.map(([success, failed], i) => ({ start: `t${i}`, success, failed }));
 
 test("traffic: accounts and provider keys add up per bucket; nothing reported is null", () => {
   const files = [
@@ -40,14 +40,14 @@ const reported = (at: number, from: number, ...requests: number[]) =>
   reportOf(at, [
     {
       recent_requests: requests.map((n, i) => ({
-        time: `t${from + i}`,
+        start: `t${from + i}`,
         success: n - 1,
         failed: 1,
       })),
     },
   ]);
 
-test("reports a bucket apart add up by the bucket's span, on the axis received last", () => {
+test("reports a bucket apart add up by the bucket's start, on the axis received last", () => {
   const ahead = { total: [22, 33, 4], failed: [2, 2, 1], times: ["t1", "t2", "t3"] };
   // The accounts have the new bucket first, then the keys; the order of the reads says nothing.
   const accountsFirst = [reported(now + 1, 1, 2, 3, 4), reported(now, 0, 10, 20, 30)];
@@ -56,51 +56,37 @@ test("reports a bucket apart add up by the bucket's span, on the axis received l
   assert.deepEqual(totalTraffic(keysFirst), ahead);
 });
 
-test("a report older than the time it covers adds nothing, though its spans come back", () => {
-  const fresh = reported(now, 0, 2, 3, 4);
-  const alone = { total: [2, 3, 4], failed: [1, 1, 1], times: ["t0", "t1", "t2"] };
-  const kept = (age: number) => totalTraffic([fresh, reported(now - age, 0, 10, 20, 30)]);
-  assert.deepEqual(kept(24 * 3_600_000), alone);
-  // Three buckets cover 30 minutes.
-  assert.deepEqual(kept(30 * 60_000), alone);
-  assert.deepEqual(kept(30 * 60_000 - 1)?.total, [12, 23, 34]);
-  // An answer without any account is as good a clock.
+test("a report older than what it covers gives no buckets, by the clock of an empty answer", () => {
   const old = reported(now - 24 * 3_600_000, 0, 10, 20, 30);
   assert.deepEqual(totalTraffic([reportOf(now, []), old]), { total: [], failed: [], times: [] });
 });
 
-test("a kept report is counted until it is older than the buckets, and never without a history", () => {
-  const fresh = reported(now, 0, 2, 3, 4);
-  const isKeptCounted = (age: number) => {
-    const kept = reported(now - age, 0, 10, 20, 30);
-    return isCounted(kept, axisOf([fresh, kept]));
-  };
-  assert.equal(isKeptCounted(30 * 60_000 - 1), true);
-  assert.equal(isKeptCounted(30 * 60_000), false);
-  assert.equal(isCounted(reportOf(now, []), axisOf([fresh])), false);
+test("a report without a history is not counted", () => {
+  assert.equal(isCounted(reportOf(now, []), axisOf([reported(now, 0, 2, 3, 4)])), false);
 });
 
 /** One source's 20 buckets as the server answers at `at`: the last one is not over yet. */
 const answeredAt = (at: number) => {
-  const clock = (ms: number) => new Date(ms).toISOString().slice(11, 16);
-  const start = Math.floor(at / 600_000) * 600_000;
+  const last = Math.floor(at / 600_000) * 600_000;
   const recent_requests = Array.from({ length: 20 }, (_, i) => {
-    const from = start - (19 - i) * 600_000;
-    return { time: `${clock(from)}-${clock(from + 600_000)}`, success: 1, failed: 0 };
+    const start = new Date(last - (19 - i) * 600_000).toISOString();
+    return { start, success: 1, failed: 0 };
   });
   return reportOf(at, [{ recent_requests }]);
 };
 
-test("a kept report of 191 minutes ago counts only while a bucket of it is still shown", () => {
+test("a kept report counts only while a bucket of it is still shown", () => {
   const minute = 60_000;
-  const countedAt = (at: number) => {
-    const reports = [answeredAt(at), answeredAt(at - 191 * minute)];
+  const countedAt = (at: number, age = 191 * minute) => {
+    const reports = [answeredAt(at), answeredAt(at - age)];
     return [isCounted(reports[1], axisOf(reports)), totalTraffic(reports)?.total[0]];
   };
   // At 12:00 the oldest bucket shown is 08:50-09:00, and the kept report ends with 08:40-08:50.
   assert.deepEqual(countedAt(now), [false, 1]);
   // At 12:05 it ends with the oldest one shown.
   assert.deepEqual(countedAt(now + 5 * minute), [true, 2]);
+  // The same time of another day.
+  assert.deepEqual(countedAt(now, 24 * 60 * minute), [false, 1]);
 });
 
 test("failures: none without requests, else the failed share", () => {
@@ -137,8 +123,7 @@ test("a source alone is drawn on the buckets all sources share", () => {
   assert.deepEqual(axis, { at: now + 1, times: ["t1", "t2", "t3"] });
   assert.deepEqual(totalTraffic([accounts], axis)?.total, [20, 30, 0]);
   assert.equal(totalTraffic([reportOf(now, [])], axis), null);
-  // Its spans are the same a day later, but its requests are not these.
-  const old = reported(now - 24 * 3_600_000, 1, 2, 3, 4);
+  const old = reported(now - 24 * 3_600_000, -144, 2, 3, 4);
   assert.deepEqual(totalTraffic([old], axis)?.total, [0, 0, 0]);
 });
 

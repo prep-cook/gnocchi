@@ -71,7 +71,7 @@ const usageNames: Partial<Record<Family, string>> = { interactions: "gemini-inte
 export const familyOfUsage = (provider: string): Family =>
   families.find((family) => (usageNames[family] ?? family) === provider) ?? "openai-compatibility";
 
-/** One key's requests per ten-minute bucket, with each bucket's span as the server writes it. */
+/** One key's requests per ten-minute bucket, with each bucket's start. */
 type KeyTraffic = Buckets & { times: string[] };
 
 /**
@@ -99,7 +99,7 @@ export function keyTraffic(
   return {
     total: hit.recent_requests.map((b) => (b.success || 0) + (b.failed || 0)),
     failed: hit.recent_requests.map((b) => b.failed || 0),
-    times: hit.recent_requests.map((b) => b.time),
+    times: hit.recent_requests.map((b) => b.start),
   };
 }
 
@@ -159,7 +159,7 @@ export function entryId(e: Pick<Entry, "family" | "group">): string {
   return `${e.family}:${id}`;
 }
 
-/** Every key's buckets added up, with the first reported key's bucket spans. */
+/** Every key's buckets added up, with the first reported key's bucket starts. */
 function addUp(list: (KeyTraffic | null)[]): KeyTraffic | null {
   const known = list.filter((k): k is KeyTraffic => !!k);
   if (!known.length) return null;
