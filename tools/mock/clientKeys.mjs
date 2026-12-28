@@ -18,13 +18,23 @@ export function checkClientKey(spec, others) {
       "another client key entry holds the value at the pointer",
     );
   const invalid = (pointer, detail) => refusal(422, "invalid_config", pointer, detail);
-  if (limit && !(Number.isInteger(limit.tokens) && limit.tokens > 0))
-    throw invalid("/limit/tokens", "tokens must be a positive integer");
-  if (limit && !PERIODS.includes(limit.reset))
-    throw invalid("/limit/reset", "reset must be never, day, week or month");
+  if (limit) checkLimit(limit, invalid);
   if (expires !== undefined && Number.isNaN(Date.parse(expires)))
     throw invalid("/expires-at", "expires-at must be a time");
   checkRequestLimits(spec, invalid);
+}
+
+function checkLimit({ tokens, usd, reset }, invalid) {
+  if (tokens !== undefined && usd !== undefined)
+    throw invalid("/limit/usd", "usd cannot be set with tokens");
+  // One without either is refused for its tokens, as in the server.
+  if (usd === undefined && !(Number.isInteger(tokens) && tokens > 0))
+    throw invalid("/limit/tokens", "tokens must be a positive integer");
+  const isAmount = (value) => value > 0 && value <= 1e6 && Number(value.toFixed(6)) === value;
+  if (usd !== undefined && !(typeof usd === "number" && isAmount(usd)))
+    throw invalid("/limit/usd", "usd must be above 0, up to 1000000, with at most 6 decimals");
+  if (!PERIODS.includes(reset))
+    throw invalid("/limit/reset", "reset must be never, day, week or month");
 }
 
 function checkRequestLimits(spec, invalid) {
@@ -55,22 +65,40 @@ export function refusalOf(entry, now = Date.now()) {
   return isPast(entry, now) ? "API key has expired" : null;
 }
 
+/** What a count belongs to: with another kind of limit or another period it starts anew. */
+export const countOf = ({ usd, reset }) => `${usd === undefined ? "tokens" : "usd"} ${reset}`;
+
+/** Drops, at a write of `entries`, each of the `counts` that starts anew or has no limit left. */
+export function dropCounts(entries, counts) {
+  const limits = new Map(entries.map((entry) => [entry["@id"], entry.limit]));
+  for (const [id, { of }] of counts) {
+    const limit = limits.get(id);
+    if (!limit || countOf(limit) !== of) counts.delete(id);
+  }
+}
+
 function stateOf(entry, used, now) {
   if (entry.disabled) return "disabled";
   if (isPast(entry, now)) return "expired";
-  return entry.limit && used >= entry.limit.tokens ? "limit_reached" : "ready";
+  const { limit } = entry;
+  return limit && used >= (limit.usd ?? limit.tokens) ? "limit_reached" : "ready";
 }
 
-/** `GET /admin/v0/usage/client-keys` for the stored `entries`; `used` holds the tokens by id. */
-export function clientKeyUsage(entries, used, now = Date.now()) {
+/**
+ * `GET /admin/v0/usage/client-keys` for the stored `entries`; `counts` holds by id what each used,
+ * in tokens or dollars, and of which count.
+ */
+export function clientKeyUsage(entries, counts, now = Date.now()) {
   return entries.map((entry) => {
-    const counted = entry.limit ? (used.get(entry["@id"]) ?? 0) : null;
+    const { limit } = entry;
+    const used = counts.get(entry["@id"])?.used ?? 0;
     return {
       id: entry["@id"],
-      used: counted,
-      limit: entry.limit?.tokens ?? null,
-      resets_at: entry.limit ? nextReset(entry.limit.reset, now) : null,
-      state: stateOf(entry, counted, now),
+      tokens: limit?.tokens === undefined ? null : { used, limit: limit.tokens },
+      cost_usd:
+        limit?.usd === undefined ? null : { used: used.toFixed(9), limit: limit.usd.toFixed(9) },
+      resets_at: limit ? nextReset(limit.reset, now) : null,
+      state: stateOf(entry, used, now),
     };
   });
 }
@@ -93,20 +121,13 @@ function accountQuota(now) {
 }
 
 /** `GET /v1/key/usage` for the stored `entry`; `showsAccounts` is the server's setting. */
-export function keyUsage(entry, used, showsAccounts, now = Date.now()) {
-  const [standing] = clientKeyUsage([entry], used, now);
-  const { limit } = entry;
+export function keyUsage(entry, counts, showsAccounts, now = Date.now()) {
+  const [{ state, tokens, cost_usd, resets_at }] = clientKeyUsage([entry], counts, now);
   return {
-    state: standing.state,
-    limit: limit
-      ? {
-          tokens: limit.tokens,
-          used: standing.used,
-          remaining: Math.max(0, limit.tokens - standing.used),
-          reset: limit.reset,
-          resets_at: standing.resets_at,
-        }
-      : null,
+    state,
+    tokens,
+    cost_usd,
+    resets_at,
     expires_at: entry["expires-at"] ?? null,
     ...(showsAccounts && { accounts: accountQuota(now) }),
   };

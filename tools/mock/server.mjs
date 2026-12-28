@@ -23,7 +23,7 @@ import { readFileSync } from "node:fs";
 import { parseArgs, isDeepStrictEqual } from "node:util";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { addPasskeyRoutes } from "./passkeys.mjs";
-import { checkClientKey, clientKeyUsage, keyUsage, refusalOf } from "./clientKeys.mjs";
+import { checkClientKey, clientKeyUsage, dropCounts, keyUsage, refusalOf } from "./clientKeys.mjs";
 import { usageCosts } from "./costs.mjs";
 import { modelPrices, priceList, priceProblem } from "./prices.mjs";
 import {
@@ -689,6 +689,7 @@ function publishConfig(next) {
   }
   // As the server: another management key ends every dashboard session.
   if (next.management?.["secret-key"] !== managementKey()) dashboardSessions.clear();
+  dropCounts(next.access?.["api-keys"] ?? [], clientKeys.counts);
   config = next;
   configVersion++;
   history.set(configVersion, structuredClone(config));
@@ -1030,7 +1031,7 @@ on("POST", "/admin/v0/usage/upstream-keys/([^/]+)/([^/]+)/cooldown/reset", (ctx)
 });
 const FAILURE = JSON.stringify({ type: "error", error: { type: "api_error", message: "Upstream is overloaded. Try again shortly." } }, null, 2);
 on("GET", "/admin/v0/usage/client-keys", () =>
-  ok({ client_keys: clientKeyUsage(config.access?.["api-keys"] ?? [], clientKeys.used), links: [] }),
+  ok({ client_keys: clientKeyUsage(config.access?.["api-keys"] ?? [], clientKeys.counts), links: [] }),
 );
 on("GET", "/admin/v0/usage/costs", ({ q }) => {
   const ids = (config.access?.["api-keys"] ?? []).map((entry) => entry["@id"]);
@@ -1182,7 +1183,7 @@ function keyLookup(req, send) {
   const status = !keys.length ? 404 : entry ? 200 : 401;
   const message = status === 404 ? "No client keys are configured" : "Invalid API key";
   const body = entry
-    ? keyUsage(entry, clientKeys.used, config.access["show-account-quota"] === true)
+    ? keyUsage(entry, clientKeys.counts, config.access["show-account-quota"] === true)
     : { error: { message } };
   send(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }, JSON.stringify(body));
   return status;

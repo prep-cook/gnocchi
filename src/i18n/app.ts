@@ -29,6 +29,8 @@ export default {
     "app.keyLookup.result": "Key quota",
     "app.keyLookup.tokensLeft": "Tokens left",
     "app.keyLookup.left": "{remaining} of {limit} tokens left",
+    "app.keyLookup.costLeft": "Amount left",
+    "app.keyLookup.spent": "{used} used, {remaining} of {limit} left",
     "app.keyLookup.noLimit": "This key has no limit.",
     "app.keyLookup.reset": "Resets",
     "app.keyLookup.expiry": "Expires",

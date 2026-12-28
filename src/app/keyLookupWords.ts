@@ -8,17 +8,35 @@ import { compact } from "../lib/compact.ts";
 import { expiryWords, percentUsed, stateOf, written } from "../lib/keyWords.ts";
 import { windowByLength } from "../lib/quotaWindows.ts";
 import { ago, span } from "../lib/time.ts";
+import { dollars, usd, usdLeft, usdPercent } from "../lib/usd.ts";
 
-function limitView(limit: KeyUsage["limit"]) {
-  if (!limit) return null;
+/** What is left of the limit, whichever of the two it counts; null without one. */
+function leftOf({ tokens, cost_usd: cost }: KeyUsage) {
+  if (tokens)
+    return {
+      label: t("app.keyLookup.tokensLeft"),
+      left: 100 - percentUsed(tokens.used, tokens.limit),
+      note: t("app.keyLookup.left", {
+        remaining: compact(Math.max(0, tokens.limit - tokens.used)),
+        limit: compact(tokens.limit),
+      }),
+    };
+  if (!cost) return null;
   return {
-    left: 100 - percentUsed(limit.used, limit.tokens),
-    note: t("app.keyLookup.left", {
-      remaining: compact(limit.remaining),
-      limit: compact(limit.tokens),
+    label: t("app.keyLookup.costLeft"),
+    left: 100 - usdPercent(cost.used, cost.limit),
+    note: t("app.keyLookup.spent", {
+      used: usd(cost.used),
+      remaining: usd(usdLeft(cost.used, cost.limit)),
+      limit: dollars(cost.limit),
     }),
-    reset: limit.resets_at ? written(limit.resets_at) : t("keys.period.never"),
   };
+}
+
+function limitView(usage: KeyUsage) {
+  const left = leftOf(usage);
+  const reset = usage.resets_at ? written(usage.resets_at) : t("keys.period.never");
+  return left && { ...left, reset };
 }
 
 /** Null where the server shows none, which leaves the section out. */
@@ -47,7 +65,7 @@ function accountsView(accounts: KeyUsage["accounts"], now: number) {
 /** The answer in the current language, its times counted from `now`. */
 export const usageView = (usage: KeyUsage, now: number) => ({
   state: stateOf(usage.state),
-  limit: limitView(usage.limit),
+  limit: limitView(usage),
   expiry: expiryWords(usage.expires_at ?? undefined, now),
   accounts: accountsView(usage.accounts, now),
 });

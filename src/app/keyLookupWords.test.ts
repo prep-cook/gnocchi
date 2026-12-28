@@ -16,13 +16,9 @@ const DAY = 24 * HOUR;
 
 const usage: KeyUsage = {
   state: "ready",
-  limit: {
-    tokens: 5_000_000,
-    used: 1_240_000,
-    remaining: 3_760_000,
-    reset: "month",
-    resets_at: new Date(2027, 0, 1).toISOString(),
-  },
+  tokens: { used: 1_240_000, limit: 5_000_000 },
+  cost_usd: null,
+  resets_at: new Date(2027, 0, 1).toISOString(),
   expires_at: iso(30 * DAY),
   accounts: [
     {
@@ -44,7 +40,12 @@ const usage: KeyUsage = {
 test("the answer reads as what is left, its days and each provider's windows", () => {
   const view = usageView(usage, now);
   assert.equal(view.state?.look, "ready");
-  assert.deepEqual(view.limit, { left: 76, note: "3.76M of 5M tokens left", reset: "Jan 1, 2027" });
+  assert.deepEqual(view.limit, {
+    label: "Tokens left",
+    left: 76,
+    note: "3.76M of 5M tokens left",
+    reset: "Jan 1, 2027",
+  });
   assert.equal(view.expiry, "in 30 days");
   assert.match(view.accounts?.note ?? "", /3m ago/);
   const [claude, codex] = view.accounts?.providers ?? [];
@@ -63,8 +64,29 @@ test("the answer reads as what is left, its days and each provider's windows", (
   assert.equal(spokenResult(usage, now), "Usable · 3.76M of 5M tokens left");
 });
 
+test("a limit of money reads as what was used and what is left of it", () => {
+  const cost_usd = { used: "3.200000000", limit: "10" };
+  const paid: KeyUsage = { ...usage, tokens: null, cost_usd };
+  assert.deepEqual(usageView(paid, now).limit, {
+    label: "Amount left",
+    left: 68,
+    note: "$3.20 used, $6.80 of $10 left",
+    reset: "Jan 1, 2027",
+  });
+  assert.equal(spokenResult(paid, now), "Usable · $3.20 used, $6.80 of $10 left");
+  const passed = usageView({ ...paid, cost_usd: { used: "10.400000000", limit: "10" } }, now);
+  assert.equal(passed.limit?.left, 0);
+  assert.equal(passed.limit?.note, "$10.40 used, $0.00 of $10 left");
+});
+
 test("no limit, no expiry and no accounts leave their parts out", () => {
-  const bare: KeyUsage = { state: "disabled", limit: null, expires_at: null };
+  const bare: KeyUsage = {
+    state: "disabled",
+    tokens: null,
+    cost_usd: null,
+    resets_at: null,
+    expires_at: null,
+  };
   const view = usageView(bare, now);
   assert.equal(view.limit, null);
   assert.equal(view.expiry, "Never");
@@ -74,8 +96,8 @@ test("no limit, no expiry and no accounts leave their parts out", () => {
 });
 
 test("a limit that never resets says so, and a reached one has nothing left", () => {
-  const limit = { tokens: 10, used: 12, remaining: 0, reset: "never", resets_at: null } as const;
-  const view = usageView({ state: "limit_reached", limit, expires_at: null }, now);
+  const tokens = { used: 12, limit: 10 };
+  const view = usageView({ ...usage, state: "limit_reached", tokens, resets_at: null }, now);
   assert.equal(view.state?.look, "attention");
   assert.equal(view.limit?.left, 0);
   assert.equal(view.limit?.reset, "Never");

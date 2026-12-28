@@ -2,13 +2,8 @@
 import { Grid } from "@astryxdesign/core/Grid";
 import { NumberInput } from "@astryxdesign/core/NumberInput";
 import { t } from "../lib/i18n.ts";
-import {
-  CURRENCY,
-  emptyField,
-  priceFields,
-  type PriceDraft,
-  type PriceField,
-} from "../lib/ownPrices.ts";
+import { emptyField, priceFields, type PriceDraft, type PriceField } from "../lib/ownPrices.ts";
+import { CURRENCY } from "../lib/usd.ts";
 import { layout } from "../themes/site/layout.ts";
 
 const labels: Record<PriceField, () => string> = {

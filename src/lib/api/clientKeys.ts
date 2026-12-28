@@ -7,26 +7,20 @@ import {
   isUsableSecret,
   revealResource,
 } from "./config.ts";
-import type { components } from "./openapi.gen.ts";
+import type { ClientKeyUsage, KeyLimit } from "./keyLimit.ts";
 import { routes } from "./routes.ts";
-
-/** When a limit starts anew: never, or each day, week or month. */
-export type Reset = "never" | "day" | "week" | "month";
 
 /** What the server stores of a client key. Only the key is required. */
 export type ClientKeySpec = {
   key: string;
   disabled?: boolean;
   "expires-at"?: string;
-  limit?: { tokens: number; reset: Reset };
+  limit?: KeyLimit;
   /** Names and `*` patterns, in any casing; absent is every model. */
   models?: string[];
   "max-concurrent-requests"?: number;
   "requests-per-minute"?: number;
 };
-
-/** Where one key stands: what it used of its limit, and whether the server serves it. */
-export type ClientKeyUsage = components["schemas"]["ClientKeyUsage"];
 
 export type ClientKey = {
   id: string;
@@ -43,10 +37,9 @@ export const listClientKeys = (signal?: AbortSignal) =>
   request<{ resources: ClientKey[] }>(routes.listClientKeys, { signal });
 
 export async function clientKeyUsage(signal?: AbortSignal) {
-  const { client_keys } = await request<components["schemas"]["ClientKeys"]>(
-    routes.clientKeyUsage,
-    { signal },
-  );
+  const { client_keys } = await request<{ client_keys: ClientKeyUsage[] }>(routes.clientKeyUsage, {
+    signal,
+  });
   return client_keys;
 }
 

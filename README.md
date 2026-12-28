@@ -36,7 +36,7 @@ English / [繁體中文](README.zh-TW.md) / [简体中文](README.zh-CN.md)
 
 ### Clients and models
 
-- Add, name and limit client keys (tokens, expiry, models, requests at once and per minute), switch them off and on, and copy ready settings for a coding tool.
+- Add, name and limit client keys (tokens or US dollars, expiry, models, requests at once and per minute), switch them off and on, and copy ready settings for a coding tool.
 - Whoever holds a client key can check its remaining quota and expiry from the sign-in page, without the management key.
 - Name a model with an alias, exclude a model, or change request fields with rules.
 - See what each model costs, set a price of your own for a model or a name pattern, and give an API key a multiplier.

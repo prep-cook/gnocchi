@@ -8,7 +8,7 @@ import { icons } from "../../components/icons.ts";
 import { BoneLine } from "../../components/LineSkeleton.tsx";
 import { PanelBlock } from "../../components/PanelBlock.tsx";
 import { t } from "../../lib/i18n.ts";
-import { dollars } from "../../lib/ownPrices.ts";
+import { dollars } from "../../lib/usd.ts";
 import { layout } from "../../themes/site/layout.ts";
 import { roles } from "../../themes/site/roles.ts";
 import type { ModelRow, SourcePrice } from "./modelConfig.ts";

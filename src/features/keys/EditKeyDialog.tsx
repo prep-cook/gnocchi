@@ -10,8 +10,9 @@ import { equal } from "../../lib/compare.ts";
 import { t } from "../../lib/i18n.ts";
 import { roles } from "../../themes/site/roles.ts";
 import { LimitFields } from "./LimitFields.tsx";
-import { draftOf, limitFields, specOf } from "./limits.ts";
-import { dateProblem, saveForm, statusAt, type Problem } from "./refusal.ts";
+import { countWords, limitFields, specOf } from "./limits.ts";
+import { limitProblem, saveForm, statusAt } from "./refusal.ts";
+import { useLimitForm } from "./useLimitForm.ts";
 
 /**
  * One key's name and limits; an empty name removes it. `name` is what the row called the key when
@@ -34,8 +35,7 @@ export function EditKeyDialog({
   const action = useAction("keys");
   const write = useClientKeyWrite(action);
   const [label, setLabel] = useState(resource.description ?? "");
-  const [limits, setLimits] = useState(() => draftOf(resource.spec));
-  const [problem, setProblem] = useState<Problem | null>(null);
+  const { setProblem, ...limits } = useLimitForm(resource.spec);
   /** True stops the save: the name holds a key, or this one could not be read to tell. */
   const isRefused = async (name: string) => {
     let refused = true;
@@ -49,9 +49,9 @@ export function EditKeyDialog({
     const next = label.trim();
     const isRenamed = next !== (resource.description ?? "");
     if (isRenamed && next && (await isRefused(next))) return;
-    const found = dateProblem(limits);
+    const found = limitProblem(limits.draft);
     if (found) return setProblem(found);
-    const spec = specOf(resource.spec, limits);
+    const spec = specOf(resource.spec, limits.draft);
     if (!isRenamed && equal(spec, resource.spec)) return onClose();
     const store = () => saveClientKey(resource, spec, next);
     if (!(await saveForm(write, store, limitFields, setProblem))) return;
@@ -71,27 +71,14 @@ export function EditKeyDialog({
           label={t("keys.add.name")}
           width="100%"
           value={label}
-          status={statusAt(problem, "name")}
+          status={statusAt(limits.problem, "name")}
           onChange={(value) => {
             setLabel(value);
             setProblem(null);
           }}
           onEnter={() => void save()}
         />
-        <LimitFields
-          draft={limits}
-          problem={problem}
-          // The stored count's reset says nothing of another period, or of no limit.
-          nextReset={
-            limits.tokens !== null && limits.reset === resource.spec.limit?.reset
-              ? nextReset
-              : undefined
-          }
-          onChange={(draft) => {
-            setLimits(draft);
-            setProblem(null);
-          }}
-        />
+        <LimitFields {...limits} count={countWords(resource.spec.limit, limits.draft, nextReset)} />
       </VStack>
     </FormDialog>
   );

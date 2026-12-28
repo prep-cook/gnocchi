@@ -27,12 +27,14 @@ export default {
     "keys.limit.none": "不限",
     "keys.limit.of": "{key} 的用量上限",
     "keys.limit.used": "{used} / {limit} Token",
+    "keys.limit.spent": "{used} / {limit}",
     "keys.limit.percent": "{used}%",
     "keys.limit.models": "可用模型：{models}",
     "keys.limit.concurrent": "同時請求上限：{count, number} 個",
     "keys.limit.perMinute": "請求頻率上限：{count, number} 次/分鐘",
 
     "keys.reset.on": "{date} 重設",
+    "keys.reset.anew": "儲存後用量從 0 重新計算。",
 
     "keys.expiry.never": "永不過期",
     "keys.expiry.today": "今天到期",
@@ -40,7 +42,14 @@ export default {
     "keys.expiry.date": "指定日期",
 
     "keys.limits.title": "限制（選填）",
-    "keys.limits.tokens": "用量上限",
+    "keys.limits.countedBy": "上限類型",
+    "keys.limits.byTokens": "Token",
+    "keys.limits.byCost": "金額",
+    "keys.limits.amount": "用量上限",
+    "keys.limits.costHint":
+      "費用依模型頁和 API 金鑰分組的價格計算，已登入帳號的費用為估算值。此金鑰不能使用未定價的模型。",
+    "keys.limits.notNumber": "請輸入數字。",
+    "keys.limits.costInvalid": "請輸入大於 0、不超過 1,000,000 的金額，最多 6 位小數。",
     "keys.limits.reset": "重設週期",
     "keys.limits.expiry": "到期時間",
     "keys.limits.date": "到期日期",

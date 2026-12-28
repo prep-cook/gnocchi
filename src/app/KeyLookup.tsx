@@ -167,7 +167,7 @@ function LookupResult({ answer, onAgain }: { answer: Answer; onAgain: () => void
         {state && <StateText state={state.look}>{state.word()}</StateText>}
       </VStack>
       {limit ? (
-        <Left label={t("app.keyLookup.tokensLeft")} left={limit.left} note={limit.note} />
+        <Left label={limit.label} left={limit.left} note={limit.note} />
       ) : (
         <Note>{t("app.keyLookup.noLimit")}</Note>
       )}

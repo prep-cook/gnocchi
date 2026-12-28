@@ -27,6 +27,7 @@ export default {
     "keys.limit.none": "No limit",
     "keys.limit.of": "Usage limit of {key}",
     "keys.limit.used": "{used} of {limit} tokens",
+    "keys.limit.spent": "{used} / {limit}",
     "keys.limit.percent": "{used}%",
     "keys.limit.models": "Allowed models: {models}",
     "keys.limit.concurrent":
@@ -34,6 +35,7 @@ export default {
     "keys.limit.perMinute": "Rate limit: {count, number} requests/min",
 
     "keys.reset.on": "Resets on {date}",
+    "keys.reset.anew": "Saving restarts the count at 0.",
 
     "keys.expiry.never": "Never",
     "keys.expiry.today": "Today",
@@ -41,7 +43,15 @@ export default {
     "keys.expiry.date": "On a date",
 
     "keys.limits.title": "Limits (optional)",
-    "keys.limits.tokens": "Usage limit",
+    "keys.limits.countedBy": "Limit by",
+    "keys.limits.byTokens": "Tokens",
+    "keys.limits.byCost": "Cost",
+    "keys.limits.amount": "Usage limit",
+    "keys.limits.costHint":
+      "Costs use the prices on the Models page and of API key groups; for signed-in accounts they are estimates. The key cannot use a model without a price.",
+    "keys.limits.notNumber": "Enter a number.",
+    "keys.limits.costInvalid":
+      "Enter more than 0 and at most 1,000,000, with up to 6 decimal places.",
     "keys.limits.reset": "Resets",
     "keys.limits.expiry": "Expires",
     "keys.limits.date": "Expiry date",

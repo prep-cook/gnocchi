@@ -12,6 +12,8 @@ export default {
     "app.keyLookup.result": "金鑰額度",
     "app.keyLookup.tokensLeft": "剩餘 Token",
     "app.keyLookup.left": "剩 {remaining}，共 {limit}",
+    "app.keyLookup.costLeft": "剩餘金額",
+    "app.keyLookup.spent": "已用 {used}，剩 {remaining}，共 {limit}",
     "app.keyLookup.noLimit": "此金鑰沒有用量上限。",
     "app.keyLookup.reset": "重設時間",
     "app.keyLookup.expiry": "到期時間",

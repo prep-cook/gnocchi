@@ -3,7 +3,6 @@ import { test } from "node:test";
 import type { ModelPrice } from "./api/modelPrices.ts";
 import { absent } from "./configPath.ts";
 import {
-  dollars,
   draftOfPrice,
   emptyField,
   entryOfPrice,
@@ -112,11 +111,4 @@ test("a write is compared with the entries that the form was opened on", () => {
   assert.deepEqual([before, written], [opened, next]);
   assert.equal(priceChange([], next).before, absent);
   assert.equal(priceChange(opened, []).next, absent);
-});
-
-test("a price shows whole dollars bare, else cents and every further decimal", () => {
-  assert.deepEqual(
-    ["3", "0", "0.5", "1.25", "0.0375", 1200].map((amount) => dollars(amount)),
-    ["$3", "$0", "$0.50", "$1.25", "$0.0375", "$1,200"],
-  );
 });

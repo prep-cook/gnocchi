@@ -963,7 +963,7 @@ export interface paths {
         };
         /**
          * Usage per client key
-         * @description How many tokens each client key with a limit used, and whether the server serves the key.
+         * @description What each limited client key used in tokens or US dollars, and whether the server serves the key.
          *     Answered from memory.
          */
         get: operations["getClientKeyUsage"];
@@ -1089,7 +1089,7 @@ export interface components {
          * @description The version of `/admin/v0`: `0.N`.
          * @enum {string}
          */
-        ApiVersion: "0.16";
+        ApiVersion: "0.17";
         /** @description What a batch did. */
         BatchResult: {
             /** @description Number of deleted credentials. */
@@ -1115,27 +1115,14 @@ export interface components {
             success: boolean;
         };
         /** @description Where one client key stands. */
-        ClientKeyUsage: {
+        ClientKeyUsage: components["schemas"]["KeyCounts"] & {
             /** @description Id of its `client-key` resource. Not the key itself. */
             id: string;
-            /**
-             * Format: int64
-             * @description Tokens the key may use in a period; null for no limit.
-             */
-            limit?: number | null;
-            /** @description When the count starts anew; null for never. */
-            resets_at?: string | null;
             /**
              * @description `ready`, `limit_reached`, `expired` or `disabled`: whether a new request with the key is
              *     served, and if not, why.
              */
             state: string;
-            /**
-             * Format: int64
-             * @description Input and output tokens used in the current period; null without a limit, as such a key
-             *     is not counted.
-             */
-            used?: number | null;
         };
         /** @description What the client keys used. */
         ClientKeys: {
@@ -1427,6 +1414,13 @@ export interface components {
              *     down.
              */
             models: string[];
+        };
+        /** @description US dollars with nine decimal places. */
+        CostCount: {
+            /** @description Amount allowed. */
+            limit: string;
+            /** @description Recorded cost so far. */
+            used: string;
         };
         /**
          * @description One credential as the server holds it. It holds no secret; `GET
@@ -1802,6 +1796,15 @@ export interface components {
             name: string;
             /** @description Project of the service account. */
             project_id: string;
+        };
+        /** @description The current period of a limited key. Unlimited keys have no count. */
+        KeyCounts: {
+            /** @description Estimated cost and limit, or null unless limited by cost. */
+            cost_usd?: components["schemas"]["CostCount"] | null;
+            /** @description When the count starts anew; null for never. */
+            resets_at?: string | null;
+            /** @description Token count and limit, or null unless limited by tokens. */
+            tokens?: components["schemas"]["TokenCount"] | null;
         };
         /** @description The newest released version. */
         LatestVersion: {
@@ -2258,6 +2261,19 @@ export interface components {
             url: string;
             /** @description The code to enter at the address. */
             user_code?: string;
+        };
+        /** @description Input and output tokens in this period. */
+        TokenCount: {
+            /**
+             * Format: int64
+             * @description Tokens allowed.
+             */
+            limit: number;
+            /**
+             * Format: int64
+             * @description Tokens reported so far.
+             */
+            used: number;
         };
         /** @description What an upload stored. */
         Uploaded: {
@@ -4716,7 +4732,7 @@ type ReadonlyArray<T> = [
 ] extends [
     unknown[]
 ] ? Readonly<Exclude<T, undefined>> : Readonly<Exclude<T, undefined>[]>;
-export const apiVersionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ApiVersion"]> = ["0.16"];
+export const apiVersionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ApiVersion"]> = ["0.17"];
 export const configOperationOneOf0OpValues: ReadonlyArray<Extract<FlattenedDeepRequired<components>["schemas"]["ConfigOperation"], {
     op: unknown;
 }>["op"]> = ["check"];

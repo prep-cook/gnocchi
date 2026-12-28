@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { test } from "node:test";
 import { entriesOf, showOf, shows } from "../../src/lib/providerGroups.ts";
+import { clientKeyUsage, countOf, dropCounts } from "./clientKeys.mjs";
 import { DELETED_KEY } from "./costs.mjs";
 import { startMock } from "./start.mjs";
 
@@ -159,7 +160,29 @@ test("the mock has a client key in every state, by default too", async () => {
   }
 });
 
-test("the mock refuses a token limit the server would not store", async () => {
+test("a count is of one kind and one period, and starts anew with another", () => {
+  const month = { usd: 10, reset: "month" };
+  let counts;
+  const start = () => (counts = new Map([["a", { of: countOf(month), used: 3.2 }]]));
+  /** What the key used once `limit` is written. */
+  const costOf = (limit) => {
+    const entries = [{ "@id": "a", limit }];
+    dropCounts(entries, counts);
+    return clientKeyUsage(entries, counts)[0];
+  };
+  start();
+  const kept = costOf({ usd: 20, reset: "month" });
+  assert.deepEqual(kept.cost_usd, { used: "3.200000000", limit: "20.000000000" });
+  assert.equal(kept.tokens, null);
+  assert.equal(costOf({ usd: 3, reset: "month" }).state, "limit_reached");
+  assert.equal(costOf({ usd: 10, reset: "day" }).cost_usd.used, "0.000000000");
+  // A count that started anew stays gone when its limit comes back.
+  assert.equal(costOf(month).cost_usd.used, "0.000000000");
+  start();
+  assert.deepEqual(costOf({ tokens: 5, reset: "month" }).tokens, { used: 0, limit: 5 });
+});
+
+test("the mock refuses a limit the server would not store", async () => {
   const { child, base } = await startMock();
   try {
     const { headers } = await reader(base)("config/effective");
@@ -176,6 +199,11 @@ test("the mock refuses a token limit the server would not store", async () => {
     assert.deepEqual(await put({ tokens: 5 }), [422, "/limit/reset"]);
     assert.deepEqual(await put({ tokens: 0, reset: "never" }), [422, "/limit/tokens"]);
     assert.deepEqual(await put({ tokens: 1.5, reset: "never" }), [422, "/limit/tokens"]);
+    assert.deepEqual(await put({ usd: 2.5, reset: "never" }), [200, undefined]);
+    for (const usd of [0, -1, 0.0000001, 1_000_001, "5"])
+      assert.deepEqual(await put({ usd, reset: "never" }), [422, "/limit/usd"]);
+    assert.deepEqual(await put({ tokens: 5, usd: 5, reset: "never" }), [422, "/limit/usd"]);
+    assert.deepEqual(await put({ reset: "never" }), [422, "/limit/tokens"]);
   } finally {
     child.kill();
     await once(child, "exit");

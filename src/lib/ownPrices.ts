@@ -3,7 +3,6 @@
 import type { Config, ConfigChange } from "./api/config.ts";
 import type { ModelPrice } from "./api/modelPrices.ts";
 import { absent, readPath } from "./configPath.ts";
-import { currentLocale } from "./i18n.ts";
 import { wildcard } from "./modelNames.ts";
 
 export const priceFields = ["input", "output", "cache-read", "cache-write"] as const;
@@ -130,18 +129,3 @@ export const emptyField = (
   under: Partial<Record<PriceField, number>>,
   input: number | null,
 ) => under[field] ?? (isCache(field) ? (input ?? under.input) : undefined);
-
-/** What the server's prices are in. */
-export const CURRENCY = "USD";
-
-/** A price as it is written: whole dollars bare, else cents and every further decimal it has. */
-export function dollars(amount: number | string) {
-  const isWhole = Number.isInteger(Number(amount));
-  return new Intl.NumberFormat(currentLocale(), {
-    style: "currency",
-    currency: CURRENCY,
-    currencyDisplay: "narrowSymbol",
-    minimumFractionDigits: isWhole ? 0 : 2,
-    maximumFractionDigits: isWhole ? 0 : 9,
-  }).format(Number(amount));
-}

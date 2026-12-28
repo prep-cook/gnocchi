@@ -11,7 +11,6 @@ import {
   nameOf,
   rangeOf,
   spanTo,
-  usd,
 } from "./cost.ts";
 
 const sum = (own: Partial<UsageCost>): UsageCost => ({
@@ -23,16 +22,6 @@ const sum = (own: Partial<UsageCost>): UsageCost => ({
   cost_usd: "1.500000000",
   unpriced_tokens: 0,
   ...own,
-});
-
-test("an amount has two decimals from one cent up, and says when it is below", () => {
-  assert.equal(usd("0.000000000"), "$0.00");
-  assert.equal(usd("0.000000023"), "< $0.01");
-  assert.equal(usd("0.009999999"), "< $0.01");
-  assert.equal(usd("0.010000000"), "$0.01");
-  assert.equal(usd("1234567.891000000"), "$1,234,567.89");
-  // As a binary number 1.005 is a little less, and would round down.
-  assert.equal(usd("1.005000000"), "$1.01");
 });
 
 test("tokens without a price are never an amount of zero", () => {
