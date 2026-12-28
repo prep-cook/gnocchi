@@ -125,20 +125,27 @@ function useKeyRows() {
   };
 }
 
-/** What a row opens: its edit form, or the question before it is revoked. */
-function useRowDialogs(reports: Rows["reports"]) {
+/**
+ * What a row opens: its edit form, or the question before it is revoked. Both get the key as the
+ * list has it now, or a write refused for an older revision could never be sent again.
+ */
+function useRowDialogs(keys: ClientKey[] | undefined, reports: Rows["reports"]) {
   const [editing, setEditing] = useState<Edited | null>(null);
   const [revoking, setRevoking] = useState<Asked | null>(null);
+  const latest = ({ resource }: Asked) => keys?.find(({ id }) => id === resource.id) ?? resource;
   const dialogs = (
     <>
       {editing && (
         <EditKeyDialog
           {...editing}
+          resource={latest(editing)}
           nextReset={resetWords(reports.get(editing.resource.id)?.resets_at)}
           onClose={() => setEditing(null)}
         />
       )}
-      {revoking && <RevokeKeyDialog {...revoking} onClose={() => setRevoking(null)} />}
+      {revoking && (
+        <RevokeKeyDialog resource={latest(revoking)} onClose={() => setRevoking(null)} />
+      )}
     </>
   );
   return { dialogs, onEdit: setEditing, onRevoke: setRevoking };
@@ -151,7 +158,7 @@ export default function ClientKeys() {
   // Not in the address: a pasted key would land in the browser's history.
   const [search, setSearch] = useState("");
   const [listRef, shape] = useShape();
-  const { dialogs, onEdit, onRevoke } = useRowDialogs(reports);
+  const { dialogs, onEdit, onRevoke } = useRowDialogs(keys, reports);
   const keySwitch = useKeySwitch();
   const columns = useKeyColumns({ shape, reports, now, keySwitch, onEdit, onRevoke });
 

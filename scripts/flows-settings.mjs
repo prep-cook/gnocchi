@@ -74,6 +74,21 @@ export const settingsFlows = {
     assert.equal(JSON.parse(sent[0].body).ops[0].value, "2h");
   },
 
+  async "HTTPS without its files is refused at their fields"({ open }) {
+    const page = await open("overview?open=settings&section=network");
+    await dialog(page).getByRole("switch", { name: "Use HTTPS" }).check();
+    const save = page.getByRole("button", { name: "Save changes" });
+    await save.click();
+    await shows(page, "Fix Certificate file before you save.");
+    await shows(page, "HTTPS needs this file.");
+    await dialog(page).getByRole("textbox", { name: "Certificate file" }).fill("/etc/cooker/cert.pem");
+    await save.click();
+    await shows(page, "Fix Key file before you save.");
+    await dialog(page).getByRole("textbox", { name: "Key file" }).fill("/etc/cooker/key.pem");
+    await save.click();
+    await dialog(page).getByRole("heading", { name: "Review changes" }).waitFor();
+  },
+
   async "the cards scroll away below the heading, not right under its text"({ open }) {
     const page = await open("overview?open=settings&section=access");
     await page.setViewportSize({ width: 1440, height: 560 });

@@ -27,7 +27,10 @@ export function snippet(
   const sdkModel = str(model || "MODEL_ID");
   switch (tool) {
     case "Claude Code": {
-      const named = model ? `export ANTHROPIC_MODEL=${shw(model)}\n` : "";
+      // Its small calls ask for Haiku otherwise, which a key for this model alone may not name.
+      const named = ["ANTHROPIC_MODEL", "ANTHROPIC_DEFAULT_HAIKU_MODEL"]
+        .map((name) => (model ? `export ${name}=${shw(model)}\n` : ""))
+        .join("");
       return `export ANTHROPIC_BASE_URL=${shw(base)}\nexport ANTHROPIC_AUTH_TOKEN=${shq(key)}\n${named}claude`;
     }
     case "Codex CLI":

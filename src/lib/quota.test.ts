@@ -100,6 +100,64 @@ test("a refused token keeps its status code next to the last known limits", asyn
   assert.deepEqual(checker.reading(list[0])?.error, { reason: "tokenRefused", status: 401 });
 });
 
+test("a window that a request reported after the check shows the newer value", async () => {
+  const signals = {
+    "x-codex-primary-used-percent": "2",
+    "x-codex-primary-window-minutes": "300",
+    "x-codex-primary-reset-at": "1893456000",
+  };
+  const reported = (at: number) => {
+    const observed_at = new Date(at).toISOString();
+    return account("w", { provider: "codex", quota: { observed_at, signals } });
+  };
+  const list = [reported(Date.now() - 60_000)];
+  const checker = createQuotaChecker({ credentials: () => list });
+  const rate_limit = {
+    primary_window: { used_percent: 90, limit_window_seconds: 18_000 },
+    secondary_window: { used_percent: 40, limit_window_seconds: 604_800 },
+  };
+  server.answer = () =>
+    Response.json({ status_code: 200, header: {}, body: JSON.stringify({ rate_limit }) });
+  await checker.checkAll(list);
+  const used = (a: Credential) => {
+    const limits = checker.limits(a);
+    return limits && "windows" in limits ? limits.windows.map((w) => w.used) : [];
+  };
+  assert.deepEqual(used(list[0]), [90, 40], "an older report changes nothing");
+
+  const later = reported(Date.now() + 60_000);
+  assert.deepEqual(used(later), [2, 40], "a window the report does not name keeps its value");
+  const limits = checker.limits(later);
+  assert.ok(limits && "windows" in limits);
+  assert.equal(limits.windows[0].reset, "2030-01-01T00:00:00.000Z");
+});
+
+test("a newer window without its length replaces the checked one and keeps its title", async () => {
+  const signals = {
+    "x-codex-primary-used-percent": "2",
+    "x-codex-secondary-used-percent": "3",
+  };
+  const observed_at = new Date(Date.now() + 60_000).toISOString();
+  const list = [account("l", { provider: "codex", quota: { observed_at, signals } })];
+  const checker = createQuotaChecker({ credentials: () => list });
+  const rate_limit = {
+    primary_window: { used_percent: 90, limit_window_seconds: 18_000 },
+    secondary_window: { used_percent: 40, limit_window_seconds: 604_800 },
+  };
+  server.answer = () =>
+    Response.json({ status_code: 200, header: {}, body: JSON.stringify({ rate_limit }) });
+  await checker.checkAll(list);
+  const limits = checker.limits(list[0]);
+  assert.ok(limits && "windows" in limits);
+  assert.deepEqual(
+    limits.windows.map((w) => [w.label, w.used]),
+    [
+      [{ name: "fiveHourLimit" }, 2],
+      [{ name: "weeklyLimit" }, 3],
+    ],
+  );
+});
+
 test("a failed read is a code with its status, never a sentence", async () => {
   const codex = { provider: "codex", id_token: { chatgpt_account_id: "acct-h" } };
   const list = [account("g"), account("h", codex)];

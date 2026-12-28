@@ -39,15 +39,6 @@ export type Seen = Map<string, Credential>;
 const mine = (p: string, seen: Seen | null, now: Credential[] | null) =>
   seen && now && signInProviders.includes(p) ? now.filter((c) => provider(c) === p) : [];
 
-/**
- * The account a sign-in the server no longer remembers added: exactly one new name of this
- * built-in provider. Anything else is unknown, since a rewritten file can be a refresh or upload.
- */
-export function forgottenAccount(p: string, seen: Seen | null, now: Credential[] | null) {
-  const fresh = mine(p, seen, now).filter((c) => !seen!.has(c.name));
-  return fresh.length === 1 ? fresh[0] : null;
-}
-
 /** After a confirmed sign-in: the one new account of this provider, else the one rewritten. */
 export function signedInAccount(p: string, seen: Seen | null, now: Credential[] | null) {
   const list = mine(p, seen, now);

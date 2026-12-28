@@ -9,7 +9,7 @@
 //   must end in an honest failure, never "Connected". No request reaches a provider.
 // --mode stub: fake management responses check relative and absolute login URLs,
 //   copied links and unsafe schemes, including under a reverse-proxy path prefix, and a
-//   sign-in the server forgot while the tab was hidden (the account list decides the result).
+//   sign-in the server forgot while the tab was hidden (its result is not available).
 //
 // Usage: CHROME_PATH=... node scripts/oauth-check.mjs <page-url> --mode fake|dead|stub [capture-dir]
 import { chromium } from "playwright-core";
@@ -84,7 +84,6 @@ try {
   const fixture = { name: "fixture.json", provider: "claude", disabled: true, email: "operator@example.invalid", updated_at: "2026-11-01T09:00:00Z" };
   let files = [fixture],
     status = { status: "pending" },
-    credsFail = false,
     delay = 0,
     polls = [],
     usage = 200,
@@ -129,7 +128,7 @@ try {
         if (path === "config/effective") body = {};
         else if (path === "credentials") {
           // credsLeft: how many more account-list reads succeed before they start failing.
-          if (credsFail || credsLeft-- <= 0) return route.fulfill({ status: 500, json: { errors: [{ code: "fixture", detail: "fixture: read failed" }] } });
+          if (credsLeft-- <= 0) return route.fulfill({ status: 500, json: { errors: [{ code: "fixture", detail: "fixture: read failed" }] } });
           body = { credentials: files.map((f) => ({ cooldowns: [], recent_requests: [], ...f })), links: [] };
         }
         else if (path === "probes") {
@@ -204,47 +203,34 @@ try {
     }
     pass("stub: javascript, data, file and mailto URLs cannot start a session");
 
-    // The server forgets a finished sign-in after half an hour and answers 404 (`null` here). A tab that was away longer reads the status as it comes
-    // back, and claims success only for exactly one new credential name of exactly this
-    // built-in provider between two successful reads; anything else is "Result unavailable".
+    // The server forgets a finished sign-in after half an hour and answers 404 (`null` here). A tab
+    // that was away longer reads the status as it comes back, and claims no success: an account that
+    // is new since can be another tab's.
     loginUrl = "https://provider.example.invalid/authorize?state=expired";
-    const unknown = unknownTitle;
     const kimi = { name: "kimi-old.json", provider: "kimi", email: "old@example.invalid", updated_at: "2026-11-01T09:00:00Z" };
     const fresh = (name, provider) => ({ name, provider, email: `${name}@example.invalid`, updated_at: "2026-11-03T09:00:00Z" });
-    for (const [what, who, before, after, expected, fail] of [
-      ["no new credential", "Kimi", [kimi], [kimi], unknown],
-      ["one new name", "Kimi", [kimi], [kimi, fresh("kimi-new", "kimi")], "kimi-new@example.invalid"],
-      // A refresh, an upload or another sign-in rewrites a file: same name, newer mtime.
-      ["an unrelated rewrite", "Kimi", [kimi], [{ ...kimi, updated_at: "2026-11-03T09:00:00Z" }], unknown],
-      ["a failed read after", "Kimi", [kimi], [kimi, fresh("kimi-new", "kimi")], "fixture: read failed", true],
-      ["a kimi credential for a kimi-ai sign-in", "Kimi (kimi.ai)", [kimi], [kimi, fresh("kimi-new", "kimi")], unknown],
+    for (const [what, after, readsLeft = Infinity] of [
+      ["no new credential", [kimi]],
+      ["one new name", [kimi, fresh("kimi-new", "kimi")]],
+      ["account list fails", [kimi, fresh("kimi-new", "kimi")], 0],
     ]) {
-      (files = before), (status = { status: "pending" }), (credsFail = false);
-      await begin(who);
+      (files = [kimi]), (status = { status: "pending" });
+      await begin("Kimi");
       await page.evaluate(() => window.__setHidden(true));
-      (files = after), (status = null), (credsFail = !!fail);
+      (files = after), (status = null), (credsLeft = readsLeft);
       polls = [];
       await page.waitForTimeout(2500);
       assert.equal(polls.length, 0, `${what}: no status reads while the tab is hidden`);
       const back = Date.now();
       await page.evaluate(() => window.__setHidden(false));
-      // A read that fails decides nothing: the wizard says so and keeps waiting.
-      await dialog.getByText(expected, { exact: !fail }).first().waitFor({ timeout: 5000 });
+      await dialog.getByText(unknownTitle, { exact: true }).first().waitFor({ timeout: 5000 });
       assert.ok(polls.length === 1 && polls[0] - back < 1000, `${what}: one status read as the tab came back (${polls.map((t) => t - back)} ms)`);
-      if (fail) assert.equal(await connected().count(), 0, `${what}: not claimed as added`);
-      else if (expected !== unknown) await connected().waitFor();
-      assert.ok(!/in rotation/.test(await dialog.textContent()), `${what}: no "in rotation" claim`);
+      assert.equal(await connected().count(), 0, `${what}: not claimed as added`);
       await page.screenshot({ path: `${out}/oauth-expired-${what.replaceAll(" ", "-")}.png` });
-      // A failed read decides nothing: Retry reads again, and the new name then counts.
-      if (fail) {
-        credsFail = false;
-        await button("Retry").click();
-        await dialog.getByText("kimi-new@example.invalid", { exact: true }).waitFor({ timeout: 5000 });
-      }
+      credsLeft = Infinity;
       await leave();
     }
-    credsFail = false;
-    pass("stub: returning to the tab reads the status at once; a forgotten sign-in counts only one new name of exactly its built-in provider, read successfully, and is otherwise \"not available\"; a failed read offers Retry and decides nothing");
+    pass("stub: returning to the tab reads the status at once; a forgotten sign-in is \"not available\", also with a new account in the list or a list that fails");
 
     // A status reply delayed past a cancel and a new start belongs to the old sign-in only.
     (files = [kimi]), (status = { status: "pending" });
@@ -281,10 +267,10 @@ try {
     // A confirmed sign-in with a new Claude credential: its usage is read once, and Add another
     // starts the next sign-in.
     const claudeNew = { name: "claude-new.json", provider: "claude", auth_index: "claude-new", email: "new@example.invalid", status: "active", updated_at: "2026-11-05T09:00:00Z" };
-    const signedInTo = async (after, code, end = { status: "completed" }) => {
+    const signedInTo = async (after, code) => {
       (files = [fixture]), (status = { status: "pending" }), (usage = code), (reads = 0);
       await begin("Claude");
-      (files = after), (status = end);
+      (files = after), (status = { status: "completed" });
       await page.evaluate(() => (window.__setHidden(true), window.__setHidden(false)));
     };
     const another = async () => {
@@ -301,15 +287,6 @@ try {
     await page.screenshot({ path: `${out}/oauth-verified.png` });
     await another();
     pass("stub: a verified sign-in reads usage once, names the account, and Add another starts a new sign-in");
-
-    // The same, when the server forgot the sign-in and the new name decides it: the usage
-    // read must still find the new account in the reloaded list.
-    await signedInTo([fixture, { ...claudeNew, name: "claude-late.json", auth_index: "claude-late", email: "late@example.invalid" }], 200, null);
-    await connected().waitFor({ timeout: 5000 });
-    await dialog.getByText("late@example.invalid").waitFor();
-    assert.deepEqual([reads, readFor], [1, "claude-late"], "one usage read, of the account found by its new name");
-    await another();
-    pass("stub: a forgotten sign-in found by its new name still gets its usage read");
 
     // The provider refuses the new token's usage read. Signing in again within 2 minutes saves a
     // new token but makes no read: the old refusal must not stand in for it.
@@ -367,13 +344,13 @@ try {
     await leave();
     pass("stub: an old read still in flight across a re-sign-in is never shown as the new token's result");
 
-    // The sign-in is found (forgotten state), then the account list fails to reload: the read
-    // cannot be made, and the result says why.
+    // The server confirms the sign-in, then the account list fails to reload: the read cannot be
+    // made, and the result says why.
     (files = [fixture]), (status = { status: "pending" }), (usage = 200), (reads = 0);
     await begin("Claude");
     (files = [fixture, { ...claudeNew, name: "claude-noreload.json", auth_index: "claude-noreload", email: "noreload@example.invalid" }]),
-      (status = null),
-      (credsLeft = 1);
+      (status = { status: "completed" }),
+      (credsLeft = 0);
     await page.evaluate(() => (window.__setHidden(true), window.__setHidden(false)));
     await dialog.getByText("fixture: read failed").first().waitFor({ timeout: 5000 });
     assert.match(await dialog.textContent(), /Could not load accounts/);

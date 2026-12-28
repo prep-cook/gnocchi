@@ -33,6 +33,7 @@ import {
   JsonDialog,
   backupGroup,
   jsonGroups,
+  missingFiles,
   ReviewDialog,
   settingId,
   settingsGroups,
@@ -311,13 +312,13 @@ function NarrowFrame({ settings, footer, onOpenChange }: FrameProps) {
 
 /** Lists the changes before they are written, or shows the one the server would not accept. */
 function review(settings: Settings, onReview: () => void) {
-  const wrong = settings.draft.pending.find((c) => !isValid(c.setting, c.after));
+  const { config, pending, values } = settings.draft;
+  const wrong =
+    pending.find((c) => !isValid(c.setting, c.after))?.setting ??
+    (config.data && missingFiles(config.data, values)[0]);
   if (!wrong) return onReview();
-  settings.select(groupOf(wrong.setting));
-  notify(
-    "error",
-    t("config.save.invalid", { setting: t(`config.label.${settingId(wrong.setting)}`) }),
-  );
+  settings.select(groupOf(wrong));
+  notify("error", t("config.save.invalid", { setting: t(`config.label.${settingId(wrong)}`) }));
 }
 
 /** Shown while there is something to save. */

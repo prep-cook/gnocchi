@@ -5,18 +5,19 @@ import { useClientKeys, useClientKeyWrite } from "../../app/serverQueries.ts";
 import { useAction } from "../../app/useAction.ts";
 import { FormDialog } from "../../components/FormDialog.tsx";
 import { deleteClientKey, saveClientKey, type ClientKey } from "../../lib/api/clientKeys.ts";
+import { keyName } from "../../lib/clientKeys.ts";
+import { equal } from "../../lib/compare.ts";
 import { t } from "../../lib/i18n.ts";
 import { switched } from "./limits.ts";
 
 type Props = {
+  /** The key as the page has it now. */
   resource: ClientKey;
-  /** Taken when the row asks, so it stays right while the list is reread. */
-  name: string;
   onClose: () => void;
 };
 
 /** The two writes the question can lead to, one at a time. */
-function useRevoke({ resource, onClose }: Props) {
+function useRevoke(resource: ClientKey, onClose: () => void) {
   const action = useAction("keys");
   const write = useClientKeyWrite(action);
   const [pressed, setPressed] = useState<"off" | "revoke">();
@@ -54,13 +55,13 @@ type Asking = Props & { writes: ReturnType<typeof useRevoke> };
  * Without a client key the server serves anyone who reaches it, while a key that is off keeps it
  * shut. So for the only key, turning it off comes first.
  */
-function LastKeyDialog({ resource, name, onClose, writes }: Asking) {
+function LastKeyDialog({ resource, onClose, writes }: Asking) {
   const { busy, isRevoking, revoke, turnOff } = writes;
   const isOff = !!resource.spec.disabled;
   const revokeAnyway = () => revoke(true);
   return (
     <FormDialog
-      title={t("keys.revoke.title", { key: name })}
+      title={t("keys.revoke.title", { key: keyName(resource) })}
       submitLabel={isOff ? t("keys.revoke.action") : t("keys.revoke.turnOff")}
       busy={busy}
       isDestructive={isOff}
@@ -82,13 +83,13 @@ function LastKeyDialog({ resource, name, onClose, writes }: Asking) {
   );
 }
 
-function OtherKeyDialog({ name, onClose, writes }: Asking) {
+function OtherKeyDialog({ resource, onClose, writes }: Asking) {
   const { busy, revoke } = writes;
   return (
     <AlertDialog
       isOpen
       onOpenChange={(open) => !open && !busy && onClose()}
-      title={t("keys.revoke.title", { key: name })}
+      title={t("keys.revoke.title", { key: keyName(resource) })}
       description={t("keys.revoke.description")}
       actionLabel={t("keys.revoke.action")}
       cancelLabel={t("app.dialog.cancel")}
@@ -98,13 +99,15 @@ function OtherKeyDialog({ name, onClose, writes }: Asking) {
   );
 }
 
-export function RevokeKeyDialog(props: Props) {
+export function RevokeKeyDialog({ resource, onClose }: Props) {
   const keys = useClientKeys().data?.resources;
-  const writes = useRevoke(props);
-  const isOnlyNow = keys?.length === 1 && keys[0].id === props.resource.id;
-  // Held while a write is on its way: the list read after it changes under the dialog.
-  const [isLast, setLast] = useState(isOnlyNow);
-  if (!writes.busy && isLast !== isOnlyNow) setLast(isOnlyNow);
-  const asked = { ...props, writes };
-  return isLast ? <LastKeyDialog {...asked} /> : <OtherKeyDialog {...asked} />;
+  const isLast = keys?.length === 1 && keys[0].id === resource.id;
+  const latest = { resource, isLast };
+  // Held while a write is on its way: what is read after it changes under the dialog. The writes
+  // are for the revision on screen, so a key that changed is refused until its question shows that.
+  const [shown, setShown] = useState(latest);
+  const writes = useRevoke(shown.resource, onClose);
+  if (!writes.busy && !equal(shown, latest)) setShown(latest);
+  const asked = { ...shown, onClose, writes };
+  return shown.isLast ? <LastKeyDialog {...asked} /> : <OtherKeyDialog {...asked} />;
 }

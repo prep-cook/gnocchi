@@ -129,6 +129,8 @@ export default {
     "config.review.unset": "(not set)",
     "config.review.lockout":
       "The allowed host names no longer include {host}. After saving, this browser can no longer manage the server under that name; open the dashboard directly by the server's IP address, or by localhost on the server itself.",
+    "config.review.proxyLockout":
+      "Removing a host name can lock out a dashboard behind a reverse proxy that sends that name.",
     "config.review.save": "Save {count, plural, one {# change} other {# changes}}",
     "config.review.discard": "Discard changes",
     "config.review.discardHint": "Drops every unsaved change.",
@@ -218,6 +220,7 @@ export default {
     "config.row.proxy": "Enter direct, none, or an http, https, socks5 or socks5h address.",
     "config.row.origin":
       "Enter https:// and a host name, with nothing after it. An IP address does not work.",
+    "config.row.fileRequired": "HTTPS needs this file. Enter its path on the server.",
     "config.row.integer": "Enter a whole number.",
     "config.row.atLeast": "Enter a whole number of {min, number} or more.",
     "config.row.range": "Enter a whole number from {min, number} to {max, number}.",

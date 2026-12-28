@@ -32,6 +32,8 @@ export default {
     "config.review.unset": "（未设置）",
     "config.review.lockout":
       "允许的主机名已不含 {host}。保存后，此浏览器无法再通过该名称管理服务器；请直接用服务器的 IP 地址打开面板，或在服务器本机用 localhost 打开。",
+    "config.review.proxyLockout":
+      "如果反向代理以移除的主机名转发请求，保存后可能无法再通过该代理打开面板。",
     "config.review.save": "保存 {count} 项更改",
     "config.review.discard": "放弃更改",
     "config.review.discardHint": "所有未保存的更改都会丢弃。",
@@ -115,6 +117,7 @@ export default {
     "config.save.invalid": "请先更正“{setting}”再保存。",
     "config.row.proxy": "请输入 direct、none，或 http、https、socks5、socks5h 地址。",
     "config.row.origin": "请输入 https:// 加主机名，后面不加其他内容。不能使用 IP 地址。",
+    "config.row.fileRequired": "使用 HTTPS 需要此文件。请输入它在服务器上的路径。",
     "config.row.integer": "请输入整数。",
     "config.row.atLeast": "请输入不小于 {min, number} 的整数。",
     "config.row.range": "请输入 {min, number} 到 {max, number} 的整数。",

@@ -4,6 +4,7 @@ import { ApiError, available, ConnectionError } from "./api/client.ts";
 import type { Credential } from "./api/credentials.ts";
 import { callProvider } from "./api/requests.ts";
 import { routes } from "./api/routes.ts";
+import { equal } from "./compare.ts";
 import { provider, type Limits } from "./credentials.ts";
 import { t } from "./i18n.ts";
 import type { Data } from "./json.ts";
@@ -76,6 +77,23 @@ function failure(e: unknown): QuotaError | null {
 type QuotaPending = "queued" | "checking";
 const quotaKey = (a: Credential) => a.auth_index || a.name;
 
+/**
+ * `windows` with the values of `newer`, which can name fewer of them, and with those it adds. One
+ * that came without its length is known by its slot, and keeps the title that says the length.
+ */
+function updated(windows: Window[], newer: Window[]): Window[] {
+  const hasNoLength = ({ label, slot }: Window) => !!slot && equal(label, { name: slot });
+  const isNow = (w: Window) => (now: Window) =>
+    equal(w.label, now.label) || (hasNoLength(now) && w.slot === now.slot);
+  return [
+    ...windows.map((w) => {
+      const now = newer.find(isNow(w));
+      return now ? { ...w, ...now, label: hasNoLength(now) ? w.label : now.label } : w;
+    }),
+    ...newer.filter((now) => !windows.some((w) => isNow(w)(now))),
+  ];
+}
+
 /** Where the checker reads the current credentials from. */
 type QuotaSources = { credentials(): Credential[] };
 
@@ -102,14 +120,17 @@ export function createQuotaChecker(sources: QuotaSources) {
   const wait = (a: Credential, now = Date.now()) =>
     pending.has(quotaKey(a)) ? GAP : gap(quotaKey(a), now);
 
-  /** Keep known limits visible alongside a failed check: last successful check, else passive signals. */
+  /**
+   * The newer value of each window: from the last successful check, or from what a request brought
+   * since. Known limits stay visible beside a failed check.
+   */
   function limits(a: Credential): Limits {
     const live = readings.get(quotaKey(a));
-    if (live && "windows" in live) return live;
-    const windows = signalWindows(provider(a), a.quota);
-    return windows.length
-      ? { ...live, windows, at: Date.parse(a.quota?.observed_at ?? "") || 0 }
-      : live || null;
+    const checked = live && "windows" in live ? live : null;
+    const passive = signalWindows(provider(a), a.quota);
+    const at = Date.parse(a.quota?.observed_at ?? "") || 0;
+    if (!passive.length || (checked && checked.at >= at)) return live || null;
+    return { ...live, windows: checked ? updated(checked.windows, passive) : passive, at };
   }
 
   async function read(a: Credential) {

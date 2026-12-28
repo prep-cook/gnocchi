@@ -43,7 +43,8 @@ export const entryOfPrice = (match: string, draft: PriceDraft): PriceEntry => ({
   ),
 });
 
-const same = (name: string) => name.trim().toLowerCase();
+/** A name as the server compares it. */
+export const same = (name: string) => name.trim().toLowerCase();
 const isPattern = (match: string) => match.includes("*");
 
 /** Whether `match` names `model`, compared as the server does. */

@@ -3,6 +3,7 @@ import { equal } from "./compare.ts";
 import {
   groupPricesErrors,
   groupPricesOf,
+  rebaseGroupPrices,
   storedGroupPrices,
   type GroupPrices,
   type GroupPricesErrors,
@@ -92,6 +93,10 @@ export function isHttpUrl(value: string): boolean {
 const isMoved = (draft: GroupDraft, stored: Group | undefined) =>
   !!stored && draft.baseUrl.trim() !== (stored["base-url"] ?? "");
 
+/** The server shows a stored address with a query or a password as `$secret`; sent back, it stays. */
+const isMaskedUrl = (draft: GroupDraft, stored: Group | undefined) =>
+  stored?.["base-url"] === "$secret" && !isMoved(draft, stored);
+
 /** Visits what `node` holds, a key by its `@id`, and rebuilds it with what `visit` returns. */
 function mapHidden(node: unknown, visit: (path: string) => unknown, at = ""): unknown {
   if (node === "$secret") return visit(at);
@@ -151,6 +156,16 @@ function keyErrors(key: KeyDraft, moved: boolean): KeyErrors {
 
 export const MAX_WEIGHT = 1_000_000;
 
+function addressError(
+  draft: GroupDraft,
+  stored: Group | undefined,
+  isRequired: boolean,
+): DraftErrors["baseUrl"] {
+  const url = draft.baseUrl.trim();
+  if (!url) return isRequired ? "required" : undefined;
+  return isHttpUrl(url) || isMaskedUrl(draft, stored) ? undefined : "invalid";
+}
+
 /**
  * What keeps `draft` from being saved. An OpenAI-compatible group must name its endpoint and the
  * models it serves; `stored` is the group being edited, and `isAddressRequired` marks the other
@@ -163,11 +178,9 @@ export function draftErrors(
   isAddressRequired = compat,
 ): DraftErrors {
   const errors: DraftErrors = {};
-  const baseUrl = draft.baseUrl.trim();
   if (!draft.name.trim() && (!stored || stored.name)) errors.name = true;
-  if (!baseUrl) {
-    if (isAddressRequired) errors.baseUrl = "required";
-  } else if (!isHttpUrl(baseUrl)) errors.baseUrl = "invalid";
+  const baseUrl = addressError(draft, stored, isAddressRequired);
+  if (baseUrl) errors.baseUrl = baseUrl;
   const models = parseModels(draft.models);
   if (!models) errors.models = "invalid";
   else if (compat && !models.length) errors.models = "required";
@@ -249,8 +262,8 @@ export function rebaseDraft(from: Group, to: Group, draft: GroupDraft): GroupDra
   const was = draftOf(from);
   const now = draftOf(to);
   const moved = now.baseUrl !== was.baseUrl;
-  const kept = <F extends "name" | "prefix" | "models" | "prices">(field: F) =>
-    equal(draft[field], was[field]) ? now[field] : draft[field];
+  const kept = (field: "name" | "prefix" | "models") =>
+    draft[field] === was[field] ? now[field] : draft[field];
   const asked = (key: KeyDraft): KeyDraft =>
     moved && key.secret.trim() ? { ...key, secret: "", resend: true } : key;
   const indexOf = (group: Group, id: string | undefined) =>
@@ -268,7 +281,9 @@ export function rebaseDraft(from: Group, to: Group, draft: GroupDraft): GroupDra
     baseUrl: moved ? now.baseUrl : draft.baseUrl,
     prefix: kept("prefix"),
     models: kept("models"),
-    prices: kept("prices"),
+    prices:
+      draft.prices &&
+      rebaseGroupPrices(groupPricesOf(from.prices), groupPricesOf(to.prices), draft.prices),
     keys: [...keys, ...draft.keys.filter((key) => !key.id).map(asked)],
     hidden: moved ? undefined : draft.hidden,
   };

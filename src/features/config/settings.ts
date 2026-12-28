@@ -227,6 +227,13 @@ export function isValid(setting: Setting, value: unknown): boolean {
   return Number.isSafeInteger(value) && Number(value) >= min && Number(value) <= max;
 }
 
+/** The files that HTTPS, switched on, still lacks: the server does not start again without both. */
+export function missingFiles(config: Config, draft: Draft): Setting[] {
+  const [enable, ...files] = settingsOf("https");
+  if (shown(config, enable, draft) !== true) return [];
+  return files.filter((file) => !String(shown(config, file, draft)).trim());
+}
+
 /**
  * The settings whose drafted value differs from the stored value; drafting a value back to
  * what is saved is no change. An unset key counts as its default, so choosing the default writes
@@ -264,6 +271,18 @@ export function locksOut(list: readonly Change[], host: string): boolean {
       entry.toLowerCase(),
     ),
   );
+}
+
+/**
+ * Whether saving `list` takes a name off the allowed hosts. A reverse proxy may send another name
+ * than the browser's, which `locksOut` cannot know.
+ */
+export function removesHost(list: readonly Change[]): boolean {
+  const change = list.find((c) => c.setting.path === "management/allowed-hosts");
+  const names = (value: unknown) =>
+    Array.isArray(value) ? value.map((name) => String(name).toLowerCase()) : [];
+  const left = names(change?.after);
+  return names(change?.before).some((name) => !left.includes(name));
 }
 
 /** The changes as a diff, one key per line pair in dotted form, as the review shows them. */

@@ -2,13 +2,15 @@
 // and the dashboard token of the sign-in's answer, which every request carries beside it. A browser
 // sends the cookie to every port of its host name but keeps localStorage apart for each, so the
 // cookie alone is no session. This module keeps that token, and carries the sign-out to the other
-// tabs, which share both.
+// tabs of the same dashboard, which share both.
 
-const CHANNEL = "cooker.session";
 const SIGNED_OUT = "signed-out";
 
-// One for each path, as the cookie is: a proxy may serve several dashboards under one origin.
-const tokenName = () => `cooker-dashboard-token:${new URL(".", location.href).pathname}`;
+// One token and one channel for each path, as the cookie is: a proxy may serve several dashboards
+// under one origin.
+const path = () => new URL(".", location.href).pathname;
+const tokenName = () => `cooker-dashboard-token:${path()}`;
+const channelName = () => `cooker.session:${path()}`;
 
 /** Runs `act` on the storage; null where the browser blocks it. */
 function stored<T>(act: (storage: Storage) => T): T | null {
@@ -27,7 +29,7 @@ export const dropToken = () => stored((storage) => storage.removeItem(tokenName(
 
 function channel(): BroadcastChannel | null {
   try {
-    return new BroadcastChannel(CHANNEL);
+    return new BroadcastChannel(channelName());
   } catch {
     return null;
   }

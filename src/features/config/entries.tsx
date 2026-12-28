@@ -11,7 +11,15 @@ import { ExportButton, ImportButton } from "./Backup.tsx";
 import { SetManagementKey } from "./ManagementKey.tsx";
 import { SettingControl } from "./SettingControl.tsx";
 import { sectionIcons, settingIcons } from "./settingIcons.ts";
-import { cards, settingId, settingsOf, shown, type Group, type Setting } from "./settings.ts";
+import {
+  cards,
+  missingFiles,
+  settingId,
+  settingsOf,
+  shown,
+  type Group,
+  type Setting,
+} from "./settings.ts";
 import type { SettingsDraft } from "./useSettingsDraft.ts";
 
 type Hinted = (typeof hinted)[number];
@@ -39,6 +47,7 @@ function entryOf(setting: Setting, { config, values, set }: SettingsDraft): Sett
       <SettingControl
         setting={setting}
         value={value}
+        isMissing={!!config.data && missingFiles(config.data, values).includes(setting)}
         onChange={(next) => set(setting.path, next)}
       />
     ),
