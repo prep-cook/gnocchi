@@ -33,6 +33,7 @@ import {
   sendParts,
   type Part,
 } from "./batch.ts";
+import { CodexDialog, type CodexAsk } from "./CodexDialogs.tsx";
 import {
   keyPart,
   keysToSwitch,
@@ -82,6 +83,8 @@ type Context = KeyPage & {
   repick: (accounts: Credential[]) => void;
   beforeDelete: (keys: string[]) => void;
   ask: (ask: Ask) => void;
+  /** Opens one of a Codex account's own dialogs. */
+  askCodex: (ask: CodexAsk) => void;
   /** Rereads the report on the keys, which says what waits. */
   rereadUsage: () => Promise<unknown>;
   /** Says that a write was stored, with what the notice offers to do about it. */
@@ -343,6 +346,7 @@ const writesOf = (c: Context, busy: boolean, underWay: UnderWay) => ({
   /** The account as the list shows it now. */
   current: (id: string) => c.current().find((a) => a.id === id),
   ask: c.ask,
+  askCodex: c.askCodex,
   /** A write runs and would drop another: what starts one waits for it. */
   busy,
   /** The button `id` started the write under way, for one of `keys` when they are given. */
@@ -390,6 +394,7 @@ export function useWrites(
   const queryClient = useQueryClient();
   const [underWay, setUnderWay] = useState<UnderWay>({ id: "", keys: NONE });
   const [question, setQuestion] = useState<Ask | null>(null);
+  const [codexAsk, setCodexAsk] = useState<CodexAsk | null>(null);
   const isMounted = useMounted();
   const c = useMemo(
     (): Context => ({
@@ -417,6 +422,7 @@ export function useWrites(
       repick,
       beforeDelete,
       ask: setQuestion,
+      askCodex: setCodexAsk,
       wroteKeys,
       rereadConfig: () => rereadConfig(queryClient, false),
       rereadUsage: () => queryClient.invalidateQueries({ queryKey: serverKeys.apiKeyUsage }),
@@ -424,20 +430,23 @@ export function useWrites(
     }),
     [run, saved, queryClient, isMounted, repick, beforeDelete, wroteKeys],
   );
-  const dialog = (
-    <ConfirmDialog
-      isOpen={!!question}
-      onOpenChange={(open) => !open && setQuestion(null)}
-      title={question?.title ?? ""}
-      description={question?.description ?? ""}
-      actionLabel={question?.actionLabel ?? ""}
-      cancelLabel={t("app.dialog.cancel")}
-      onAction={() => {
-        question?.run();
-        setQuestion(null);
-      }}
-    />
-  );
   const writes = useMemo(() => writesOf(c, busy, underWay), [c, busy, underWay]);
+  const dialog = (
+    <>
+      <ConfirmDialog
+        isOpen={!!question}
+        onOpenChange={(open) => !open && setQuestion(null)}
+        title={question?.title ?? ""}
+        description={question?.description ?? ""}
+        actionLabel={question?.actionLabel ?? ""}
+        cancelLabel={t("app.dialog.cancel")}
+        onAction={() => {
+          question?.run();
+          setQuestion(null);
+        }}
+      />
+      {codexAsk && <CodexDialog ask={codexAsk} writes={writes} onClose={() => setCodexAsk(null)} />}
+    </>
+  );
   return { writes, dialog };
 }

@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { Button } from "@astryxdesign/core/Button";
 import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
 import { Icon } from "@astryxdesign/core/Icon";
@@ -51,6 +51,18 @@ export function FormDialogHeader({
   );
 }
 
+/** The ref of the button that has the first focus where `isWanted`. */
+function useFirstFocus(isWanted: boolean) {
+  const button = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!isWanted) return;
+    // After the dialog has put the focus on its own first control.
+    const frame = requestAnimationFrame(() => button.current?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [isWanted]);
+  return button;
+}
+
 /**
  * A form in a dialog: title, the fields, Cancel at the start and the primary action at the end. A
  * write cannot be called back once sent, so while `busy` nothing closes it: Cancel is disabled and
@@ -63,6 +75,8 @@ export function FormDialog({
   busy,
   isSubmitWaiting = false,
   isDestructive = false,
+  hasCancelFocus = false,
+  hasCancel = true,
   second,
   onSubmit,
   onClose,
@@ -74,6 +88,10 @@ export function FormDialog({
   isSubmitWaiting?: boolean;
   /** The primary action destroys something, and looks it. */
   isDestructive?: boolean;
+  /** Cancel has the first focus, as in an `AlertDialog`: for a question with a field. */
+  hasCancelFocus?: boolean;
+  /** False where nothing is asked, and the primary action only closes the dialog. */
+  hasCancel?: boolean;
   /** Another action beside the primary one; destructive where the primary one is the safe choice. */
   second?: { label: string; isBusy: boolean; isDestructive?: boolean; onPress: () => void };
   onSubmit: () => void;
@@ -81,6 +99,7 @@ export function FormDialog({
   children: ReactNode;
 }) {
   const close = () => !busy && onClose();
+  const cancel = useFirstFocus(hasCancelFocus);
   return (
     <Dialog
       isOpen
@@ -98,12 +117,15 @@ export function FormDialog({
           <LayoutFooter>
             <HStack gap={2}>
               <StackItem size="fill">
-                <Button
-                  label={t("app.dialog.cancel")}
-                  variant="secondary"
-                  isDisabled={busy}
-                  onClick={close}
-                />
+                {hasCancel && (
+                  <Button
+                    ref={cancel}
+                    label={t("app.dialog.cancel")}
+                    variant="secondary"
+                    isDisabled={busy}
+                    onClick={close}
+                  />
+                )}
               </StackItem>
               {second && (
                 <Button

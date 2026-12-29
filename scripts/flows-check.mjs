@@ -11,6 +11,7 @@ import { mockServer, open, preview, stop, visit } from "./flows-kit.mjs";
 import { accountFlows } from "./flows-accounts.mjs";
 import { configFlows } from "./flows-config.mjs";
 import { connectFlows } from "./flows-connect.mjs";
+import { creditFlows } from "./flows-credits.mjs";
 import { faultFlows } from "./flows-faults.mjs";
 import { keyFlows } from "./flows-keys.mjs";
 import { lookupFlows } from "./flows-lookup.mjs";
@@ -32,6 +33,7 @@ const queue = Object.entries({
   ...shellFlows,
   ...sessionFlows,
   ...accountFlows,
+  ...creditFlows,
   ...selectionFlows,
   ...connectFlows,
   ...configFlows,

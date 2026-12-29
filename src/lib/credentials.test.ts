@@ -93,6 +93,21 @@ test("account rows: honest unknowns, low, what is left and weekly order", () => 
   assert.equal(row({}, checked([w(session, 41)])).staleAt, null);
 });
 
+test("an account goes on with credits only past a full window, and only while it serves", () => {
+  const limits = (used: number, balance: number): Limits => ({
+    windows: [{ label: { name: "session" }, used, reset: "" }],
+    at: now,
+    codex: { credits: { isUnlimited: false, balance }, isSpendStopped: false },
+  });
+  const row = (a: object, q: Limits) => accountRow({ ...required, status: "active", ...a }, q, true, now);
+  assert.equal(row({}, limits(100, 12)).onCredits, true);
+  assert.equal(row({}, limits(99, 12)).onCredits, false);
+  assert.equal(row({}, limits(100, 0)).onCredits, false);
+  assert.equal(row({ disabled: true }, limits(100, 12)).onCredits, false);
+  assert.equal(row({ cooldowns: [{ scope: "credential", retry_at: at(60_000) }] }, limits(100, 12)).onCredits, false);
+  assert.equal(row({}, { windows: [{ label: { name: "session" }, used: 100, reset: "" }], at: now }).onCredits, false);
+});
+
 test("credential name: server-masked accounts stay intact and labels take precedence", () => {
   assert.equal(credName({ account_type: "api_key", account: "$secret", name: "claude-key.json" }), "$secret");
   assert.equal(credName({ account_type: "oauth", account: "me@example.com", name: "x.json" }), "me@example.com");

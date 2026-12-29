@@ -25,6 +25,7 @@ import { parseArgs, isDeepStrictEqual } from "node:util";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { addPasskeyRoutes } from "./passkeys.mjs";
 import { checkClientKey, clientKeyUsage, createRefusals, dropCounts, keyUsage, refusalOf } from "./clientKeys.mjs";
+import { codexAnswer } from "./codexCredits.mjs";
 import { usageCosts } from "./costs.mjs";
 import { modelPrices, priceList, priceProblem } from "./prices.mjs";
 import {
@@ -988,8 +989,11 @@ on("POST", "/admin/v0/probes", (ctx) => {
   if (!b || !str(b.url) || !str(b.method)) return refuse(400, "invalid_body", "invalid body");
   const list = modelList(b);
   if (list) return list;
-  if (str(b.auth_index) && !find("", str(b.auth_index))) return refuse(400, "probe.no_token", "auth credential not found for auth_index");
-  return { status: 200, body: { status_code: 200, header: { "Content-Type": ["application/json"] }, body: JSON.stringify(usagePayload(str(b.url))) } };
+  const account = find("", str(b.auth_index));
+  if (str(b.auth_index) && !account) return refuse(400, "probe.no_token", "auth credential not found for auth_index");
+  const usage = () => usagePayload(str(b.url));
+  const [status_code, body] = (account && codexAnswer(account, b, usage)) || [200, usage()];
+  return { status: 200, body: { status_code, header: { "Content-Type": ["application/json"] }, body: JSON.stringify(body) } };
 });
 on("GET", "/admin/v0/server/latest-version", () =>
   opt.release === "none"

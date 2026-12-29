@@ -32,11 +32,12 @@ import { ago, roughSpan } from "../../lib/time.ts";
 import { roles } from "../../themes/site/roles.ts";
 import { AccountFields, type HeldDraft } from "./AccountFields.tsx";
 import { useAccountActions, type AccountProps, type Action } from "./AccountMenu.tsx";
+import { CodexCredits } from "./CodexCredits.tsx";
 
 type DetailsProps = AccountProps & { now: number };
 
 /** Every window the provider reported, or why there is none. */
-function Quota({ row, quota, now }: DetailsProps) {
+function Quota({ row, quota, writes, now }: DetailsProps) {
   const limits = quota.limits(row.account);
   const windows = limits && "windows" in limits ? limits.windows : [];
   const staleFor = row.view.staleAt === null ? null : now - row.view.staleAt;
@@ -55,6 +56,7 @@ function Quota({ row, quota, now }: DetailsProps) {
           {why}
         </Text>
       )}
+      <CodexCredits row={row} quota={quota} writes={writes} now={now} />
     </PanelBlock>
   );
 }
@@ -96,7 +98,7 @@ function Actions(props: DetailsProps) {
   const { row, atPress, writes, now } = props;
   const isAvailable = useAvailable();
   const connect = useConnectAccount();
-  const { quota, refresh, cooldown, download, remove } = useAccountActions({
+  const { quota, usageReset, refresh, cooldown, download, remove } = useAccountActions({
     ...props,
     wait: props.quota.wait(row.account, now),
   });
@@ -127,6 +129,7 @@ function Actions(props: DetailsProps) {
         onChange={(on) => writes.setStatus(atPress().rows, only, !on)}
       />
       {!(canSignIn && state === "signIn") && button(quota)}
+      {usageReset && button(usageReset)}
       {[refresh, cooldown, download, remove].map(button)}
     </HStack>
   );

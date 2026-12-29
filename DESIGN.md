@@ -148,6 +148,7 @@ Adding an account and setting up a tool are wizards of three steps in one frame 
   - The type is the account's plan where the server names one (Codex), else "Account"; a key group's is "API key".
   - Two accounts of one card with the same name have the plan (where theirs differ) or else the file name beside the name.
   - A low quota says when it resets behind the state ("Ready · Resets in 2h"), unless the line says what the account waits for (cooling models, a time back, a sign-in).
+  - A ready Codex account with a full window and credits left says "Using credits" in place of the bar, and "+credits" under the percent where the percent stands alone: "Credits" there would read as none left.
   - Quota kept past a refused sign-in is drawn disabled, with its age in a tooltip. A key group's quota cell is empty to the eye and reads "Not applicable".
   - The "Requests" header names the period the server counts, in a tooltip and in its accessible name.
 - A card draws its first 10 rows and adds up to 50 more at a press, and always the open and the focused row. A key group with a problem stands among the first rows.
@@ -225,6 +226,7 @@ A row's name is a link or a button that opens its details, so each row's details
 | Several steps | `Wizard` and its `Choices` |
 | Key test | `TestButton` joined to an upstream key's field, the result under it; where the form has a model field, "Use these models" adds the listed ones (`src/components/UpstreamKeyTest.tsx`) |
 | Quota windows | Astryx `ProgressBar` with label and reset time; amber from where an account counts as low (`LOW_FROM`), red once used up. In the accounts table a low quota says when it resets behind the row's state |
+| Credits and usage resets | In a Codex account's details, under its windows and only once a check has answered: two facts, then "Credits after the limit" with what is known of the setting. The provider never tells it, so it is no switch: the line reads "Current setting not known" until a change was confirmed in this tab. "Reset usage" stands among the actions, and its words say why it is off |
 | Charts | See Charts |
 | Writes | Busy button, one write at a time, success toast, failure toast that stays with the server's text; deletes confirm in `AlertDialog`, and an edit that removes has a destructive primary button. The toast of a saved alias, exclusion, payload rule or setting offers "Undo" (`src/app/undo.ts`): it restores the revision before, refuses after another change, and is not offered when the save changed a secret |
 | Notices | See Notifications |
