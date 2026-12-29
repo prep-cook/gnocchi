@@ -122,8 +122,14 @@ export type CredentialFields = {
   [field: string]: unknown;
 };
 
+/** The request settings of one account, which the list leaves out, with every secret masked. */
+export type CredentialSettings = Pick<
+  Schemas["CredentialDetail"],
+  "prefix" | "excluded_models" | "proxy_url" | "headers"
+>;
+
 export const updateCredential = (a: Credential, fields: CredentialFields) =>
-  request<Credential>(routes.updateCredential, {
+  request<Credential & CredentialSettings>(routes.updateCredential, {
     params: { id: a.id },
     headers: ifMatch(a.document_hash),
     body: fields,
@@ -133,6 +139,10 @@ export const refreshCredential = (id: string) =>
   request<Credential>(routes.refreshCredential, { params: { id } });
 
 export type CredentialModel = Schemas["CredentialModel"];
+
+/** One account with its own request settings, which the list leaves out. */
+export const readCredential = (id: string, signal?: AbortSignal) =>
+  request<Schemas["CredentialDetail"]>(routes.readCredential, { params: { id }, signal });
 
 /** The models of an account, those excluded from it marked; none while it is disabled. */
 export const listCredentialModels = (id: string, signal?: AbortSignal) =>

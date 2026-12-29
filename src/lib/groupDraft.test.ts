@@ -154,6 +154,52 @@ test("a stored header named like the key is asked for too", () => {
   );
 });
 
+const proxied = () => ({
+  ...stored(),
+  "proxy-url": "http://u:$secret@proxy.example:1",
+  headers: { Authorization: "$secret" },
+  keys: [{ "@id": "k1", "api-key": "$secret", "proxy-url": "http://k:$secret@own.example:1" }],
+});
+
+test("a group's masked proxy stays as it is stored while the form leaves it alone", () => {
+  const group = proxied();
+  const was = draftOf(group);
+  assert.deepEqual(draftErrors(was, true, group), {});
+  assert.deepEqual(applyDraft(group, was, { ...was, name: "relay 2" }), {
+    ...group,
+    name: "relay 2",
+  });
+});
+
+test("another proxy asks for the keys and the hidden values again, as the server does", () => {
+  const group = proxied();
+  const was = draftOf(group);
+  const address = "http://other.example:1";
+  const moved = { ...was, proxy: { address, user: "u", password: "$secret" } };
+  const paths = ["/headers/Authorization", "/keys/k1/proxy-url"];
+  const errors = draftErrors(moved, true, group);
+  assert.deepEqual([errors.proxy, errors.keys], [true, [{ secret: "resend" }]]);
+  assert.deepEqual([...(errors.hidden ?? [])].sort(), paths);
+  const typed = {
+    ...moved,
+    proxy: { address, user: "u", password: "p#1" },
+    keys: [{ ...was.keys[0], secret: "sk-new" }],
+    hidden: { [paths[0]]: "Bearer b", [paths[1]]: "direct" },
+  };
+  assert.deepEqual(draftErrors(typed, true, group), {});
+  const next = applyDraft(group, was, typed);
+  assert.equal(next["proxy-url"], "http://u:p%231@other.example:1");
+  assert.equal(JSON.stringify(next).includes("$secret"), false);
+});
+
+test("a new base URL asks for the proxy's password again", () => {
+  const group = proxied();
+  const draft = { ...draftOf(group), baseUrl: "https://b.example/v1" };
+  assert.equal(draftErrors(draft, true, group).proxy, true);
+  const typed = { ...draft, proxy: { ...draftOf(group).proxy!, password: "p" } };
+  assert.equal(draftErrors(typed, true, group).proxy, undefined);
+});
+
 test("an OpenAI-compatible group needs its endpoint and at least one model", () => {
   const draft = { name: "n", baseUrl: "", prefix: "", models: "", keys: [newKeyDraft()] };
   const filled = { ...draft, keys: [{ secret: "k", weight: "" }] };

@@ -24,7 +24,8 @@ import { readFileSync } from "node:fs";
 import { parseArgs, isDeepStrictEqual } from "node:util";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { addPasskeyRoutes } from "./passkeys.mjs";
-import { modelsOf, settingsOf, testAccount } from "./accountTest.mjs";
+import { generatedSettings, maskedProxy, resolvedProxy, settingsOf, writeSettings } from "./accountSettings.mjs";
+import { modelsOf, testAccount } from "./accountTest.mjs";
 import { antigravityAnswer } from "./antigravityUsage.mjs";
 import { claudeAnswer } from "./claudeUsage.mjs";
 import { checkClientKey, clientKeyUsage, createRefusals, dropCounts, keyUsage, refusalOf } from "./clientKeys.mjs";
@@ -172,6 +173,7 @@ function makeAccount(i) {
   if (chance(0.1)) a.note = pick(["shared", "team seat", "personal", "backup", "do not rotate"]);
   if (chance(0.05)) a.weight = int(1, 5);
   if (chance(0.03)) a.request_retry = int(0, 4);
+  a._own = generatedSettings(i);
 
   // Traffic: about half the accounts served something in the last 200 minutes.
   if (chance(0.55)) {
@@ -258,6 +260,7 @@ function wire(a) {
   if (a._json) return a._json;
   const { _b, ...out } = a;
   delete out._json;
+  delete out._own;
   out.recent_requests = _b.map(([s, f], i) => ({ start: bucketStart(19 - i), success: s, failed: f }));
   // The server's list is sorted by key.
   const sorted = {};
@@ -318,7 +321,7 @@ let config = {
   access: { "api-keys": opt.keyless ? [] : clientKeys.entries },
   routing: { strategy: "soonest-reset", retry: { "request-retry": 3, "max-retry-interval": 30 }, "session-affinity": true },
   requests: {
-    "proxy-url": "",
+    "proxy-url": IS_CASES ? "socks5://gateway:mock-password@127.0.0.1:1080" : "",
     payload: {
       default: [{ models: [{ name: "gemini-*", protocol: "gemini" }], params: { "generationConfig.thinkingConfig.thinkingBudget": 32768 } }],
       "default-raw": [],
@@ -404,7 +407,8 @@ function mask(value, field = "", headers = false) {
   if (!value || typeof value !== "object") return value;
   // `@description` is where the mock keeps a client key's name; the configuration does not show it.
   const shownEntries = Object.entries(value).filter(([key]) => key !== "@description");
-  return Object.fromEntries(shownEntries.map(([key, item]) => [key, mask(item, key, field === "headers" || field === "header-defaults")]));
+  const masked = (key, item) => key === "proxy-url" ? maskedProxy(item) : mask(item, key, field === "headers" || field === "header-defaults");
+  return Object.fromEntries(shownEntries.map(([key, item]) => [key, masked(key, item)]));
 }
 function shownConfig(document) {
   const shown = mask(document);
@@ -415,6 +419,7 @@ function shownConfig(document) {
 const DESTINATIONS = ["type", "url", "urls", "headers", "header-defaults", "host", "port", "public-ip", "udp-port-min", "udp-port-max", "header-name"];
 function sameWithPlaceholders(value, stored) {
   if (value === "$secret" && stored !== undefined) return true;
+  if (typeof stored === "string" && value === maskedProxy(stored)) return true;
   if (!value || !stored || typeof value !== "object" || typeof stored !== "object") return value === stored;
   const names = Object.keys(value);
   return names.length === Object.keys(stored).length && names.every((name) => sameWithPlaceholders(value[name], stored[name]));
@@ -434,7 +439,7 @@ function resolveHiddenSecrets(value, before, isReplacing = false) {
     const used = new Set();
     return value.map((item) => {
       let stored;
-      if (JSON.stringify(item)?.includes('"$secret"')) {
+      if (JSON.stringify(item)?.includes("$secret")) {
         const candidates = (Array.isArray(before) ? before : []).filter((candidate) => item?.["@id"]
           ? candidate?.["@id"] === item["@id"]
           : isDeepStrictEqual(mask(withoutAuth(candidate)), mask(withoutAuth(item))));
@@ -447,7 +452,8 @@ function resolveHiddenSecrets(value, before, isReplacing = false) {
   }
   if (!value || typeof value !== "object") return value;
   if (isReplacing && movesSecret(value, before)) throw Object.assign(new Error("send the secret again to change where it is sent"), { code: "secret_destination_changed" });
-  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, resolveHiddenSecrets(item, before?.[key], isReplacing)]));
+  const resolved = (key, item) => key === "proxy-url" ? resolvedProxy(item, before?.[key]) : resolveHiddenSecrets(item, before?.[key], isReplacing);
+  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, resolved(key, item)]));
 }
 function resources(document) {
   const list = [];
@@ -907,9 +913,10 @@ on("POST", `${CREDENTIALS}/batch`, (ctx) => {
   });
   return ok({ deleted: deletions.length, updated: updates.length });
 });
+const detail = (a) => ({ ...ok({ ...JSON.parse(wire(a)), ...settingsOf(a) }), headers: { ETag: `"${a.document_hash}"` } });
 on("GET", `${CREDENTIALS}/([^/]+)`, (ctx) => {
   const { a, refused } = credential(ctx);
-  return refused ?? { ...ok({ ...JSON.parse(wire(a)), ...settingsOf(a) }), headers: { ETag: `"${a.document_hash}"` } };
+  return refused ?? detail(a);
 });
 const listed = (a) => modelsOf(a, MODELS[a.provider] || [], config);
 on("GET", `${CREDENTIALS}/([^/]+)/models`, (ctx) => {
@@ -939,14 +946,17 @@ on("PATCH", `${CREDENTIALS}/([^/]+)`, (ctx) => {
   if (refused) return refused;
   const b = obj(ctx);
   const keys = ["note", "priority", "weight", "request_retry"].filter((k) => b && k in b);
+  const own = ["proxy_url", "prefix", "headers", "excluded_models"].filter((k) => b && k in b);
   if (typeof b?.disabled === "boolean") toggle(a, b.disabled);
-  else if (!keys.length) return refuse(400, "invalid_request", "no fields to update");
+  else if (!keys.length && !own.length) return refuse(400, "invalid_request", "no fields to update");
+  const refusal = own.length && writeSettings(a, b);
+  if (refusal) return refuse(...refusal);
   for (const k of keys) {
     if (b[k] === null || b[k] === "") delete a[k];
     else a[k] = b[k];
   }
   stored(a);
-  return shown(a);
+  return detail(a);
 });
 on("POST", `${CREDENTIALS}/([^/]+)/refresh`, (ctx) => {
   const { a, refused } = credential(ctx);

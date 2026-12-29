@@ -68,10 +68,10 @@ export async function serve(port, backend, args) {
   return { base: await preview(port, backend), close };
 }
 
-export const refusal = (status, code, detail) => ({
+export const refusal = (status, code, detail, pointer) => ({
   status,
   contentType: "application/json",
-  body: JSON.stringify({ errors: [{ code, detail }] }),
+  body: JSON.stringify({ errors: [{ code, detail, pointer }] }),
 });
 
 /** Rewrites the answers of one route until the next page is opened. */
@@ -178,6 +178,22 @@ export async function configure(page, ops) {
   };
   const status = await page.evaluate(write, { ops, dashboard: await dashboard(page) });
   if (status !== 200) throw new Error(`config write answered ${status}`);
+}
+
+/** Changes the account of the email `name` as another client of the server would. */
+export async function changeAccount(page, name, fields) {
+  const write = async ({ name, fields, headers }) => {
+    const { credentials } = await (await fetch("/admin/v0/credentials", { headers })).json();
+    const { id, document_hash } = credentials.find((a) => a.email === name);
+    const changed = await fetch(`/admin/v0/credentials/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      headers: { ...headers, "If-Match": `"${document_hash}"` },
+      body: JSON.stringify(fields),
+    });
+    return changed.status;
+  };
+  const status = await page.evaluate(write, { name, fields, headers: await dashboard(page) });
+  if (status !== 200) throw new Error(`account write answered ${status}`);
 }
 
 /** Resolves once `read` returns true, for what no locator can wait on. */

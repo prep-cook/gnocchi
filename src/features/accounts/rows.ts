@@ -1,7 +1,19 @@
 import { wordsMatcher } from "../../lib/search.ts";
 import { rowKey, type Row } from "../../lib/accountRows.ts";
-import type { Credential, CredentialFields } from "../../lib/api/credentials.ts";
+import type {
+  Credential,
+  CredentialFields,
+  CredentialSettings,
+} from "../../lib/api/credentials.ts";
 import { searchName } from "../../lib/credentials.ts";
+import {
+  isSameProxy,
+  joinProxy,
+  noProxy,
+  proxyProblem,
+  splitProxy,
+  type ProxyFields,
+} from "../../lib/proxyAddress.ts";
 import { stepOf } from "../../lib/triage.ts";
 
 /**
@@ -190,15 +202,61 @@ export const asPicked = (rows: Row[], picked: Picked): Row[] =>
 const numberFields = ["priority", "weight", "request_retry"] as const;
 type NumberField = (typeof numberFields)[number];
 
-/** The panel's fields form: the note, and whole numbers or null for "not set". */
-export type FieldValues = { note: string } & Record<NumberField, number | null>;
+/** What the list leaves out of an account; of the headers the names, as their values are masked. */
+export type Own = { proxy: ProxyFields; prefix: string; headers: string[]; excluded: string[] };
 
-export const fieldsOf = (a: Credential): FieldValues => ({
+export const ownOf = (detail: CredentialSettings): Own => ({
+  proxy: splitProxy(detail.proxy_url ?? ""),
+  prefix: detail.prefix ?? "",
+  headers: Object.keys(detail.headers),
+  excluded: detail.excluded_models,
+});
+
+const hasOwnSettings = ({ proxy, prefix, headers, excluded }: Own) =>
+  !!(proxy.address || prefix || headers.length || excluded.length);
+
+/** A header being added; `row` tells it from the others. */
+export type NewHeader = { row: number; name: string; value: string };
+
+/** One with a name or a value alone, which cannot be sent. */
+export const isHalf = (h: NewHeader) => !h.name.trim() !== !h.value.trim();
+
+/** The panel's fields form: texts, and whole numbers or null for "not set". */
+export type FieldValues = {
+  note: string;
+  prefix: string;
+  proxy: ProxyFields;
+  /** New values of stored headers by name, "" removing one; a header not here stays. */
+  headers: Readonly<Record<string, string>>;
+  added: readonly NewHeader[];
+  excluded: readonly string[];
+} & Record<NumberField, number | null>;
+
+export const fieldsOf = (a: Credential, own?: Own): FieldValues => ({
   note: a.note ?? "",
   priority: a.priority ?? null,
   weight: a.weight ?? null,
   request_retry: a.request_retry ?? null,
+  prefix: own?.prefix ?? "",
+  proxy: own?.proxy ?? noProxy,
+  headers: {},
+  added: [],
+  excluded: own?.excluded ?? [],
 });
+
+/** The headers to show as stored: one with an edit stays, though another operator removed it. */
+export const headerNames = (own: Own, { headers }: FieldValues) => [
+  ...new Set([...own.headers, ...Object.keys(headers)]),
+];
+
+/** The headers as the server merges them: an empty value removes one. */
+const headerEdits = ({ headers, added }: FieldValues): Record<string, string> =>
+  Object.fromEntries(
+    [
+      ...Object.entries(headers),
+      ...added.filter((h) => h.name.trim()).map((h) => [h.name, h.value]),
+    ].map(([name, value]) => [name.trim(), value.trim()]),
+  );
 
 /** Only operator edits are sent. */
 export function fieldPatch(saved: FieldValues, values: FieldValues): CredentialFields {
@@ -208,16 +266,100 @@ export function fieldPatch(saved: FieldValues, values: FieldValues): CredentialF
     // An emptied field clears the override (the server deletes the key on null).
     if (values[k] !== saved[k]) patch[k] = values[k];
   }
+  if (values.prefix.trim() !== saved.prefix.trim()) patch.prefix = values.prefix.trim() || null;
+  if (!isSameProxy(values.proxy, saved.proxy))
+    patch.proxy_url = joinProxy(values.proxy, saved.proxy) || null;
+  if (values.excluded.join("\n") !== saved.excluded.join("\n"))
+    patch.excluded_models = values.excluded.length ? values.excluded : null;
+  const was = headerEdits(saved);
+  const headers = Object.entries(headerEdits(values)).filter(([name, v]) => was[name] !== v);
+  if (headers.length) patch.headers = Object.fromEntries(headers);
   return patch;
 }
 
-/** The fields form: what is typed, and the account whose document it was filled from. */
-export type Draft = { account: Credential; values: FieldValues };
+/** The fields that can say why they were not saved, by the name the server knows them by. */
+const ownFields = {
+  proxy_url: "proxy",
+  prefix: "prefix",
+  headers: "headers",
+  excluded_models: "excluded",
+} as const;
+export type OwnField = (typeof ownFields)[keyof typeof ownFields];
 
-export const draftOf = (account: Credential): Draft => ({ account, values: fieldsOf(account) });
+/**
+ * What keeps the form from being sent, or with `message` what the server refused; `header` where it
+ * named one of those sent.
+ */
+export type FieldError = { field: OwnField; header?: string; message?: string };
+
+/**
+ * The refusal of `sent` at the field its pointer names, such as `/proxy_url` or `/headers/X-Team`;
+ * undefined where the form, which holds `now`, has no such field any more.
+ */
+export function refusalAt(
+  pointer: string | undefined,
+  message: string,
+  sent: FieldValues,
+  now: FieldValues,
+): FieldError | undefined {
+  const [, name = "", member = ""] = pointer?.split("/") ?? [];
+  if (!Object.hasOwn(ownFields, name)) return undefined;
+  const field = ownFields[name as keyof typeof ownFields];
+  if (field !== "headers") return { field, message };
+  const named = member.replaceAll("~1", "/").replaceAll("~0", "~").toLowerCase();
+  const header = Object.keys(headerEdits(sent)).find((h) => h.toLowerCase() === named);
+  const left = Object.keys(headerEdits(now));
+  const isShown = header === undefined ? left.length > 0 : left.includes(header);
+  return isShown ? { field, header, message } : undefined;
+}
+
+/**
+ * The fields form: what is typed, the account whose document it was filled from, and what was read
+ * of that document; `own` is absent until it is.
+ */
+export type Draft = {
+  account: Credential;
+  own?: Own;
+  values: FieldValues;
+  error?: FieldError;
+};
+
+export const draftOf = (account: Credential, own?: Own): Draft => ({
+  account,
+  own,
+  values: fieldsOf(account, own),
+});
 
 /** The edits of a draft. */
-export const draftPatch = (d: Draft) => fieldPatch(fieldsOf(d.account), d.values);
+export const draftPatch = (d: Draft) => fieldPatch(fieldsOf(d.account, d.own), d.values);
+
+/** Whether something is typed, be it a half of a header that cannot be sent yet. */
+export const isEdited = (d: Draft) =>
+  Object.keys(draftPatch(d)).length > 0 || d.values.added.some(isHalf);
+
+/** Whether the folded part has something to show. */
+export const hasMore = (d: Draft) =>
+  (!!d.own && hasOwnSettings(d.own)) ||
+  d.values.added.length > 0 ||
+  Object.keys(draftPatch(d)).some((name) => Object.hasOwn(ownFields, name));
+
+/** The first field that cannot be sent as typed. */
+export function invalidField({ own, values }: Draft): OwnField | undefined {
+  if (proxyProblem(values.proxy, own?.proxy ?? noProxy)) return "proxy";
+  if (values.added.some(isHalf)) return "headers";
+  return undefined;
+}
+
+/** Each field of the form, but the headers, by the name it is sent under. */
+const sentAs = {
+  note: "note",
+  priority: "priority",
+  weight: "weight",
+  request_retry: "request_retry",
+  prefix: "prefix",
+  proxy: "proxy_url",
+  excluded: "excluded_models",
+} as const;
 
 /**
  * The draft on another state of its account: what was typed since `before` stays, the other
@@ -226,12 +368,19 @@ export const draftPatch = (d: Draft) => fieldPatch(fieldsOf(d.account), d.values
 export function redraft(
   draft: Draft,
   account: Credential,
-  before: FieldValues = fieldsOf(draft.account),
+  before: FieldValues = fieldsOf(draft.account, draft.own),
+  own: Own | undefined = draft.own,
 ): Draft {
   const typed = fieldPatch(before, draft.values);
-  const values: Record<string, unknown> = fieldsOf(account);
-  for (const k of ["note", ...numberFields] as const) if (k in typed) values[k] = draft.values[k];
-  return { account, values: values as FieldValues };
+  const values: Record<string, unknown> = fieldsOf(account, own);
+  for (const [field, name] of Object.entries(sentAs))
+    if (name in typed) values[field] = draft.values[field as keyof FieldValues];
+  values.headers = Object.fromEntries(
+    Object.entries(draft.values.headers).filter(([name, v]) => before.headers[name] !== v),
+  );
+  // A row that was sent is stored now; one typed in since is another object.
+  values.added = draft.values.added.filter((h) => !before.added.includes(h));
+  return { account, own, values: values as FieldValues };
 }
 
 /** `others`: the ids of what else can be selected, the key groups. */

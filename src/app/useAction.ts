@@ -5,12 +5,16 @@ import { t } from "../lib/i18n.ts";
 import { dismissNotice, notify, type NoticeAction, type NoticeLevel } from "../lib/notify.ts";
 import { errorText } from "../lib/serverErrors.ts";
 
+/** A refusal that stands at its field already, so that no toast says it again. */
+export class ShownError extends Error {}
+
 /**
  * What a failed write tells the user, by DESIGN.md "Notifications": a failed action is an error
- * toast that stays, worded by `errorText`. Null when the session already said it: a
+ * toast that stays, worded by `errorText`. Null when a field or the session already said it: a
  * rejected key signs out with its own notice, and an answer for an ended session has no reader.
  */
 export function failureNotice(error: unknown): { level: NoticeLevel; message: string } | null {
+  if (error instanceof ShownError) return null;
   if (error instanceof ConfigChangedError)
     return { level: "error", message: t("app.action.configChanged") };
   if (error instanceof ApiError && error.status === 401) return null;

@@ -44,7 +44,7 @@ export default {
     "providers.keyTest.notList": "The address did not answer with a model list.",
     "providers.keyTest.use": "Use these models",
     "providers.keyTest.noProxy":
-      "Tested without the stored proxy, whose password-protected address this page cannot read.",
+      "Tested without the stored proxy, whose password this page cannot read.",
     "providers.keyTest.noKey": "Enter a key to test.",
     "providers.keyTest.noUrl": "Enter a base URL to test this key.",
     "providers.keyTest.badUrl": "Enter an http or https base URL.",
@@ -66,10 +66,11 @@ export default {
     "providers.edit.prefixHint": "Clients ask for prefix/model to use this group.",
     "providers.edit.keyKept": "Key {n} (leave empty to keep it)",
     "providers.edit.keyNew": "Key {n} (new)",
-    "providers.edit.keyResend": "Enter this key again, because the base URL changed.",
+    "providers.edit.keyResend": "Enter this key again, because the base URL or the proxy changed.",
     "providers.edit.hidden": "{name} (enter again)",
     "providers.edit.keyHidden": "{name} of key {n} (enter again)",
-    "providers.edit.hiddenResend": "Enter this value again, because the base URL changed.",
+    "providers.edit.hiddenResend":
+      "Enter this value again, because the base URL or the proxy changed.",
     "providers.edit.weight": "Weight of key {n}",
     "providers.edit.weightInvalid": "Enter a whole number from 0 to {max, number}.",
     "providers.edit.removeKey": "Remove key {n}",

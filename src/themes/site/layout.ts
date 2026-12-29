@@ -5,6 +5,8 @@ export const layout = {
   logo: { mark: "var(--spacing-12)", name: "var(--spacing-8)" },
   // Settings that take a number or a duration: wide enough for "300 seconds", not the whole column.
   shortControlWidth: 200,
+  // The three fields of a proxy in a settings row: a whole address, and the row's name beside it.
+  proxyControlWidth: 280,
   // The phone breakpoint at which the page padding drops to 16 px: Astryx `md` (AppShell's phone
   // bar starts below it).
   phone: "(max-width: 47.99rem)",

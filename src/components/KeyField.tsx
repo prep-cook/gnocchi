@@ -22,14 +22,16 @@ type KeyFieldProps = {
   secret: string;
   onChange: (value: string) => void;
   failure: string;
-  /** Runs on Enter for kind "new"; the sign-in field's Enter submits its form instead. */
+  /** Runs on Enter; the sign-in field's Enter submits its form instead. */
   submit?: () => void;
   inputRef?: RefObject<HTMLInputElement | null>;
   /**
    * The management key being typed to sign in, inside a form a password manager can save, or a
-   * key typed in a dialog, which none is asked to save.
+   * key or another service's password typed in a form, which none is asked to save.
    */
-  kind: "sign-in" | "new";
+  kind: "sign-in" | "new" | "password";
+  description?: string;
+  isDisabled?: boolean;
   /** The input's name attribute, for a password manager. */
   htmlName?: string;
   /** While what was typed is being checked: it stays as sent, and keeps the focus. */
@@ -51,6 +53,8 @@ export function KeyField({
   submit,
   inputRef,
   kind,
+  description,
+  isDisabled,
   htmlName,
   isReadOnly,
   hasAutoFocus = true,
@@ -58,7 +62,11 @@ export function KeyField({
   action,
 }: KeyFieldProps) {
   const [shown, setShown] = useState(false);
-  const toggle = shown ? t("app.signIn.hideKey") : t("app.signIn.showKey");
+  const names =
+    kind === "password"
+      ? { show: t("app.proxy.showPassword"), hide: t("app.proxy.hidePassword") }
+      : { show: t("app.signIn.showKey"), hide: t("app.signIn.hideKey") };
+  const toggle = shown ? names.hide : names.show;
   const signIn = kind === "sign-in";
   // A password manager saves a password field only: the key is hidden again before the form's own
   // submit handler runs (a listener on the form fires before React's, which sits on the root).
@@ -78,6 +86,9 @@ export function KeyField({
   return (
     <InputGroup
       label={label}
+      description={description}
+      isOptional={kind === "password"}
+      isDisabled={isDisabled}
       size={size}
       status={failure ? { type: "error", message: failure } : undefined}
     >
@@ -90,6 +101,7 @@ export function KeyField({
         onChange={onChange}
         htmlName={htmlName}
         isReadOnly={isReadOnly}
+        isDisabled={isDisabled}
         onEnter={signIn ? undefined : submit}
         onKeyDown={signIn ? holdComposingEnter : undefined}
         hasAutoFocus={hasAutoFocus}
@@ -104,6 +116,7 @@ export function KeyField({
         tooltip={toggle}
         isIconOnly
         variant="secondary"
+        isDisabled={isDisabled}
         icon={<Icon icon={shown ? "eyeSlash" : Eye} />}
         onClick={() => setShown((s) => !s)}
       />

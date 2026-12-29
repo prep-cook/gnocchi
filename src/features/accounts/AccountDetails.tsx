@@ -1,7 +1,6 @@
 // The open account: its state, why, what is left of each quota and the switch, then its settings.
 import type { ReactNode } from "react";
 import { Button } from "@astryxdesign/core/Button";
-import { Divider } from "@astryxdesign/core/Divider";
 import { Icon } from "@astryxdesign/core/Icon";
 import { HStack, StackItem, VStack } from "@astryxdesign/core/Layout";
 import { Link } from "@astryxdesign/core/Link";
@@ -223,7 +222,6 @@ export function AccountDetails({
           {message && <UpstreamReply message={message} />}
           <Cooling row={row} now={now} />
           <Quota {...props} />
-          <Divider />
           <AccountFields row={row} writes={writes} held={held} />
         </VStack>
       }

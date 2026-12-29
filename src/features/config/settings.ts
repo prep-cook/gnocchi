@@ -3,6 +3,7 @@ import { absent, storedValue } from "../../lib/configPath.ts";
 import { nanoseconds } from "../../lib/duration.ts";
 import type { MessageKey } from "../../lib/i18n.ts";
 import { isPasskeyOrigin } from "../../lib/passkeyOrigin.ts";
+import { dottedProxy, isMaskedProxy, isProxyAddress } from "../../lib/proxyAddress.ts";
 import { strategies } from "../../lib/routing.ts";
 
 /** The cards of each group of settings, by task, not by config section. */
@@ -198,14 +199,6 @@ export function shown(config: Config, setting: Setting, draft: Draft): unknown {
   return stored === absent || stored === null ? setting.fallback : stored;
 }
 
-/** An address the server can send requests through, or the words that turn a proxy off. */
-function isProxy(value: string) {
-  if (!value || /^(direct|none)$/i.test(value)) return true;
-  if (!URL.canParse(value)) return false;
-  const { protocol, host } = new URL(value);
-  return /^(https?|socks5h?):$/.test(protocol) && host !== "";
-}
-
 /** The server keeps 63 bits of nanoseconds, reads more than that as 1h, and less than 1s as 1s or 1h. */
 function isDuration(value: string) {
   const total = nanoseconds(value);
@@ -214,7 +207,8 @@ function isDuration(value: string) {
 
 const formats = {
   duration: isDuration,
-  proxy: isProxy,
+  // The server gives a stored password to no other proxy.
+  proxy: (value: string) => isProxyAddress(value) && !isMaskedProxy(value),
   origin: (value: string) => value === "" || isPasskeyOrigin(value),
 };
 
@@ -285,6 +279,12 @@ export function removesHost(list: readonly Change[]): boolean {
   return names(change?.before).some((name) => !left.includes(name));
 }
 
+/** A drafted value as the review shows it, a password typed into a proxy as dots. */
+function reviewed(setting: Setting, value: unknown) {
+  const isProxy = setting.kind === "text" && setting.format === "proxy";
+  return JSON.stringify(isProxy && typeof value === "string" ? dottedProxy(value) : value);
+}
+
 /** The changes as a diff, one key per line pair in dotted form, as the review shows them. */
 export function diffText(list: readonly Change[], unset: string) {
   return list
@@ -292,7 +292,7 @@ export function diffText(list: readonly Change[], unset: string) {
       const key = setting.path.replaceAll("/", ".");
       return [
         before === absent ? `-${key}: ${unset}` : `-${key}: ${JSON.stringify(before)}`,
-        `+${key}: ${JSON.stringify(after)}`,
+        `+${key}: ${reviewed(setting, after)}`,
       ];
     })
     .join("\n");

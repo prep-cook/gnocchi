@@ -19,6 +19,8 @@ export type SettingsEntry = {
   control: ReactNode;
   /** The hint changes while the dialog is open, so a change is read out. */
   isLive?: boolean;
+  /** The control is several fields high, so the name stands beside the first of them. */
+  isTall?: boolean;
 };
 
 /** Settings that stand on one card. */
@@ -43,6 +45,9 @@ export const row = stylex.create({
     flexDirection: { default: "row", [ROW_STACK]: "column" },
     alignItems: { default: "center", [ROW_STACK]: "stretch" },
     gap: { default: "var(--spacing-3)", [ROW_STACK]: "var(--spacing-2)" },
+  },
+  tall: {
+    alignItems: { default: "flex-start", [ROW_STACK]: "stretch" },
   },
   // A flex item shrinks by default, and a shrinking SegmentedControl wraps its longest label.
   control: {
@@ -76,10 +81,10 @@ export function SettingsCard({ title, children }: { title: string; children: Rea
  * One setting: icon, name and explanation, then the control. Pass the control `isLabelHidden`: the
  * row is its visible label.
  */
-export function SettingsRow({ id, title, hint, icon, control, isLive }: SettingsEntry) {
+export function SettingsRow({ id, title, hint, icon, control, isLive, isTall }: SettingsEntry) {
   return (
     <VStack padding={ROW_PADDING} gap={2} data-setting={id}>
-      <Stack xstyle={row.line}>
+      <Stack xstyle={[row.line, isTall && row.tall]}>
         <StackItem size="fill">
           <HStack gap={2} vAlign="start">
             {/* Half a step down: a glyph is centred in its box, a cap height sits low in its line. */}

@@ -10,8 +10,12 @@ import {
   draftPatch,
   fieldPatch,
   fieldsOf,
+  invalidField,
+  ownOf,
   pruneSelection,
   isFor,
+  refusalAt,
+  type FieldValues,
   isIn,
   rowMatcher,
   namedFiles,
@@ -81,10 +85,107 @@ test("switching reaches only files with a selected account to change, and skips 
 
 test("saving fields trims the note and sends null only for a number that was set", () => {
   const a = account({ name: "a.json", priority: 3, note: "x" });
-  assert.deepEqual(
-    fieldPatch(fieldsOf(a), { note: " team ", priority: null, weight: null, request_retry: 2 }),
-    { note: "team", priority: null, request_retry: 2 },
-  );
+  const typed = { ...fieldsOf(a), note: " team ", priority: null, request_retry: 2 };
+  assert.deepEqual(fieldPatch(fieldsOf(a), typed), {
+    note: "team",
+    priority: null,
+    request_retry: 2,
+  });
+});
+
+const none = { proxy_url: null, prefix: null, headers: {}, excluded_models: [] };
+const stored = {
+  proxy_url: "socks5://127.0.0.1:1080",
+  prefix: "team",
+  headers: { "X-Team": "$secret", "X-Old": "$secret" },
+  excluded_models: ["claude-3-*"],
+};
+const proxy = (address: string, user = "", password = "") => ({ address, user, password });
+
+test("an account's settings fill the form, of the headers the names alone", () => {
+  assert.deepEqual(ownOf(stored), {
+    proxy: proxy("socks5://127.0.0.1:1080"),
+    prefix: "team",
+    headers: ["X-Team", "X-Old"],
+    excluded: ["claude-3-*"],
+  });
+});
+
+test("only the changed settings are sent; cleared ones as null, a removed header as empty", () => {
+  const draft = draftOf(account({ name: "a.json" }), ownOf(stored));
+  assert.deepEqual(draftPatch(draft), {});
+  const patchOf = (changes: Partial<FieldValues>) =>
+    draftPatch({ ...draft, values: { ...draft.values, ...changes } });
+  assert.deepEqual(patchOf({ proxy: proxy(" "), prefix: "", excluded: [] }), {
+    proxy_url: null,
+    prefix: null,
+    excluded_models: null,
+  });
+  const added = [{ row: 1, name: " X-New ", value: " 1 " }];
+  assert.deepEqual(patchOf({ headers: { "X-Old": "" }, added }), {
+    headers: { "X-Old": "", "X-New": "1" },
+  });
+});
+
+test("a proxy with a stored password is sent only when it is changed, whole or as null", () => {
+  for (const proxy_url of ["http://u:$secret@h:1", "$secret"]) {
+    const draft = draftOf(account({ name: "a.json" }), ownOf({ ...none, proxy_url }));
+    const patchOf = (typed: FieldValues["proxy"]) =>
+      draftPatch({ ...draft, values: { ...draft.values, proxy: typed } });
+    assert.deepEqual(patchOf(draft.values.proxy), {});
+    assert.deepEqual(patchOf(proxy("")), { proxy_url: null });
+    assert.deepEqual(patchOf(proxy("direct")), { proxy_url: "direct" });
+    assert.deepEqual(patchOf(proxy("http://h:2", "u", "p@:")), {
+      proxy_url: "http://u:p%40%3A@h:2",
+    });
+  }
+});
+
+test("what cannot be sent names its field", () => {
+  const own = ownOf({ ...none, proxy_url: "http://u:$secret@h:1" });
+  const draft = draftOf(account({ name: "a.json" }), own);
+  const fieldOf = (changes: Partial<FieldValues>) =>
+    invalidField({ ...draft, values: { ...draft.values, ...changes } });
+  assert.equal(fieldOf({}), undefined);
+  assert.equal(fieldOf({ proxy: proxy("nowhere") }), "proxy");
+  assert.equal(fieldOf({ proxy: { ...own.proxy, address: "http://h:2" } }), "proxy");
+  assert.equal(fieldOf({ proxy: proxy("direct") }), undefined);
+  assert.equal(fieldOf({ added: [{ row: 1, name: "X-A", value: "" }] }), "headers");
+  assert.equal(fieldOf({ added: [{ row: 1, name: "", value: "" }] }), undefined);
+});
+
+test("a refusal stands at the field, and the header, that its pointer names", () => {
+  const { values } = draftOf(account({ name: "a.json" }), ownOf(stored));
+  const added = [{ row: 1, name: " X-A/b ", value: "1" }];
+  const sent = { ...values, added };
+  const at = (pointer?: string, now = sent) => refusalAt(pointer, "no", sent, now);
+  assert.deepEqual(at("/proxy_url"), { field: "proxy", message: "no" });
+  assert.deepEqual(at("/headers/x-a~1b"), { field: "headers", header: "X-A/b", message: "no" });
+  // One that was not sent: every header sent says it.
+  assert.deepEqual(at("/headers"), { field: "headers", header: undefined, message: "no" });
+  // Its row was removed since, so no field can say it.
+  const other = [{ row: 2, name: "X-Other", value: "1" }];
+  assert.equal(at("/headers/x-a~1b", { ...values, added: other }), undefined);
+  assert.equal(at("/headers", { ...values, added: [] }), undefined);
+  assert.equal(at("/note"), undefined);
+  assert.equal(at(), undefined);
+});
+
+test("settings read after the form opened fill it, and what was typed stays", () => {
+  const a = account({ name: "a.json" });
+  const opened = draftOf(a);
+  const typed = { ...opened, values: { ...opened.values, note: "mine" } };
+  const read = redraft(typed, a, undefined, ownOf(stored));
+  assert.deepEqual(draftPatch(read), { note: "mine" });
+  assert.equal(read.values.prefix, "team");
+  // Saved: the header rows that went out are gone, and one added since stays.
+  const sent = { row: 1, name: "X-New", value: "1" };
+  const since = { row: 2, name: "X-Later", value: "2" };
+  const before = { ...read.values, headers: { "X-Old": "" }, added: [sent] };
+  const now = { ...read, values: { ...before, added: [sent, since] } };
+  const headers = { "X-Team": "$secret", "X-New": "$secret" };
+  const after = redraft(now, a, before, ownOf({ ...none, headers }));
+  assert.deepEqual(draftPatch(after), { headers: { "X-Later": "2" } });
 });
 
 test("a write is busy at its own button and for its own accounts only", () => {
@@ -157,7 +258,7 @@ test("a refused form keeps what was typed and takes the rest from the server", (
   assert.equal(typed.account.document_hash, "1");
   const now = account({ note: "theirs", priority: 7, document_hash: "2" });
   const again = redraft(typed, now);
-  assert.deepEqual(again, { account: now, values: { ...draftOf(now).values, note: "mine" } });
+  assert.deepEqual(again, { ...draftOf(now), values: { ...draftOf(now).values, note: "mine" } });
   assert.deepEqual(draftPatch(again), { note: "mine" });
   // After a save only what was typed since it went out is still an edit.
   const saved = account({ note: "mine", priority: 3, document_hash: "3" });

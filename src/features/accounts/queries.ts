@@ -1,7 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import type { Row } from "../../lib/accountRows.ts";
-import { listCredentialModels, type Credential } from "../../lib/api/credentials.ts";
+import {
+  listCredentialModels,
+  readCredential,
+  type Credential,
+} from "../../lib/api/credentials.ts";
 import { listResets } from "../../lib/usageResets.ts";
+import { ownOf, type Own } from "./rows.ts";
 
 /**
  * The usage resets of an account, asked of the provider once each time its dialog opens, where it is
@@ -26,3 +31,10 @@ export const useAccountModels = (row: Row) =>
     queryFn: async ({ signal }) => (await listCredentialModels(row.id, signal)).models,
     gcTime: 0,
   });
+
+/** What the list leaves out of an account. The hash is in the key, so a changed one is read again. */
+export const ownQuery = (id: string, hash: string | undefined) => ({
+  queryKey: ["account-own", id, hash] as const,
+  queryFn: async ({ signal }: { signal: AbortSignal }): Promise<Own> =>
+    ownOf(await readCredential(id, signal)),
+});
