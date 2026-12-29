@@ -39,6 +39,11 @@ test("every state the server can report has one group", () => {
     [cools("limited", MIN, { recover_at: at(9 * MIN) }), "limited", "wait"],
     [cools("cooling", MIN), "cooling", "wait"],
     [{ name: "signIn", status: "error", status_message: "HTTP 401" }, "signIn", "act"],
+    [
+      { ...cools("verify", MIN), verification_url: "https://accounts.google.com/verify" },
+      "verify",
+      "act",
+    ],
     [{ name: "unavailable", unavailable: true, status_message: "HTTP 503" }, "unavailable", "act"],
     [{ name: "error", status: "error", status_message: "HTTP 400" }, "error", "act"],
     [{ name: "disabled", disabled: true }, "disabled", "off"],

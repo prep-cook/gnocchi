@@ -9,8 +9,9 @@ import { Bone, LineSkeleton } from "../../components/LineSkeleton.tsx";
 import { useAvailable } from "../../app/useAvailable.ts";
 import { StateText } from "../../components/Titled.tsx";
 import { UpstreamReply } from "../../components/UpstreamReply.tsx";
+import { VerifyButton } from "../../components/VerifyButton.tsx";
 import { routes } from "../../lib/api/routes.ts";
-import { buckets, provider, upstreamMessage } from "../../lib/credentials.ts";
+import { buckets, provider, upstreamMessage, verifyLink } from "../../lib/credentials.ts";
 import { t } from "../../lib/i18n.ts";
 import { logsHref } from "../../lib/logsHref.ts";
 import { accountsHref, rowId } from "../../lib/accountRows.ts";
@@ -62,6 +63,7 @@ function AccountActions({ item, fix }: { item: AccountItem; fix: AccountFix }) {
           onClick={() => connect(own)}
         />
       )}
+      {kind === "verify" && <VerifyButton link={verifyLink(account)} isPrimary />}
       {kind === "replace" && (
         <Button
           label={t("attention.fix.openAccount")}
@@ -70,11 +72,11 @@ function AccountActions({ item, fix }: { item: AccountItem; fix: AccountFix }) {
           href={accountsHref({ provider: own, open: rowId(account) })}
         />
       )}
-      {kind === "retry" && (
+      {(kind === "retry" || kind === "verify") && (
         <Button
           label={t("attention.fix.retry")}
           icon={<Icon icon={icons.resetCooldown} size="sm" />}
-          variant="primary"
+          variant={kind === "retry" ? "primary" : "secondary"}
           isLoading={fix.isBusy("retry")}
           isDisabled={!isAvailable(routes.resetCooldown)}
           onClick={() => fix.retry(account)}

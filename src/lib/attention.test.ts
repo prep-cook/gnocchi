@@ -32,6 +32,10 @@ test("only accounts that need a person are listed, each with what brings it back
       account("suspended", { disabled: true, status_message: "organization suspended" }),
       broken("denied", "403 PERMISSION_DENIED"),
       broken("new type", "unsupported credential type", { provider: "new", unavailable: true }),
+      broken("unverified", "403 verify your account", {
+        provider: "antigravity",
+        verification_url: "https://accounts.google.com/signin/continue",
+      }),
     ],
     now,
   );
@@ -43,6 +47,7 @@ test("only accounts that need a person are listed, each with what brings it back
       ["suspended", "enable", false],
       ["denied", "retry", true],
       ["new type", "replace", false],
+      ["unverified", "verify", false],
     ],
   );
 });

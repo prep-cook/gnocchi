@@ -67,12 +67,11 @@ export const merged = (buckets: Bucket[], more: Bucket[]) => [
   ...more.filter(({ id }) => !buckets.some((known) => known.id === id)),
 ];
 
-const GOOGLE = "https://accounts.google.com/";
+/** `link` where it leads to Google's sign-in; no other may lead the operator away from here. */
+export const googleLink = (link: unknown) =>
+  textOf(link).startsWith("https://accounts.google.com/") ? textOf(link) : undefined;
 
-/**
- * Whether the body of a 403 asks to verify the account, with the page to do it on. A link to any
- * other host is dropped: the answer must not lead the operator elsewhere.
- */
+/** Whether the body of a 403 asks to verify the account, with the page to do it on. */
 export function verificationOf(body: string): { link?: string } | undefined {
   let answer: Data | undefined;
   try {
@@ -87,5 +86,5 @@ export function verificationOf(body: string): { link?: string } | undefined {
   });
   const isAsked = details.some((detail) => detail?.reason === "VALIDATION_REQUIRED");
   if (!isAsked && !links.some(Boolean)) return undefined;
-  return { link: links.find((link) => link.startsWith(GOOGLE)) };
+  return { link: links.map(googleLink).find(Boolean) };
 }

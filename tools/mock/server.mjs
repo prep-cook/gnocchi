@@ -24,6 +24,7 @@ import { readFileSync } from "node:fs";
 import { parseArgs, isDeepStrictEqual } from "node:util";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { addPasskeyRoutes } from "./passkeys.mjs";
+import { modelsOf, settingsOf, testAccount } from "./accountTest.mjs";
 import { antigravityAnswer } from "./antigravityUsage.mjs";
 import { claudeAnswer } from "./claudeUsage.mjs";
 import { checkClientKey, clientKeyUsage, createRefusals, dropCounts, keyUsage, refusalOf } from "./clientKeys.mjs";
@@ -161,6 +162,7 @@ function makeAccount(i) {
     path: `/var/lib/cooker/auth/${name}`,
     document_hash: createHash("sha256").update(name).digest("hex"),
     cooldowns: [],
+    verification_url: null,
   };
   if (provider === "codex") {
     a.id_token = { chatgpt_account_id: `${hex(8)}-${hex(4)}-${hex(4)}-${hex(4)}-${hex(12)}`, plan_type: pick(["plus", "plus", "pro", "team"]) };
@@ -905,9 +907,21 @@ on("POST", `${CREDENTIALS}/batch`, (ctx) => {
   });
   return ok({ deleted: deletions.length, updated: updates.length });
 });
+on("GET", `${CREDENTIALS}/([^/]+)`, (ctx) => {
+  const { a, refused } = credential(ctx);
+  return refused ?? { ...ok({ ...JSON.parse(wire(a)), ...settingsOf(a) }), headers: { ETag: `"${a.document_hash}"` } };
+});
+const listed = (a) => modelsOf(a, MODELS[a.provider] || [], config);
 on("GET", `${CREDENTIALS}/([^/]+)/models`, (ctx) => {
   const { a, refused } = credential(ctx);
-  return refused ?? ok({ models: (MODELS[a.provider] || []).map((id) => ({ id, owned_by: a.provider, type: a.provider })), links: [] });
+  return refused ?? ok({ models: listed(a), links: [] });
+});
+on("POST", `${CREDENTIALS}/([^/]+)/test`, (ctx) => {
+  const { a, refused } = credential(ctx);
+  if (refused) return refused;
+  const tested = testAccount(a, str(obj(ctx)?.model), listed(a));
+  a._json = null;
+  return tested.result ? ok(tested.result) : refuse(...tested.refused);
 });
 on("GET", `${CREDENTIALS}/([^/]+)/download`, (ctx) => {
   const { a, refused } = credential(ctx);
@@ -945,6 +959,7 @@ on("POST", `${CREDENTIALS}/([^/]+)/cooldown/reset`, (ctx) => {
   const { a, refused } = credential(ctx);
   if (refused) return refused;
   a.cooldowns = [];
+  a.verification_url = null;
   if (a.status === "error" && !/unauthorized/.test(a.status_message)) (a.status = "active"), (a.unavailable = false), delete a.next_retry_after;
   a._json = null;
   return ok({ models: MODELS[a.provider] || [] });
@@ -1103,6 +1118,7 @@ function storeSignedIn(provider) {
   }
   toggle(a, false);
   a.unavailable = false;
+  a.verification_url = null;
   a.updated_at = a.last_refresh = iso(now);
   stored(a);
 }

@@ -299,7 +299,7 @@ export const shellFlows = {
     await rows.getByRole("combobox").first().waitFor();
     await hold(rows, "/admin/v0/credentials/**");
     await rows
-      .getByRole("button", { name: /^Refresh token: / })
+      .getByRole("button", { name: /^Renew token: / })
       .first()
       .evaluate((e) => e.click());
     const off = rows.locator('[role=main] tbody button[aria-label^="Delete: "][aria-disabled=true]');

@@ -32,7 +32,7 @@ test("the server's errors for refresh, sign-in, Vertex file and update check are
   setLocale("zh-TW");
   try {
     const worded = (code: string, message: string) => serverErrorText(code, message);
-    assert.equal(worded("refresh_failed", "x"), "伺服器無法重新整理權杖（x）");
+    assert.equal(worded("refresh_failed", "x"), "伺服器無法更新權杖（x）");
     assert.equal(
       worded("refresh_failed", "OAuth transport failed"),
       "伺服器無法連線到供應商的登入服務。",

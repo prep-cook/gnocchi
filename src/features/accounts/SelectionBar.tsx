@@ -76,6 +76,7 @@ function useActions(props: Props, groups: Entry[]) {
     },
     {
       label: t("accounts.actions.refresh"),
+      tooltip: t("accounts.actions.refreshHint"),
       icon: icons.refresh,
       busy: "refresh",
       isDisabled: !isAvailable(routes.refreshCredential) || !files.length,
@@ -145,10 +146,11 @@ export function SelectionBar(props: Props) {
                 }))}
               />
             ) : (
-              items.map(({ label, icon, busy, isDisabled, onClick }) => (
+              items.map(({ label, tooltip, icon, busy, isDisabled, onClick }) => (
                 <Button
                   key={busy}
                   label={label}
+                  tooltip={tooltip}
                   variant="ghost"
                   icon={<Icon icon={icon} size="sm" />}
                   isLoading={writes.isBusy(busy, selected)}

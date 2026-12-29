@@ -259,6 +259,7 @@ export function scenarioAccounts(now, rows = ACCOUNTS) {
       path: `/var/lib/cooker/auth/${name}`,
       document_hash: createHash("sha256").update(name).digest("hex"),
       cooldowns: [],
+      verification_url: null,
       ...(plan
         ? {
             id_token: {

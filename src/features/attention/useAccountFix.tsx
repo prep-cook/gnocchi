@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { ConfirmDialog } from "../../components/ConfirmDialog.tsx";
+import { useQuota } from "../../app/QuotaProvider.tsx";
 import { rereadPrices, serverKeys } from "../../app/serverQueries.ts";
 import { useAction } from "../../app/useAction.ts";
 import {
@@ -21,6 +22,7 @@ type Asked = { account: Credential; disabled: boolean; others: Credential[] };
 export function useAccountFix(onDone: () => void) {
   const action = useAction("attention");
   const queryClient = useQueryClient();
+  const quota = useQuota();
   const [pressed, setPressed] = useState("");
   const [asked, setAsked] = useState<Asked | null>(null);
 
@@ -47,7 +49,14 @@ export function useAccountFix(onDone: () => void) {
     /** Whether the write of the button `control` is under way. */
     isBusy: (control: string) => action.busy && pressed === control,
     retry: (account: Credential) =>
-      void run("retry", () => resetCooldown(account.id), t("attention.done.reset")),
+      void run(
+        "retry",
+        async () => {
+          await resetCooldown(account.id);
+          quota.verified(account);
+        },
+        t("attention.done.reset"),
+      ),
     /** The server switches whole files, so it asks first when that reaches other accounts. */
     setDisabled: (account: Credential, disabled: boolean) => {
       const all = queryClient.getQueryData<CredentialList>(serverKeys.credentials)?.credentials;

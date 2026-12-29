@@ -51,17 +51,55 @@ export function FormDialogHeader({
   );
 }
 
-/** The ref of the button that has the first focus where `isWanted`. */
-function useFirstFocus(isWanted: boolean) {
+function CancelButton({
+  label,
+  hasFirstFocus,
+  isDisabled,
+  onClick,
+}: {
+  label: string;
+  hasFirstFocus: boolean;
+  isDisabled: boolean;
+  onClick: () => void;
+}) {
   const button = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    if (!isWanted) return;
+    if (!hasFirstFocus) return;
     // After the dialog has put the focus on its own first control.
     const frame = requestAnimationFrame(() => button.current?.focus());
     return () => cancelAnimationFrame(frame);
-  }, [isWanted]);
-  return button;
+  }, [hasFirstFocus]);
+  return (
+    <Button
+      ref={button}
+      label={label}
+      variant="secondary"
+      isDisabled={isDisabled}
+      onClick={onClick}
+    />
+  );
 }
+
+type FormDialogProps = {
+  title: string;
+  submitLabel: string;
+  busy: boolean;
+  isSubmitWaiting?: boolean;
+  isSubmitDisabled?: boolean;
+  /** The primary action destroys something, and looks it. */
+  isDestructive?: boolean;
+  /** Cancel has the first focus, as in an `AlertDialog`: for a question with a field. */
+  hasCancelFocus?: boolean;
+  /** False where nothing is asked, and the primary action only closes the dialog. */
+  hasCancel?: boolean;
+  /** "Close" where the dialog stays after its action, so that nothing is left to cancel. */
+  cancelLabel?: string;
+  /** Another action beside the primary one; destructive where the primary one is the safe choice. */
+  second?: { label: string; isBusy: boolean; isDestructive?: boolean; onPress: () => void };
+  onSubmit: () => void;
+  onClose: () => void;
+  children: ReactNode;
+};
 
 /**
  * A form in a dialog: title, the fields, Cancel at the start and the primary action at the end. A
@@ -74,32 +112,17 @@ export function FormDialog({
   submitLabel,
   busy,
   isSubmitWaiting = false,
+  isSubmitDisabled = false,
   isDestructive = false,
   hasCancelFocus = false,
   hasCancel = true,
+  cancelLabel = t("app.dialog.cancel"),
   second,
   onSubmit,
   onClose,
   children,
-}: {
-  title: string;
-  submitLabel: string;
-  busy: boolean;
-  isSubmitWaiting?: boolean;
-  /** The primary action destroys something, and looks it. */
-  isDestructive?: boolean;
-  /** Cancel has the first focus, as in an `AlertDialog`: for a question with a field. */
-  hasCancelFocus?: boolean;
-  /** False where nothing is asked, and the primary action only closes the dialog. */
-  hasCancel?: boolean;
-  /** Another action beside the primary one; destructive where the primary one is the safe choice. */
-  second?: { label: string; isBusy: boolean; isDestructive?: boolean; onPress: () => void };
-  onSubmit: () => void;
-  onClose: () => void;
-  children: ReactNode;
-}) {
+}: FormDialogProps) {
   const close = () => !busy && onClose();
-  const cancel = useFirstFocus(hasCancelFocus);
   return (
     <Dialog
       isOpen
@@ -118,10 +141,9 @@ export function FormDialog({
             <HStack gap={2}>
               <StackItem size="fill">
                 {hasCancel && (
-                  <Button
-                    ref={cancel}
-                    label={t("app.dialog.cancel")}
-                    variant="secondary"
+                  <CancelButton
+                    label={cancelLabel}
+                    hasFirstFocus={hasCancelFocus}
                     isDisabled={busy}
                     onClick={close}
                   />
@@ -139,6 +161,7 @@ export function FormDialog({
                 label={submitLabel}
                 variant={isDestructive ? "destructive" : "primary"}
                 isLoading={(busy && !second?.isBusy) || isSubmitWaiting}
+                isDisabled={isSubmitDisabled}
                 onClick={onSubmit}
               />
             </HStack>

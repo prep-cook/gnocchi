@@ -21,8 +21,9 @@ import {
 } from "../../../features/accounts";
 import { GroupMenu, GroupRowActions, KeyState } from "../../../features/providers";
 import { routes } from "../../../lib/api/routes.ts";
-import { sum } from "../../../lib/credentials.ts";
+import { sum, verifyLink } from "../../../lib/credentials.ts";
 import { icons } from "../../../components/icons.ts";
+import { VerifyButton } from "../../../components/VerifyButton.tsx";
 import { t } from "../../../lib/i18n.ts";
 import { showOf, waitsOf } from "../../../lib/providerGroups.ts";
 import { ago } from "../../../lib/time.ts";
@@ -213,9 +214,24 @@ export function RowLink({ item, page }: CellProps) {
   const reset = useReset({ item, page });
   const button = buttonOf(item);
   if (!button) return null;
+  const name = item.row ? item.row.name : item.entry.name;
+  if (item.row && button === "verify") {
+    const action = t("accounts.actions.verifyShort");
+    return (
+      <Link
+        isStandalone
+        type={roles.textType.supporting}
+        label={t("app.row.action", { action, name })}
+        href={verifyLink(item.row.account)}
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        {action}
+      </Link>
+    );
+  }
   const isSignIn = button === "signIn";
   const action = isSignIn ? t("accounts.actions.signIn") : t("accounts.actions.resetCooldown");
-  const name = item.row ? item.row.name : item.entry.name;
   const provider = item.row?.provider;
   return (
     <Link
@@ -238,6 +254,8 @@ export function RowButton({ item, page }: CellProps) {
   const reset = useReset({ item, page });
   const button = buttonOf(item);
   const provider = item.row?.provider;
+  if (item.row && button === "verify")
+    return <VerifyButton link={verifyLink(item.row.account)} isInRow />;
   if (button === "signIn")
     return (
       <Button

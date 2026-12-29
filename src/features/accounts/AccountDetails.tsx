@@ -16,6 +16,7 @@ import { useAvailable } from "../../app/useAvailable.ts";
 import { PanelBlock } from "../../components/PanelBlock.tsx";
 import { quotaWhy, QuotaWindow } from "../../components/QuotaWindow.tsx";
 import { UpstreamReply } from "../../components/UpstreamReply.tsx";
+import { VerifyButton } from "../../components/VerifyButton.tsx";
 import { groupLabel } from "../../components/windowLabel.ts";
 import { routes } from "../../lib/api/routes.ts";
 import {
@@ -24,6 +25,7 @@ import {
   sum,
   upstreamMessage,
   usageOf,
+  verifyLink,
 } from "../../lib/credentials.ts";
 import { t } from "../../lib/i18n.ts";
 import { accountFilter, logsHref } from "../../lib/logsHref.ts";
@@ -57,19 +59,13 @@ function Windows({ row, windows, now }: Pick<DetailsProps, "row" | "now"> & { wi
   });
 }
 
-/** Google's page to verify the account on, where the last check was refused for that. */
-function Verify({ link }: { link: string }) {
-  return (
-    <HStack>
-      <Button
-        label={t("accounts.actions.verify")}
-        icon={<Icon icon={icons.external} size="sm" />}
-        href={link}
-        target="_blank"
-        rel="noopener noreferrer"
-      />
-    </HStack>
-  );
+/**
+ * The page to verify the account on: the one the server holds since a request was refused for that,
+ * else the one the last quota check was refused with.
+ */
+function verifyLinkOf({ row, quota }: DetailsProps) {
+  const error = quota.limits(row.account)?.error;
+  return verifyLink(row.account) ?? (error?.reason === "verify" ? error.link : undefined);
 }
 
 /** Every window the provider reported, or why there is none. */
@@ -90,7 +86,6 @@ function Quota({ row, quota, writes, now }: DetailsProps) {
           {why}
         </Text>
       )}
-      {error?.reason === "verify" && error.link && <Verify link={error.link} />}
       <UsageFacts row={row} quota={quota} writes={writes} now={now} />
     </PanelBlock>
   );
@@ -133,7 +128,7 @@ function planFact({ row, quota }: DetailsProps) {
   );
 }
 
-/** Plan, file and last token refresh, each where it is set. */
+/** Plan, file and when the token was last renewed, each where it is set. */
 function accountFacts(props: DetailsProps) {
   const { row, now } = props;
   const { account } = row;
@@ -150,15 +145,15 @@ function Actions(props: DetailsProps) {
   const { row, atPress, writes, now } = props;
   const isAvailable = useAvailable();
   const connect = useConnectAccount();
-  const { quota, usageReset, refresh, cooldown, download, remove } = useAccountActions({
-    ...props,
-    wait: props.quota.wait(row.account, now),
-  });
+  const { quota, usageReset, models, test, refresh, cooldown, download, remove } =
+    useAccountActions({ ...props, wait: props.quota.wait(row.account, now) });
   const only = new Set([row.key]);
   const isOn = !row.account.disabled;
   const state = row.view.state.state;
   const { provider } = row;
-  const canSignIn = canConnect(provider) && (state === "signIn" || stepOf(row.view) === "act");
+  const link = verifyLinkOf(props);
+  // One that only waits to be verified is signed in.
+  const canSignIn = canConnect(provider) && state !== "verify" && stepOf(row.view) === "act";
   // By place, not by label: the quota check's words change while its button keeps the focus.
   const button = ({ icon, isBusy, ...action }: Action, at?: number) => (
     <Button key={at} {...action} icon={<Icon icon={icon} size="sm" />} isLoading={isBusy} />
@@ -166,6 +161,7 @@ function Actions(props: DetailsProps) {
   return (
     // The row centres the switch, which is shorter than the buttons beside it.
     <HStack gap={2} vAlign="center" wrap="wrap">
+      {link && <VerifyButton link={link} />}
       {canSignIn && (
         <Button
           label={t("accounts.actions.signIn")}
@@ -182,7 +178,9 @@ function Actions(props: DetailsProps) {
       />
       {!(canSignIn && state === "signIn") && button(quota)}
       {usageReset && button(usageReset)}
-      {[refresh, cooldown, download, remove].map(button)}
+      {[models, test, refresh, cooldown].map(button)}
+      {/* Wrapped as one, so that the last is never alone on its line. */}
+      <HStack gap={2}>{[download, remove].map(button)}</HStack>
     </HStack>
   );
 }

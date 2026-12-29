@@ -343,6 +343,19 @@ test("an Antigravity check whose session ends at the first host does not ask the
   assert.equal(checker.reading(a), undefined);
 });
 
+test("a request that succeeds takes back a verification, but no other failure of the check", async () => {
+  const a = account("g3", { provider: "antigravity" });
+  const errorAfter = async (body: unknown) => {
+    const { checker } = checkerOf(a, { ":loadCodeAssist": [403, body] });
+    await checker.check(a);
+    checker.verified(a);
+    return checker.limits(a)?.error;
+  };
+  const details = [{ reason: "VALIDATION_REQUIRED" }];
+  assert.equal(await errorAfter({ error: { details } }), undefined);
+  assert.deepEqual(await errorAfter({}), { reason: "tokenRefused", status: 403 });
+});
+
 test("a further limit is not taken for a main one that a request reported since", async () => {
   const observed_at = new Date(Date.now() + 60_000).toISOString();
   const signals = { "x-codex-primary-used-percent": "2", "x-codex-primary-window-minutes": "300" };

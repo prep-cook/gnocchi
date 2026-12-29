@@ -8,6 +8,7 @@
 import { availableParallelism } from "node:os";
 import { chromium } from "playwright-core";
 import { mockServer, open, preview, stop, visit } from "./flows-kit.mjs";
+import { singleFlows } from "./flows-account.mjs";
 import { accountFlows } from "./flows-accounts.mjs";
 import { configFlows } from "./flows-config.mjs";
 import { connectFlows } from "./flows-connect.mjs";
@@ -34,6 +35,7 @@ const queue = Object.entries({
   ...shellFlows,
   ...sessionFlows,
   ...accountFlows,
+  ...singleFlows,
   ...creditFlows,
   ...quotaFlows,
   ...selectionFlows,

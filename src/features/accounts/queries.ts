@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import type { Credential } from "../../lib/api/credentials.ts";
+import type { Row } from "../../lib/accountRows.ts";
+import { listCredentialModels, type Credential } from "../../lib/api/credentials.ts";
 import { listResets } from "../../lib/usageResets.ts";
 
 /**
@@ -16,4 +17,12 @@ export const useResets = (a: Credential, isOffering: boolean) =>
     retry: false,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
+  });
+
+/** The models of an account, read anew each time a dialog shows them. */
+export const useAccountModels = (row: Row) =>
+  useQuery({
+    queryKey: ["account-models", row.key],
+    queryFn: async ({ signal }) => (await listCredentialModels(row.id, signal)).models,
+    gcTime: 0,
   });

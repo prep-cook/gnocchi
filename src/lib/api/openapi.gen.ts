@@ -366,7 +366,8 @@ export interface paths {
         /**
          * Edit a credential
          * @description Writes fields into the credential document. An API key of the configuration takes
-         *     `disabled` alone.
+         *     `disabled` alone. Return `$secret` unchanged to keep a masked proxy or header value.
+         *     A refused request setting has a JSON pointer to the field or member.
          */
         patch: operations["updateCredential"];
         trace?: never;
@@ -421,7 +422,7 @@ export interface paths {
         };
         /**
          * Models of a credential
-         * @description The models that a credential serves.
+         * @description List the models this credential would serve without exclusions. Excluded models count toward the page limit.
          */
         get: operations["listCredentialModels"];
         put?: never;
@@ -471,6 +472,27 @@ export interface paths {
          *     the document as it is stored, and the answer has the new hash.
          */
         post: operations["refreshCredential"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v0/credentials/{id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test a credential
+         * @description Send one billable text request without a client key. The test runs for at most 60 seconds.
+         *     Cooldown does not prevent it. A disabled account, a required sign-in or a test already running returns 409.
+         */
+        post: operations["testCredential"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1089,7 +1111,7 @@ export interface components {
          * @description The version of `/admin/v0`: `0.N`.
          * @enum {string}
          */
-        ApiVersion: "0.17";
+        ApiVersion: "0.18";
         /** @description What a batch did. */
         BatchResult: {
             /** @description Number of deleted credentials. */
@@ -1326,7 +1348,11 @@ export interface components {
              * @description Revision that last wrote it: its ETag, and the `If-Match` of a write to it.
              */
             rev: number;
-            /** @description The settings of the resource. A secret reads as `$secret` unless it was asked for. */
+            /**
+             * @description Secrets read as `$secret` unless requested. In `proxy-url` only the password is masked
+             *     unless the URL is invalid or contains a query or fragment. Keep the scheme, user name,
+             *     host and port unchanged to reuse a masked password.
+             */
             spec: unknown;
         };
         /** @description What a resource becomes. */
@@ -1410,7 +1436,7 @@ export interface components {
         /** @description What a cooldown reset covered. */
         CooldownReset: {
             /**
-             * @description The models whose cooldown ended, or every model of the credential when none was cooling
+             * @description The models whose cooldown ended, or every model the credential serves when none was cooling
              *     down.
              */
             models: string[];
@@ -1526,6 +1552,8 @@ export interface components {
             updated_at?: string;
             /** @description Codex: whether requests use the bound login. */
             use_siwc?: boolean;
+            /** @description Where to verify the account, when the upstream requires it. */
+            verification_url: string | null;
             /** @description Whether requests go over a WebSocket. */
             websockets?: boolean;
             /**
@@ -1560,6 +1588,22 @@ export interface components {
             /** @description Its `id`. */
             id: string;
         };
+        /** @description A single credential with its own request settings, including inherited key group settings. */
+        CredentialDetail: components["schemas"]["Credential"] & {
+            /** @description Model patterns excluded by this credential, without provider defaults. */
+            excluded_models: string[];
+            /** @description Custom request header names. Every value is `$secret`. */
+            headers: {
+                [key: string]: string;
+            };
+            /** @description Model prefix, or null when unset. */
+            prefix: string | null;
+            /**
+             * @description Proxy setting, or null when unset. Only the password reads as `$secret`. An invalid URL or one
+             *     with a query or fragment reads as `$secret` in full.
+             */
+            proxy_url: string | null;
+        };
         /** @description A document to write. */
         CredentialDocument: {
             /** @description The bytes in base64, stored as they are. */
@@ -1581,18 +1625,22 @@ export interface components {
             /** @description Region to use the credential in; `us-central1` where it is left out. */
             location?: string;
         };
-        /** @description A model that a credential serves. */
+        /** @description A model available to a credential before exclusions. */
         CredentialModel: {
             /** @description Display name. */
             display_name?: string;
+            /** @description The credential or its provider configuration excludes this model. */
+            excluded: boolean;
             /** @description Name of the model in requests. */
             id: string;
             /** @description Owner of the model. */
             owned_by?: string;
+            /** @description The credential test accepts this name for a text request. Always false for excluded models. */
+            testable: boolean;
             /** @description Provider type. */
             type?: string;
         };
-        /** @description A page of the models that a credential serves. */
+        /** @description A page of the credential's models, including excluded models. */
         CredentialModels: {
             /** @description `next`, when more follow. */
             links: components["schemas"]["Link"][];
@@ -1605,15 +1653,17 @@ export interface components {
             disabled?: boolean | null;
             /** @description Models that the credential does not serve. */
             excluded_models?: string[] | null;
-            /** @description Request headers to merge; an empty value removes one. */
-            headers?: Record<string, never> | null;
+            /** @description Merge request headers. `$secret` keeps a value, an empty string removes it and null clears the map. */
+            headers?: {
+                [key: string]: string;
+            } | null;
             /** @description The operator's note. */
             note?: string | null;
-            /** @description Model prefix. */
+            /** @description One model prefix without an internal slash, or null to clear it. */
             prefix?: string | null;
             /** @description Priority. */
             priority?: number | null;
-            /** @description Proxy for the credential's requests. */
+            /** @description Proxy URL, direct or none. A `$secret` password keeps the stored password only for the same scheme, user name, host and port. `$secret` alone keeps the whole setting. Null clears it. */
             proxy_url?: string | null;
             /** @description Further attempts; null or a negative number removes it. */
             request_retry?: number | null;
@@ -1653,6 +1703,44 @@ export interface components {
             credential_sources: components["schemas"]["CredentialSource"][];
             /** @description `next`, where more documents follow. */
             links: components["schemas"]["Link"][];
+        };
+        /** @description Which model to test. An empty body also selects the default. */
+        CredentialTest: {
+            /** @description A model marked `testable`. Defaults to the cheapest priced testable model, then the first testable model. */
+            model?: string;
+        };
+        /**
+         * @description The failure of the test, independent of the management request's status.
+         * @enum {string}
+         */
+        CredentialTestCode: "upstream_error" | "request_failed" | "timeout";
+        /** @description Why the request did not succeed. */
+        CredentialTestError: {
+            /** @description `upstream_error`, `request_failed` or `timeout`. */
+            code: components["schemas"]["CredentialTestCode"];
+            /** @description The upstream message or a local explanation, with secrets removed. */
+            message: string;
+        };
+        /** @description The completed test. A provider refusal is a result, not a management error. */
+        CredentialTestResult: {
+            /** @description The failure, or null on success. */
+            error: components["schemas"]["CredentialTestError"] | null;
+            /**
+             * Format: int64
+             * @description Time taken in milliseconds.
+             */
+            latency_ms: number;
+            /** @description The model tested. */
+            model: string;
+            /** @description Whether the request succeeded. */
+            ok: boolean;
+            /**
+             * Format: int32
+             * @description The upstream HTTP status, or null without an answer.
+             */
+            status: number | null;
+            /** @description Where to verify the account, or null when the account has no verification link. */
+            verification_url: string | null;
         };
         /** @description One credential to switch off or on. */
         CredentialUpdate: {
@@ -3291,7 +3379,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Credential"];
+                    "application/json": components["schemas"]["CredentialDetail"];
                 };
             };
             401: components["responses"]["Errors"];
@@ -3374,7 +3462,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Credential"];
+                    "application/json": components["schemas"]["CredentialDetail"];
                 };
             };
             400: components["responses"]["Errors"];
@@ -3578,6 +3666,48 @@ export interface operations {
             406: components["responses"]["Errors"];
             413: components["responses"]["Errors"];
             502: components["responses"]["Errors"];
+            503: components["responses"]["Errors"];
+        };
+    };
+    testCredential: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The version the client speaks. Another value, or several, is refused with 406 and `api.version_mismatch`; a request without the header claims none. */
+                "Ck-API-Version"?: components["parameters"]["ApiVersion"];
+            };
+            path: {
+                /** @description Its `id`, percent-encoded. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description The model to test. An empty body selects the default. */
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CredentialTest"];
+            };
+        };
+        responses: {
+            /** @description The result, including a refusal or timeout. */
+            200: {
+                headers: {
+                    "Ck-API-Version": components["headers"]["ApiVersion"];
+                    /** @description Id of this request, also in the access log. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CredentialTestResult"];
+                };
+            };
+            400: components["responses"]["Errors"];
+            401: components["responses"]["Errors"];
+            403: components["responses"]["Errors"];
+            404: components["responses"]["Errors"];
+            406: components["responses"]["Errors"];
+            409: components["responses"]["Errors"];
+            413: components["responses"]["Errors"];
             503: components["responses"]["Errors"];
         };
     };
@@ -4732,7 +4862,7 @@ type ReadonlyArray<T> = [
 ] extends [
     unknown[]
 ] ? Readonly<Exclude<T, undefined>> : Readonly<Exclude<T, undefined>[]>;
-export const apiVersionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ApiVersion"]> = ["0.17"];
+export const apiVersionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ApiVersion"]> = ["0.18"];
 export const configOperationOneOf0OpValues: ReadonlyArray<Extract<FlattenedDeepRequired<components>["schemas"]["ConfigOperation"], {
     op: unknown;
 }>["op"]> = ["check"];
@@ -4754,4 +4884,5 @@ export const configOperationOneOf5OpValues: ReadonlyArray<Extract<FlattenedDeepR
 export const configOperationOneOf6OpValues: ReadonlyArray<Extract<FlattenedDeepRequired<components>["schemas"]["ConfigOperation"], {
     op: unknown;
 }>["op"]> = ["unset"];
+export const credentialTestCodeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["CredentialTestCode"]> = ["upstream_error", "request_failed", "timeout"];
 export const priceOriginValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PriceOrigin"]> = ["key_group", "model", "list", "built_in"];

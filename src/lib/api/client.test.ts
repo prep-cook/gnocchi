@@ -19,8 +19,13 @@ const TOKEN = "cooker-dashboard-token:/proxy/";
 const { ApiError, ConnectionError, available, connect, disconnect, request } =
   await import("./client.ts");
 const { routes } = await import("./routes.ts");
-const { deleteCredentials, switchCredentials, updateCredential, uploadCredentials } =
-  await import("./credentials.ts");
+const {
+  deleteCredentials,
+  switchCredentials,
+  testCredential,
+  updateCredential,
+  uploadCredentials,
+} = await import("./credentials.ts");
 
 const builds: (ServerBuild | null)[] = [];
 let rejected = 0;
@@ -341,4 +346,21 @@ test("credential writes name the document they were decided on", async () => {
   assert.equal(added.headers["If-Match"], undefined);
   assert.equal(replaced.headers["If-Match"], '"0a1b"');
   assert.equal(replaced.headers["If-None-Match"], undefined);
+});
+
+test("an account test names a model only when one was chosen", async () => {
+  signIn();
+  server.sent.length = 0;
+  server.answer = () => Response.json({});
+  const { signal } = new AbortController();
+  await testCredential("sub/a b.json", "", signal);
+  await testCredential("sub/a b.json", "gpt-5", signal);
+  const path = "/proxy/admin/v0/credentials/sub%2Fa%20b.json/test";
+  assert.deepEqual(
+    server.sent.map(({ url, body }) => [url.pathname, body]),
+    [
+      [path, {}],
+      [path, { model: "gpt-5" }],
+    ],
+  );
 });

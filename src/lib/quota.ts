@@ -196,6 +196,19 @@ export function createQuotaChecker(sources: QuotaSources) {
     changed();
   }
 
+  /**
+   * Takes back that `a` is to be verified: since the check a request of it has succeeded, or its
+   * cooldown was reset.
+   */
+  function verified(a: Credential) {
+    const k = accountKey(a);
+    const reading = readings.get(k);
+    if (reading?.error?.reason !== "verify") return;
+    if ("windows" in reading) readings.set(k, { ...reading, error: undefined, code: undefined });
+    else readings.delete(k);
+    changed();
+  }
+
   /** One check per supported credential that is due, one after another. */
   async function checkAll(list: Credential[]) {
     for (const a of list) if (canCheck(a)) check(a);
@@ -211,6 +224,7 @@ export function createQuotaChecker(sources: QuotaSources) {
     checkAll,
     recheck,
     note,
+    verified,
     reading: (a: Credential) => readings.get(accountKey(a)),
     pending: (a: Credential) => pending.get(accountKey(a)),
     subscribe(listener: () => void) {

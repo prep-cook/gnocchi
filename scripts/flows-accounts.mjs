@@ -385,7 +385,7 @@ export const accountFlows = {
     const release = await hold(page, "/admin/v0/credentials/**");
     const remove = actionOf(other, "Delete");
     const waits = async () => (await remove.getAttribute("aria-disabled")) === "true";
-    await actionOf(row, "Refresh token").click();
+    await actionOf(row, "Renew token").click();
     await until(waits, "Delete to wait");
     release();
     await until(async () => !(await waits()), "Delete to be ready again");

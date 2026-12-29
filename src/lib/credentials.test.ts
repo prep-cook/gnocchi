@@ -1,7 +1,7 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { required } from "./api/credential.testSupport.ts";
-import { accountRow, buckets, coolingModels, credName, credState, label, planName, recentMinutes, sumBuckets, upstreamMessage, type Limits } from "./credentials.ts";
+import { accountRow, buckets, coolingModels, credName, credState, label, planName, recentMinutes, sumBuckets, upstreamMessage, verifyLink, type Limits } from "./credentials.ts";
 import type { Window, WindowLabel } from "./quotaWindows.ts";
 
 const now = Date.parse("2026-10-02T12:00:00Z");
@@ -44,6 +44,21 @@ test("expired sign-ins ask for a new sign-in; other errors stay errors", () => {
   assert.equal(credState({ ...required, status: "error", status_message: "upstream returned 401" }, now).state, "signIn");
   assert.equal(credState({ ...required, status: "error", status_message: "context window 4010 tokens over" }, now).state, "error");
   assert.equal(credState({ ...required, unavailable: true, status_message: "upstream 503" }, now).state, "unavailable");
+});
+
+test("an account to verify says so before any cooldown, and its link leads only to Google", () => {
+  const link = "https://accounts.google.com/signin/continue?plt=1";
+  const cooldowns = [{ scope: "credential", retry_at: at(60_000) }];
+  const asked = { ...required, status: "error", status_message: "403", cooldowns, verification_url: link };
+  assert.deepEqual(credState(asked, now), { lamp: "bad", state: "verify", detail: "403" });
+  assert.equal(verifyLink(asked), link);
+  // Each of these is dealt with first.
+  assert.equal(credState({ ...asked, disabled: true, status_message: "" }, now).state, "disabled");
+  assert.equal(credState({ ...asked, cooldowns: [], status_message: "401 unauthorized" }, now).state, "signIn");
+  for (const verification_url of [null, "https://accounts.google.com.example/", "http://accounts.google.com/", "javascript:alert(1)"]) {
+    assert.equal(verifyLink({ verification_url }), undefined);
+    assert.equal(credState({ ...asked, verification_url }, now).state, "cooling");
+  }
 });
 
 test("account rows: honest unknowns, low, what is left and weekly order", () => {

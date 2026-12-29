@@ -15,7 +15,7 @@ async function mixedOff({ open }) {
   await row.getByRole("checkbox").check();
   await team.getByRole("checkbox").check();
   await shows(page, "1 account and 1 key group selected");
-  const refresh = bar(page).getByRole("button", { name: "Refresh" });
+  const refresh = bar(page).getByRole("button", { name: "Renew token" });
   assert.ok(await refresh.isEnabled(), "refresh acts on the account");
   const sent = writes(page);
   await bar(page).getByRole("button", { name: "Disable" }).click();
@@ -37,7 +37,7 @@ async function keysDeleted({ open }) {
   await relay.getByRole("checkbox").check();
   await shows(page, "2 key groups selected");
   assert.ok(
-    await bar(page).getByRole("button", { name: "Refresh" }).isDisabled(),
+    await bar(page).getByRole("button", { name: "Renew token" }).isDisabled(),
     "refresh without an account",
   );
   await bar(page).getByRole("button", { name: "Delete" }).click();
