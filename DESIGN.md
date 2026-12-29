@@ -55,7 +55,7 @@ There is one palette, light and dark. Its values are written once, as roles in `
 - Scale: the library's default (base 14, ratio 1.2); the theme sets no size. Body, label, code and h4 14 on a 20 px line; section and card title (h3) 17/24; page title (h2) 20/28, announced as level 1; a figure is a heading at the page title's size; supporting text 12/20.
 - Weights are 400, 500 and 600 only. Headings are semibold in every locale, and the theme sets the library's bold to 600.
 - An action on a page, in a row or in the details panel is a button with an icon and words, and the same action has the same icon everywhere. Dialog footers, the rows of Settings, "Done", "Clear", "Try again" and "Show more" are words alone, and a way to another page is a link. A row's actions show the icon alone, with the words as its tooltip and, with the row's name, as its label; each keeps its place from row to row, the delete last. A "⋯" menu holds actions only on a phone and where a card, a table or the title row is too narrow for them.
-- The toast region is in the browser's top layer only while a toast is up. A dialog is in the page only while it is open (`ConfirmDialog`), and the menu of a "⋯" button from its first opening (`ActionMenu`). A row action's tooltip leaves the page once its button is neither hovered nor focused (`RowAction`). Password managers count both and turn off their own menu.
+- The toast region is in the browser's top layer only while a toast is up. A dialog or a phone's detail sheet is in the page only while it is open (`useIsPresent.ts`), and the menu of a "⋯" button from its first opening (`ActionMenu`). Every other closed menu, list and tooltip stays in the page but is no popover until it is shown (`closedLayers.ts`). Password managers count dialogs and popovers, open or closed, and turn off their own menu after a few; a page at rest has none, or on a phone one, Astryx's closed navigation drawer.
 - Controls are the library's: `--size-element-sm` 28 (row actions, icon buttons with a 16 px glyph), `md` 32 (buttons, inputs), `lg` 36. Radii are the library's.
 
 ## Layout
@@ -133,7 +133,7 @@ There are six hash routes. A second page of a route is a view (`?view=`), and a 
 
 ### Wizards (`form-wizard-dialog`)
 
-Adding an account and setting up a tool are wizards of three steps in one frame (`src/components/Wizard.tsx`): the title and the stepper on top, one step in the body, two buttons at the foot. Choices are cards. A wizard opened for one provider starts at that provider's own step. A sign-in moves on by itself when the provider answers.
+Adding an account and setting up a tool are wizards of three steps in one frame (`src/components/Wizard.tsx`): the title and the stepper on top, one step in the body, two buttons at the foot. Choices are cards. A wizard opened for one provider starts at that provider's own step. A sign-in moves on by itself when the provider answers. Where the provider sends the browser to `localhost` and the dashboard is open on another machine, the step has two numbered parts, both open: sign in and approve, then paste the address of the page that did not load.
 
 ### Pages
 

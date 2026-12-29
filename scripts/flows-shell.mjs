@@ -18,6 +18,21 @@ const PAGES = [
   ["Logs", "#activity?view=logs", false],
 ];
 
+// A password manager counts each of these, open or closed, and turns its menu off after about eight.
+const layers = (page) => page.locator("[popover], dialog").count();
+
+// The counts are exact. On a phone each is one more: the library keeps the side nav's closed drawer in
+// every page, and it cannot be left out without a copy of the library's frame.
+const DRAWER = 1;
+
+const go = (page, hash) => page.evaluate((to) => void (location.hash = to), hash);
+
+/** Waits until the page, once its controls stand, has exactly `count` layers in it. */
+async function holds(page, count, what) {
+  await page.waitForTimeout(500);
+  await until(async () => (await layers(page)) === count, `${count} layers in ${what}`);
+}
+
 export const shellFlows = {
   async "every side bar entry opens its page, with the title at one place"({ open }) {
     const page = await open("overview");
@@ -88,31 +103,187 @@ export const shellFlows = {
     await first.waitFor();
   },
 
-  async "closed menus and dialogs are not in the page"({ open }) {
-    // A password manager counts each of them, open or closed, and stops after about eight.
-    const layers = (page) => page.locator("[popover], dialog").count();
-    const page = await open("accounts?open=connect&connect=openai-compatibility");
-    await dialog(page).waitFor();
-    await until(async () => (await layers(page)) <= 7, "at most seven over the accounts");
-    const settings = await open("overview?open=settings&section=access");
-    await dialog(settings).waitFor();
-    await until(async () => (await layers(settings)) <= 3, "at most three over the settings");
+  async "a page at rest has no layer in it"({ open, visit }) {
+    const outside = await visit("overview");
+    await outside.getByRole("textbox", { name: /Management key/ }).waitFor();
+    await holds(outside, 0, "the sign-in form");
+    const hashes = PAGES.map(([, hash]) => hash).concat("#models?tab=rules", "#activity?view=logs&tab=app");
+    const walk = async (phone) => {
+      const page = await open("accounts", { phone });
+      await page.getByRole("combobox").first().waitFor();
+      for (const hash of hashes) {
+        await go(page, hash);
+        await holds(page, phone ? DRAWER : 0, `${hash}${phone ? " on a phone" : ""}`);
+      }
+    };
+    await Promise.all([walk(false), walk(true)]);
+  },
 
-    // A row's tooltip does not stay behind once the pointer has left its button.
+  async "a dialog is the one layer over its page, whatever fields it has"({ open }) {
+    const sections = ["routing", "access", "network", "requests", "logs", "advanced", "appearance"];
+    const hashes = [
+      "#models?open=alias",
+      "#models?view=payload&open=add",
+      ...sections.map((section) => `#overview?open=settings&section=${section}`),
+    ];
+    const buttons = [
+      ["#clients", "Add key"],
+      // On a phone a menu holds these.
+      ["#clients", /^Edit: /, "computer"],
+      ["#clients", /^Actions for/, "phone", "Edit"],
+      ["#models", "Exclude model", "computer"],
+      ["#models", /^Set price: /, "computer"],
+    ];
+    const walk = async (phone) => {
+      const page = await open("overview", { phone });
+      const one = (phone ? DRAWER : 0) + 1;
+      const where = phone ? " on a phone" : "";
+      for (const hash of hashes) {
+        await go(page, hash);
+        await dialog(page).waitFor();
+        await holds(page, one, hash + where);
+      }
+      for (const [hash, name, only, item] of buttons) {
+        if (only && only !== (phone ? "phone" : "computer")) continue;
+        await go(page, hash);
+        await page.locator("dialog[open]").waitFor({ state: "detached" });
+        await page.getByRole("button", { name }).first().click();
+        if (item) await page.getByRole("menuitem", { name: item, exact: true }).click();
+        await dialog(page).waitFor();
+        await page.mouse.move(0, 0);
+        await holds(page, one, `${name}${where}`);
+        await page.keyboard.press("Escape");
+      }
+      await page.locator("dialog[open]").waitFor({ state: "detached" });
+      if (phone) {
+        await page.getByRole("button", { name: "Open navigation" }).click();
+        await dialog(page).getByRole("button", { name: "Search", exact: true }).click();
+      } else await page.keyboard.press("Control+k");
+      const palette = page.getByRole("dialog", { name: "Go to page" });
+      await palette.locator("input").first().fill("request log");
+      await palette.getByRole("option", { name: "Request log" }).waitFor();
+      await holds(page, one, `"Go to page"${where}`);
+    };
+    await Promise.all([walk(false), walk(true)]);
+  },
+
+  async "each form of the account wizard is the one layer over its page"({ open }) {
+    const field = (name) => (box) => box.getByRole("textbox", { name, exact: true });
+    const button = (name) => (box) => box.getByRole("button", { name });
+    // What `connect=` names, and what only the form it opens holds.
+    const forms = [
+      ["", button("Continue")],
+      ["&connect=gemini", (box) => box.getByRole("heading", { name: "Add Gemini key" })],
+      ["&connect=openai-compatibility", field("Name")],
+      ["&connect=vertex", field("Region")],
+    ];
+    const signIns = [
+      ["&connect=claude", (box) => box.getByText("Page won’t open after signing in?")],
+      ["&connect=copilot", (box) => box.getByRole("heading", { name: "MOCK-CODE" })],
+    ];
+    const fromAfar = [["&connect=codex", button("Finish sign-in")]];
+    const walk = async (phone, host) => {
+      const page = await open("overview", { phone, host });
+      const where = `${host ? " from another computer" : ""}${phone ? " on a phone" : ""}`;
+      const show = async ([query, own], isAsked) => {
+        // An open wizard does not read its address again, so each form gets a wizard of its own.
+        await go(page, "#overview");
+        await page.locator("dialog[open]").waitFor({ state: "detached" });
+        await go(page, `#overview?open=connect${query}`);
+        if (isAsked) await button("Get sign-in page")(dialog(page)).click();
+        await own(dialog(page)).waitFor();
+        await page.mouse.move(0, 0);
+        await holds(page, (phone ? DRAWER : 0) + 1, `the wizard${query}${where}`);
+      };
+      if (!host) for (const form of forms) await show(form, false);
+      for (const signIn of host ? fromAfar : signIns) await show(signIn, true);
+    };
+    const host = "remote.localhost";
+    await Promise.all([walk(false), walk(true), walk(false, host), walk(true, host)]);
+  },
+
+  async "an open menu or list is one layer more, and works as before"({ open }) {
+    const page = await open("accounts");
+    const hasFocus = (locator) => locator.evaluate((e) => e === document.activeElement);
+    const type = page.getByRole("combobox", { name: "Type" });
+    // By keyboard: opened, closed with the focus where it was, opened again and chosen from.
+    await type.focus();
+    for (let i = 0; i < 2; i++) {
+      await page.keyboard.press("ArrowDown");
+      await page.getByRole("option", { name: "API key" }).waitFor();
+      await holds(page, 1, "an open list");
+      await page.keyboard.press("Escape");
+      await holds(page, 0, "a closed list");
+      assert.ok(await hasFocus(type), "the selector lost the focus");
+    }
+    await type.click();
+    await page.getByRole("option", { name: "API key" }).click();
+    await type.filter({ hasText: "API key" }).waitFor();
+    await holds(page, 0, "a list that was chosen from");
+    // A letter chooses from the closed list.
+    await type.focus();
+    await page.keyboard.press("a");
+    await type.filter({ hasNotText: "API key" }).waitFor();
+    // Without motion a closed list has no exit to wait for.
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.keyboard.press("ArrowDown");
+    await page.getByRole("option", { name: "API key" }).waitFor();
+    await page.evaluate(() => {
+      window.left = new Promise((resolve) => {
+        const onToggle = ({ newState }) => {
+          if (newState !== "closed") return;
+          setTimeout(() => resolve(document.querySelectorAll("[popover]").length), 50);
+        };
+        document.addEventListener("toggle", onToggle, true);
+      });
+    });
+    await page.keyboard.press("Escape");
+    assert.equal(await page.evaluate(() => window.left), 0, "a closed list stayed");
+    await page.emulateMedia({ reducedMotion: null });
+
+    const language = page.getByRole("button", { name: "Language" });
+    await language.click();
+    await page.getByRole("menuitemradio").first().waitFor();
+    await holds(page, 1, "an open menu");
+    await page.keyboard.press("Escape");
+    await until(() => hasFocus(language), "the focus back on the menu's button");
+    // The button's own tooltip shows while it has the focus or the pointer.
+    await language.evaluate((e) => e.blur());
+    await page.mouse.move(0, 0);
+    await holds(page, 0, "a closed menu");
+
+    await go(page, "#accounts?open=connect&connect=openai-compatibility");
+    await dialog(page).getByRole("combobox", { name: "Provider" }).click();
+    await page.getByRole("option", { name: "Codex", exact: true }).waitFor();
+    await holds(page, 2, "a list open over a dialog");
+    await page.keyboard.press("Escape");
+    await holds(page, 1, "a dialog whose list is closed");
+  },
+
+  async "a unit at the end of its field keeps the round corners"({ open }) {
+    const page = await open("overview?open=settings&section=routing");
+    const unit = dialog(page).getByRole("combobox", { name: /: unit$/ }).first();
+    await unit.waitFor();
+    const corner = await unit.evaluate(
+      (e) => getComputedStyle(e.parentElement).borderEndEndRadius,
+    );
+    assert.notEqual(corner, "0px");
+  },
+
+  async "a row's tooltip does not stay behind"({ open }) {
     const rows = await open("accounts");
     await rows.locator("a[data-row]").first().waitFor();
     const icons = rows.locator('[role=main] tbody button[aria-label*=": "]');
     const tooltip = rows.getByRole("tooltip").filter({ visible: true });
     // The filters' own popovers come with the cards.
     await rows.getByRole("combobox").first().waitFor();
-    await rows.waitForTimeout(500);
-    const before = await layers(rows);
+    await holds(rows, 0, "the accounts");
     for (let i = 0; i < 8; i++) {
       await icons.nth(i).hover();
       await tooltip.first().waitFor();
       await rows.mouse.move(0, 0);
     }
-    await until(async () => (await layers(rows)) <= before, "no tooltip left behind");
+    await holds(rows, 0, "the accounts after eight tooltips");
     // One taken down comes back, for the pointer and for the keyboard.
     await icons.first().hover();
     await tooltip.first().waitFor();
@@ -133,14 +304,13 @@ export const shellFlows = {
       .evaluate((e) => e.click());
     const off = rows.locator('[role=main] tbody button[aria-label^="Delete: "][aria-disabled=true]');
     await off.nth(2).waitFor();
-    await rows.waitForTimeout(500);
-    const held = await layers(rows);
+    await holds(rows, 0, "the accounts during a write");
     for (let i = 0; i < 3; i++) {
       await off.nth(i).hover();
       await tooltip.first().waitFor();
       await rows.mouse.move(0, 0);
     }
-    await until(async () => (await layers(rows)) <= held, "no tooltip left by a disabled button");
+    await holds(rows, 0, "the accounts after the tooltips of disabled buttons");
   },
 
   async "a banner says that the server is gone, and leaves when it answers"({ open }) {

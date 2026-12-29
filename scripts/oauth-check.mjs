@@ -49,10 +49,12 @@ async function choose(provider) {
   await way(provider).press("Space");
   await button("Continue").click();
 }
+// With the dashboard open from another computer, a redirect to localhost is waited for as an address.
+const waits = () => dialog.getByText(/^Waiting for (approval|the address)/);
 /** Start a sign-in and return the state from the provider link. */
 async function begin(provider) {
   await choose(provider);
-  await dialog.getByText("Waiting for approval").waitFor();
+  await waits().waitFor();
   const href = await dialog.getByRole("link", { name: "Open sign-in page" }).getAttribute("href");
   return { href, state: new URL(href).searchParams.get("state") };
 }
@@ -73,10 +75,12 @@ async function cancel() {
   await way("Claude").waitFor();
   await sent;
 }
+/** Hands over the address: in the open step for it, else in the field folded away below. */
 async function paste(redirect) {
-  await dialog.getByText("Page won’t open after signing in?").click();
+  const isStep = (await dialog.getByText("Waiting for the address").count()) > 0;
+  if (!isStep) await dialog.getByText("Page won’t open after signing in?").click();
   await dialog.getByLabel("Paste that page’s full address").fill(redirect);
-  await button("Send").click();
+  await button(isStep ? "Finish sign-in" : "Send").click();
 }
 
 try {
@@ -403,7 +407,7 @@ try {
     // A built-in provider this server lacks: honest message, button disabled afterwards.
     await connectDialog();
     await choose("Antigravity");
-    const answered = page.getByText(/not available|doesn’t offer|does not offer/).or(dialog.getByText("Waiting for approval")).first();
+    const answered = page.getByText(/not available|doesn’t offer|does not offer/).or(waits()).first();
     const said = await answered.textContent();
     if (said.includes("Waiting")) pass(`Antigravity sign-in is implemented here (${said.trim()})`);
     else {
@@ -420,7 +424,7 @@ try {
     await page.screenshot({ path: `${out}/oauth-codex-failed.png` });
     pass(`Codex with an unreachable token endpoint fails honestly: "${problem.trim()}"`);
     await button("Retry").click();
-    await dialog.getByText("Waiting for approval").waitFor();
+    await waits().waitFor();
     await cancel();
     await noProgressToast("Codex cancelled");
     pass("Retry opens a new session; Back ends it; no in-progress toast remains after any end state");

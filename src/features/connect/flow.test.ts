@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Credential } from "../../lib/api/credentials.ts";
-import { isWebAddress, owner, signedInAccount, signInUrl, type Seen } from "./flow.ts";
+import {
+  isLostRedirect,
+  isWebAddress,
+  owner,
+  signedInAccount,
+  signInUrl,
+  type Seen,
+} from "./flow.ts";
 
 const page = "https://host.example/prefix/management.html#connect";
 
@@ -29,6 +36,23 @@ test("a pasted callback address is an absolute http or https URL", () => {
     "file:///etc/passwd",
   ])
     assert.equal(isWebAddress(raw), false, raw);
+});
+
+test("a redirect to localhost is lost unless the dashboard is open on that machine", () => {
+  const link = (target: string) =>
+    `https://auth.example/authorize?state=a&redirect_uri=${encodeURIComponent(target)}`;
+  const own = ["localhost", "127.0.0.1", "[::1]"];
+  for (const target of own) {
+    const url = link(`http://${target}:1455/auth/callback`);
+    assert.ok(isLostRedirect(url, "192.0.2.7"), target);
+    for (const host of own) assert.equal(isLostRedirect(url, host), false, `${target} at ${host}`);
+  }
+  for (const url of [
+    link("https://host.example/callback"),
+    link("not an address"),
+    "https://auth.example/device",
+  ])
+    assert.equal(isLostRedirect(url, "192.0.2.7"), false, url);
 });
 
 const cred = (name: string, provider: string, updated_at = "2026-11-01T00:00:00Z") =>

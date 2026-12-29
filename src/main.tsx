@@ -6,9 +6,11 @@ import "@astryxdesign/core/reset.css";
 import "@astryxdesign/core/astryx.css";
 import { App } from "./app/App.tsx";
 import { astryxMessages, initialLocale, isSwitchingLocale } from "./app/preferences.ts";
+import { hideClosedLayers } from "./components/closedLayers.ts";
 import { provideClipboard } from "./lib/clipboard.ts";
 
 provideClipboard();
+hideClosedLayers();
 
 // A new build replaces the old one's chunks, and a tab opened before it gets the HTML page for
 // them: the next lazy page or dialog fails to load. Reload once to pick up the new build; the

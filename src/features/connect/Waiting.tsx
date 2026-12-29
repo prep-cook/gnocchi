@@ -1,4 +1,4 @@
-import { useState, type Ref } from "react";
+import { useState, type ReactNode, type Ref } from "react";
 import { Button } from "@astryxdesign/core/Button";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { useClipboard } from "@astryxdesign/core/hooks";
@@ -6,6 +6,7 @@ import { Icon } from "@astryxdesign/core/Icon";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { HStack, StackItem, VStack } from "@astryxdesign/core/Layout";
 import { Spinner } from "@astryxdesign/core/Spinner";
+import { Step, Stepper } from "@astryxdesign/core/Stepper";
 import { Heading, Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { icons } from "../../components/icons.ts";
@@ -14,7 +15,7 @@ import { t } from "../../lib/i18n.ts";
 import { notify } from "../../lib/notify.ts";
 import { span } from "../../lib/time.ts";
 import { roles } from "../../themes/site/roles.ts";
-import { isWebAddress, owner } from "./flow.ts";
+import { isLostRedirect, isWebAddress, owner } from "./flow.ts";
 import type { Flow } from "./settle.ts";
 import type { SignIn } from "./useSignIn.ts";
 
@@ -40,11 +41,20 @@ function UserCode({ code }: { code: string }) {
   );
 }
 
-/** The redirect page did not load: the operator pastes its address, which carries the code. */
-function PasteAddress({ signIn }: { signIn: SignIn }) {
+/** Whether the sign-in ends only with a pasted address: the redirect cannot reach the server. */
+const mustPaste = (flow: Flow | null) =>
+  !!flow && !flow.device && isLostRedirect(flow.url, location.hostname);
+
+/**
+ * The field for the address of the page that did not load, which carries the code. An ordinary one:
+ * the browser's address bar shows the code as well, and password managers offer to save a password.
+ */
+function AddressField({ signIn, isStep = false }: { signIn: SignIn; isStep?: boolean }) {
   const [address, setAddress] = useState("");
   const [failure, setFailure] = useState("");
   const [isSending, setSending] = useState(false);
+  // A sign-in takes one address.
+  const isTaken = signIn.flow?.phase !== "wait" || signIn.flow.callbackSent;
   const send = async () => {
     if (isSending) return;
     const value = address.trim();
@@ -54,6 +64,44 @@ function PasteAddress({ signIn }: { signIn: SignIn }) {
     setFailure(await signIn.sendCallback(value));
     setSending(false);
   };
+  const field = (
+    <TextInput
+      label={t("connect.paste.label")}
+      // The step's own text stands in for it.
+      isLabelHidden={isStep}
+      value={address}
+      onChange={setAddress}
+      onEnter={() => void send()}
+      autoComplete="off"
+      isDisabled={isTaken}
+      status={failure ? { type: "error", message: failure } : undefined}
+    />
+  );
+  const button = (
+    <Button
+      label={isStep ? t("connect.paste.finish") : t("connect.paste.send")}
+      isLoading={isSending}
+      isDisabled={isTaken}
+      onClick={() => void send()}
+    />
+  );
+  if (isStep)
+    return (
+      <VStack gap={2}>
+        {field}
+        <HStack>{button}</HStack>
+      </VStack>
+    );
+  return (
+    <HStack gap={2} vAlign="end" paddingBlockStart={2}>
+      <StackItem size="fill">{field}</StackItem>
+      {button}
+    </HStack>
+  );
+}
+
+/** For a redirect that can reach the server: the field, folded away in case it does not. */
+function PasteAddress({ signIn }: { signIn: SignIn }) {
   return (
     <Collapsible
       trigger={
@@ -63,22 +111,32 @@ function PasteAddress({ signIn }: { signIn: SignIn }) {
       }
       defaultIsOpen={false}
     >
-      <HStack gap={2} vAlign="end" paddingBlockStart={2}>
-        <StackItem size="fill">
-          {/* The address carries the OAuth code and state, so it stays masked. */}
-          <TextInput
-            label={t("connect.paste.label")}
-            type="password"
-            value={address}
-            onChange={setAddress}
-            onEnter={() => void send()}
-            autoComplete="off"
-            status={failure ? { type: "error", message: failure } : undefined}
-          />
-        </StackItem>
-        <Button label={t("connect.paste.send")} isLoading={isSending} onClick={() => void send()} />
-      </HStack>
+      <AddressField signIn={signIn} />
     </Collapsible>
+  );
+}
+
+/** For a redirect that cannot: approving and pasting the address, both open. */
+function PasteSteps({ signIn, links }: { signIn: SignIn; links: ReactNode }) {
+  return (
+    <Stepper activeStep={0} orientation="vertical" label={t("connect.paste.steps")}>
+      <Step
+        step={0}
+        indicator="number"
+        label={t("connect.paste.approve")}
+        description={t("connect.paste.approveHint")}
+      >
+        {links}
+      </Step>
+      <Step
+        step={1}
+        indicator="number"
+        label={t("connect.paste.address")}
+        description={t("connect.paste.addressHint")}
+      >
+        <AddressField signIn={signIn} isStep />
+      </Step>
+    </Stepper>
   );
 }
 
@@ -87,7 +145,8 @@ function progress(flow: Flow | null, polledAt: number) {
   if (!flow) return t("connect.wait.starting");
   if (flow.phase === "verifying") return t("connect.wait.checking");
   if (flow.callbackSent) return t("connect.wait.finishing");
-  if (!flow.expiresAt) return t("connect.wait.updates");
+  if (!flow.expiresAt)
+    return mustPaste(flow) ? t("connect.paste.waiting") : t("connect.wait.updates");
   const left = flow.expiresAt - Math.max(polledAt, flow.at);
   return left > 0
     ? t("connect.wait.expiresIn", { time: span(left) })
@@ -105,9 +164,11 @@ export function Waiting(props: WaitingProps) {
         <Heading level={roles.heading.card}>
           {t("connect.wait.title", { owner: owner(provider) })}
         </Heading>
-        <Text color="secondary">
-          {signIn.flow?.userCode ? t("connect.wait.enterCode") : t("connect.wait.approve")}
-        </Text>
+        {!mustPaste(signIn.flow) && (
+          <Text color="secondary">
+            {signIn.flow?.userCode ? t("connect.wait.enterCode") : t("connect.wait.approve")}
+          </Text>
+        )}
         {provider === "copilot" && <Text color="secondary">{t("connect.wait.copilotPlan")}</Text>}
       </VStack>
       {signIn.isStarted ? (
@@ -131,22 +192,26 @@ function SignInPage({ signIn, lead }: WaitingProps) {
   const { flow, statusError } = signIn;
   const copyLink = useCopy(flow?.url ?? "", t("connect.wait.linkCopied"));
   const isWaiting = flow?.phase === "wait";
+  const hasSteps = mustPaste(flow);
+  const links = (
+    <HStack gap={2} wrap="wrap">
+      <Button
+        ref={lead}
+        label={t("connect.wait.open")}
+        variant="primary"
+        icon={<Icon icon={icons.external} size="sm" />}
+        isLoading={!flow}
+        href={flow?.url}
+        target="_blank"
+        rel="noopener noreferrer"
+      />
+      <Button label={t("connect.wait.copyLink")} isLoading={!flow} {...copyLink} />
+    </HStack>
+  );
   return (
     <>
       {flow?.userCode && <UserCode code={flow.userCode} />}
-      <HStack gap={2} wrap="wrap">
-        <Button
-          ref={lead}
-          label={t("connect.wait.open")}
-          variant="primary"
-          icon={<Icon icon={icons.external} size="sm" />}
-          isLoading={!flow}
-          href={flow?.url}
-          target="_blank"
-          rel="noopener noreferrer"
-        />
-        <Button label={t("connect.wait.copyLink")} isLoading={!flow} {...copyLink} />
-      </HStack>
+      {hasSteps ? <PasteSteps signIn={signIn} links={links} /> : links}
       {isWaiting && statusError !== null ? (
         <ReadError error={statusError} what={t("connect.wait.status")} retry={signIn.retryStatus} />
       ) : (
@@ -157,7 +222,7 @@ function SignInPage({ signIn, lead }: WaitingProps) {
           </Text>
         </HStack>
       )}
-      {isWaiting && !flow.device && <PasteAddress signIn={signIn} />}
+      {isWaiting && !flow.device && !hasSteps && <PasteAddress signIn={signIn} />}
     </>
   );
 }

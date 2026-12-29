@@ -1,6 +1,5 @@
 // The menu behind a "⋯" button. The library keeps a closed menu in the page, which makes long tables
-// slow and is counted by password managers (useIsPresent.ts); here only the button is, until it is
-// pressed for the first time.
+// slow; here only the button is, until it is pressed for the first time.
 import { useEffect, useRef, useState, type RefCallback } from "react";
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
