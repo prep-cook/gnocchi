@@ -201,6 +201,34 @@ export const rowFlows = Object.fromEntries(
         assert.deepEqual(grown, growing, `the columns of ${hash} that grow`);
       }
     },
+    async "every header of the sources table is whole in each language"({ open }) {
+      const page = await open("activity");
+      for (const [locale, name] of [
+        ["en", "Failure rate"],
+        ["zh-CN", "失败率"],
+        ["zh-TW", "失敗率"],
+      ]) {
+        await page.evaluate((l) => localStorage.setItem("cooker-locale", l), locale);
+        await page.reload();
+        // The chart's own table, which only a screen reader meets, comes first.
+        const heads = page.locator("[role=main] table").last().locator("thead th");
+        // Only a loaded table sorts, and its sort marks take room.
+        await heads.last().getByRole("button", { name }).waitFor();
+        for (const width of [1440, 1280, 1024]) {
+          await page.setViewportSize({ width, height: 900 });
+          await page.waitForTimeout(150);
+          const cut = await heads.evaluateAll((ths) =>
+            ths.flatMap((th) =>
+              [th, ...th.querySelectorAll("*")]
+                .filter((e) => getComputedStyle(e).overflowX !== "visible")
+                .filter((e) => e.clientWidth > 1 && e.scrollWidth > e.clientWidth)
+                .map((e) => `${th.innerText.trim()}: ${e.scrollWidth} in ${e.clientWidth}`),
+            ),
+          );
+          assert.deepEqual(cut, [], `headers cut at ${width} px in ${locale}`);
+        }
+      }
+    },
     async "a wider window makes no column of the models or the costs narrower"({ open }) {
       const page = await open("models");
       for (const hash of ["models", "activity?tab=cost"]) {

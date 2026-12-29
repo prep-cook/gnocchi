@@ -98,7 +98,7 @@ function columnsOf(
   const rate: TableColumn<Line> = {
     key: "rate",
     header: t("usage.sources.failedShare"),
-    width: pixel(isNarrow ? layout.columns.rateNarrow : layout.columns.rate),
+    width: pixel(isNarrow ? layout.columns.rateNarrow : layout.columns.failureRate),
     align: "end",
     sortable: !isNarrow,
     renderCell: (r) => <Rate line={r} />,
