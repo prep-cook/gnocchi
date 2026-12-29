@@ -46,6 +46,14 @@ export default {
       "The {provider} sign-in was already completing. The account may appear in Accounts.",
     "connect.cancel.ended":
       "The {provider} sign-in had already ended. Check Accounts to see whether the account was added.",
+    "connect.paste.steps": "Steps of the sign-in",
+    "connect.paste.approve": "Sign in and approve",
+    "connect.paste.approveHint": "You can open the link in any browser.",
+    "connect.paste.address": "Paste the address",
+    "connect.paste.addressHint":
+      "After you approve, the browser ends on a page that does not load. This is expected. Copy that page’s full address and paste it here.",
+    "connect.paste.finish": "Finish sign-in",
+    "connect.paste.waiting": "Waiting for the address.",
     "connect.paste.trigger": "Page won’t open after signing in?",
     "connect.paste.label": "Paste that page’s full address",
     "connect.paste.send": "Send",

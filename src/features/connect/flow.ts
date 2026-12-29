@@ -32,6 +32,18 @@ export function signInUrl(raw: string, page: string): string | null {
 export const isWebAddress = (value: string) =>
   URL.canParse(value) && ["http:", "https:"].includes(new URL(value).protocol);
 
+const isLoopback = (host: string) => ["localhost", "127.0.0.1", "[::1]"].includes(host);
+
+/**
+ * Whether the browser ends the sign-in at `url` on a page that does not load: the provider sends it
+ * to the browser's own machine, and the server that waits there runs on another, as the dashboard is
+ * open at `host`.
+ */
+export function isLostRedirect(url: string, host: string): boolean {
+  const target = new URL(url).searchParams.get("redirect_uri") ?? "";
+  return !isLoopback(host) && URL.canParse(target) && isLoopback(new URL(target).hostname);
+}
+
 /** Credentials by name, as they were before the sign-in started. */
 export type Seen = Map<string, Credential>;
 

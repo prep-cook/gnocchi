@@ -11,6 +11,7 @@ import {
   rows,
   shows,
   until,
+  withoutClipboard,
   writes,
 } from "./flows-kit.mjs";
 
@@ -72,6 +73,55 @@ export const connectFlows = {
     await page.locator("dialog[open]").waitFor({ state: "detached" });
     assert.equal(started(sent).length, 1);
     assert.deepEqual(cancelled(sent), []);
+  },
+
+  async "from another computer both steps are open, and link and address pass whole"({ open }) {
+    const page = await open("accounts", { host: "remote.localhost", prepare: withoutClipboard });
+    const sent = writes(page);
+    const made = page.waitForResponse(
+      (r) => r.url().endsWith("/admin/v0/sign-ins") && r.request().method() === "POST",
+    );
+    await signInFrom(page);
+    const { url } = await (await made).json();
+    const steps =dialog(page).getByRole("list", { name: "Steps of the sign-in" });
+    const step = (name) => steps.getByRole("listitem").filter({ hasText: name });
+    const first = step("Sign in and approve");
+    const link = first.getByRole("link", { name: "Open sign-in page" });
+    await link.waitFor();
+    assert.equal(await link.getAttribute("href"), url);
+    const { redirect_uri: back, state } = Object.fromEntries(new URL(url).searchParams);
+    assert.equal(back, "http://localhost:1455/auth/callback");
+    await first.getByRole("button", { name: "Copy link" }).click();
+    const clipboard = () => page.evaluate(() => window.realClipboard.readText());
+    await until(async () => (await clipboard()) === url, "the whole link in the clipboard");
+    assert.equal(await page.getByText("Page won’t open after signing in?").count(), 0);
+
+    // A password field would have no such role.
+    const field = step("Paste the address").getByRole("textbox");
+    const finish = step("Paste the address").getByRole("button", { name: "Finish sign-in" });
+    const pasted = () => sent.filter((w) => w.line.endsWith("/callback"));
+    await field.fill("localhost:1455/auth/callback?code=flow");
+    await finish.click();
+    await shows(page, /^Paste the full address from the browser/);
+    assert.deepEqual(pasted(), []);
+    // The address of another sign-in is refused, and the right one can follow it.
+    const other = `${back}?code=flow&state=other`;
+    const refused = page.waitForResponse((r) => r.url().endsWith("/callback"));
+    await field.fill(other);
+    await finish.click();
+    assert.equal((await refused).status(), 404);
+    await until(() => finish.isEnabled(), "the button after the refusal");
+    const address = `${back}?code=flow&state=${state}`;
+    await field.fill(address);
+    await finish.click();
+    await shows(page, "Address sent. Finishing the sign-in…");
+    assert.deepEqual(
+      pasted().map((w) => JSON.parse(w.body).redirect_url),
+      [other, address],
+    );
+    // A sign-in takes one address.
+    await until(() => field.isDisabled(), "the field off");
+    await until(() => finish.isDisabled(), "the button off");
   },
 
   async "a device code is shown until the sign-in is approved"({ open }) {

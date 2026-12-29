@@ -123,14 +123,26 @@ export async function hold(page, path) {
 
 export const shows = (page, text) => page.getByText(text).first().waitFor();
 
-/** A context of its own on `hash`, at the sign-in form. */
-export async function visit(browser, base, hash = "", { phone, prepare } = {}) {
+/** Makes the page one opened over plain HTTP; the test alone still reads the real clipboard. */
+export async function withoutClipboard(page) {
+  await page.context().grantPermissions(["clipboard-read"]);
+  await page.addInitScript(() => {
+    window.realClipboard = navigator.clipboard;
+    Object.defineProperty(Navigator.prototype, "clipboard", { value: undefined });
+  });
+}
+
+/**
+ * A context of its own on `hash`, at the sign-in form. With `host` the page is open at that name, as
+ * from another computer; the browser finds every name under .localhost on this one.
+ */
+export async function visit(browser, base, hash = "", { phone, prepare, host } = {}) {
   const viewport = phone ? { width: 390, height: 844 } : { width: 1440, height: 900 };
   const context = await browser.newContext({ viewport, hasTouch: phone, isMobile: phone });
   context.setDefaultTimeout(6_000);
   const page = await context.newPage();
   await prepare?.(page);
-  await page.goto(`${base}/#${hash}`);
+  await page.goto(`${host ? base.replace("127.0.0.1", host) : base}/#${hash}`);
   return page;
 }
 

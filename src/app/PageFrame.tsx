@@ -27,6 +27,7 @@ import { Spinner } from "@astryxdesign/core/Spinner";
 import { Heading } from "@astryxdesign/core/Text";
 import { ActionMenu } from "../components/ActionMenu.tsx";
 import { useHasPanelRoom } from "../components/useHasPanelRoom.ts";
+import { useIsPresent } from "../components/useIsPresent.ts";
 import { t } from "../lib/i18n.ts";
 import { layout } from "../themes/site/layout.ts";
 import { roles } from "../themes/site/roles.ts";
@@ -56,9 +57,9 @@ const styles = stylex.create({
 });
 
 // Only a phone shows the detail panel as a sheet, so the desktop never loads it.
-const BottomSheet = lazy(() =>
-  import("@astryxdesign/core/BottomSheet").then((m) => ({ default: m.BottomSheet })),
-);
+const loadSheet = () =>
+  import("@astryxdesign/core/BottomSheet").then((m) => ({ default: m.BottomSheet }));
+const BottomSheet = lazy(loadSheet);
 
 /**
  * The open detail of a row; omitting it closes the panel. Without `onClose` it is a
@@ -243,6 +244,11 @@ export function PageFrame(props: FrameProps) {
   const { panel, children } = props;
   const hasPanelRoom = useHasPanelRoom();
   const isPhone = useMediaQuery(layout.phone);
+  const hasSheet = useIsPresent(!!panel) && !hasPanelRoom;
+  // Before it is asked for, so that the first row opens without a wait.
+  useEffect(() => {
+    if (!hasPanelRoom) void loadSheet();
+  }, [hasPanelRoom]);
   return (
     <>
       <Layout
@@ -265,7 +271,7 @@ export function PageFrame(props: FrameProps) {
           </StackItem>
         }
       />
-      {!hasPanelRoom && (
+      {hasSheet && (
         <Suspense fallback={null}>
           <BottomSheet
             isOpen={!!panel}

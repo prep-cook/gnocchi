@@ -2,7 +2,17 @@
 // a failed request's text and copying over plain HTTP.
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { configure, dashboard, dialog, KEY, rows, shows, until, writes } from "./flows-kit.mjs";
+import {
+  configure,
+  dashboard,
+  dialog,
+  KEY,
+  rows,
+  shows,
+  until,
+  withoutClipboard,
+  writes,
+} from "./flows-kit.mjs";
 import { pageTitle } from "./page-title.mjs";
 import { signIn } from "./sign-in.mjs";
 
@@ -12,15 +22,6 @@ const advanced = async (page) => {
   await page.getByRole("button", { name: "Settings" }).click();
   await dialog(page).getByRole("button", { name: "Advanced" }).click();
 };
-
-/** Makes the page one opened over plain HTTP; the test alone still reads the real clipboard. */
-async function withoutClipboard(page) {
-  await page.context().grantPermissions(["clipboard-read"]);
-  await page.addInitScript(() => {
-    window.realClipboard = navigator.clipboard;
-    Object.defineProperty(Navigator.prototype, "clipboard", { value: undefined });
-  });
-}
 
 export const moreFlows = {
   async "over plain HTTP a key and a tool's settings are copied, and the focus stays"({ open }) {

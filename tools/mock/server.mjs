@@ -1116,7 +1116,9 @@ on("POST", "/admin/v0/sign-ins", (ctx) => {
     const device = { url: "https://auth.example.invalid/device", user_code: "MOCK-CODE", expires_in: 900 };
     return ok({ id, provider, flow: "device", status: "pending", ...device }, 202);
   }
-  const url = `https://auth.example.invalid/authorize?state=${hex(16)}`;
+  const back = encodeURIComponent("http://localhost:1455/auth/callback");
+  session.state = hex(16);
+  const url = `https://auth.example.invalid/authorize?redirect_uri=${back}&state=${session.state}`;
   return ok({ id, provider, flow: "browser", status: "pending", url }, 202);
 });
 const noSignIn = () => refuse(404, "not_found", "no such sign-in: it was cancelled, has expired or never was");
@@ -1130,7 +1132,13 @@ on("GET", "/admin/v0/sign-ins/([^/]+)", (ctx) => {
   return ok({ id: ctx.m[1], provider: s.provider, status: s.status });
 });
 on("DELETE", "/admin/v0/sign-ins/([^/]+)", (ctx) => (sessions.delete(ctx.m[1]) ? ok({ cancelled: true }) : noSignIn()));
-on("POST", "/admin/v0/sign-ins/([^/]+)/callback", (ctx) => (sessions.has(ctx.m[1]) ? ok() : noSignIn()));
+on("POST", "/admin/v0/sign-ins/([^/]+)/callback", (ctx) => {
+  const s = sessions.get(ctx.m[1]);
+  if (!s) return noSignIn();
+  const address = obj(ctx)?.redirect_url;
+  const state = URL.canParse(address) ? new URL(address).searchParams.get("state") : null;
+  return s.state && state === s.state ? ok() : refuse(404, "not_found", "no sign-in waits for this callback");
+});
 on("POST", "/admin/v0/credentials/imports", () => refuse(400, "invalid_body", "a form with a file is required"));
 
 // Logs
