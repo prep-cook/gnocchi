@@ -1,3 +1,4 @@
+import { dataOf, listOf, textOf } from "./accountUsage.ts";
 import type { Data } from "./json.ts";
 
 type CodexLimit = {
@@ -16,8 +17,8 @@ type ClaudeLimit = {
 };
 type ClaudeBucket = { utilization?: unknown; resets_at?: string | null };
 type QuotaPayload = Data & {
-  rate_limit?: Record<string, CodexLimit>;
-  rateLimit?: Record<string, CodexLimit>;
+  rate_limit?: Data;
+  rateLimit?: Data;
   usages?: Record<string, KimiLimit>;
   limits?: ClaudeLimit[];
   extra_usage?: {
@@ -56,12 +57,16 @@ export type WindowLabel =
 type Money = { amount: number; currency: string };
 
 /**
- * One usage window. `used` is percent used, or null when the limit has no ceiling (an
- * uncapped extra-usage budget) and only `extra` applies: Claude's
+ * One usage window. `used` is percent used, or null when the provider gives no number, or when the
+ * limit has no ceiling (an uncapped extra-usage budget) and only `extra` applies: Claude's
  * extra-usage spend and its monthly limit, null when there is none.
  */
 export type Window = {
   label: WindowLabel;
+  /** What it is a limit of, where that is not the whole account; text is the provider's own name. */
+  group?: string | { name: "codeReview" | "geminiModels" | "claudeGptModels" };
+  /** Beside the account's main limits: the account's row and state leave it out. */
+  isFurther?: boolean;
   used: number | null;
   reset: string;
   extra?: { spent: Money; limit: Money | null };
@@ -75,28 +80,49 @@ const isoAt = (ms: number) => {
   const at = new Date(ms);
   return Number.isNaN(at.getTime()) ? "" : at.toISOString();
 };
+function codexWindows(limits: Data = {}): Window[] {
+  const out: Window[] = [];
+  for (const [k, v] of Object.entries(limits as Record<string, CodexLimit>)) {
+    const slot = k === "primary_window" ? "primaryLimit" : "secondaryLimit";
+    if (v && typeof v.used_percent === "number")
+      out.push({
+        label: windowByLength(Number(v.limit_window_seconds), slot),
+        slot,
+        used: clamp(v.used_percent),
+        reset: v.reset_at
+          ? isoAt(v.reset_at * 1000)
+          : Number(v.reset_after_seconds) >= 0 && v.reset_after_seconds !== undefined
+            ? isoAt(Date.now() + Number(v.reset_after_seconds) * 1000)
+            : "",
+      });
+  }
+  return out;
+}
+
+/** Codex's limits of single features, each under its name. */
+function furtherWindows(payload: Data): Window[] {
+  const groups: [NonNullable<Window["group"]>, unknown][] = [
+    [{ name: "codeReview" }, payload.code_review_rate_limit],
+  ];
+  for (const each of listOf(payload.additional_rate_limits)) {
+    const { limit_name, metered_feature, rate_limit } = dataOf(each) ?? {};
+    groups.push([textOf(limit_name) || textOf(metered_feature), rate_limit]);
+  }
+  return groups.flatMap(([group, limits]) =>
+    group ? codexWindows(dataOf(limits)).map((w) => ({ ...w, group, isFurther: true })) : [],
+  );
+}
+
 /** The built-in Claude, Codex and Kimi usage payloads. */
 export function quotaWindows(p: string, payload: QuotaPayload): Window[] {
   const out: Window[] = [];
   if (p === "claude") return claudeWindows(payload);
-  if (p === "codex") {
-    for (const [k, v] of Object.entries<CodexLimit>(
-      payload.rate_limit || payload.rateLimit || {},
-    )) {
-      const slot = k === "primary_window" ? "primaryLimit" : "secondaryLimit";
-      if (v && typeof v.used_percent === "number")
-        out.push({
-          label: windowByLength(Number(v.limit_window_seconds), slot),
-          slot,
-          used: clamp(v.used_percent),
-          reset: v.reset_at
-            ? isoAt(v.reset_at * 1000)
-            : Number(v.reset_after_seconds) >= 0 && v.reset_after_seconds !== undefined
-              ? isoAt(Date.now() + Number(v.reset_after_seconds) * 1000)
-              : "",
-        });
-    }
-  } else if (p === "kimi" || p === "kimi-ai") {
+  if (p === "codex")
+    return [
+      ...codexWindows(payload.rate_limit || payload.rateLimit || {}),
+      ...furtherWindows(payload),
+    ];
+  if (p === "kimi" || p === "kimi-ai") {
     for (const [k, v] of Object.entries<KimiLimit>(payload.usages || {}))
       if (v?.limit > 0)
         out.push({
@@ -108,7 +134,8 @@ export function quotaWindows(p: string, payload: QuotaPayload): Window[] {
   return out;
 }
 
-const percent = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? clamp(v) : null);
+export const percent = (v: unknown) =>
+  typeof v === "number" && Number.isFinite(v) ? clamp(v) : null;
 /**
  * Claude's legacy buckets, titled as Claude Code's /usage titles them. Anthropic also sends
  * placeholders and buckets Claude Code never shows (iguana_necktie, tangelo,

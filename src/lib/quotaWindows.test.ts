@@ -90,6 +90,36 @@ test("Claude usage: placeholders and skipped buckets never show, null is never 0
   assert.deepEqual(quotaWindows("claude", { tangelo: null, iguana_necktie: null, omelette_promotional: null, limits: [] }), []);
 });
 
+test("Codex's limits of single features stand under their names, beside the main ones", () => {
+  const limit = (used_percent: number) => ({
+    allowed: true,
+    primary_window: { used_percent, limit_window_seconds: 604_800 },
+    secondary_window: null,
+  });
+  const windows = quotaWindows("codex", {
+    rate_limit: limit(10),
+    code_review_rate_limit: limit(20),
+    additional_rate_limits: [
+      { limit_name: "mini", metered_feature: "codex_mini", rate_limit: limit(30) },
+      { metered_feature: "codex_other", rate_limit: limit(40) },
+      { rate_limit: limit(50) },
+      { limit_name: "empty", rate_limit: null },
+      null,
+    ],
+  });
+  assert.deepEqual(
+    windows.map((w) => [w.group, w.used, w.isFurther]),
+    [
+      [undefined, 10, undefined],
+      [{ name: "codeReview" }, 20, true],
+      ["mini", 30, true],
+      ["codex_other", 40, true],
+    ],
+  );
+  const foreign = { rate_limit: limit(10), code_review_rate_limit: "no", additional_rate_limits: {} };
+  assert.equal(quotaWindows("codex", foreign).length, 1);
+});
+
 test("passive limits from Codex headers and Devin quota", () => {
   const observed = "2026-10-02T12:00:00Z";
   const codex = signalWindows("codex", {

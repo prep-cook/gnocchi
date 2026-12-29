@@ -120,6 +120,9 @@ export default {
     "app.quota.lengthLimit": "{length}额度",
     "app.quota.primaryLimit": "主额度",
     "app.quota.secondaryLimit": "次额度",
+    "app.quota.codeReview": "代码审查",
+    "app.quota.geminiModels": "Gemini 模型",
+    "app.quota.claudeGptModels": "Claude 和 GPT 模型",
     "app.quota.daily": "每日",
     "app.quota.weekly": "每周",
     "app.quota.resetsIn": "{time}后重置",
@@ -136,6 +139,7 @@ export default {
       "Claude 拒绝读取用量（HTTP {status}）。setup-token 无法读取用量，请改用 OAuth 连接。",
     "app.quota.tokenRefused":
       "供应商拒绝了此账号的令牌（HTTP {status}）。请刷新令牌，或重新连接此账号。",
+    "app.quota.verify": "Google 要求验证此账号。完成验证后，请再检查一次额度。",
     "app.quota.providerStatus": "供应商返回 HTTP {status}。请稍后重试。",
     "app.quota.malformed": "返回的用量数据格式不符合预期。",
     "app.strategy.random": "随机",

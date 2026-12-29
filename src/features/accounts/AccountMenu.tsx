@@ -8,16 +8,16 @@ import type { useQuota } from "../../app/QuotaProvider.tsx";
 import { icons } from "../../components/icons.ts";
 import { useAvailable } from "../../app/useAvailable.ts";
 import type { Row } from "../../lib/accountRows.ts";
+import type { AccountUsage } from "../../lib/accountUsage.ts";
 import { downloadCredential, refreshCredential } from "../../lib/api/credentials.ts";
 import { routes } from "../../lib/api/routes.ts";
 import { resetCooldown } from "../../lib/api/routing.ts";
-import { unfinishedReset } from "../../lib/codexCredits.ts";
-import type { CodexUsage } from "../../lib/codexUsage.ts";
-import { codexOf } from "../../lib/credentials.ts";
+import { usageOf } from "../../lib/credentials.ts";
 import { saveBlob } from "../../lib/download.ts";
 import { t } from "../../lib/i18n.ts";
 import { span } from "../../lib/time.ts";
 import { stepOf } from "../../lib/triage.ts";
+import { unfinishedReset } from "../../lib/usageResets.ts";
 import { roles } from "../../themes/site/roles.ts";
 import { reach } from "./rows.ts";
 import type { Writes } from "./writes.tsx";
@@ -100,24 +100,29 @@ export function askCooldownReset(props: AccountProps) {
   });
 }
 
-/** Why no reset can be used: before a check nobody knows whether there is one. */
-function noResetLabel(codex: CodexUsage | undefined) {
-  if (!codex) return t("accounts.actions.resetUsageUnchecked");
-  return codex.resets === undefined
-    ? t("accounts.actions.resetUsageUnreported")
-    : t("accounts.actions.resetUsageNone");
+/** Why no usage reset can be used; "" when one can. Before a check nobody knows whether there is one. */
+function resetHindrance(usage: AccountUsage | undefined) {
+  if (!usage) return t("accounts.actions.resetUsageUnchecked");
+  const { resets, list = [] } = usage;
+  if (resets === undefined) return t("accounts.actions.resetUsageUnreported");
+  if (!resets) return t("accounts.actions.resetUsageNone");
+  if (!list.length || list.some(({ waits }) => !waits)) return "";
+  return list.some(({ waits }) => waits === "limit")
+    ? t("accounts.actions.resetUsageAtLimit")
+    : t("accounts.actions.resetUsageLater");
 }
 
 /** One whose outcome is not known can be tried again, whatever a check has read since. */
-function usageResetOf({ row, quota, writes }: ActionsProps) {
-  const codex = codexOf(quota.limits(row.account));
-  const canAsk = !!codex?.resets || !!unfinishedReset(row.account);
+function usageResetOf({ row, quota, writes }: ActionsProps): Action | false {
+  if (row.provider !== "codex" && row.provider !== "claude") return false;
+  const usage = usageOf(quota.limits(row.account));
+  const hindrance = unfinishedReset(row.account) ? "" : resetHindrance(usage);
   return {
-    label: canAsk ? t("accounts.actions.resetUsage") : noResetLabel(codex),
+    label: hindrance || t("accounts.actions.resetUsage"),
     icon: icons.resetUsage,
     isBusy: writes.isBusy("resetUsage", new Set([row.key])),
-    isDisabled: writes.busy || !canAsk,
-    onClick: () => writes.askCodex({ kind: "reset", row }),
+    isDisabled: writes.busy || !!hindrance,
+    onClick: () => writes.askUsage({ kind: "reset", row }),
   };
 }
 
@@ -132,7 +137,7 @@ export function useAccountActions(props: ActionsProps) {
     ...quotaCheck(props),
     isBusy: props.quota.pending(a) === "checking",
   };
-  const usageReset: Action | false = row.provider === "codex" && usageResetOf(props);
+  const usageReset = usageResetOf(props);
   const refresh: Action = {
     label: t("accounts.actions.refresh"),
     icon: icons.refresh,

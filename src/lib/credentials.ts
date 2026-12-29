@@ -1,4 +1,6 @@
-import { canSpendCredits, type CodexUsage } from "./codexUsage.ts";
+import type { AccountUsage } from "./accountUsage.ts";
+import type { Credential } from "./api/credentials.ts";
+import { canSpendCredits } from "./codexUsage.ts";
 import type { Data } from "./json.ts";
 import type { QuotaError } from "./quota.ts";
 import type { Window } from "./quotaWindows.ts";
@@ -9,6 +11,7 @@ type CredentialData = Data & {
   status_message?: string;
   status?: string;
   next_retry_after?: string;
+  id_token?: { plan_type?: string };
 };
 
 /** A window this many percent used makes a ready account Low, and its bar amber. */
@@ -46,9 +49,18 @@ export const label = (id: string) => names[id] || id;
 export const searchName = (id: string) => (id === "copilot" ? "GitHub Copilot" : label(id));
 export const provider = (a: { provider: string }) => a.provider.replace("anthropic", "claude");
 export const credName = (a: CredentialData) => String(a.email || a.label || a.account || a.name);
-/** The plan the server names (from Codex's ID token), as a name: "Pro"; "" where it names none. */
-export function planName(a: { id_token?: { plan_type?: string } }) {
-  const plan = a.id_token?.plan_type?.trim() ?? "";
+/**
+ * What this tab knows of an account is kept under this. A file that is replaced keeps its
+ * `auth_index`, while what was known of the account before says nothing of the one it holds now.
+ */
+export const accountKey = (a: Credential) =>
+  `${a.auth_index || a.name} ${a.id_token?.chatgpt_account_id || a.email || ""}`;
+/**
+ * The plan as a name, "Pro": the one the server knows (from Codex's ID token), else the one that a
+ * check read; "" where neither names one.
+ */
+export function planName(a: { id_token?: { plan_type?: string } }, q: Limits = null) {
+  const plan = a.id_token?.plan_type?.trim() || usageOf(q)?.plan || "";
   return plan.slice(0, 1).toUpperCase() + plan.slice(1);
 }
 
@@ -178,11 +190,11 @@ export const recentMinutes = (list: (Buckets | null)[]) =>
 
 /** A quota read for one credential: windows with when they were read, or only an error. */
 export type Limits =
-  | { windows: Window[]; at: number; codex?: CodexUsage; error?: QuotaError }
+  | { windows: Window[]; at: number; usage?: AccountUsage; error?: QuotaError }
   | { error: QuotaError }
   | null;
-/** What a check read of a Codex account beside its windows; undefined before the first. */
-export const codexOf = (q: Limits) => (q && "windows" in q ? q.codex : undefined);
+/** What a check read of an account beside its windows; undefined before the first. */
+export const usageOf = (q: Limits) => (q && "windows" in q ? q.usage : undefined);
 /**
  * Why there is no quota number: "not checked", "not reported", "usage read failed", "no usage
  * windows reported", "no usage source". Unknown quota is never shown as 0% or 100%.
@@ -190,6 +202,8 @@ export const codexOf = (q: Limits) => (q && "windows" in q ? q.codex : undefined
 export type QuotaWhy = "notChecked" | "notReported" | "readFailed" | "noWindows" | "noSource";
 export type AccountRow = {
   state: CredState;
+  /** The plan's name; "" where none is known. */
+  plan: string;
   /** Why no window has a number. */
   why: QuotaWhy;
   /** Percent left of the reported window with the least left; null when no window has a number. */
@@ -242,8 +256,8 @@ function why(a: CredentialData, q: Limits, source: boolean): QuotaWhy {
 
 /** One that waits or is switched off gets no requests from this server, credits or not. */
 function servesOnCredits(ready: boolean, q: Limits) {
-  const codex = codexOf(q);
-  return ready && !!codex && canSpendCredits(codex);
+  const usage = usageOf(q);
+  return ready && !!usage && canSpendCredits(usage);
 }
 
 /**
@@ -257,12 +271,14 @@ export function accountRow(
   now = Date.now(),
 ): AccountRow {
   const s = credState(a, now);
-  const windows = q && "windows" in q ? q.windows.filter((w) => w.used !== null) : [];
+  const all = q && "windows" in q ? q.windows : [];
+  const windows = all.filter((w) => w.used !== null && !w.isFurther);
   const weekly = windows.find(isWeek) || windows.find(isAnyWeek);
   const left = windows.length ? Math.max(0, 100 - Math.max(...windows.map((w) => w.used!))) : null;
   const ready = s.lamp === "ok";
   return {
     state: s,
+    plan: planName(a, q),
     why: why(a, q, source),
     left,
     resets: resetOf(windows),

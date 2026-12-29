@@ -141,6 +141,10 @@ export default {
     "accounts.actions.resetUsageNone": "重置用量（无可用次数）",
     "accounts.actions.resetUsageUnreported": "重置用量（供应商未报告次数）",
     "accounts.actions.resetUsageUnchecked": "重置用量（请先检查额度）",
+    "accounts.actions.resetUsageAtLimit": "重置用量（额度用完后才能使用）",
+    "accounts.actions.resetUsageLater": "重置用量（目前无法使用）",
+    "accounts.actions.verify": "验证账号",
+    "accounts.panel.subscribedUntil": "订阅至 {at, date, ::yMMMd}",
     "accounts.actions.creditSetting": "额度用完后使用积分",
     "accounts.credits.title": "积分",
     "accounts.credits.balance": "{balance, number, ::.##}",
@@ -162,8 +166,8 @@ export default {
     "accounts.credits.badAnswer": "供应商返回的数据格式不符合预期。请重试。",
     "accounts.resets.title": "用量重置",
     "accounts.resets.count": "可用 {count, number} 次",
-    "accounts.resets.nextExpires":
-      "可用 {count, number} 次，最近一次于 {at, date, ::yMMMdjjmm} 到期",
+    "accounts.resets.date": "{at, date, ::yMMMdjjmm}",
+    "accounts.resets.nextExpires": "可用 {count, number} 次，最近一次于 {at} 到期",
     "accounts.resets.askTitle": "重置 {name} 的用量？",
     "accounts.resets.askDetail": "当前的用量限制会重新计算。这会用掉一次重置，且无法撤销。",
     "accounts.resets.askDetailExpiring":
@@ -178,6 +182,8 @@ export default {
     "accounts.resets.done": "用量已重置",
     "accounts.resets.nothing": "目前没有需要重置的用量，未用掉重置次数。",
     "accounts.resets.noCredit": "这次重置已无法使用，未用掉重置次数。",
+    "accounts.resets.tooSoon": "供应商目前不允许再次重置，未用掉重置次数。",
+    "accounts.resets.refused": "供应商目前不为此账号提供重置，未用掉重置次数。",
     "accounts.resets.cooldownStays": "用量已重置，但无法清除 {name} 在服务器上的冷却：{error}",
   },
 };

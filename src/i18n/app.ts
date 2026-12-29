@@ -144,6 +144,9 @@ export default {
     "app.quota.lengthLimit": "{length} limit",
     "app.quota.primaryLimit": "Primary limit",
     "app.quota.secondaryLimit": "Secondary limit",
+    "app.quota.codeReview": "Code review",
+    "app.quota.geminiModels": "Gemini models",
+    "app.quota.claudeGptModels": "Claude and GPT models",
     "app.quota.daily": "Daily",
     "app.quota.weekly": "Weekly",
     "app.quota.resetsIn": "Resets in {time}",
@@ -160,6 +163,8 @@ export default {
       "Claude denied usage access (HTTP {status}). Setup tokens cannot read usage; connect with OAuth instead.",
     "app.quota.tokenRefused":
       "The provider rejected the account's token (HTTP {status}). Refresh the token, or connect the account again.",
+    "app.quota.verify":
+      "Google asks you to verify this account. Check the quota again once that is done.",
     "app.quota.providerStatus": "The provider answered HTTP {status}. Try again later.",
     "app.quota.malformed": "The usage answer is not in the expected format.",
     "app.strategy.random": "Random",

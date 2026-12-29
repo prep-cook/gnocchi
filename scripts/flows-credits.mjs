@@ -4,38 +4,46 @@ import assert from "node:assert/strict";
 import { card, rowsOf } from "./flows-accounts.mjs";
 import { dialog, refusal, shows, until, writes } from "./flows-kit.mjs";
 
-const button = (scope, name) => scope.getByRole("button", { name, exact: true });
-const isOff = async (locator) => (await locator.getAttribute("aria-disabled")) === "true";
-const closed = (page) => page.locator("dialog[open]").waitFor({ state: "detached" });
+export const button = (scope, name) => scope.getByRole("button", { name, exact: true });
+export const isOff = async (locator) => (await locator.getAttribute("aria-disabled")) === "true";
+export const closed = (page) => page.locator("dialog[open]").waitFor({ state: "detached" });
 
 /** The page with the details of `name` open, and its row. */
-async function details(open, name, options) {
+export async function details(open, name, options, provider = "Codex") {
   const page = await open(`accounts?q=${encodeURIComponent(name)}`, options);
-  const row = rowsOf(card(page, "Codex")).filter({ hasText: name });
+  const row = rowsOf(card(page, provider)).filter({ hasText: name });
   await row.getByRole("link", { name }).click();
   await page.getByRole("heading", { level: 3, name }).waitFor();
   return { page, row };
 }
 
-/** The same after a quota check. */
+/** The same after a quota check, with how often it asked for each part. */
 async function checked(open, name, options) {
   const found = await details(open, name, options);
+  const sent = writes(found.page);
   await button(found.page, "Check quota").click();
   await button(found.page, "Credits after the limit").waitFor();
-  return found;
+  return { ...found, parts: partsOf(sent) };
 }
 
 /** The provider requests among `sent` whose address ends in `end`. */
-const asked = (sent, end) =>
+export const asked = (sent, end) =>
   sent
     .filter(({ line }) => line === "POST /admin/v0/probes")
     .map(({ body }) => JSON.parse(body))
     .filter(({ url }) => url.endsWith(end));
 const LIST = "/rate-limit-reset-credits";
+/** How often `sent` asks for the usage, the subscription and the list of resets. */
+const partsOf = (sent) => {
+  const paths = asked(sent, "").map(({ url }) => new URL(url).pathname);
+  return ["/wham/usage", "/subscriptions", LIST].map(
+    (end) => paths.filter((path) => path.endsWith(end)).length,
+  );
+};
 const consumed = (sent) => asked(sent, "/consume").map(({ data }) => JSON.parse(data));
 
 /** Opens the reset question of `name`, whose button is `Reset usage`. */
-async function askReset(page, name) {
+export async function askReset(page, name) {
   await button(page, "Reset usage").click();
   const title = `Reset the usage of ${name}?`;
   await dialog(page).getByRole("heading", { name: title }).waitFor();
@@ -71,7 +79,7 @@ export const creditFlows = {
     await shows(page, "4,555.63");
     await shows(page, "The limit is used up. Requests now use credits.");
     assert.ok(await isOff(button(page, "Reset usage (none available)")));
-    assert.equal(sent.length, 1, "the list of resets was asked for where there are none");
+    assert.deepEqual(partsOf(sent), [1, 1, 0], "the list is asked for only where there are resets");
     // Beside the details the row is a phone's.
     await row.getByText("+credits", { exact: true }).waitFor();
     await button(page, "Close details").click();
@@ -106,9 +114,12 @@ export const creditFlows = {
         "POST /admin/v0/probes",
         "POST /admin/v0/probes",
         "POST /admin/v0/credentials/*/cooldown/reset",
+        // The usage and the subscription.
+        "POST /admin/v0/probes",
         "POST /admin/v0/probes",
       ],
     );
+    assert.deepEqual(partsOf(sent), [1, 1, 1]);
   },
 
   async "a cooldown that stays does not read as a failed reset"({ open }) {
@@ -126,7 +137,8 @@ export const creditFlows = {
 
   async "of several resets the first to expire is used where none is chosen"({ open }) {
     const name = "amelie@studio.example";
-    const { page } = await checked(open, name);
+    const { page, parts } = await checked(open, name);
+    assert.deepEqual(parts, [1, 1, 1]);
     const sent = writes(page);
     const question = await askReset(page, name);
     await question.getByRole("combobox", { name: "Reset to use" }).waitFor();
@@ -265,7 +277,8 @@ export const creditFlows = {
     const [first, second, ...more] = consumed(sent);
     assert.deepEqual(second, first);
     assert.equal(more.length, 0);
-    await until(() => sent.length === before + 3, "the reset, the cooldown and the check");
+    // The check asks for the usage and the subscription.
+    await until(() => sent.length === before + 4, "the reset, the cooldown and the check");
     assert.match(sent[before + 1].line, /cooldown\/reset$/);
     assert.equal(asked(sent.slice(before), "/wham/usage").length, 1);
   },

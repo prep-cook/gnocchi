@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import type { Credential } from "../../lib/api/credentials.ts";
-import { listResets } from "../../lib/codexCredits.ts";
+import { listResets } from "../../lib/usageResets.ts";
 
 /**
  * The usage resets of an account, asked of the provider once each time its dialog opens, where it is
@@ -8,7 +8,7 @@ import { listResets } from "../../lib/codexCredits.ts";
  */
 export const useResets = (a: Credential, isOffering: boolean) =>
   useQuery({
-    queryKey: ["codex-resets", a.id, a.auth_index],
+    queryKey: ["usage-resets", a.id, a.auth_index],
     queryFn: () => listResets(a),
     enabled: isOffering,
     staleTime: Infinity,

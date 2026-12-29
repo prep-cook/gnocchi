@@ -1,8 +1,21 @@
 import { t } from "../lib/i18n.ts";
-import type { WindowLabel } from "../lib/quotaWindows.ts";
+import type { Window, WindowLabel } from "../lib/quotaWindows.ts";
 import { span } from "../lib/time.ts";
 
-/** A window's title in the current language; Kimi titles are the server's own text. */
+/** What a group of windows is a limit of; "" where that is the whole account. */
+export function groupLabel(group: Window["group"] = ""): string {
+  if (typeof group === "string") return group;
+  switch (group.name) {
+    case "codeReview":
+      return t("app.quota.codeReview");
+    case "geminiModels":
+      return t("app.quota.geminiModels");
+    case "claudeGptModels":
+      return t("app.quota.claudeGptModels");
+  }
+}
+
+/** A window's title in the current language; text is the provider's own. */
 export function windowLabel(label: WindowLabel): string {
   if ("text" in label) return label.text;
   switch (label.name) {

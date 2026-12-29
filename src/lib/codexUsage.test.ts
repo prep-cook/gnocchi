@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
-import { canSpendCredits, codexUsage, usableResets } from "./codexUsage.ts";
+import { canSpendCredits, codexUsage, subscriptionEnd, usableResets } from "./codexUsage.ts";
 
 const answer = {
   rate_limit: { allowed: false, limit_reached: true },
@@ -67,4 +67,12 @@ test("the resets that can be used stand by when they expire, those that never do
     { id: "never", expires: Infinity },
   ]);
   assert.deepEqual(usableResets({}, now), []);
+});
+
+test("a subscription ends at a date, in seconds or in ms; anything else is unknown", () => {
+  const end = Date.parse("2027-01-20T00:00:00Z");
+  for (const active_until of ["2027-01-20T00:00:00Z", end, end / 1000])
+    assert.equal(subscriptionEnd({ active_until }), end);
+  for (const active_until of [undefined, null, "", "later", 0, 1e20, {}])
+    assert.equal(subscriptionEnd({ active_until }), undefined);
 });

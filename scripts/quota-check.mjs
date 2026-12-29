@@ -129,10 +129,12 @@ try {
         body = {credentials:f.files.map((x) => ({cooldowns:[], recent_requests:[], ...x})), links:[]};
       }
       else if (path.endsWith('/admin/v0/probes')) {
+        const request = JSON.parse(init.body);
+        // A check counts by its first request; the plan, which it asks for next, is refused here.
+        if (!request.url.endsWith('/usage')) return json({status_code:403, body:'{}'});
         f.calls++;
         // A held request answers only once the test releases it.
         if (f.hold) await new Promise((r) => (f.release = r));
-        const request = JSON.parse(init.body);
         body = {status_code:f.status, body:JSON.stringify(request.auth_index === 'claude-test' ? {five_hour:{utilization:f.used}} : {rate_limit:{primary_window:{used_percent:f.used}}})};
       } else if (path.endsWith('/usage/upstream-keys')) body = { upstream_keys: [], links: [] };
       else throw new Error('Unexpected management request: '+path);
