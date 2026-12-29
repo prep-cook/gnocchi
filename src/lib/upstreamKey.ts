@@ -3,8 +3,9 @@
 import { ApiError, ConnectionError } from "./api/client.ts";
 import type { components } from "./api/openapi.gen.ts";
 import { callProvider } from "./api/requests.ts";
-import { isHttpUrl } from "./groupDraft.ts";
-import type { Family } from "./providerGroups.ts";
+import { isHttpUrl, isMoved, proxyOf, type GroupDraft, type KeyDraft } from "./groupDraft.ts";
+import type { Family, Group } from "./providerGroups.ts";
+import { isMaskedProxy, joinProxy, noProxy } from "./proxyAddress.ts";
 import { errorText } from "./serverErrors.ts";
 
 /** The key to test: the one typed now (`secret`), or the one the server has stored. */
@@ -13,18 +14,34 @@ export type KeyInput = {
   /** The address the form shows; empty for the provider's own. */
   baseUrl: string;
   secret: string;
-  /** The stored key the field would keep, and the address it is stored with. */
-  stored?: { authIndex?: string; baseUrl: string };
+  /** The stored key the field would keep; `isMoved` where the form sends it somewhere else. */
+  stored?: { authIndex?: string; isMoved: boolean };
   proxyUrl?: string;
-  /** A proxy is stored for the key, but this page cannot read its address. */
+  /** A proxy is stored for the key, but this page cannot read its password. */
   isProxyHidden?: boolean;
 };
 
-/** A stored proxy as a test can use it: the server masks an address that holds a password. */
+/** A proxy as a test can use it: the server masks a stored password. */
 export const storedProxy = (value: unknown): Pick<KeyInput, "proxyUrl" | "isProxyHidden"> =>
-  value === "$secret"
+  typeof value === "string" && isMaskedProxy(value)
     ? { isProxyHidden: true }
     : { proxyUrl: typeof value === "string" ? value : undefined };
+
+/** What a test of one key of a group's form sends: the typed key, or else the stored one it keeps. */
+export function testInput(
+  { family, draft, stored }: { family: Family; draft: GroupDraft; stored?: Group },
+  key: KeyDraft,
+): KeyInput {
+  const kept = key.id ? stored?.keys?.find((k) => k["@id"] === key.id) : undefined;
+  const proxy = joinProxy(draft.proxy ?? noProxy, proxyOf(stored));
+  return {
+    family,
+    baseUrl: draft.baseUrl,
+    secret: key.secret,
+    stored: kept && { authIndex: kept.auth_index, isMoved: isMoved(draft, stored) },
+    ...storedProxy(kept?.["proxy-url"] ?? proxy),
+  };
+}
 
 /** Why a key cannot be tested as the form stands. */
 export type KeyProblem = "noKey" | "noUrl" | "badUrl" | "noList" | "moved" | "notInUse";
@@ -75,7 +92,7 @@ function storedProblem(input: KeyInput): KeyProblem | undefined {
   const { stored } = input;
   if (!stored) return "noKey";
   // The server asks for a key again before it goes to another address; so does this.
-  if (input.baseUrl.trim() !== stored.baseUrl) return "moved";
+  if (stored.isMoved) return "moved";
   return stored.authIndex ? undefined : "notInUse";
 }
 

@@ -299,7 +299,15 @@ const KEY_GROUPS = [
       prices: { multiplier: 0.3 },
     },
   ],
-  ["codex", "relay-backup", [[5, "cooling"]], { "base-url": "https://backup.example.invalid/v1" }],
+  [
+    "codex",
+    "relay-backup",
+    [[5, "cooling"]],
+    {
+      "base-url": "https://backup.example.invalid/v1",
+      "proxy-url": "http://relay:mock-password@proxy.example.invalid:8080",
+    },
+  ],
   // Both Gemini groups list their models, so no key serves the other models of AI Studio.
   ["gemini", "studio", [[7, "failing"]], { models: [{ name: "gemini-2.5-pro" }] }],
   ["gemini", "studio-flash", [[6, "ready"]], { models: [{ name: "gemini-2.5-flash" }] }],

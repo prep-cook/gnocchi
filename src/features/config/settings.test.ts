@@ -100,8 +100,18 @@ test("a proxy address must be one the server can use", () => {
     "socks5h://p",
   ])
     assert.equal(isValid(proxy, right), true, right);
-  for (const wrong of ["p:1", "ftp://p", "socks5://", "hello"])
+  // The last has a password that the server keeps for another address.
+  for (const wrong of ["p:1", "ftp://p", "socks5://", "hello", "http://u:$secret@p"])
     assert.equal(isValid(proxy, wrong), false, wrong);
+});
+
+test("the review shows dots for the password typed into a proxy", () => {
+  const stored = { requests: { "proxy-url": "http://u:$secret@p:1" } };
+  const list = changes(stored, { "requests/proxy-url": "http://u:typed%40@p:2" });
+  assert.equal(
+    diffText(list, "(unset)"),
+    '-requests.proxy-url: "http://u:$secret@p:1"\n+requests.proxy-url: "http://u:•••@p:2"',
+  );
 });
 
 test("after a refused write the draft keeps the typed value over the server's new one", () => {

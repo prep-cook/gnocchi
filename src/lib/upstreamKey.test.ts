@@ -1,13 +1,22 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { fakeServer } from "./api/fakeServer.testSupport.ts";
+import { draftOf, type GroupDraft } from "./groupDraft.ts";
 import type { KeyCheck, KeyInput, KeyTestState } from "./upstreamKey.ts";
 
 // Dynamic imports let fakeServer install location before the client initializes its base URL.
 const server = fakeServer();
 const { connect } = await import("./api/client.ts");
-const { addModels, createKeyTest, modelsOf, probeOf, skippedProxy, storedProxy, testKey } =
-  await import("./upstreamKey.ts");
+const {
+  addModels,
+  createKeyTest,
+  modelsOf,
+  probeOf,
+  skippedProxy,
+  storedProxy,
+  testInput,
+  testKey,
+} = await import("./upstreamKey.ts");
 connect({ unauthorized() {}, server() {} });
 
 const typed: KeyInput = { family: "claude", baseUrl: "", secret: "sk-typed" };
@@ -15,7 +24,7 @@ const stored: KeyInput = {
   family: "codex",
   baseUrl: "https://relay.example/v1",
   secret: "",
-  stored: { authIndex: "a1", baseUrl: "https://relay.example/v1" },
+  stored: { authIndex: "a1", isMoved: false },
 };
 
 test("each provider's model list is asked for as the server would send the key", () => {
@@ -48,8 +57,16 @@ test("a stored key is put in by the server, and never sent to another address", 
     header: { Authorization: "Bearer $TOKEN$" },
     auth_index: "a1",
   });
-  assert.equal(probeOf({ ...stored, baseUrl: "https://elsewhere.example/v1" }), "moved");
-  assert.equal(probeOf({ ...stored, stored: { baseUrl: stored.baseUrl } }), "notInUse");
+  assert.equal(probeOf({ ...stored, stored: { isMoved: false } }), "notInUse");
+  const group = {
+    "base-url": stored.baseUrl,
+    keys: [{ "@id": "k1", "api-key": "$secret", auth_index: "a1" }],
+  };
+  const draft = draftOf(group);
+  const inputOf = (changes: Partial<GroupDraft>) =>
+    testInput({ family: "codex", draft: { ...draft, ...changes }, stored: group }, draft.keys[0]);
+  assert.deepEqual(probeOf(inputOf({})), probeOf(stored));
+  assert.equal(probeOf(inputOf({ baseUrl: "https://other.example/v1" })), "moved");
 });
 
 const probed = (status_code: number, body: unknown) =>
@@ -114,6 +131,7 @@ test("the listed models are added to what was typed, never taking any away", () 
 
 test("a typed key's test says that the stored proxy, hidden from the page, was left out", () => {
   assert.deepEqual(storedProxy("$secret"), { isProxyHidden: true });
+  assert.deepEqual(storedProxy("http://u:$secret@proxy.example"), { isProxyHidden: true });
   assert.deepEqual(storedProxy("socks5://proxy.example:1080"), {
     proxyUrl: "socks5://proxy.example:1080",
   });

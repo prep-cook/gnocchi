@@ -43,10 +43,12 @@ function entryOf(setting: Setting, { config, values, set }: SettingsDraft): Sett
     title: t(`config.label.${id}`),
     hint: hintOf(setting, value),
     icon: settingIcons[id],
+    isTall: setting.kind === "text" && setting.format === "proxy",
     control: (
       <SettingControl
         setting={setting}
         value={value}
+        stored={config.data && shown(config.data, setting, {})}
         isMissing={!!config.data && missingFiles(config.data, values).includes(setting)}
         onChange={(next) => set(setting.path, next)}
       />

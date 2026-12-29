@@ -1,17 +1,9 @@
 // What one account serves, and what its provider answers to a test request. The accounts named here
 // are of `--scenario cases`; any other succeeds unless it waits or is broken.
+import { settingsOf } from "./accountSettings.mjs";
 import { VERIFY_LINK } from "./antigravityUsage.mjs";
 
-const EXCLUDED = { "docs-bot@studio.example": ["gpt-5-m*"] };
 const MUST_VERIFY = "ag-research@studio.example";
-
-/** The request settings that only the read of a single credential has. */
-export const settingsOf = ({ email }) => ({
-  prefix: null,
-  excluded_models: EXCLUDED[email] ?? [],
-  proxy_url: null,
-  headers: {},
-});
 
 const matches = (pattern, name) =>
   new RegExp(`^${pattern.replaceAll(".", "\\.").replaceAll("*", ".*")}$`, "i").test(name);

@@ -9,6 +9,14 @@ import {
   type GroupPricesErrors,
 } from "./groupPrices.ts";
 import type { Family, Group, Key, Model } from "./providerGroups.ts";
+import {
+  isMaskedProxy,
+  isSameProxy,
+  joinProxy,
+  proxyProblem,
+  splitProxy,
+  type ProxyFields,
+} from "./proxyAddress.ts";
 
 /**
  * `id` names a stored key: an empty `secret` keeps it, unless `resend` asks for the one that was
@@ -30,8 +38,9 @@ export type GroupDraft = {
   models: string;
   keys: KeyDraft[];
   /** Absent in the form of a new group, which does not ask for them. */
+  proxy?: ProxyFields;
   prices?: GroupPrices;
-  /** The stored headers typed again for a new URL, by `HiddenField` path. */
+  /** The stored headers typed again for a new URL or proxy, by `HiddenField` path. */
   hidden?: Record<string, string>;
 };
 
@@ -44,10 +53,14 @@ export const modelText = (m: Model) =>
 
 const text = (value: unknown) => (typeof value === "string" ? value : "");
 
+/** The group's own proxy as the server shows it. */
+export const proxyOf = (group: Group | undefined) => splitProxy(text(group?.["proxy-url"]));
+
 export const draftOf = (group: Group): GroupDraft => ({
   name: group.name ?? "",
   baseUrl: group["base-url"] ?? "",
   prefix: text(group.prefix),
+  proxy: proxyOf(group),
   models: (group.models ?? [])
     .filter((m) => m.name)
     .map(modelText)
@@ -89,17 +102,25 @@ export function isHttpUrl(value: string): boolean {
   }
 }
 
-/** Whether the form sends the group's secrets to another address than the stored one. */
-const isMoved = (draft: GroupDraft, stored: Group | undefined) =>
+export const hasNewUrl = (draft: GroupDraft, stored: Group | undefined) =>
   !!stored && draft.baseUrl.trim() !== (stored["base-url"] ?? "");
+
+/** Whether the form sends the group's secrets to another address, or through another proxy. */
+export const isMoved = (draft: GroupDraft, stored: Group | undefined) =>
+  hasNewUrl(draft, stored) ||
+  (!!stored && !!draft.proxy && !isSameProxy(draft.proxy, proxyOf(stored)));
 
 /** The server shows a stored address with a query or a password as `$secret`; sent back, it stays. */
 const isMaskedUrl = (draft: GroupDraft, stored: Group | undefined) =>
-  stored?.["base-url"] === "$secret" && !isMoved(draft, stored);
+  stored?.["base-url"] === "$secret" && !hasNewUrl(draft, stored);
 
-/** Visits what `node` holds, a key by its `@id`, and rebuilds it with what `visit` returns. */
-function mapHidden(node: unknown, visit: (path: string) => unknown, at = ""): unknown {
-  if (node === "$secret") return visit(at);
+/** Visits what `node` hides, a key by its `@id`, and rebuilds it with what `visit` returns. */
+function mapHidden(
+  node: unknown,
+  visit: (path: string, shown: string) => unknown,
+  at = "",
+): unknown {
+  if (typeof node === "string") return isMaskedProxy(node) ? visit(at, node) : node;
   if (!node || typeof node !== "object") return node;
   if (Array.isArray(node))
     return node.map((child, i) => mapHidden(child, visit, `${at}/${(child as Key)?.["@id"] ?? i}`));
@@ -108,7 +129,7 @@ function mapHidden(node: unknown, visit: (path: string) => unknown, at = ""): un
   );
 }
 
-/** A stored value the server shows as `$secret` and is no key: a header, or a proxy's address. */
+/** A stored value the server masks and that is no key: a header, or the proxy of one key. */
 type HiddenField = {
   path: string;
   name: string;
@@ -116,7 +137,7 @@ type HiddenField = {
 };
 
 /** The fields the form always shows. A header can have the same name. */
-const OWN_FIELD = /^\/(keys\/[^/]+\/)?(api-key|base-url)$/;
+const OWN_FIELD = /^\/((keys\/[^/]+\/)?(api-key|base-url)|proxy-url)$/;
 
 /** What the server wants again, besides the keys, before it sends the group's traffic elsewhere. */
 export function hiddenFields(draft: GroupDraft, stored: Group | undefined): HiddenField[] {
@@ -138,6 +159,7 @@ export type DraftErrors = {
   baseUrl?: "required" | "invalid";
   models?: "required" | "invalid";
   keys?: KeyErrors[];
+  proxy?: true;
   prices?: GroupPricesErrors;
   /** Paths of the hidden fields still to be typed. */
   hidden?: string[];
@@ -190,6 +212,8 @@ export function draftErrors(
     .map(({ path }) => path)
     .filter((path) => /^(\$secret)?$/.test(draft.hidden?.[path]?.trim() ?? ""));
   if (hidden.length) errors.hidden = hidden;
+  if (draft.proxy && proxyProblem(draft.proxy, proxyOf(stored), hasNewUrl(draft, stored)))
+    errors.proxy = true;
   const prices = draft.prices && groupPricesErrors(draft.prices);
   if (prices) errors.prices = prices;
   return errors;
@@ -235,6 +259,8 @@ export function applyDraft(group: Group, was: GroupDraft, now: GroupDraft): Grou
   if (now.name.trim() !== was.name) put(next, "name", now.name.trim());
   if (now.baseUrl.trim() !== was.baseUrl) put(next, "base-url", now.baseUrl.trim());
   if (now.prefix.trim() !== was.prefix) put(next, "prefix", now.prefix.trim());
+  if (now.proxy && was.proxy && !isSameProxy(now.proxy, was.proxy))
+    put(next, "proxy-url", joinProxy(now.proxy, was.proxy));
   if (now.models !== was.models)
     put(next, "models", mergeModels(group.models ?? [], parseModels(now.models) ?? []));
   if (now.prices && !equal(now.prices, was.prices))
@@ -250,18 +276,21 @@ export function applyDraft(group: Group, was: GroupDraft, now: GroupDraft): Grou
   const added = now.keys.filter((key) => !key.id).map((key) => keyOf(undefined, undefined, key));
   const all = { ...next, keys: [...kept, ...added] };
   if (!isMoved(now, group)) return all;
-  return mapHidden(all, (path) => now.hidden?.[path]?.trim() || "$secret") as Group;
+  return mapHidden(all, (path, shown) => now.hidden?.[path]?.trim() || shown) as Group;
 }
 
 /**
  * The draft of `from` once the server holds `to` instead: what was typed stays, the rest is `to`'s.
- * A secret was typed for one address, so when that moved the form shows the new one and asks again.
+ * A secret was typed for one address and proxy, so when either moved the form shows the new one and
+ * asks again.
  * A removed key comes back unless its `auth_index` proves it is still the one that was removed.
  */
 export function rebaseDraft(from: Group, to: Group, draft: GroupDraft): GroupDraft {
   const was = draftOf(from);
   const now = draftOf(to);
-  const moved = now.baseUrl !== was.baseUrl;
+  const hasOtherUrl = now.baseUrl !== was.baseUrl;
+  const hasOtherProxy = !isSameProxy(proxyOf(from), proxyOf(to));
+  const moved = hasOtherUrl || hasOtherProxy;
   const kept = (field: "name" | "prefix" | "models") =>
     draft[field] === was[field] ? now[field] : draft[field];
   const asked = (key: KeyDraft): KeyDraft =>
@@ -278,8 +307,9 @@ export function rebaseDraft(from: Group, to: Group, draft: GroupDraft): GroupDra
   });
   return {
     name: kept("name"),
-    baseUrl: moved ? now.baseUrl : draft.baseUrl,
+    baseUrl: hasOtherUrl ? now.baseUrl : draft.baseUrl,
     prefix: kept("prefix"),
+    proxy: hasOtherProxy ? now.proxy : draft.proxy,
     models: kept("models"),
     prices:
       draft.prices &&

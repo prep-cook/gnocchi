@@ -11,26 +11,30 @@ import { icons } from "../../components/icons.ts";
 import { KeyField } from "../../components/KeyField.tsx";
 import { familyName } from "../../components/keyFamilies.ts";
 import { ModelsField } from "../../components/ModelsField.tsx";
+import { ProxyField } from "../../components/ProxyField.tsx";
 import { TestButton, TestResult, useUpstreamKeyTest } from "../../components/UpstreamKeyTest.tsx";
 import { t } from "../../lib/i18n.ts";
 import type { Family, Group } from "../../lib/providerGroups.ts";
+import { noProxy } from "../../lib/proxyAddress.ts";
 import { joinHan } from "../../lib/words.ts";
 import {
   applyDraft,
   draftErrors,
   needsAddress,
   draftOf,
+  hasNewUrl,
   hiddenFields,
   MAX_WEIGHT,
   modelLines,
   newGroup,
   newKeyDraft,
+  proxyOf,
   rebaseDraft,
   type DraftErrors,
   type GroupDraft,
   type KeyDraft,
 } from "../../lib/groupDraft.ts";
-import { addModels, storedProxy, type KeyInput } from "../../lib/upstreamKey.ts";
+import { addModels, testInput } from "../../lib/upstreamKey.ts";
 import { GroupPriceFields } from "./GroupPrices.tsx";
 
 const urlMessage = {
@@ -103,18 +107,6 @@ function EndpointFields({ form, isNew }: { form: Form; isNew: boolean }) {
       )}
     </>
   );
-}
-
-/** What a test of one key of the form sends: the typed key, or else the stored one it keeps. */
-function testInput({ family, draft, stored }: Form, key: KeyDraft): KeyInput {
-  const kept = key.id ? stored?.keys?.find((k) => k["@id"] === key.id) : undefined;
-  return {
-    family,
-    baseUrl: draft.baseUrl,
-    secret: key.secret,
-    stored: kept && { authIndex: kept.auth_index, baseUrl: stored?.["base-url"] ?? "" },
-    ...storedProxy(kept?.["proxy-url"] ?? stored?.["proxy-url"]),
-  };
 }
 
 /** A key field with its test; the listed models go into the model field, where the form has one. */
@@ -210,6 +202,15 @@ function EditFields({ form }: { form: Form }) {
         onChange={(prefix) => change({ prefix })}
         onEnter={form.submit}
         autoComplete="off"
+      />
+      <ProxyField
+        fields={draft.proxy ?? noProxy}
+        was={proxyOf(form.stored)}
+        onChange={(proxy) => change({ proxy })}
+        hint={t("app.proxy.hint")}
+        isMoved={hasNewUrl(draft, form.stored)}
+        isChecked={!!form.errors.proxy}
+        submit={form.submit}
       />
       {hiddenFields(draft, form.stored).map(({ path, name, key }) => (
         <KeyField

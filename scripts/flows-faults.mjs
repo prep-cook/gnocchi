@@ -5,7 +5,7 @@ import { bar, card, firstOf, rowsOf } from "./flows-accounts.mjs";
 import {
   accounts,
   answer,
-  dashboard,
+  changeAccount,
   dialog,
   many,
   refusal,
@@ -142,20 +142,7 @@ export const faultFlows = {
   async "an account that changed meanwhile is read again before it can be deleted"({ open }) {
     const page = await open("accounts");
     const { name, row } = await askDelete(page);
-    const status = await page.evaluate(
-      async ({ name, headers }) => {
-        const { credentials } = await (await fetch("/admin/v0/credentials", { headers })).json();
-        const { id, document_hash } = credentials.find((a) => a.email === name);
-        const changed = await fetch(`/admin/v0/credentials/${encodeURIComponent(id)}`, {
-          method: "PATCH",
-          headers: { ...headers, "If-Match": `"${document_hash}"` },
-          body: JSON.stringify({ note: "changed elsewhere" }),
-        });
-        return changed.status;
-      },
-      { name, headers: await dashboard(page) },
-    );
-    assert.equal(status, 200);
+    await changeAccount(page, name, { note: "changed elsewhere" });
     await confirmDelete(page);
     await shows(page, "It was changed elsewhere meanwhile. Check it and try again.");
     assert.equal(await row.count(), 1);

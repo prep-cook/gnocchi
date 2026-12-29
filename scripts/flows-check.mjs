@@ -10,6 +10,7 @@ import { chromium } from "playwright-core";
 import { mockServer, open, preview, stop, visit } from "./flows-kit.mjs";
 import { singleFlows } from "./flows-account.mjs";
 import { accountFlows } from "./flows-accounts.mjs";
+import { ownFlows } from "./flows-accounts-fields.mjs";
 import { configFlows } from "./flows-config.mjs";
 import { connectFlows } from "./flows-connect.mjs";
 import { creditFlows } from "./flows-credits.mjs";
@@ -38,6 +39,7 @@ const queue = Object.entries({
   ...singleFlows,
   ...creditFlows,
   ...quotaFlows,
+  ...ownFlows,
   ...selectionFlows,
   ...connectFlows,
   ...configFlows,

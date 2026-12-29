@@ -29,6 +29,7 @@ export const routes = {
 
   listCredentials: { method: "GET", path: "/admin/v0/credentials" },
   uploadCredentials: { method: "POST", path: "/admin/v0/credentials" },
+  readCredential: { method: "GET", path: "/admin/v0/credentials/{id}" },
   updateCredential: { method: "PATCH", path: "/admin/v0/credentials/{id}" },
   batchCredentials: { method: "POST", path: "/admin/v0/credentials/batch" },
   downloadCredential: { method: "GET", path: "/admin/v0/credentials/{id}/download" },

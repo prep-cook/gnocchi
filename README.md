@@ -33,6 +33,7 @@ English / [繁體中文](README.zh-TW.md) / [简体中文](README.zh-CN.md)
 - See which models an account serves, and test it with one real request.
 - See the plan and every limit of a Claude, Codex or Antigravity account, and open Google's page where an account must be verified.
 - See the usage resets of a Claude or Codex account and use one; see a Codex account's credits, and choose whether they are used after the limit.
+- Give an account its own note, priority, weight, retries, proxy, model prefix, request headers and excluded models.
 - Find what needs a person on one page, with the provider's reply and the action that fixes it.
 
 ![Accounts and API keys grouped by provider, with state, quota left and requests](docs/img/accounts.webp)
