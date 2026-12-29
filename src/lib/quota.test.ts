@@ -5,6 +5,7 @@ import { fakeServer } from "./api/fakeServer.testSupport.ts";
 
 const server = fakeServer();
 const { connect } = await import("./api/client.ts");
+const { codexOf } = await import("./credentials.ts");
 const { createQuotaChecker, quotaErrorText } = await import("./quota.ts");
 connect({ unauthorized() {}, server() {} });
 
@@ -156,6 +157,93 @@ test("a newer window without its length replaces the checked one and keeps its t
       [{ name: "weeklyLimit" }, 3],
     ],
   );
+});
+
+test("a Codex check asks for the resets only where there are some; a recheck passes the wait", async () => {
+  const list = [account("r", { provider: "codex" })];
+  const checker = createQuotaChecker({ credentials: () => list });
+  let available_count = 0;
+  let isListed = true;
+  const credits = [{ id: "one", status: "available", expires_at: "2099-01-01T00:00:00Z" }];
+  server.answer = (s) => {
+    const isList = (s.body as { url: string }).url.endsWith("/rate-limit-reset-credits");
+    const usage = { rate_limit: {}, rate_limit_reset_credits: { available_count } };
+    return Response.json({
+      status_code: isList && !isListed ? 500 : 200,
+      header: {},
+      body: JSON.stringify(isList ? { credits } : usage),
+    });
+  };
+  const before = server.sent.length;
+  await checker.check(list[0]);
+  assert.equal(server.sent.length, before + 1);
+  const at = Date.now();
+  checker.noteCodex(list[0], { allowed: { value: false, at } });
+
+  available_count = 1;
+  await checker.recheck(list[0]);
+  assert.equal(server.sent.length, before + 3);
+  const codex = () => codexOf(checker.limits(list[0]));
+  assert.equal(codex()?.resets, 1);
+  assert.deepEqual(codex()?.list, [{ id: "one", expires: Date.parse("2099-01-01T00:00:00Z") }]);
+  assert.deepEqual(codex()?.allowed, { value: false, at }, "what was confirmed outlives a check");
+
+  isListed = false;
+  await checker.recheck(list[0]);
+  assert.deepEqual([codex()?.resets, codex()?.list], [1, undefined]);
+  assert.equal(checker.reading(list[0])?.error, undefined, "the check itself did not fail");
+});
+
+test("another account stored in the same file takes over nothing read of the first", async () => {
+  const stored = (chatgpt_account_id: string) =>
+    account("same", { provider: "codex", id_token: { chatgpt_account_id } });
+  const list = [stored("first")];
+  const checker = createQuotaChecker({ credentials: () => list });
+  const body = JSON.stringify({ rate_limit: {} });
+  server.answer = () => Response.json({ status_code: 200, header: {}, body });
+  await checker.check(list[0]);
+  const allowed = { value: false, at: 1 };
+  checker.noteCodex(list[0], { allowed });
+  assert.deepEqual(codexOf(checker.limits(stored("first")))?.allowed, allowed);
+
+  list[0] = stored("second");
+  assert.equal(checker.limits(list[0]), null);
+  assert.equal(checker.wait(list[0]), 0);
+  await checker.check(list[0]);
+  const codex = codexOf(checker.limits(list[0]));
+  assert.ok(codex);
+  assert.equal(codex.allowed, undefined);
+});
+
+test("the check after a reset reads an account that is switched off, any other does not", async () => {
+  const list = [account("off", { provider: "codex", disabled: true })];
+  const checker = createQuotaChecker({ credentials: () => list });
+  const body = JSON.stringify({ rate_limit: {} });
+  server.answer = () => Response.json({ status_code: 200, header: {}, body });
+  const before = server.sent.length;
+  await checker.check(list[0]);
+  assert.equal(server.sent.length, before);
+  await checker.recheck(list[0]);
+  assert.equal(server.sent.length, before + 1);
+  assert.ok(codexOf(checker.limits(list[0])));
+});
+
+test("a setting confirmed while a check waits for the resets outlasts the check", async () => {
+  const list = [account("s", { provider: "codex" })];
+  const checker = createQuotaChecker({ credentials: () => list });
+  const usage = { rate_limit: {}, rate_limit_reset_credits: { available_count: 1 } };
+  const confirmed = (value: boolean, at: number) =>
+    checker.noteCodex(list[0], { allowed: { value, at } });
+  server.answer = (s) => {
+    const isList = (s.body as { url: string }).url.endsWith("/rate-limit-reset-credits");
+    if (isList) confirmed(false, 2);
+    const body = JSON.stringify(isList ? { credits: [] } : usage);
+    return Response.json({ status_code: 200, header: {}, body });
+  };
+  await checker.check(list[0]);
+  confirmed(true, 1);
+  await checker.recheck(list[0]);
+  assert.deepEqual(codexOf(checker.limits(list[0]))?.allowed, { value: false, at: 2 });
 });
 
 test("a failed read is a code with its status, never a sentence", async () => {

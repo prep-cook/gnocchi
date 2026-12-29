@@ -1,3 +1,4 @@
+import { canSpendCredits, type CodexUsage } from "./codexUsage.ts";
 import type { Data } from "./json.ts";
 import type { QuotaError } from "./quota.ts";
 import type { Window } from "./quotaWindows.ts";
@@ -177,9 +178,11 @@ export const recentMinutes = (list: (Buckets | null)[]) =>
 
 /** A quota read for one credential: windows with when they were read, or only an error. */
 export type Limits =
-  | { windows: Window[]; at: number; error?: QuotaError }
+  | { windows: Window[]; at: number; codex?: CodexUsage; error?: QuotaError }
   | { error: QuotaError }
   | null;
+/** What a check read of a Codex account beside its windows; undefined before the first. */
+export const codexOf = (q: Limits) => (q && "windows" in q ? q.codex : undefined);
 /**
  * Why there is no quota number: "not checked", "not reported", "usage read failed", "no usage
  * windows reported", "no usage source". Unknown quota is never shown as 0% or 100%.
@@ -204,6 +207,8 @@ export type AccountRow = {
   ready: boolean;
   /** Ready with a reported window at LOW_FROM or more. */
   low: boolean;
+  /** A window is used up, and its requests go on with the account's credits. */
+  onCredits: boolean;
 };
 
 const named = (w: Window, names: string[]) => "name" in w.label && names.includes(w.label.name);
@@ -235,6 +240,12 @@ function why(a: CredentialData, q: Limits, source: boolean): QuotaWhy {
   return source ? "notChecked" : "noSource";
 }
 
+/** One that waits or is switched off gets no requests from this server, credits or not. */
+function servesOnCredits(ready: boolean, q: Limits) {
+  const codex = codexOf(q);
+  return ready && !!codex && canSpendCredits(codex);
+}
+
 /**
  * One account, from what the server reports and what this tab read. Unknown quota is never 0% or
  * 100%: it says why.
@@ -259,5 +270,6 @@ export function accountRow(
     next: (weekly && Date.parse(weekly.reset)) || Infinity,
     ready,
     low: ready && left !== null && left <= 100 - LOW_FROM,
+    onCredits: left === 0 && servesOnCredits(ready, q),
   };
 }

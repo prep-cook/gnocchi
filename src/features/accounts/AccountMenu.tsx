@@ -11,6 +11,9 @@ import type { Row } from "../../lib/accountRows.ts";
 import { downloadCredential, refreshCredential } from "../../lib/api/credentials.ts";
 import { routes } from "../../lib/api/routes.ts";
 import { resetCooldown } from "../../lib/api/routing.ts";
+import { unfinishedReset } from "../../lib/codexCredits.ts";
+import type { CodexUsage } from "../../lib/codexUsage.ts";
+import { codexOf } from "../../lib/credentials.ts";
 import { saveBlob } from "../../lib/download.ts";
 import { t } from "../../lib/i18n.ts";
 import { span } from "../../lib/time.ts";
@@ -97,6 +100,27 @@ export function askCooldownReset(props: AccountProps) {
   });
 }
 
+/** Why no reset can be used: before a check nobody knows whether there is one. */
+function noResetLabel(codex: CodexUsage | undefined) {
+  if (!codex) return t("accounts.actions.resetUsageUnchecked");
+  return codex.resets === undefined
+    ? t("accounts.actions.resetUsageUnreported")
+    : t("accounts.actions.resetUsageNone");
+}
+
+/** One whose outcome is not known can be tried again, whatever a check has read since. */
+function usageResetOf({ row, quota, writes }: ActionsProps) {
+  const codex = codexOf(quota.limits(row.account));
+  const canAsk = !!codex?.resets || !!unfinishedReset(row.account);
+  return {
+    label: canAsk ? t("accounts.actions.resetUsage") : noResetLabel(codex),
+    icon: icons.resetUsage,
+    isBusy: writes.isBusy("resetUsage", new Set([row.key])),
+    isDisabled: writes.busy || !canAsk,
+    onClick: () => writes.askCodex({ kind: "reset", row }),
+  };
+}
+
 /** What an account's row, menu and details offer; each decides which of them apply there. */
 export function useAccountActions(props: ActionsProps) {
   const { row, atPress, writes } = props;
@@ -108,6 +132,7 @@ export function useAccountActions(props: ActionsProps) {
     ...quotaCheck(props),
     isBusy: props.quota.pending(a) === "checking",
   };
+  const usageReset: Action | false = row.provider === "codex" && usageResetOf(props);
   const refresh: Action = {
     label: t("accounts.actions.refresh"),
     icon: icons.refresh,
@@ -142,7 +167,7 @@ export function useAccountActions(props: ActionsProps) {
       writes.remove(reach(rows, only), only, shown, onDeleted);
     },
   };
-  return { quota, refresh, cooldown, download, remove };
+  return { quota, usageReset, refresh, cooldown, download, remove };
 }
 
 /** Cooling models leave the account ready, with no button beside its state. */
@@ -170,9 +195,14 @@ export function AccountRowActions(props: ActionsProps) {
 
 /** What a phone's row holds beside its switch and, under the name, the link to sign in again. */
 export function AccountMenu({ showDetails, ...props }: ActionsProps & { showDetails: () => void }) {
-  const { quota, refresh, cooldown, download, remove } = useAccountActions(props);
+  const { quota, usageReset, refresh, cooldown, download, remove } = useAccountActions(props);
   const hasReset = rowButtonOf(props.row) === "cooldown" || hasModelsCooling(props.row);
-  const actions = [refresh, ...(hasReset ? [cooldown] : []), download];
+  const actions = [
+    ...(usageReset ? [usageReset] : []),
+    refresh,
+    ...(hasReset ? [cooldown] : []),
+    download,
+  ];
   const running = [...actions, remove].find((m) => m.isBusy);
   const item = ({ label, icon, isDisabled, onClick }: Action): DropdownMenuItemData => ({
     label,

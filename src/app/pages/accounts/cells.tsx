@@ -101,6 +101,22 @@ const Quiet = ({ children }: { children: string }) => (
 );
 
 /**
+ * In place of an empty bar, which looks as if the account had stopped. Where the number stands
+ * alone, the row has two lines and the words go under it.
+ */
+function OnCredits({ isNarrow, tone }: { isNarrow: boolean; tone: "primary" | "secondary" }) {
+  if (!isNarrow) return <Quiet>{t("accounts.credits.inUse")}</Quiet>;
+  return (
+    <VStack gap={1} hAlign="end">
+      <Text hasTabularNumbers color={tone}>
+        {t("accounts.table.percent", { left: 0 })}
+      </Text>
+      <Quiet>{t("accounts.credits.inUseShort")}</Quiet>
+    </VStack>
+  );
+}
+
+/**
  * What is left of the tightest quota; a phone shows the number alone. A key group has none, and shows
  * what it holds from where the bars start. Numbers kept past a refused sign-in are greyed, and say
  * how old they are.
@@ -117,7 +133,8 @@ export function Left({ item, isNarrow }: { item: DrawnItem; isNarrow: boolean })
       </VStack>
     );
   }
-  const { left, why, staleAt } = item.row.view;
+  const { left, why, staleAt, onCredits } = item.row.view;
+  if (onCredits) return <OnCredits isNarrow={isNarrow} tone={tone(item)} />;
   if (left === null) return <Quiet>{isNarrow ? t("accounts.table.none") : quotaWhy(why)}</Quiet>;
   const age = staleAt === null ? "" : t("accounts.table.asOf", { ago: ago(staleAt, use(Clock)) });
   const percent = (
