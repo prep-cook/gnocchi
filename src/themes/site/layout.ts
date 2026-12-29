@@ -84,7 +84,9 @@ export const layout = {
     percent: 40,
     // The attention mark, a gap and 100.0%.
     rate: 120,
-    // The same with the insets of a phone's rows.
+    // "Failure rate" whole, beside its sort mark.
+    failureRate: 128,
+    // `rate` with the insets of a phone's rows.
     rateNarrow: 104,
     // A client key shown in full, on one line.
     wholeKey: 460,

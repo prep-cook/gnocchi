@@ -136,8 +136,12 @@ try {
           body = { credentials: files.map((f) => ({ cooldowns: [], recent_requests: [], ...f })), links: [] };
         }
         else if (path === "probes") {
-          reads++;
-          readFor = route.request().postDataJSON().auth_index;
+          // The page sends other probes for an account; only a usage read is counted.
+          const probe = route.request().postDataJSON();
+          if (probe.url.endsWith("/usage")) {
+            reads++;
+            readFor = probe.auth_index;
+          }
           const code = usage;
           // A held read answers, with the status it was sent under, only when released.
           if (hold) await hold.promise;
