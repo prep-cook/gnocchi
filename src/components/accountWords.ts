@@ -10,6 +10,7 @@ const stateWords: Record<Exclude<AccountRow["state"]["state"], "other">, () => s
   limited: () => t("accounts.state.limited"),
   cooling: () => t("accounts.state.cooling"),
   signIn: () => t("accounts.state.signIn"),
+  verify: () => t("accounts.state.verify"),
   suspended: () => t("accounts.state.suspended"),
   unavailable: () => t("accounts.state.unavailable"),
   error: () => t("accounts.state.error"),
@@ -64,6 +65,8 @@ export function nextOf(v: AccountRow, a: Credential) {
   switch (v.state.state) {
     case "signIn":
       return t("accounts.next.signIn");
+    case "verify":
+      return t("accounts.next.verify");
     case "suspended":
       return t("accounts.next.suspended");
     case "cooling":

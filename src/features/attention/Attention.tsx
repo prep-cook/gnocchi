@@ -22,6 +22,8 @@ import { providerIcon } from "../../components/ProviderIcon.tsx";
 import { ReadError } from "../../components/ReadError.tsx";
 import { Titled } from "../../components/Titled.tsx";
 import { useHasPanelRoom } from "../../components/useHasPanelRoom.ts";
+import { VerifyButton } from "../../components/VerifyButton.tsx";
+import { verifyLink } from "../../lib/credentials.ts";
 import { t } from "../../lib/i18n.ts";
 import { layout } from "../../themes/site/layout.ts";
 import { roles } from "../../themes/site/roles.ts";
@@ -66,9 +68,14 @@ const SectionTitle = ({ icon, title }: { icon: IconProps["icon"]; title: string 
 
 type RowsProps = { openId?: string; onOpen: (id: string) => void };
 
-/** Signing in again needs no look at the reason first; every other row opens it. */
+/**
+ * Signing in again and verifying the account need no look at the reason first; every other row opens
+ * it.
+ */
 function RowButton({ item, onOpen }: { item: Item } & Pick<RowsProps, "onOpen">) {
   const connect = useConnectAccount();
+  if (item.kind === "account" && fixOf(item) === "verify")
+    return <VerifyButton link={verifyLink(item.account)} isInRow />;
   if (item.kind === "account" && fixOf(item) === "signIn")
     return (
       <Button

@@ -87,7 +87,7 @@ try {
   browser("wait", '[aria-label^="Details of"]');
   browser("wait", "2500");
   const panel = '[aria-label^="Details of"]';
-  await match("POST", "/credentials/-/refresh", "token refresh", () => offered(panel, "Refresh token"));
+  await match("POST", "/credentials/-/refresh", "token refresh", () => offered(panel, "Renew token"));
   await match("POST", "/credentials/-/cooldown/reset", "cooldown reset", () => offered(panel, "Reset cooldown"));
   await match("POST", "/credentials/batch", "delete", () => offered(panel, "Delete"));
   await match("PATCH", "/credentials/-", "editing fields", () => {

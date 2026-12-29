@@ -1,5 +1,8 @@
 import { request } from "./client.ts";
+import type { components } from "./openapi.gen.ts";
 import { routes } from "./routes.ts";
+
+type Schemas = components["schemas"];
 
 export type Cooldown = {
   scope: "credential" | "model";
@@ -36,6 +39,8 @@ export type Credential = {
   label: string;
   status: "active" | "disabled" | "error";
   status_message: string;
+  /** Where to verify the account, while the provider asks for that. */
+  verification_url: string | null;
   disabled: boolean;
   unavailable: boolean;
   runtime_only: boolean;
@@ -126,3 +131,22 @@ export const updateCredential = (a: Credential, fields: CredentialFields) =>
 
 export const refreshCredential = (id: string) =>
   request<Credential>(routes.refreshCredential, { params: { id } });
+
+export type CredentialModel = Schemas["CredentialModel"];
+
+/** The models of an account, those excluded from it marked; none while it is disabled. */
+export const listCredentialModels = (id: string, signal?: AbortSignal) =>
+  request<Schemas["CredentialModels"]>(routes.listCredentialModels, { params: { id }, signal });
+
+export type CredentialTest = Schemas["CredentialTestResult"];
+
+/**
+ * Sends the provider one real request with this account; without a `model` the server chooses one.
+ * An aborted call ends the request, and a refusal by the provider is a result, not an error.
+ */
+export const testCredential = (id: string, model: string, signal: AbortSignal) =>
+  request<CredentialTest>(routes.testCredential, {
+    params: { id },
+    body: model ? { model } : {},
+    signal,
+  });

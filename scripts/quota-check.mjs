@@ -155,7 +155,7 @@ try {
   const [advice] = await rowErrors();
   assert.match(advice, /Setup tokens/);
   assert.match(advice, /OAuth/);
-  assert.doesNotMatch(advice, /Refresh the token/);
+  assert.doesNotMatch(advice, /Renew the token/);
   await shot("quota-live-failed");
   console.log("PASS failed checks keep last live limits, alongside scope-aware advice");
 
@@ -188,7 +188,7 @@ try {
     await later();
     assert.equal(await checkAll(2), 2);
     assert.deepEqual(await meters(), [38, 38]);
-    assert.match((await rowErrors())[0], status === 401 ? /Refresh the token/ : /Try again later/);
+    assert.match((await rowErrors())[0], status === 401 ? /Renew the token/ : /Try again later/);
   }
   console.log("PASS non-scope failures keep their existing advice without erasing limits");
 
@@ -261,8 +261,8 @@ try {
   console.log("PASS a status batch whose reread fails reports the server's answer and that the list did not load");
 
   await all.check();
-  await batch("Refresh token");
-  await page.getByText("Tokens refreshed for 2 files. 1 failed: bad.json (refresh refused)").first().waitFor();
+  await batch("Renew token");
+  await page.getByText("Tokens renewed for 2 files. 1 failed: bad.json (refresh refused)").first().waitFor();
   assert.deepEqual((await evaluate("window.quotaFixture.refreshed")).sort(), ["bad-test", "kimi-test", "multi-a"]);
   console.log("PASS a batch refresh goes on past a failure, once per file, and names what failed");
 

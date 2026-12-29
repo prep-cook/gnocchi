@@ -162,7 +162,7 @@ export default {
     "app.quota.usageDenied":
       "Claude denied usage access (HTTP {status}). Setup tokens cannot read usage; connect with OAuth instead.",
     "app.quota.tokenRefused":
-      "The provider rejected the account's token (HTTP {status}). Refresh the token, or connect the account again.",
+      "The provider rejected the account's token (HTTP {status}). Renew the token, or connect the account again.",
     "app.quota.verify":
       "Google asks you to verify this account. Check the quota again once that is done.",
     "app.quota.providerStatus": "The provider answered HTTP {status}. Try again later.",

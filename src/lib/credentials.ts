@@ -1,4 +1,5 @@
 import type { AccountUsage } from "./accountUsage.ts";
+import { googleLink } from "./antigravityUsage.ts";
 import type { Credential } from "./api/credentials.ts";
 import { canSpendCredits } from "./codexUsage.ts";
 import type { Data } from "./json.ts";
@@ -65,11 +66,11 @@ export function planName(a: { id_token?: { plan_type?: string } }, q: Limits = n
 }
 
 /**
- * One state per credential. `state` names the lamp's word: "Disabled", "Suspended", "Limited until <until> ·
- * next check in <time to nextCheck>" (or "on next request" when `nextCheck` is null), "Cooling
- * <time to until>", "Sign in again", "Unavailable", "Error", "Ready", or for "other" the server's
- * own `status`. `detail` is the server's status message; `modelsCooling` counts models of a
- * usable account that are cooling on their own (`coolingModels`).
+ * One state per credential. `state` names the lamp's word: "Disabled", "Suspended", "Limited until
+ * <until> · next check in <time to nextCheck>" (or "on next request" when `nextCheck` is null),
+ * "Cooling <time to until>", "Sign in again", "Verification needed", "Unavailable", "Error", "Ready",
+ * or for "other" the server's own `status`. `detail` is the server's status message; `modelsCooling`
+ * counts models of a usable account that are cooling on their own (`coolingModels`).
  */
 export type CredState = {
   lamp: Lamp;
@@ -79,6 +80,7 @@ export type CredState = {
     | "limited"
     | "cooling"
     | "signIn"
+    | "verify"
     | "unavailable"
     | "error"
     | "ready"
@@ -112,8 +114,19 @@ export function coolingModels(a: { cooldowns: object[] }, now = Date.now()): Coo
     .sort((a, b) => a.until - b.until || a.model.localeCompare(b.model));
 }
 
+/** The page to verify the account on, while the provider asks for that. */
+export const verifyLink = (a: CredentialData) => googleLink(a.verification_url);
+
 /** One state per credential, derived only from fields /credentials reports. */
 export function credState(a: CredentialData & { cooldowns: object[] }, now = Date.now()): CredState {
+  const state = stateOf(a, now);
+  // Waiting does not verify an account, so this stands before a cooldown. One that is switched off
+  // or signed out needs that dealt with first.
+  if (!verifyLink(a) || ["disabled", "suspended", "signIn"].includes(state.state)) return state;
+  return { lamp: "bad", state: "verify", detail: String(a.status_message || "") };
+}
+
+function stateOf(a: CredentialData & { cooldowns: object[] }, now: number): CredState {
   // Switched off with another reason than the operator's own switch: the server took it out of
   // service, and only a person can put it back.
   if (a.disabled) {

@@ -42,6 +42,8 @@ import {
   type PickedKeys,
 } from "./keys.ts";
 import { isFor, namedFiles, notShown, onePerFile, reach, toSwitch, type UnderWay } from "./rows.ts";
+import { ModelsDialog } from "./ModelsDialog.tsx";
+import { TestDialog } from "./TestDialog.tsx";
 import { checkUploads } from "./uploads.ts";
 import { UsageDialog, type UsageAsk } from "./UsageDialogs.tsx";
 
@@ -50,6 +52,10 @@ const NO_KEYS: PickedKeys = { groups: [], shown: new Map() };
 
 /** A question before a destructive or far-reaching write. */
 type Ask = { title: string; description: string; actionLabel: string; run: () => void };
+
+/** The dialogs about one account that change nothing stored. */
+const views = { models: ModelsDialog, test: TestDialog };
+type View = { kind: keyof typeof views; row: Row };
 
 const names = (rows: Row[]) => list(rows.map((r) => r.name));
 /** The session is over (signed out, a new key, or the key refused): nothing more may be sent. */
@@ -85,6 +91,8 @@ type Context = KeyPage & {
   ask: (ask: Ask) => void;
   /** Opens the question for a usage reset or for a Codex account's credits. */
   askUsage: (ask: UsageAsk) => void;
+  /** Opens the models of an account, or its test. */
+  open: (view: View) => void;
   /** Rereads the report on the keys, which says what waits. */
   rereadUsage: () => Promise<unknown>;
   /** Says that a write was stored, with what the notice offers to do about it. */
@@ -347,6 +355,7 @@ const writesOf = (c: Context, busy: boolean, underWay: UnderWay) => ({
   current: (id: string) => c.current().find((a) => a.id === id),
   ask: c.ask,
   askUsage: c.askUsage,
+  open: c.open,
   /** A write runs and would drop another: what starts one waits for it. */
   busy,
   /** The button `id` started the write under way, for one of `keys` when they are given. */
@@ -395,6 +404,7 @@ export function useWrites(
   const [underWay, setUnderWay] = useState<UnderWay>({ id: "", keys: NONE });
   const [question, setQuestion] = useState<Ask | null>(null);
   const [usageAsk, setUsageAsk] = useState<UsageAsk | null>(null);
+  const [view, setView] = useState<View | null>(null);
   const isMounted = useMounted();
   const c = useMemo(
     (): Context => ({
@@ -423,6 +433,7 @@ export function useWrites(
       beforeDelete,
       ask: setQuestion,
       askUsage: setUsageAsk,
+      open: setView,
       wroteKeys,
       rereadConfig: () => rereadConfig(queryClient, false),
       rereadUsage: () => queryClient.invalidateQueries({ queryKey: serverKeys.apiKeyUsage }),
@@ -431,6 +442,7 @@ export function useWrites(
     [run, saved, queryClient, isMounted, repick, beforeDelete, wroteKeys],
   );
   const writes = useMemo(() => writesOf(c, busy, underWay), [c, busy, underWay]);
+  const Viewed = view && views[view.kind];
   const dialog = (
     <>
       <ConfirmDialog
@@ -446,6 +458,7 @@ export function useWrites(
         }}
       />
       {usageAsk && <UsageDialog ask={usageAsk} writes={writes} onClose={() => setUsageAsk(null)} />}
+      {Viewed && <Viewed row={view.row} writes={writes} onClose={() => setView(null)} />}
     </>
   );
   return { writes, dialog };

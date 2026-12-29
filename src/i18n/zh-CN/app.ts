@@ -138,7 +138,7 @@ export default {
     "app.quota.usageDenied":
       "Claude 拒绝读取用量（HTTP {status}）。setup-token 无法读取用量，请改用 OAuth 连接。",
     "app.quota.tokenRefused":
-      "供应商拒绝了此账号的令牌（HTTP {status}）。请刷新令牌，或重新连接此账号。",
+      "供应商拒绝了此账号的令牌（HTTP {status}）。请更新令牌，或重新连接此账号。",
     "app.quota.verify": "Google 要求验证此账号。完成验证后，请再检查一次额度。",
     "app.quota.providerStatus": "供应商返回 HTTP {status}。请稍后重试。",
     "app.quota.malformed": "返回的用量数据格式不符合预期。",
@@ -203,7 +203,7 @@ export default {
     "app.serverError.fileNotJson": "此文件不是有效的 JSON。",
     "app.serverError.fileNoProject": "此文件缺少 project_id。",
     "app.serverError.sensitive": "此文件的纯文本字段含有密钥或卡号。",
-    "app.serverError.refresh": "服务器无法刷新令牌（{detail}）",
+    "app.serverError.refresh": "服务器无法更新令牌（{detail}）",
     "app.serverError.remoteFailed": "服务器向远端服务器发出的请求失败。",
     "app.serverError.remoteStatus": "远端服务器返回了意外的状态（{detail}）",
     "app.serverError.remoteAnswer": "服务器无法使用远端服务器的回应。",

@@ -34,6 +34,8 @@ export const routes = {
   downloadCredential: { method: "GET", path: "/admin/v0/credentials/{id}/download" },
   refreshCredential: { method: "POST", path: "/admin/v0/credentials/{id}/refresh" },
   resetCooldown: { method: "POST", path: "/admin/v0/credentials/{id}/cooldown/reset" },
+  listCredentialModels: { method: "GET", path: "/admin/v0/credentials/{id}/models" },
+  testCredential: { method: "POST", path: "/admin/v0/credentials/{id}/test" },
 
   listModelDefinitions: { method: "GET", path: "/admin/v0/models/definitions" },
 

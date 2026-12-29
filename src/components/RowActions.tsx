@@ -10,6 +10,8 @@ import { roles } from "../themes/site/roles.ts";
 type RowActionProps = {
   /** What is done, as the tooltip says it. */
   label: string;
+  /** What the tooltip says after the label. */
+  tooltip?: string;
   /** What it is done to. */
   name: string;
   icon: IconProps["icon"];
@@ -19,13 +21,13 @@ type RowActionProps = {
   ref?: Ref<HTMLButtonElement>;
 };
 
-export function RowAction({ label, name, icon, ...button }: RowActionProps) {
+export function RowAction({ label, tooltip, name, icon, ...button }: RowActionProps) {
   return (
     <HStack width={layout.rowControl}>
       <IconButton
         {...button}
         label={t("app.row.action", { action: label, name })}
-        tooltip={label}
+        tooltip={tooltip ? `${label} · ${tooltip}` : label}
         variant={roles.rowAction.variant}
         size={roles.rowAction.size}
         icon={<Icon icon={icon} size="sm" />}

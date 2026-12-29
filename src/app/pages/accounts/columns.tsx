@@ -104,11 +104,13 @@ function Box({ boxes, id, label }: { boxes: Boxes; id?: string; label: string })
 
 /**
  * The name, and on a phone or where the card is narrow its state under it, followed by what the
- * state asks for: on a phone only a sign-in, as the menu holds the rest. The link stays the same element in all three, so that it keeps the focus when the
- * details open or close and the card changes its width.
+ * state asks for: on a phone only a sign-in or a verification, as the menu holds the rest. The name's
+ * link stays the same element in all three, so that it keeps the focus when the details open or close
+ * and the card changes its width.
  */
 function NameCell({ item, props }: { item: DrawnItem; props: ColumnsProps }) {
   const { page, shape, boxes } = props;
+  const button = buttonOf(item);
   return (
     <HStack
       vAlign={shape.isNarrow ? "start" : "center"}
@@ -129,7 +131,7 @@ function NameCell({ item, props }: { item: DrawnItem; props: ColumnsProps }) {
           {(shape.isNarrow || shape.isCompact) && (
             <HStack gap={2} vAlign="center" width="100%">
               <State item={item} cooling={shape.isNarrow ? "whole" : "short"} />
-              {buttonOf(item) && (!shape.isNarrow || buttonOf(item) === "signIn") && (
+              {button && (!shape.isNarrow || button !== "cooldown") && (
                 <HStack xstyle={styles.fixed}>
                   <RowLink item={item} page={page} />
                 </HStack>

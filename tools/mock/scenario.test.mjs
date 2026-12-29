@@ -112,6 +112,62 @@ test("a device sign-in restores the signed-out account, the next adds one", asyn
   }
 });
 
+test("an account lists its models with the excluded ones marked, and a test of it says how it went", async () => {
+  const { child, base } = await startMock(["--scenario", "cases"]);
+  const read = reader(base);
+  const post = async (file, action, body = {}) => {
+    const response = await fetch(`${base}/admin/v0/credentials/${file}.json/${action}`, {
+      method: "POST",
+      headers: { Authorization: "Bearer mock" },
+      body: JSON.stringify(body),
+    });
+    return [response.status, await response.json()];
+  };
+  const modelsOf = async (file) => {
+    const { models } = await (await read(`credentials/${file}.json/models`)).json();
+    return models.map(({ id, excluded, testable }) => [id, excluded, testable]);
+  };
+  const linkOf = async (file) => {
+    const { credentials } = await (await read("credentials")).json();
+    return credentials.find(({ name }) => name === `${file}.json`).verification_url;
+  };
+  try {
+    const own = "codex-docs-bot@studio.example";
+    const detail = await (await read(`credentials/${own}.json`)).json();
+    assert.deepEqual(detail.excluded_models, ["gpt-5-m*"]);
+    assert.deepEqual(await modelsOf(own), [
+      ["gpt-5-codex", false, true],
+      ["gpt-5", false, true],
+      ["gpt-5-mini", true, false],
+    ]);
+    assert.deepEqual(await modelsOf("codex-spare-02@studio.example"), []);
+
+    const [status, works] = await post(own, "test", { model: "gpt-5" });
+    assert.equal(status, 200);
+    assert.deepEqual([works.ok, works.model, works.error], [true, "gpt-5", null]);
+    const [denied, { errors }] = await post(own, "test", { model: "gpt-5-mini" });
+    assert.deepEqual([denied, errors[0].code, errors[0].pointer], [400, "invalid_value", "/model"]);
+    for (const off of ["codex-spare-02@studio.example", "copilot-octo-workshop"]) {
+      const [conflict, answer] = await post(off, "test");
+      assert.deepEqual([conflict, answer.errors[0].code], [409, "credential_unavailable"]);
+    }
+    const [, waits] = await post("codex-ci-runner@studio.example", "test");
+    assert.deepEqual([waits.ok, waits.status, waits.model], [false, 503, "gpt-5-codex"]);
+
+    const asked = "antigravity-ag-research@studio.example";
+    assert.equal(await linkOf(asked), null);
+    const [, { status: answered, verification_url: link }] = await post(asked, "test");
+    assert.equal(answered, 403);
+    assert.match(link, /^https:\/\/accounts\.google\.com\//);
+    assert.equal(await linkOf(asked), link);
+    await post(asked, "cooldown/reset");
+    assert.equal(await linkOf(asked), null);
+  } finally {
+    child.kill();
+    await once(child, "exit");
+  }
+});
+
 test("the live view is switched on and has requests to show", async () => {
   const { child, base } = await startMock(["--scenario", "cases"]);
   try {

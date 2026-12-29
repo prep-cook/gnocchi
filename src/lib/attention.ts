@@ -30,12 +30,16 @@ export const keyItems = (entries: Entry[]): KeyItem[] =>
 const UNSUPPORTED = "unsupported credential type";
 
 /**
- * What brings an account back: signing in again where the wizard can, switching it on once the
- * provider has restored it, trying it again once what the provider said is dealt with, or another
- * file in place of one the server cannot use.
+ * What brings an account back: signing in again where the wizard can, verifying it on the provider's
+ * page, switching it on once the provider has restored it, trying it again once what the provider
+ * said is dealt with, or another file in place of one the server cannot use.
  */
-export function fixOf({ account, view }: AccountItem): "signIn" | "enable" | "retry" | "replace" {
+export function fixOf({
+  account,
+  view,
+}: AccountItem): "signIn" | "verify" | "enable" | "retry" | "replace" {
   if (view.state.state === "suspended") return "enable";
+  if (view.state.state === "verify") return "verify";
   if (account.status_message === UNSUPPORTED) return "replace";
   return view.state.state === "signIn" && canConnect(provider(account)) ? "signIn" : "retry";
 }

@@ -64,6 +64,8 @@ const accountOf = ({ isFree }) => ({
   ...(!isFree && { paidTier: { id: "g1-pro-tier", name: "Google AI Pro" } }),
 });
 
+export const VERIFY_LINK = "https://accounts.google.com/signin/continue?mock=1";
+
 const VERIFY = {
   error: {
     code: 403,
@@ -74,7 +76,7 @@ const VERIFY = {
         "@type": "type.googleapis.com/google.rpc.ErrorInfo",
         reason: "VALIDATION_REQUIRED",
         domain: "cloudcode-pa.googleapis.com",
-        metadata: { validation_url: "https://accounts.google.com/signin/continue?mock=1" },
+        metadata: { validation_url: VERIFY_LINK },
       },
     ],
   },

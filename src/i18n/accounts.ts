@@ -16,7 +16,9 @@ export default {
     "accounts.actions.checkedWait": "Checked; again in {time}",
     "accounts.actions.enable": "Enable",
     "accounts.actions.disable": "Disable",
-    "accounts.actions.refresh": "Refresh token",
+    "accounts.actions.refresh": "Renew token",
+    "accounts.actions.refreshHint":
+      "Gets a new token from the provider. This happens by itself; there is normally no need to do it by hand.",
     "accounts.actions.resetCooldown": "Reset cooldown",
     "accounts.actions.download": "Download",
     "accounts.actions.delete": "Delete",
@@ -41,8 +43,7 @@ export default {
     "accounts.batch.enabled": "{count, plural, one {# account enabled} other {# accounts enabled}}",
     "accounts.batch.disabled":
       "{count, plural, one {# account disabled} other {# accounts disabled}}",
-    "accounts.batch.refreshed":
-      "Tokens refreshed for {count, plural, one {# file} other {# files}}",
+    "accounts.batch.refreshed": "Tokens renewed for {count, plural, one {# file} other {# files}}",
     "accounts.batch.deleted": "{count, plural, one {# file deleted} other {# files deleted}}",
     "accounts.batch.keysEnabled":
       "{count, plural, one {# key group enabled} other {# key groups enabled}}",
@@ -75,7 +76,7 @@ export default {
     "accounts.confirm.cooldownTitle": "Reset the local cooldown of {name}?",
     "accounts.confirm.cooldownDetail": "Provider quota is not restored.",
     "accounts.done.saved": "Saved",
-    "accounts.done.refreshed": "Token refreshed",
+    "accounts.done.refreshed": "Token renewed",
     "accounts.done.cooldownReset": "Cooldown cleared",
     "accounts.done.uploaded": "{count, plural, one {# file uploaded} other {# files uploaded}}",
     "accounts.empty.title": "No accounts yet",
@@ -100,6 +101,7 @@ export default {
     "accounts.state.limited": "Limited",
     "accounts.state.ready": "Ready",
     "accounts.state.signIn": "Sign-in expired",
+    "accounts.state.verify": "Verification needed",
     "accounts.state.suspended": "Suspended",
     "accounts.state.backIn": "Back in {time}",
     "accounts.state.unavailable": "Unavailable",
@@ -121,6 +123,8 @@ export default {
     "accounts.table.count": "{count, number}",
     "accounts.table.none": "—",
     "accounts.next.signIn": "Sign in again to keep using it.",
+    "accounts.next.verify":
+      "The provider asks you to verify this account. Reset its cooldown once that is done.",
     "accounts.next.suspended":
       "cooker switched this account off. Enable it again once the provider has restored it.",
     "accounts.panel.recent": "Last {minutes, number} min",
@@ -140,7 +144,7 @@ export default {
     "accounts.columns.plan": "Plan",
     "accounts.panel.cooling": "Models cooling",
     "accounts.panel.file": "File name",
-    "accounts.panel.lastRefresh": "Token refresh",
+    "accounts.panel.lastRefresh": "Token renewed",
     "accounts.actions.use": "Use {name}",
     "accounts.list.more": "Show {count, number} more",
     "accounts.list.next": "Show {next, number} more of {rest, number}",
@@ -156,6 +160,30 @@ export default {
     "accounts.actions.resetUsageAtLimit": "Reset usage (only once a limit is reached)",
     "accounts.actions.resetUsageLater": "Reset usage (cannot be used now)",
     "accounts.actions.verify": "Verify the account",
+    "accounts.actions.verifyShort": "Verify",
+    "accounts.actions.models": "Models",
+    "accounts.actions.test": "Test account",
+    "accounts.models.title": "Models of {name}",
+    "accounts.models.what": "models",
+    "accounts.models.count":
+      "{count, plural, one {# model} other {# models}}{excluded, plural, =0 {} other {, # excluded}}",
+    "accounts.models.empty": "This account serves no models now.",
+    "accounts.models.off": "A disabled account serves no models. Enable it to see them.",
+    "accounts.test.title": "Test {name}",
+    "accounts.test.auto": "Chosen automatically",
+    "accounts.test.modelsUnread":
+      "The models could not be read. Type a name, or leave the field empty.",
+    "accounts.test.detail":
+      "Sends the provider one real request, which counts towards the account's usage.",
+    "accounts.test.works": "Works: {model} answered in {time}",
+    "accounts.test.refused": "{model}: the provider answered HTTP {status}",
+    "accounts.test.failed": "{model}: the request failed",
+    "accounts.test.timeout": "{model}: no answer within 60 seconds",
+    "accounts.test.notServed":
+      "This account cannot answer a text request with {model}. Choose another model.",
+    "accounts.test.noModel": "This account serves no model that can be tested.",
+    "accounts.test.running": "A test of this account is already running. Try again once it ends.",
+    "accounts.test.unavailable": "This account cannot be tested. Enable it, or sign in again.",
     "accounts.panel.subscribedUntil": "Subscription until {at, date, ::yMMMd}",
     "accounts.actions.creditSetting": "Credits after the limit",
     "accounts.credits.title": "Credits",

@@ -59,6 +59,8 @@ function quotaCheck({ row, quota, wait }: ActionsProps) {
 
 export type Action = {
   label: string;
+  /** What the action does, where its label does not say enough. */
+  tooltip?: string;
   icon: IconProps["icon"];
   isDisabled?: boolean;
   onClick: () => void;
@@ -81,12 +83,15 @@ const send =
     );
 
 /** The one button a row shows: what its state asks of the operator. */
-export const rowButtonOf = (row: Row) =>
-  row.view.state.state === "signIn" ? "signIn" : stepOf(row.view) === "wait" ? "cooldown" : null;
+export function rowButtonOf(row: Row) {
+  const { state } = row.view.state;
+  if (state === "signIn" || state === "verify") return state;
+  return stepOf(row.view) === "wait" ? "cooldown" : null;
+}
 
 /** The reset of the local cooldown, which asks first. */
 export function askCooldownReset(props: AccountProps) {
-  const { row, writes } = props;
+  const { row, writes, quota } = props;
   writes.ask({
     title: t("accounts.confirm.cooldownTitle", { name: row.name }),
     description: t("accounts.confirm.cooldownDetail"),
@@ -94,7 +99,10 @@ export function askCooldownReset(props: AccountProps) {
     run: send(
       props,
       "cooldown",
-      () => resetCooldown(row.account.id),
+      async () => {
+        await resetCooldown(row.account.id);
+        quota.verified(row.account);
+      },
       t("accounts.done.cooldownReset"),
     ),
   });
@@ -138,8 +146,23 @@ export function useAccountActions(props: ActionsProps) {
     isBusy: props.quota.pending(a) === "checking",
   };
   const usageReset = usageResetOf(props);
+  const models: Action = {
+    label: t("accounts.actions.models"),
+    icon: icons.models,
+    isBusy: false,
+    isDisabled: !isAvailable(routes.listCredentialModels),
+    onClick: () => writes.open({ kind: "models", row }),
+  };
+  const test: Action = {
+    label: t("accounts.actions.test"),
+    icon: icons.test,
+    isBusy: false,
+    isDisabled: a.disabled || !isAvailable(routes.testCredential),
+    onClick: () => writes.open({ kind: "test", row }),
+  };
   const refresh: Action = {
     label: t("accounts.actions.refresh"),
+    tooltip: t("accounts.actions.refreshHint"),
     icon: icons.refresh,
     isBusy: busy("refresh"),
     isDisabled: writes.busy || !isAvailable(routes.refreshCredential),
@@ -172,11 +195,14 @@ export function useAccountActions(props: ActionsProps) {
       writes.remove(reach(rows, only), only, shown, onDeleted);
     },
   };
-  return { quota, usageReset, refresh, cooldown, download, remove };
+  return { quota, usageReset, models, test, refresh, cooldown, download, remove };
 }
 
-/** Cooling models leave the account ready, with no button beside its state. */
-const hasModelsCooling = (row: Row) => !!row.view.state.modelsCooling;
+/**
+ * Whether a cooldown can be ended that the button beside the state does not end: cooling models leave
+ * the account ready, and one that was verified is taken up again by the reset.
+ */
+const hasOwnReset = ({ view }: Row) => !!view.state.modelsCooling || view.state.state === "verify";
 
 /** The actions of a row beside its switch and the button its state asks for. */
 export function AccountRowActions(props: ActionsProps) {
@@ -188,7 +214,7 @@ export function AccountRowActions(props: ActionsProps) {
     <RowActions
       places={[
         // Few rows have it, so its place stands first, where an empty one leaves no hole.
-        hasModelsCooling(props.row) && place(cooldown),
+        hasOwnReset(props.row) && place(cooldown),
         props.quota.hasSource(props.row.account) && place(quota),
         place(refresh),
         place(download),
@@ -198,11 +224,17 @@ export function AccountRowActions(props: ActionsProps) {
   );
 }
 
-/** What a phone's row holds beside its switch and, under the name, the link to sign in again. */
+/**
+ * What a phone's row holds beside its switch and, under the name, the link to sign in again or to
+ * verify the account.
+ */
 export function AccountMenu({ showDetails, ...props }: ActionsProps & { showDetails: () => void }) {
-  const { quota, usageReset, refresh, cooldown, download, remove } = useAccountActions(props);
-  const hasReset = rowButtonOf(props.row) === "cooldown" || hasModelsCooling(props.row);
+  const { quota, usageReset, models, test, refresh, cooldown, download, remove } =
+    useAccountActions(props);
+  const hasReset = rowButtonOf(props.row) === "cooldown" || hasOwnReset(props.row);
   const actions = [
+    models,
+    test,
     ...(usageReset ? [usageReset] : []),
     refresh,
     ...(hasReset ? [cooldown] : []),
