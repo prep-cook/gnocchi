@@ -64,7 +64,8 @@ let results;
 try {
   ratchet = readRatchet();
   const prettier = prettierCheck();
-  const eslint = new ESLint({ cwd: ui });
+  // Four workers halve the wall time (44 s to 24 s, 2026-12-29); each builds the types itself.
+  const eslint = new ESLint({ cwd: ui, concurrency: 4 });
   results = await eslint.lintFiles(ESLINT_TARGETS);
   const formatted = await prettier;
   if (formatted.code === 2) throw new Error(`prettier could not run: ${formatted.output}`);
