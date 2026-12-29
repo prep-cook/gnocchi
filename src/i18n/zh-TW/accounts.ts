@@ -141,6 +141,10 @@ export default {
     "accounts.actions.resetUsageNone": "重設用量（無可用次數）",
     "accounts.actions.resetUsageUnreported": "重設用量（供應商未回報次數）",
     "accounts.actions.resetUsageUnchecked": "重設用量（請先檢查額度）",
+    "accounts.actions.resetUsageAtLimit": "重設用量（額度用完後才能使用）",
+    "accounts.actions.resetUsageLater": "重設用量（目前無法使用）",
+    "accounts.actions.verify": "驗證帳號",
+    "accounts.panel.subscribedUntil": "訂閱至 {at, date, ::yMMMd}",
     "accounts.actions.creditSetting": "額度用完後使用積分",
     "accounts.credits.title": "積分",
     "accounts.credits.balance": "{balance, number, ::.##}",
@@ -162,8 +166,8 @@ export default {
     "accounts.credits.badAnswer": "供應商回傳的資料格式不符合預期。請重試。",
     "accounts.resets.title": "用量重設",
     "accounts.resets.count": "可用 {count, number} 次",
-    "accounts.resets.nextExpires":
-      "可用 {count, number} 次，最近一次於 {at, date, ::yMMMdjjmm} 到期",
+    "accounts.resets.date": "{at, date, ::yMMMdjjmm}",
+    "accounts.resets.nextExpires": "可用 {count, number} 次，最近一次於 {at} 到期",
     "accounts.resets.askTitle": "重設 {name} 的用量？",
     "accounts.resets.askDetail": "目前的用量限制會重新計算。這會用掉一次重設，且無法復原。",
     "accounts.resets.askDetailExpiring":
@@ -178,6 +182,8 @@ export default {
     "accounts.resets.done": "用量已重設",
     "accounts.resets.nothing": "目前沒有需要重設的用量，未用掉重設次數。",
     "accounts.resets.noCredit": "這次重設已無法使用，未用掉重設次數。",
+    "accounts.resets.tooSoon": "供應商目前不允許再次重設，未用掉重設次數。",
+    "accounts.resets.refused": "供應商目前不為此帳號提供重設，未用掉重設次數。",
     "accounts.resets.cooldownStays": "用量已重設，但無法清除 {name} 在伺服器上的冷卻：{error}",
   },
 };

@@ -5,7 +5,7 @@ import { fakeServer } from "./api/fakeServer.testSupport.ts";
 
 const server = fakeServer();
 const { connect } = await import("./api/client.ts");
-const { codexOf } = await import("./credentials.ts");
+const { usageOf } = await import("./credentials.ts");
 const { createQuotaChecker, quotaErrorText } = await import("./quota.ts");
 connect({ unauthorized() {}, server() {} });
 
@@ -48,11 +48,9 @@ test("quota checks: button-driven, one at a time, each account at most once per 
   await checker.checkAll(list);
 
   const calls = server.sent.map((s) => (s.body as { auth_index: string }).auth_index);
-  assert.deepEqual(calls, ["a", "b"]);
-  assert.deepEqual(
-    server.sent.map((s) => `${s.method} ${s.url.pathname}`),
-    ["POST /admin/v0/probes", "POST /admin/v0/probes"],
-  );
+  // The usage, then the profile, which here names no organization to ask the resets of.
+  assert.deepEqual(calls, ["a", "a", "b", "b"]);
+  assert.ok(server.sent.every((s) => `${s.method} ${s.url.pathname}` === "POST /admin/v0/probes"));
   assert.equal(peak, 1);
   assert.deepEqual(server.sent[0].body, {
     auth_index: "a",
@@ -69,7 +67,7 @@ test("quota checks: button-driven, one at a time, each account at most once per 
   assert.ok(reading && "windows" in reading && reading.windows[0].used === 40);
   assert.ok(checker.wait(list[0]) > 119_000);
   await checker.checkAll(list);
-  assert.equal(server.sent.length, 2, "a second round inside 2 minutes sends nothing");
+  assert.equal(server.sent.length, 4, "a second round inside 2 minutes sends nothing");
   assert.ok(checker.wait(list[0], Date.now() + 120_000) === 0);
 });
 
@@ -178,12 +176,12 @@ test("a Codex check asks for the resets only where there are some; a recheck pas
   await checker.check(list[0]);
   assert.equal(server.sent.length, before + 1);
   const at = Date.now();
-  checker.noteCodex(list[0], { allowed: { value: false, at } });
+  checker.note(list[0], { allowed: { value: false, at } });
 
   available_count = 1;
   await checker.recheck(list[0]);
   assert.equal(server.sent.length, before + 3);
-  const codex = () => codexOf(checker.limits(list[0]));
+  const codex = () => usageOf(checker.limits(list[0]));
   assert.equal(codex()?.resets, 1);
   assert.deepEqual(codex()?.list, [{ id: "one", expires: Date.parse("2099-01-01T00:00:00Z") }]);
   assert.deepEqual(codex()?.allowed, { value: false, at }, "what was confirmed outlives a check");
@@ -203,14 +201,14 @@ test("another account stored in the same file takes over nothing read of the fir
   server.answer = () => Response.json({ status_code: 200, header: {}, body });
   await checker.check(list[0]);
   const allowed = { value: false, at: 1 };
-  checker.noteCodex(list[0], { allowed });
-  assert.deepEqual(codexOf(checker.limits(stored("first")))?.allowed, allowed);
+  checker.note(list[0], { allowed });
+  assert.deepEqual(usageOf(checker.limits(stored("first")))?.allowed, allowed);
 
   list[0] = stored("second");
   assert.equal(checker.limits(list[0]), null);
   assert.equal(checker.wait(list[0]), 0);
   await checker.check(list[0]);
-  const codex = codexOf(checker.limits(list[0]));
+  const codex = usageOf(checker.limits(list[0]));
   assert.ok(codex);
   assert.equal(codex.allowed, undefined);
 });
@@ -225,7 +223,7 @@ test("the check after a reset reads an account that is switched off, any other d
   assert.equal(server.sent.length, before);
   await checker.recheck(list[0]);
   assert.equal(server.sent.length, before + 1);
-  assert.ok(codexOf(checker.limits(list[0])));
+  assert.ok(usageOf(checker.limits(list[0])));
 });
 
 test("a setting confirmed while a check waits for the resets outlasts the check", async () => {
@@ -233,7 +231,7 @@ test("a setting confirmed while a check waits for the resets outlasts the check"
   const checker = createQuotaChecker({ credentials: () => list });
   const usage = { rate_limit: {}, rate_limit_reset_credits: { available_count: 1 } };
   const confirmed = (value: boolean, at: number) =>
-    checker.noteCodex(list[0], { allowed: { value, at } });
+    checker.note(list[0], { allowed: { value, at } });
   server.answer = (s) => {
     const isList = (s.body as { url: string }).url.endsWith("/rate-limit-reset-credits");
     if (isList) confirmed(false, 2);
@@ -243,7 +241,123 @@ test("a setting confirmed while a check waits for the resets outlasts the check"
   await checker.check(list[0]);
   confirmed(true, 1);
   await checker.recheck(list[0]);
-  assert.deepEqual(codexOf(checker.limits(list[0]))?.allowed, { value: false, at: 2 });
+  assert.deepEqual(usageOf(checker.limits(list[0]))?.allowed, { value: false, at: 2 });
+});
+
+/** A checker of one account whose provider answers by the end of the address asked for. */
+function checkerOf(a: Credential, answers: Record<string, [number, unknown]>) {
+  const urls: string[] = [];
+  server.answer = (s) => {
+    const { url } = s.body as { url: string };
+    urls.push(url);
+    const [, answer] = Object.entries(answers).find(([end]) => url.endsWith(end)) ?? [];
+    const [status_code, body] = answer ?? [404, {}];
+    return Response.json({ status_code, header: {}, body: JSON.stringify(body) });
+  };
+  return { checker: createQuotaChecker({ credentials: () => [a] }), urls };
+}
+
+test("a Claude check reads the plan and the resets; a refused profile fails nothing", async () => {
+  const a = account("p");
+  const usage: [number, unknown] = [200, { five_hour: { utilization: 40 } }];
+  const profile = { organization: { uuid: "org", rate_limit_tier: "default_claude_max_5x" } };
+  const full = checkerOf(a, {
+    "/oauth/usage": usage,
+    "/oauth/profile": [200, profile],
+    "?cedar_ember=1&skip_spend=1": [200, { cedar_ember: { eligible: true, grants: [] } }],
+  });
+  await full.checker.check(a);
+  assert.equal(full.urls.length, 3);
+  const { plan, organization, resets } = usageOf(full.checker.limits(a)) ?? {};
+  assert.deepEqual([plan, organization, resets], ["Max 5x", "org", 0]);
+
+  const refused = checkerOf(a, { "/oauth/usage": usage, "/oauth/profile": [403, {}] });
+  await refused.checker.check(a);
+  assert.equal(refused.urls.length, 2);
+  const reading = refused.checker.reading(a);
+  assert.ok(reading && "windows" in reading && !reading.error);
+  assert.deepEqual([reading.usage?.plan, reading.usage?.resets], [undefined, undefined]);
+});
+
+const summary = (...ids: string[]): [number, unknown] => [
+  200,
+  { groups: [{ buckets: ids.map((bucketId) => ({ bucketId, remainingFraction: 0.5 })) }] },
+];
+const QUOTA = "cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary";
+const LOAD: [number, unknown] = [
+  200,
+  { cloudaicompanionProject: "p", currentTier: { id: "free" } },
+];
+
+test("an Antigravity check asks the second host only for the Gemini limits that the first left out", async () => {
+  const a = account("g1", { provider: "antigravity" });
+  const read = async (answers: Record<string, [number, unknown]>) => {
+    const { checker, urls } = checkerOf(a, { ":loadCodeAssist": LOAD, ...answers });
+    await checker.check(a);
+    const reading = checker.reading(a);
+    assert.ok(reading && "windows" in reading);
+    return [urls.length, reading.windows.map((w) => "text" in w.label && w.label.text)];
+  };
+  const daily = `https://daily-${QUOTA}`;
+  assert.deepEqual(await read({ [daily]: summary("gemini-5h") }), [2, ["gemini-5h"]]);
+  const both = { [daily]: summary("3p-5h"), [`https://${QUOTA}`]: summary("3p-5h", "gemini-5h") };
+  assert.deepEqual(await read(both), [3, ["3p-5h", "gemini-5h"]]);
+  assert.deepEqual(await read({ [daily]: summary("3p-5h") }), [3, ["3p-5h"]]);
+  assert.deepEqual(await read({ [`https://${QUOTA}`]: summary("3p-5h") }), [3, ["3p-5h"]]);
+  assert.deepEqual(await read({ ":loadCodeAssist": [200, {}] }), [1, []]);
+});
+
+test("an account that Google wants verified says so with the link; another refusal does not", async () => {
+  const a = account("g2", { provider: "antigravity" });
+  const link = "https://accounts.google.com/verify";
+  const details = [{ reason: "VALIDATION_REQUIRED", metadata: { validation_url: link } }];
+  const error = async (answers: Record<string, [number, unknown]>) => {
+    const { checker, urls } = checkerOf(a, answers);
+    await checker.check(a);
+    return [checker.reading(a)?.error, urls.length];
+  };
+  const verify: [number, unknown] = [403, { error: { details } }];
+  assert.deepEqual(await error({ ":loadCodeAssist": verify }), [{ reason: "verify", link }, 1]);
+  const late = { ":loadCodeAssist": LOAD, [QUOTA]: verify };
+  assert.deepEqual(await error(late), [{ reason: "verify", link }, 2]);
+  const second = {
+    ":loadCodeAssist": LOAD,
+    [`https://daily-${QUOTA}`]: summary("3p-5h"),
+    [`https://${QUOTA}`]: verify,
+  };
+  assert.deepEqual(await error(second), [{ reason: "verify", link }, 3]);
+  const refused = { ":loadCodeAssist": [403, {}] as [number, unknown] };
+  assert.deepEqual(await error(refused), [{ reason: "tokenRefused", status: 403 }, 1]);
+});
+
+test("an Antigravity check whose session ends at the first host does not ask the second", async () => {
+  const a = account("g3", { provider: "antigravity" });
+  const { checker, urls } = checkerOf(a, { ":loadCodeAssist": LOAD });
+  const { answer } = server;
+  server.answer = (s) => {
+    if (urls.length === 1) connect({ unauthorized() {}, server() {} });
+    return answer(s);
+  };
+  await checker.check(a);
+  assert.equal(urls.length, 2);
+  assert.equal(checker.reading(a), undefined);
+});
+
+test("a further limit is not taken for a main one that a request reported since", async () => {
+  const observed_at = new Date(Date.now() + 60_000).toISOString();
+  const signals = { "x-codex-primary-used-percent": "2", "x-codex-primary-window-minutes": "300" };
+  const a = account("f1", { provider: "codex", quota: { observed_at, signals } });
+  const limit = { primary_window: { used_percent: 90, limit_window_seconds: 18_000 } };
+  const { checker } = checkerOf(a, {
+    "/wham/usage": [200, { rate_limit: limit, code_review_rate_limit: limit }],
+  });
+  await checker.check(a);
+  const limits = checker.limits(a);
+  assert.ok(limits && "windows" in limits);
+  assert.deepEqual(
+    limits.windows.map((w) => w.used),
+    [2, 90],
+  );
 });
 
 test("a failed read is a code with its status, never a sentence", async () => {
@@ -322,7 +436,9 @@ test("a stopped checker drops its queue: no source read and no request after sto
   const readsAtStop = reads;
   answer();
   await done;
-  assert.equal(server.sent.length, before + 1, "the queued check sends nothing");
+  // The check under way still asks for the plan.
+  const asked = server.sent.slice(before).map((s) => (s.body as { auth_index: string }).auth_index);
+  assert.deepEqual(asked, ["e", "e"], "the queued check sends nothing");
   assert.equal(reads, readsAtStop, "the queued check reads no source");
   assert.equal(checker.pending(list[1]), undefined);
 });

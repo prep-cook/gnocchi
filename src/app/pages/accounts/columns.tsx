@@ -12,7 +12,6 @@ import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { actionsColumn, switchColumn } from "../../../components/actionsColumn.tsx";
 import { icons } from "../../../components/icons.ts";
 import { headerState, tick } from "../../../features/accounts";
-import { planName } from "../../../lib/credentials.ts";
 import { t } from "../../../lib/i18n.ts";
 import { layout } from "../../../themes/site/layout.ts";
 import {
@@ -82,9 +81,9 @@ const lead = (children?: ReactNode, isBox = false) => (
 const typeIcon = (item: DrawnItem) => (
   <Icon icon={item.row ? icons.account : icons.keys} size="sm" color="secondary" />
 );
-/** An account's plan where the server names one. */
+/** An account's plan where one is known. */
 const typeWord = (item: DrawnItem) =>
-  item.row ? planName(item.row.account) || t("accounts.columns.account") : t("accounts.type.key");
+  item.row ? item.row.view.plan || t("accounts.columns.account") : t("accounts.type.key");
 
 /** The checkbox of the row `id`, or without one the header's, which speaks for every listed row. */
 function Box({ boxes, id, label }: { boxes: Boxes; id?: string; label: string }) {

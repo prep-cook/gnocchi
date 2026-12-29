@@ -30,7 +30,8 @@ English / [繁體中文](README.zh-TW.md) / [简体中文](README.zh-CN.md)
 - See accounts and API keys together, grouped by provider, with their state, the quota left and their requests. Filter them by provider, type and state.
 - Sign in to an account in three steps, or add an API key and test it before saving.
 - Select several accounts and API keys to switch them on or off or delete them together; accounts can also be checked, refreshed or downloaded.
-- See the credits and usage resets of a Codex account, use a reset, and choose whether credits are used after the limit.
+- See the plan and every limit of a Claude, Codex or Antigravity account, and open Google's page where an account must be verified.
+- See the usage resets of a Claude or Codex account and use one; see a Codex account's credits, and choose whether they are used after the limit.
 - Find what needs a person on one page, with the provider's reply and the action that fixes it.
 
 ![Accounts and API keys grouped by provider, with state, quota left and requests](docs/img/accounts.webp)

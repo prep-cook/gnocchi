@@ -1,13 +1,21 @@
-// What the provider answers about a Codex account's credits and usage resets. The accounts named here
-// are of `--scenario cases`, one for each case the page tells apart; any other has neither.
+// What the provider answers about a Codex account's limits, credits, usage resets and subscription. The
+// accounts named here are of `--scenario cases`, one for each case the page tells apart; any other has
+// the main limits alone.
 const DAY = 86_400_000;
 const RESETS = "/backend-api/wham/rate-limit-reset-credits";
 const SETTING = "can_consume_personal_credits_chatpass";
 
-// used: percent of the session and the week; resets: days until each expires, null for never
+// used: percent of the session and the week; resets: days until each expires, null for never; paid:
+// days until the subscription ends; more: percent of the limits of code review and of one model
 const CASES = {
-  "dev-primary@studio.example": { used: [34, 100], balance: "4555.6345582500" },
-  "docs-bot@studio.example": { used: [51, 39], isUnlimited: true },
+  "dev-primary@studio.example": {
+    used: [34, 100],
+    balance: "4555.6345582500",
+    paid: 23,
+    more: [12, 100],
+  },
+  // A further limit is used up, the main ones are not.
+  "docs-bot@studio.example": { used: [51, 39], isUnlimited: true, paid: 40, more: [12, 100] },
   // Its cooldown on the server outlasts the reset.
   "jonas.k@workshop.example": { used: [100, 82], balance: "0", resets: [9] },
   "amelie@studio.example": { used: [77, 45], balance: "120.5000000000", resets: [21, 6, null] },
@@ -67,6 +75,21 @@ function usageOf(state, { rate_limit: { primary_window, secondary_window } }) {
     ...(!state.hasNoResetCount && {
       rate_limit_reset_credits: { available_count, applicable_available_count: available_count },
     }),
+    ...furtherOf(state, secondary_window),
+  };
+}
+
+function furtherOf({ more: [review, model] = [] }, week) {
+  if (review === undefined) return { code_review_rate_limit: null, additional_rate_limits: null };
+  const limit = (used_percent) => ({
+    primary_window: { ...week, used_percent },
+    secondary_window: null,
+  });
+  return {
+    code_review_rate_limit: limit(review),
+    additional_rate_limits: [
+      { limit_name: "gpt-5-codex-mini", metered_feature: "codex_mini", rate_limit: limit(model) },
+    ],
   };
 }
 
@@ -93,6 +116,9 @@ export function codexAnswer(account, { method, url, data }, usage) {
   switch (`${method} ${at.pathname}`) {
     case "GET /backend-api/wham/usage":
       return [200, usageOf(state, usage())];
+    case "GET /backend-api/subscriptions":
+      if (state.paid === undefined) return [403, { detail: "Forbidden" }];
+      return [200, { active_until: iso(startedAt + state.paid * DAY) }];
     case `GET ${RESETS}`:
       return [200, { available_count: availableOf(state).length, credits: state.resets }];
     case `POST ${RESETS}/consume`:

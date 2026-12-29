@@ -93,11 +93,20 @@ test("account rows: honest unknowns, low, what is left and weekly order", () => 
   assert.equal(row({}, checked([w(session, 41)])).staleAt, null);
 });
 
+test("the limit of a single feature leaves the account's row and state alone", () => {
+  const windows: Window[] = [
+    { label: { name: "weeklyLimit" }, used: 40, reset: at(60_000) },
+    { label: { name: "weeklyLimit" }, used: 100, reset: at(90_000), group: "mini", isFurther: true },
+  ];
+  const row = accountRow({ ...required, status: "active" }, { windows, at: now }, true, now);
+  assert.deepEqual([row.left, row.low, row.next], [60, false, now + 60_000]);
+});
+
 test("an account goes on with credits only past a full window, and only while it serves", () => {
   const limits = (used: number, balance: number): Limits => ({
     windows: [{ label: { name: "session" }, used, reset: "" }],
     at: now,
-    codex: { credits: { isUnlimited: false, balance }, isSpendStopped: false },
+    usage: { credits: { isUnlimited: false, balance }, isSpendStopped: false },
   });
   const row = (a: object, q: Limits) => accountRow({ ...required, status: "active", ...a }, q, true, now);
   assert.equal(row({}, limits(100, 12)).onCredits, true);
@@ -144,6 +153,10 @@ test("a plan is named as the server writes it, capitalised; the period is the hi
   assert.equal(planName({ id_token: { plan_type: " team " } }), "Team");
   assert.equal(planName({ id_token: {} }), "");
   assert.equal(planName({}), "");
+  // The one a check read stands where the server knows none.
+  const read: Limits = { windows: [], at: now, usage: { plan: "Max 5x" } };
+  assert.equal(planName({}, read), "Max 5x");
+  assert.equal(planName({ id_token: { plan_type: "pro" } }, read), "Pro");
   const history = (n: number) => ({ total: Array<number>(n).fill(0), failed: Array<number>(n).fill(0) });
   assert.equal(recentMinutes([null, history(20), history(3)]), 200);
   assert.equal(recentMinutes([null]), 0);

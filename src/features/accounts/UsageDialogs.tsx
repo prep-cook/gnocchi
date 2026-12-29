@@ -1,5 +1,5 @@
-// What a Codex account's own actions ask before anything goes to the provider: which usage reset to
-// use, and whether credits may be used after the limit.
+// What an account's own actions ask before anything goes to the provider: which usage reset to use,
+// and whether a Codex account's credits may be used after the limit.
 import { useEffect, useState } from "react";
 import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { VStack } from "@astryxdesign/core/Layout";
@@ -8,31 +8,27 @@ import { Text } from "@astryxdesign/core/Text";
 import { useQuota } from "../../app/QuotaProvider.tsx";
 import { FormDialog } from "../../components/FormDialog.tsx";
 import type { Row } from "../../lib/accountRows.ts";
+import { afterUse, type UsageReset } from "../../lib/accountUsage.ts";
 import { ApiError, ConnectionError, sessionMark } from "../../lib/api/client.ts";
 import { resetCooldown } from "../../lib/api/routing.ts";
-import {
-  allowCredits,
-  isUnclear,
-  ProviderRefusal,
-  spendReset,
-  unfinishedReset,
-} from "../../lib/codexCredits.ts";
-import type { UsageReset } from "../../lib/codexUsage.ts";
-import { codexOf } from "../../lib/credentials.ts";
+import { allowCredits } from "../../lib/codexCredits.ts";
+import { usageOf } from "../../lib/credentials.ts";
 import { t } from "../../lib/i18n.ts";
 import { notify } from "../../lib/notify.ts";
+import { isUnclear, ProviderRefusal } from "../../lib/providerRequest.ts";
 import { quotaErrorText } from "../../lib/quota.ts";
 import { errorText } from "../../lib/serverErrors.ts";
+import { spendReset, unfinishedReset } from "../../lib/usageResets.ts";
 import { roles } from "../../themes/site/roles.ts";
 import { useResets } from "./queries.ts";
 import type { Writes } from "./writes.tsx";
 
-export type CodexAsk = { kind: "reset" | "credits"; row: Row };
+export type UsageAsk = { kind: "reset" | "credits"; row: Row };
 type Props = { row: Row; writes: Writes; onClose: () => void };
 
 const isOwn = (error: unknown) => error instanceof ApiError || error instanceof ConnectionError;
 
-function codexErrorText(error: unknown) {
+function providerErrorText(error: unknown) {
   if (isOwn(error)) return errorText(error);
   if (!(error instanceof ProviderRefusal)) return t("accounts.credits.badAnswer");
   const { status } = error;
@@ -42,21 +38,34 @@ function codexErrorText(error: unknown) {
 }
 
 /** The page's action words this server's errors, and says nothing of a session that ended. */
-const worded = (error: unknown) => (isOwn(error) ? error : new Error(codexErrorText(error)));
+const worded = (error: unknown) => (isOwn(error) ? error : new Error(providerErrorText(error)));
+
+/** Why no reset was used. */
+const unusedText = {
+  nothing: () => t("accounts.resets.nothing"),
+  gone: () => t("accounts.resets.noCredit"),
+  tooSoon: () => t("accounts.resets.tooSoon"),
+  refused: () => t("accounts.resets.refused"),
+};
+
+const usable = (list: UsageReset[]) => list.filter(({ waits }) => !waits);
 
 function useReset({ row, writes, onClose }: Props) {
   const quota = useQuota();
-  const { noteCodex } = quota;
+  const { note } = quota;
   const { account, name } = row;
+  const usage = usageOf(quota.limits(account));
   // What may have been used already is what another try is for, whatever the provider lists by now.
   const [unfinished, setUnfinished] = useState(() => unfinishedReset(account));
   const read = useResets(account, !unfinished);
   const [chosen, setChosen] = useState("");
-  const { data: list = [] } = read;
-  const isEmpty = read.data?.length === 0;
+  const { data } = read;
+  const list = usable(data ?? []);
+  const isEmpty = !!data && !list.length;
+  // The action goes off then: with none left, or for what those that are left wait for.
   useEffect(() => {
-    if (isEmpty) noteCodex(account, { list: [], resets: 0 });
-  }, [isEmpty, noteCodex, account]);
+    if (isEmpty) note(account, { list: data, ...(!data.length && { resets: 0 }) });
+  }, [isEmpty, note, account, data]);
   const reset = list.find(({ id }) => id === chosen) ?? list.at(0);
   const wanted = unfinished?.id ?? reset?.id;
 
@@ -77,18 +86,18 @@ function useReset({ row, writes, onClose }: Props) {
     const isSameSession = sessionMark();
     let outcome;
     try {
-      outcome = await spendReset(account, used);
+      outcome = await spendReset(account, used, usage?.organization);
     } catch (error) {
       if (!isUnclear(error) || !isSameSession()) throw worded(error);
       return setUnfinished(unfinishedReset(account));
     }
     onClose();
-    if (outcome === "nothing") throw new Error(t("accounts.resets.nothing"));
     // Used now or before; the check that follows can fail.
-    const known = read.data ?? codexOf(quota.limits(account))?.list;
-    const rest = known?.filter(({ id }) => id !== used);
-    if (rest) noteCodex(account, { list: rest, resets: rest.length });
-    if (outcome === "noCredit") throw new Error(t("accounts.resets.noCredit"));
+    if (outcome === "done" || outcome === "gone") {
+      const known = data ?? usageOf(quota.limits(account))?.list;
+      if (known) note(account, afterUse(known, used));
+    }
+    if (outcome !== "done") throw new Error(unusedText[outcome]());
     await settle(isSameSession);
   };
   const press = () => {
@@ -100,15 +109,16 @@ function useReset({ row, writes, onClose }: Props) {
 
 type Reset = ReturnType<typeof useReset>;
 
-const expiryOf = ({ expires }: UsageReset) =>
+const expiryText = ({ expires }: UsageReset) =>
   expires < Infinity
     ? t("accounts.resets.expires", { at: expires })
     : t("accounts.resets.noExpiry");
 
 function resetWords({ read, reset, unfinished }: Reset, hasChoice: boolean) {
-  if (unfinished) return t("accounts.resets.unclear", { error: codexErrorText(unfinished.error) });
+  if (unfinished)
+    return t("accounts.resets.unclear", { error: providerErrorText(unfinished.error) });
   if (read.isFetching) return t("accounts.resets.reading");
-  if (read.error) return t("accounts.resets.readFailed", { error: codexErrorText(read.error) });
+  if (read.error) return t("accounts.resets.readFailed", { error: providerErrorText(read.error) });
   if (!reset) return t("accounts.resets.empty");
   if (hasChoice || reset.expires === Infinity) return t("accounts.resets.askDetail");
   return t("accounts.resets.askDetailExpiring", { at: reset.expires });
@@ -116,12 +126,12 @@ function resetWords({ read, reset, unfinished }: Reset, hasChoice: boolean) {
 
 function ResetDialog(props: Props) {
   const { row, writes, onClose } = props;
-  const quota = useQuota();
+  const usage = usageOf(useQuota().limits(row.account));
   const state = useReset(props);
   const { read, list, isEmpty, reset, unfinished, setChosen, press } = state;
-  // Until the list has come the last check's number stands in, so that the dialog rarely changes.
-  const count = read.data?.length ?? codexOf(quota.limits(row.account))?.resets ?? 0;
-  const hasChoice = count > 1;
+  // Until the list has come the last check stands in, so that the dialog rarely changes.
+  const known = read.data ?? usage?.list;
+  const hasChoice = (known ? usable(known).length : (usage?.resets ?? 0)) > 1;
   const title = t("accounts.resets.askTitle", { name: row.name });
   const words = resetWords(state, hasChoice);
   const isAsking = !unfinished && (read.isFetching || !!reset);
@@ -169,7 +179,7 @@ function ResetDialog(props: Props) {
           <Selector
             label={t("accounts.resets.which")}
             width="100%"
-            options={list.map((each) => ({ value: each.id, label: expiryOf(each) }))}
+            options={list.map((each) => ({ value: each.id, label: expiryText(each) }))}
             value={reset.id}
             onChange={setChosen}
           />
@@ -190,7 +200,7 @@ function CreditDialog({ row, writes, onClose }: Props) {
       const now = await allowCredits(account, value).catch((error: unknown) => {
         throw worded(error);
       });
-      quota.noteCodex(account, { allowed: { value: now, at: Date.now() } });
+      quota.note(account, { allowed: { value: now, at: Date.now() } });
       onClose();
       notify("success", now ? t("accounts.credits.allowed") : t("accounts.credits.denied"));
     });
@@ -213,7 +223,7 @@ function CreditDialog({ row, writes, onClose }: Props) {
   );
 }
 
-export function CodexDialog({ ask, ...props }: Omit<Props, "row"> & { ask: CodexAsk }) {
+export function UsageDialog({ ask, ...props }: Omit<Props, "row"> & { ask: UsageAsk }) {
   const Asked = ask.kind === "reset" ? ResetDialog : CreditDialog;
   return <Asked row={ask.row} {...props} />;
 }

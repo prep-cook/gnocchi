@@ -33,7 +33,6 @@ import {
   sendParts,
   type Part,
 } from "./batch.ts";
-import { CodexDialog, type CodexAsk } from "./CodexDialogs.tsx";
 import {
   keyPart,
   keysToSwitch,
@@ -44,6 +43,7 @@ import {
 } from "./keys.ts";
 import { isFor, namedFiles, notShown, onePerFile, reach, toSwitch, type UnderWay } from "./rows.ts";
 import { checkUploads } from "./uploads.ts";
+import { UsageDialog, type UsageAsk } from "./UsageDialogs.tsx";
 
 const NONE: ReadonlySet<string> = new Set();
 const NO_KEYS: PickedKeys = { groups: [], shown: new Map() };
@@ -83,8 +83,8 @@ type Context = KeyPage & {
   repick: (accounts: Credential[]) => void;
   beforeDelete: (keys: string[]) => void;
   ask: (ask: Ask) => void;
-  /** Opens one of a Codex account's own dialogs. */
-  askCodex: (ask: CodexAsk) => void;
+  /** Opens the question for a usage reset or for a Codex account's credits. */
+  askUsage: (ask: UsageAsk) => void;
   /** Rereads the report on the keys, which says what waits. */
   rereadUsage: () => Promise<unknown>;
   /** Says that a write was stored, with what the notice offers to do about it. */
@@ -346,7 +346,7 @@ const writesOf = (c: Context, busy: boolean, underWay: UnderWay) => ({
   /** The account as the list shows it now. */
   current: (id: string) => c.current().find((a) => a.id === id),
   ask: c.ask,
-  askCodex: c.askCodex,
+  askUsage: c.askUsage,
   /** A write runs and would drop another: what starts one waits for it. */
   busy,
   /** The button `id` started the write under way, for one of `keys` when they are given. */
@@ -394,7 +394,7 @@ export function useWrites(
   const queryClient = useQueryClient();
   const [underWay, setUnderWay] = useState<UnderWay>({ id: "", keys: NONE });
   const [question, setQuestion] = useState<Ask | null>(null);
-  const [codexAsk, setCodexAsk] = useState<CodexAsk | null>(null);
+  const [usageAsk, setUsageAsk] = useState<UsageAsk | null>(null);
   const isMounted = useMounted();
   const c = useMemo(
     (): Context => ({
@@ -422,7 +422,7 @@ export function useWrites(
       repick,
       beforeDelete,
       ask: setQuestion,
-      askCodex: setCodexAsk,
+      askUsage: setUsageAsk,
       wroteKeys,
       rereadConfig: () => rereadConfig(queryClient, false),
       rereadUsage: () => queryClient.invalidateQueries({ queryKey: serverKeys.apiKeyUsage }),
@@ -445,7 +445,7 @@ export function useWrites(
           setQuestion(null);
         }}
       />
-      {codexAsk && <CodexDialog ask={codexAsk} writes={writes} onClose={() => setCodexAsk(null)} />}
+      {usageAsk && <UsageDialog ask={usageAsk} writes={writes} onClose={() => setUsageAsk(null)} />}
     </>
   );
   return { writes, dialog };

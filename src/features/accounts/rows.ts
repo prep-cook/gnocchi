@@ -1,7 +1,7 @@
 import { wordsMatcher } from "../../lib/search.ts";
 import { rowKey, type Row } from "../../lib/accountRows.ts";
 import type { Credential, CredentialFields } from "../../lib/api/credentials.ts";
-import { planName, searchName } from "../../lib/credentials.ts";
+import { searchName } from "../../lib/credentials.ts";
 import { stepOf } from "../../lib/triage.ts";
 
 /**
@@ -18,7 +18,7 @@ export function rowMatcher(search: string) {
       a.note,
       a.name,
       searchName(row.provider),
-      a.id_token?.plan_type,
+      row.view.plan,
       row.view.state.detail,
     ]);
   };
@@ -57,9 +57,9 @@ export function tellApart(rows: Row[]): ReadonlyMap<string, string> {
   const apart = new Map<string, string>();
   for (const same of named.values()) {
     if (same.length < 2) continue;
-    const plans = new Set(same.map((r) => planName(r.account)).filter(Boolean));
+    const plans = new Set(same.map((r) => r.view.plan).filter(Boolean));
     const byPlan = plans.size === same.length;
-    for (const r of same) apart.set(r.key, byPlan ? planName(r.account) : r.account.name);
+    for (const r of same) apart.set(r.key, byPlan ? r.view.plan : r.account.name);
   }
   return apart;
 }

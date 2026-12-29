@@ -153,6 +153,10 @@ export default {
     "accounts.actions.resetUsageNone": "Reset usage (none available)",
     "accounts.actions.resetUsageUnreported": "Reset usage (not reported by the provider)",
     "accounts.actions.resetUsageUnchecked": "Reset usage (check quota first)",
+    "accounts.actions.resetUsageAtLimit": "Reset usage (only once a limit is reached)",
+    "accounts.actions.resetUsageLater": "Reset usage (cannot be used now)",
+    "accounts.actions.verify": "Verify the account",
+    "accounts.panel.subscribedUntil": "Subscription until {at, date, ::yMMMd}",
     "accounts.actions.creditSetting": "Credits after the limit",
     "accounts.credits.title": "Credits",
     "accounts.credits.balance": "{balance, number, ::.##}",
@@ -174,8 +178,8 @@ export default {
     "accounts.credits.badAnswer": "The provider's answer is not in the expected format. Try again.",
     "accounts.resets.title": "Usage resets",
     "accounts.resets.count": "{count, number} available",
-    "accounts.resets.nextExpires":
-      "{count, number} available, next expires {at, date, ::yMMMdjjmm}",
+    "accounts.resets.date": "{at, date, ::yMMMdjjmm}",
+    "accounts.resets.nextExpires": "{count, number} available, next expires {at}",
     "accounts.resets.askTitle": "Reset the usage of {name}?",
     "accounts.resets.askDetail":
       "The current usage limits start again. This uses up one reset and cannot be undone.",
@@ -192,6 +196,9 @@ export default {
     "accounts.resets.done": "Usage reset",
     "accounts.resets.nothing": "There is no used limit to reset. No reset was used.",
     "accounts.resets.noCredit": "This reset is no longer available. No reset was used.",
+    "accounts.resets.tooSoon": "The provider allows no further reset yet. No reset was used.",
+    "accounts.resets.refused":
+      "The provider does not offer the reset to this account now. No reset was used.",
     "accounts.resets.cooldownStays":
       "The usage was reset, but the server's cooldown for {name} was not cleared: {error}",
   },

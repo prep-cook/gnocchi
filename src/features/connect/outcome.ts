@@ -1,5 +1,5 @@
 // What the wizard's last step says about each way, in the current language.
-import { credName, label } from "../../lib/credentials.ts";
+import { credName, label, planName } from "../../lib/credentials.ts";
 import { t } from "../../lib/i18n.ts";
 import { quotaErrorText } from "../../lib/quota.ts";
 import type { Flow } from "./settle.ts";
@@ -14,10 +14,10 @@ const failed = (title: string, description?: string): Outcome => ({
 });
 
 /** An account's name, with its plan where the provider names one. */
-function accountLine({ account }: Flow) {
+function accountLine({ account, read }: Flow) {
   if (!account) return t("connect.result.saved");
   const name = credName(account);
-  const plan = account.id_token?.plan_type;
+  const plan = planName(account, read);
   return plan ? t("connect.result.account", { name, plan }) : name;
 }
 
