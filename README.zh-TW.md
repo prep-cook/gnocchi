@@ -15,7 +15,7 @@
 
 </div>
 
-> **Alpha 版。** 僅發布 Alpha 版本。頁面與行為可能在不同 Alpha 版本之間變更。
+> **已可使用，仍是 Alpha 版。** 目前只發布 Alpha 版本。頁面與行為可能在不同 Alpha 版本之間變更。
 
 ![概覽頁面，每個供應商一張卡片，並列出需要處理的帳號](docs/img/overview.zh-TW.webp)
 
@@ -35,6 +35,8 @@
 - 在同一頁面找出需要人工處理的項目，並附上供應商的回覆和處理按鈕。
 
 ![依供應商分組的帳號與 API 金鑰，並顯示狀態、剩餘額度與請求](docs/img/accounts.zh-TW.webp)
+
+![Codex 帳號的詳細資料，顯示各項額度、積分與可用的重設次數](docs/img/account.zh-TW.webp)
 
 ### 用戶端與模型
 

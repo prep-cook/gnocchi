@@ -15,7 +15,7 @@ English / [繁體中文](README.zh-TW.md) / [简体中文](README.zh-CN.md)
 
 </div>
 
-> **Alpha.** Only alpha versions are published. Pages and behaviour can change between them.
+> **Ready to use, still alpha.** Only alpha versions are published. Pages and behaviour can change between them.
 
 ![Overview page with a card per provider and a list of accounts that need handling](docs/img/overview.webp)
 
@@ -37,6 +37,8 @@ English / [繁體中文](README.zh-TW.md) / [简体中文](README.zh-CN.md)
 - Find what needs a person on one page, with the provider's reply and the action that fixes it.
 
 ![Accounts and API keys grouped by provider, with state, quota left and requests](docs/img/accounts.webp)
+
+![Details of a Codex account with its limits, credits and usage resets](docs/img/account.webp)
 
 ### Clients and models
 
