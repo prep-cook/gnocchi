@@ -89,6 +89,22 @@ export function parseModels(typed: string): Model[] | null {
   return models;
 }
 
+const GOOGLE = "https://generativelanguage.googleapis.com";
+
+/** The address the server itself uses when none is set. A Codex key has none with a model list. */
+export const DEFAULT_URL: Partial<Record<Family, string>> = {
+  claude: "https://api.anthropic.com",
+  gemini: GOOGLE,
+  interactions: GOOGLE,
+  vertex: "https://aiplatform.googleapis.com",
+  xai: "https://api.x.ai/v1",
+  meta: "https://api.meta.ai/v1",
+};
+
+/** The provider's own address, shown in an empty address field. */
+export const addressHint = (family: Family): string | undefined =>
+  family === "codex" ? "https://api.openai.com/v1" : DEFAULT_URL[family];
+
 /** The server drops a Codex or xAI key that has no address, so their forms ask for one. */
 export const needsAddress = (family: Family) => family === "codex" || family === "xai";
 

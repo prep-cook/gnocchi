@@ -12,10 +12,10 @@ import { providerIcon } from "../../components/ProviderIcon.tsx";
 import { ReadError } from "../../components/ReadError.tsx";
 import { TestButton, TestResult, useUpstreamKeyTest } from "../../components/UpstreamKeyTest.tsx";
 import { t } from "../../lib/i18n.ts";
-import { modelLines } from "../../lib/groupDraft.ts";
+import { addressHint, modelLines } from "../../lib/groupDraft.ts";
 import { families } from "../../lib/providerGroups.ts";
 import { addModels, probeOf } from "../../lib/upstreamKey.ts";
-import { asksAddress, isCompatible } from "./keyForm.ts";
+import { addressOf, asksAddress, isCompatible } from "./keyForm.ts";
 import type { KeyFormState } from "./useKeyForm.ts";
 import type { VertexState } from "./useVertexImport.ts";
 
@@ -54,7 +54,7 @@ function AddressFields({ keys }: { keys: KeyFormState }) {
       <TextInput
         label={t("connect.key.url")}
         type="url"
-        placeholder={compat ? t("connect.key.urlHint") : t("providers.add.urlPlaceholder")}
+        placeholder={addressHint(form.family) ?? t("connect.key.urlHint")}
         value={form.baseUrl}
         onChange={(baseUrl) => change({ baseUrl })}
         onEnter={submit}
@@ -73,8 +73,7 @@ function SecretField({ keys }: { keys: KeyFormState }) {
   const message =
     secret && (secret === "spaces" ? t("connect.key.spaces") : t("connect.key.required"));
   const hasUrlField = asksAddress(form);
-  const baseUrl = hasUrlField ? form.baseUrl : "";
-  const input = { family: form.family, baseUrl, secret: form.secret };
+  const input = { family: form.family, baseUrl: addressOf(form), secret: form.secret };
   const test = useUpstreamKeyTest(input);
   // No test where it would need an address this form does not ask for.
   const canTest = hasUrlField || probeOf({ ...input, secret: "key" }) !== "noUrl";

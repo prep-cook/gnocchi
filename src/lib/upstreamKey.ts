@@ -3,7 +3,14 @@
 import { ApiError, ConnectionError } from "./api/client.ts";
 import type { components } from "./api/openapi.gen.ts";
 import { callProvider } from "./api/requests.ts";
-import { isHttpUrl, isMoved, proxyOf, type GroupDraft, type KeyDraft } from "./groupDraft.ts";
+import {
+  DEFAULT_URL,
+  isHttpUrl,
+  isMoved,
+  proxyOf,
+  type GroupDraft,
+  type KeyDraft,
+} from "./groupDraft.ts";
 import type { Family, Group } from "./providerGroups.ts";
 import { isMaskedProxy, joinProxy, noProxy } from "./proxyAddress.ts";
 import { errorText } from "./serverErrors.ts";
@@ -56,17 +63,6 @@ export type KeyCheck =
   | { status: "error"; message: string };
 
 export type KeyTestState = KeyCheck | { status: "idle" } | { status: "testing" };
-
-const GOOGLE = "https://generativelanguage.googleapis.com";
-
-/** The address the server itself uses when none is set. A Codex key has none with a model list. */
-const DEFAULT_URL: Partial<Record<Family, string>> = {
-  claude: "https://api.anthropic.com",
-  gemini: GOOGLE,
-  interactions: GOOGLE,
-  xai: "https://api.x.ai/v1",
-  meta: "https://api.meta.ai/v1",
-};
 
 const isGoogle = (family: Family) => family === "gemini" || family === "interactions";
 
