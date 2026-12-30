@@ -1,6 +1,7 @@
 // The API key step's form, and the key group it adds.
 import { isFamily } from "../../components/keyFamilies.ts";
 import {
+  addressHint,
   draftErrors,
   needsAddress,
   newKeyDraft,
@@ -45,10 +46,14 @@ export const isCompatible = ({ family }: Pick<KeyForm, "family">) =>
 export const asksAddress = (form: Pick<KeyForm, "family">) =>
   isCompatible(form) || needsAddress(form.family);
 
+/** The address to store: what was typed, else the provider's own, which the empty field shows. */
+export const addressOf = (form: Pick<KeyForm, "family" | "baseUrl">) =>
+  asksAddress(form) ? form.baseUrl.trim() || (addressHint(form.family) ?? "") : "";
+
 /** The group as the shared draft holds it, without what was typed into fields no longer shown. */
 export function draftOf(form: KeyForm): GroupDraft {
   const keys = [{ ...newKeyDraft(), secret: form.secret }];
-  const baseUrl = asksAddress(form) ? form.baseUrl : "";
+  const baseUrl = addressOf(form);
   if (!isCompatible(form)) return { name: "", baseUrl, prefix: "", models: "", keys };
   return { name: form.name, baseUrl, prefix: "", models: form.models, keys };
 }

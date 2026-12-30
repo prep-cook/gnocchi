@@ -195,7 +195,7 @@ export const connectFlows = {
     await page.getByRole("link", { name: "flowprovider", exact: true }).waitFor();
   },
 
-  async "a Codex key is not stored without its address"({ open }) {
+  async "a Codex key without an address goes to the one the field shows"({ open }) {
     const page = await open("accounts");
     await page.getByRole("button", { name: "Add account" }).click();
     await dialog(page).getByText("API key", { exact: true }).click();
@@ -206,14 +206,26 @@ export const connectFlows = {
     const field = (name) => dialog(page).getByRole("textbox", { name, exact: true });
     await field("API key").fill("sk-flow-0123456789");
     const add = dialog(page).getByRole("button", { name: "Add", exact: true });
-    await add.click();
-    // Twice: at the field, and in the live region that reads it out.
-    await dialog(page).getByText("Enter the URL.", { exact: true }).first().waitFor();
-    assert.deepEqual(sent, []);
-    await field("URL").fill("https://flow.example.invalid/v1");
+    const own = "https://api.openai.com/v1";
+    assert.equal(await field("URL").getAttribute("placeholder"), own);
+    assert.equal(await field("URL").inputValue(), "");
+    const probe = page.waitForRequest(/\/probes$/);
+    await dialog(page).getByRole("button", { name: "Test", exact: true }).click();
+    assert.equal((await probe).postDataJSON().url, `${own}/models`);
+    sent.length = 0;
     await add.click();
     await dialog(page).getByText("API key added").waitFor();
     assert.equal(sent.length, 1, sent.map((w) => w.line).join(", "));
+    assert.match(sent[0].body, /"base-url":"https:\/\/api\.openai\.com\/v1"/);
+  },
+
+  async "a key group without an address shows the provider's own"({ open }) {
+    const page = await open("accounts?provider=claude&type=key");
+    await page.getByRole("link", { name: "team", exact: true }).click();
+    await page.getByRole("button", { name: "Edit", exact: true }).click();
+    const url = dialog(page).getByRole("textbox", { name: /^Base URL/ });
+    assert.equal(await url.getAttribute("placeholder"), "https://api.anthropic.com");
+    assert.equal(await url.inputValue(), "");
   },
 
   async "a refused sign-in says why and can be started again"({ open }) {

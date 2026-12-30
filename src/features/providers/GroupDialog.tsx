@@ -18,6 +18,7 @@ import type { Family, Group } from "../../lib/providerGroups.ts";
 import { noProxy } from "../../lib/proxyAddress.ts";
 import { joinHan } from "../../lib/words.ts";
 import {
+  addressHint,
   applyDraft,
   draftErrors,
   needsAddress,
@@ -85,7 +86,8 @@ function EndpointFields({ form, isNew }: { form: Form; isNew: boolean }) {
         isOptional={!isAddressRequired}
         type="url"
         placeholder={
-          isAddressRequired ? t("providers.add.urlPlaceholder") : t("providers.add.urlDefault")
+          addressHint(form.family) ??
+          (isAddressRequired ? t("providers.add.urlPlaceholder") : t("providers.add.urlDefault"))
         }
         value={draft.baseUrl}
         onChange={(baseUrl) => change({ baseUrl })}
