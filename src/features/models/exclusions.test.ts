@@ -7,6 +7,7 @@ import {
   canExclude,
   coverage,
   excludedPatterns,
+  hidingOf,
   exclusionChanges,
   hidingPatterns,
   holders,
@@ -223,4 +224,26 @@ test("the switched-off keys an exclusion skips are named", () => {
   assert.deepEqual(skippedKeys(entries, "claude", "opus"), [{ name: "g2", key: 2 }]);
   assert.deepEqual(skippedKeys(entries, "claude", "*"), [{ name: "g2", key: 2 }]);
   assert.deepEqual(skippedKeys(entries, "codex", "opus"), []);
+});
+
+test("a key group that excludes every model leaves the models of the other sources alone", () => {
+  const off = (accounts: string[]): Config => ({
+    oauth: { "excluded-models": { codex: accounts } },
+    "api-keys": { codex: [{ "@id": "g", "excluded-models": ["*"], keys: [{ "@id": "k" }] }] },
+  });
+  const hiding = (accounts: string[]) => hidingOf(off(accounts), "codex", "gpt-6-luna");
+  assert.deepEqual(hiding([]), { excludedBy: undefined, isPartial: false });
+  assert.deepEqual(hiding(["gpt-5*"]), { excludedBy: undefined, isPartial: false });
+  assert.deepEqual(hiding(["*"]), { excludedBy: "*", isPartial: false });
+  // Allowing the model again takes off its own pattern, not the switch of a source.
+  assert.deepEqual(hiding(["*", "gpt-6*"]), { excludedBy: "gpt-6*", isPartial: false });
+  const some = off(["gpt-6*"]);
+  (some["api-keys"] as Record<string, unknown[]>).codex.push({
+    "@id": "h",
+    keys: [{ "@id": "l" }],
+  });
+  assert.deepEqual(hidingOf(some, "codex", "gpt-6-luna"), {
+    excludedBy: "gpt-6*",
+    isPartial: true,
+  });
 });

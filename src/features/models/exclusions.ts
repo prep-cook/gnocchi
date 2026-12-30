@@ -106,15 +106,30 @@ export function isExcluded(config: Config, channel: Channel, pattern: string) {
   return sources.length > 0 && sources.every(({ patterns }) => patterns.includes(pattern));
 }
 
-/** Whether the model is hidden from the accounts and every key, from some of them, or none. */
+/**
+ * Whether the model is hidden from the accounts and every key, from some of them, or none. A source
+ * that hides every model is switched off, which says nothing about one model while others serve it.
+ */
 export function coverage(config: Config, channel: Channel, id: string): "all" | "some" | "none" {
   const lower = id.trim().toLowerCase();
   const sources = sourcesOf(config, channel);
   const hidden = sources.filter(({ patterns }) =>
     patterns.some((p) => wildcard(p.trim().toLowerCase(), lower)),
-  ).length;
-  if (!hidden) return "none";
-  return hidden === sources.length ? "all" : "some";
+  );
+  if (hidden.length && hidden.length === sources.length) return "all";
+  return hidden.some(({ patterns }) => !patterns.includes(KEY_OFF)) ? "some" : "none";
+}
+
+/**
+ * How a model's row says that it is hidden. The pattern is one about this model where there is one:
+ * the row takes it off again, and `*` would switch a whole source back on.
+ */
+export function hidingOf(config: Config, channel: Channel, id: string) {
+  const hidden = coverage(config, channel, id);
+  if (hidden === "none") return { excludedBy: undefined, isPartial: false };
+  const patterns = hidingPatterns(config, channel);
+  const own = patterns.filter((pattern) => pattern !== KEY_OFF);
+  return { excludedBy: excludedBy(own, id) ?? KEY_OFF, isPartial: hidden === "some" };
 }
 
 /** Both give back `list` itself where nothing changes. */

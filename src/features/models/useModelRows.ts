@@ -2,7 +2,7 @@ import { useModelPrices } from "../../app/serverQueries.ts";
 import { useWaitedLong } from "../../components/useWaitedLong.ts";
 import { label } from "../../lib/credentials.ts";
 import { compatRows } from "./compat.ts";
-import { coverage, hidingPatterns } from "./exclusions.ts";
+import { hidingOf, hidingPatterns } from "./exclusions.ts";
 import {
   channels,
   groupFilter,
@@ -63,12 +63,16 @@ export function useModelRows(settings: ModelSettings, provider: string | undefin
               aliases(channel) ?? [],
               hidingPatterns(config, channel),
               keyNames(channel, serving.sources),
-            ).map((row) => ({
-              ...row,
-              isPartial: coverage(config, channel, row.bareId ?? row.id) === "some",
-              servedBy: row.excludedBy ? settings.stillServing(row.bareId ?? row.id) : [],
-              down: serving.downOf(channel, row.id),
-            })),
+            ).map((row) => {
+              const id = row.bareId ?? row.id;
+              const hiding = hidingOf(config, channel, id);
+              return {
+                ...row,
+                ...hiding,
+                servedBy: hiding.excludedBy ? settings.stillServing(id) : [],
+                down: serving.downOf(channel, row.id),
+              };
+            }),
           ),
           ...others.flatMap(([from, served]) => modelRows(from, served, [], [])),
           ...chosen,
