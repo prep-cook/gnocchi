@@ -39,6 +39,8 @@ export default {
     "passkeys.error.sensitive": "The name holds a secret or card number. Enter another one.",
     "passkeys.error.unconfirmed":
       "The server could not confirm the passkey, which may still appear later. Check the list before you add it again.",
-    "passkeys.error.browser": "The browser could not make a passkey at this address.",
+    "passkeys.error.address": "The browser refuses passkeys at this address.",
+    "passkeys.error.browser":
+      "The browser or the password manager did not make the passkey ({detail}). Try again.",
   },
 };

@@ -36,6 +36,7 @@ export default {
     "passkeys.error.sensitive": "名称含有密钥或卡号，请换一个。",
     "passkeys.error.unconfirmed":
       "服务器无法确认是否已添加，通行密钥可能稍后出现。请先查看列表再重试。",
-    "passkeys.error.browser": "浏览器无法在此网址创建通行密钥。",
+    "passkeys.error.address": "浏览器不允许在此网址使用通行密钥。",
+    "passkeys.error.browser": "浏览器或密码管理器未创建通行密钥（{detail}）。请重试。",
   },
 };

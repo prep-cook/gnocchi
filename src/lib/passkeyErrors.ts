@@ -2,9 +2,12 @@ import type { ApiError } from "./api/client.ts";
 import { t } from "./i18n.ts";
 import { span } from "./time.ts";
 
-/** The person closed the browser's prompt or let it run out, or the page took it back. */
+/**
+ * The person closed the browser's prompt or let it run out, or the page took it back. A password
+ * manager that answers in the browser's place may throw a plain Error of the same name.
+ */
 export const isCancelled = (e: unknown) =>
-  e instanceof DOMException && (e.name === "NotAllowedError" || e.name === "AbortError");
+  e instanceof Error && (e.name === "NotAllowedError" || e.name === "AbortError");
 
 const texts: Record<string, (e: ApiError) => string> = {
   passkey_exists: () => t("passkeys.error.exists"),
