@@ -31,6 +31,18 @@ export const phoneFlows = {
     }
   },
 
+  async "narrow window: Overview holds its lists in the page and opens nothing"({ open }) {
+    const page = await open("overview");
+    await page.setViewportSize({ width: 900, height: 900 });
+    await page.reload();
+    const lists = page.locator("[role=main]").getByRole("heading", { name: "Back soon" });
+    await lists.waitFor();
+    // Long enough for the lists to have loaded and for a sheet to have come.
+    await page.waitForTimeout(1000);
+    assert.equal(await lists.count(), 1);
+    assert.equal(await page.locator("dialog[open]").count(), 0);
+  },
+
   async "phone: an account's details open as a sheet"({ open }) {
     const page = await open("accounts", phone);
     // A key group with failures can stand first.
