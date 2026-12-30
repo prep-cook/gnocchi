@@ -10,6 +10,7 @@ import { HStack, StackItem, VStack } from "@astryxdesign/core/Layout";
 import { Heading, Text } from "@astryxdesign/core/Text";
 import { icons } from "../components/icons.ts";
 import { KeyField } from "../components/KeyField.tsx";
+import { SavedUsername } from "../components/SavedUsername.tsx";
 import { StateText } from "../components/Titled.tsx";
 import { healthz } from "../lib/api/system.ts";
 import { t } from "../lib/i18n.ts";
@@ -74,24 +75,6 @@ function KeyHelp() {
         {t("app.signIn.help", { setting: "management.secret-key" })}
       </Text>
     </Collapsible>
-  );
-}
-
-/**
- * Raw input, a documented exception (REQUIREMENTS.md): the username a password manager files the
- * key under, as Chromium's guidance for single-field sign-in forms asks. Astryx's VisuallyHidden
- * is a span and must not wrap a control.
- */
-function SavedUsername() {
-  return (
-    <input
-      type="text"
-      name="username"
-      autoComplete="username"
-      value={location.host}
-      readOnly
-      hidden
-    />
   );
 }
 

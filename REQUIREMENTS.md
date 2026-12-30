@@ -67,7 +67,7 @@ Intentional designs that look like defects:
 | --- | --- |
 | The dashboard token of a session is kept in `localStorage`, which script can read | A cookie goes to every port of its host name and `localStorage` does not, so the server takes the cookie only beside this token; the token opens nothing without the `HttpOnly` cookie |
 | Upstream error detail (provider status, message, OAuth failure reason) is shown in the dashboard | Allowed by the Security rule: operators of the upstream connection see that detail; the dashboard's user is the proxy's operator |
-| The sign-in form holds one raw `<input hidden>` carrying the host as the username | A password manager files a single-field sign-in under a username; Chromium's guidance for such forms is a hidden username field, and Astryx's `VisuallyHidden` is a span that must not wrap a control |
+| The sign-in form, and the field where the management key is typed again, hold one raw `<input hidden>` carrying the host as the username (`SavedUsername`) | A password manager files a single-field sign-in under a username; Chromium's guidance for such forms is a hidden username field; without it one writes the user name into the text field above; and Astryx's `VisuallyHidden` is a span that must not wrap a control |
 | Live usage is opt-in and kept in the tab | Reading the usage queue removes its records for other consumers |
 | A config write rereads and compares first, and refuses when the server copy changed | Two operators, or the file edited by hand, must not overwrite each other |
 | Quota checks run only on request, one at a time, at most once per account every 2 minutes | Each check is a real provider request |

@@ -1,6 +1,7 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import stylex from "@stylexjs/unplugin/vite";
+import { closedLayersPlugin } from "./tools/closed-layers-plugin.ts";
 import { manifestPlugin } from "./tools/manifest-plugin.ts";
 import { noticesPlugin } from "./tools/notices-plugin.ts";
 
@@ -31,6 +32,7 @@ export default defineConfig({
       useCSSLayers: { before: ["reset", "astryx-base"], prefix: "app", after: ["astryx-theme"] },
     }),
     react(),
+    closedLayersPlugin(),
     // dist/licenses.json and dist/manifest.json, which the package ships.
     noticesPlugin(),
     manifestPlugin(),

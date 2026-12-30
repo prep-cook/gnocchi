@@ -26,10 +26,11 @@ type KeyFieldProps = {
   submit?: () => void;
   inputRef?: RefObject<HTMLInputElement | null>;
   /**
-   * The management key being typed to sign in, inside a form a password manager can save, or a
-   * key or another service's password typed in a form, which none is asked to save.
+   * The management key being typed to sign in, or typed again to confirm a change, both inside a
+   * form a password manager can fill; or a key or another service's password typed in a dialog,
+   * which none is asked to save.
    */
-  kind: "sign-in" | "new" | "password";
+  kind: "sign-in" | "again" | "new" | "password";
   description?: string;
   isDisabled?: boolean;
   /** The input's name attribute, for a password manager. */
@@ -43,6 +44,11 @@ type KeyFieldProps = {
   /** A button after the show/hide one, joined to the field. */
   action?: ReactNode;
 };
+
+function toggleName(kind: KeyFieldProps["kind"], shown: boolean) {
+  if (kind === "password") return shown ? t("app.proxy.hidePassword") : t("app.proxy.showPassword");
+  return shown ? t("app.signIn.hideKey") : t("app.signIn.showKey");
+}
 
 /** A secret field with a show/hide button and its error; the sign-in card and the add dialogs use it. */
 export function KeyField({
@@ -62,11 +68,10 @@ export function KeyField({
   action,
 }: KeyFieldProps) {
   const [shown, setShown] = useState(false);
-  const names =
-    kind === "password"
-      ? { show: t("app.proxy.showPassword"), hide: t("app.proxy.hidePassword") }
-      : { show: t("app.signIn.showKey"), hide: t("app.signIn.hideKey") };
-  const toggle = shown ? names.hide : names.show;
+  const toggle = toggleName(kind, shown);
+  // The browser's own: each showing of the library's, a layer over the page, counts against the
+  // page in a password manager whose menu is open at the field (DESIGN.md).
+  const nativeTooltip = { title: toggle };
   const signIn = kind === "sign-in";
   // A password manager saves a password field only: the key is hidden again before the form's own
   // submit handler runs (a listener on the form fires before React's, which sits on the root).
@@ -105,7 +110,7 @@ export function KeyField({
         onEnter={signIn ? undefined : submit}
         onKeyDown={signIn ? holdComposingEnter : undefined}
         hasAutoFocus={hasAutoFocus}
-        autoComplete={signIn ? "current-password" : "off"}
+        autoComplete={signIn || kind === "again" ? "current-password" : "off"}
         autoCapitalize="off"
         hasAutoCorrect={false}
         hasSpellCheck={false}
@@ -113,7 +118,7 @@ export function KeyField({
       />
       <Button
         label={toggle}
-        tooltip={toggle}
+        {...nativeTooltip}
         isIconOnly
         variant="secondary"
         isDisabled={isDisabled}

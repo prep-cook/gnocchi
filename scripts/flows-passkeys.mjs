@@ -26,6 +26,20 @@ const typeKey = (page, key) =>
     .getByRole("textbox", { name: /Management key/ })
     .fill(key);
 
+/**
+ * What a password manager looks for: the saved key's field in a form of its own, whose user name is
+ * a hidden one and not the passkey's name.
+ */
+async function takesSavedKey(page) {
+  const form = dialog(page).locator("form");
+  assert.equal(await form.locator('input[autocomplete="current-password"]').count(), 1);
+  const username = form.locator('input[name="username"][autocomplete="username"]');
+  assert.equal(await username.count(), 1);
+  assert.equal(await username.isHidden(), true);
+  assert.equal(await username.inputValue(), new URL(page.url()).host);
+  assert.equal(await form.getByRole("textbox", { name: "Name", exact: true }).count(), 0);
+}
+
 export const passkeyFlows = {
   async "a passkey is deleted at an address where passkeys do not work"({ base, visit }) {
     const page = await visit();
@@ -66,9 +80,10 @@ export const passkeyFlows = {
     await add.click();
     const name = dialog(page).getByRole("textbox", { name: "Name", exact: true });
     assert.match(await name.inputValue(), /^Chrome on /);
+    await takesSavedKey(page);
     await name.fill("Test laptop");
     await typeKey(page, "wrong");
-    await dialog(page).getByRole("button", { name: "Add", exact: true }).click();
+    await page.keyboard.press("Enter");
     await shows(page, "Wrong key.");
     await typeKey(page, KEY);
     await dialog(page).getByRole("button", { name: "Add", exact: true }).click();
@@ -93,8 +108,9 @@ export const passkeyFlows = {
     await page.evaluate((hash) => (location.hash = hash), ACCESS);
     await remove.click();
     await shows(page, /every browser is signed out, including this one/);
+    await takesSavedKey(page);
     await typeKey(page, KEY);
-    await dialog(page).getByRole("button", { name: "Delete", exact: true }).click();
+    await page.keyboard.press("Enter");
     await shows(page, /Passkey deleted, so every browser was signed out/);
     await withPasskey.waitFor();
   },
