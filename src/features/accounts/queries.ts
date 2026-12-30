@@ -25,12 +25,14 @@ export const useResets = (a: Credential, isOffering: boolean) =>
   });
 
 /** The models of an account, read anew each time a dialog shows them. */
-export const useAccountModels = (row: Row) =>
-  useQuery({
-    queryKey: ["account-models", row.key],
-    queryFn: async ({ signal }) => (await listCredentialModels(row.id, signal)).models,
-    gcTime: 0,
-  });
+export const accountModelsQuery = (id: string, key: string) => ({
+  queryKey: ["account-models", key] as const,
+  queryFn: async ({ signal }: { signal: AbortSignal }) =>
+    (await listCredentialModels(id, signal)).models,
+  gcTime: 0,
+});
+
+export const useAccountModels = (row: Row) => useQuery(accountModelsQuery(row.id, row.key));
 
 /** What the list leaves out of an account. The hash is in the key, so a changed one is read again. */
 export const ownQuery = (id: string, hash: string | undefined) => ({

@@ -78,8 +78,13 @@ export const refusal = (status, code, detail, pointer) => ({
 export const answer = (page, path, change) =>
   page.route(`**${path}`, async (route) => {
     if (route.request().method() !== "GET") return route.fallback();
-    const response = await route.fetch();
-    await route.fulfill({ response, json: change(await response.json()) });
+    // The flow can end, and close its page, while the answer is on its way.
+    const left = (error) => {
+      if (!/disposed|has been closed/.test(error.message)) throw error;
+    };
+    const response = await route.fetch().catch(left);
+    const body = await response?.json().catch(left);
+    if (body !== undefined) await route.fulfill({ response, json: change(body) }).catch(left);
   });
 
 export const accounts = (page, change) =>
