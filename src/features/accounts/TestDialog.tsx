@@ -1,5 +1,6 @@
 // Tests one account with one real request. Closing the dialog ends the request.
-import { useState } from "react";
+import { useCallback, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { VStack } from "@astryxdesign/core/Layout";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuota } from "../../app/QuotaProvider.tsx";
@@ -13,7 +14,7 @@ import { testCredential } from "../../lib/api/credentials.ts";
 import { t } from "../../lib/i18n.ts";
 import { roles } from "../../themes/site/roles.ts";
 import { refusalOf, resultOf, type Outcome } from "./accountTest.ts";
-import { useAccountModels } from "./queries.ts";
+import { accountModelsQuery, useAccountModels } from "./queries.ts";
 import type { Writes } from "./writes.tsx";
 
 type Props = { row: Row; writes: Writes; onClose: () => void };
@@ -54,13 +55,30 @@ const Result = ({ outcome }: { outcome: Outcome | undefined }) => (
   </VStack>
 );
 
+type Models = NonNullable<ReturnType<typeof useAccountModels>["data"]>;
+const testable = (models: Models) => models.filter((m) => m.testable).map(({ id }) => id);
+
+/** The models to offer; the field waits for them when a name is typed before they are read. */
+function useOffered(row: Row) {
+  const { id, key } = row;
+  const client = useQueryClient();
+  const { data, isError } = useAccountModels(row);
+  const read = useCallback(
+    () => client.ensureQueryData(accountModelsQuery(id, key)).then(testable, () => []),
+    [client, id, key],
+  );
+  return {
+    served: isError ? [] : read,
+    isError,
+    hasNone: data !== undefined && testable(data).length === 0,
+  };
+}
+
 export function TestDialog(props: Props) {
   const { row, onClose } = props;
   const [model, setModel] = useState("");
-  const { data, isError } = useAccountModels(row);
+  const { served, isError, hasNone } = useOffered(row);
   const { isRunning, outcome, run } = useTest(props);
-  const testable = data?.filter((m) => m.testable).map(({ id }) => id);
-  const hasNone = testable?.length === 0;
   const hint = isError
     ? t("accounts.test.modelsUnread")
     : hasNone
@@ -83,7 +101,7 @@ export function TestDialog(props: Props) {
           label={t("models.col.model")}
           placeholder={t("accounts.test.auto")}
           description={hint}
-          served={testable ?? []}
+          served={served}
           model={model}
           onChange={setModel}
         />

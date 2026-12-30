@@ -84,8 +84,14 @@ export const singleFlows = {
         models: body.models.map((m) => ({ ...m, testable: names.includes(m.id) })),
       }));
     await only("gpt-5");
+    // A name typed before the models are read is still answered with them.
+    let read;
+    const isTyped = new Promise((resolve) => (read = resolve));
+    await page.route("**/models", (route) => isTyped.then(() => route.fallback()));
     await button(page, "Test account").click();
     await dialog(page).getByRole("combobox", { name: "Model" }).fill("gpt-5");
+    await page.waitForTimeout(200);
+    read();
     const offered = page.getByRole("option", { name: "gpt-5", exact: true });
     await offered.waitFor();
     assert.equal(await page.getByRole("option").count(), 1);
