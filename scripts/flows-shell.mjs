@@ -228,17 +228,9 @@ export const shellFlows = {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.keyboard.press("ArrowDown");
     await page.getByRole("option", { name: "API key" }).waitFor();
-    await page.evaluate(() => {
-      window.left = new Promise((resolve) => {
-        const onToggle = ({ newState }) => {
-          if (newState !== "closed") return;
-          setTimeout(() => resolve(document.querySelectorAll("[popover]").length), 50);
-        };
-        document.addEventListener("toggle", onToggle, true);
-      });
-    });
     await page.keyboard.press("Escape");
-    assert.equal(await page.evaluate(() => window.left), 0, "a closed list stayed");
+    await page.waitForTimeout(50);
+    assert.equal(await layers(page), 0, "a closed list stayed");
     await page.emulateMedia({ reducedMotion: null });
 
     const language = page.getByRole("button", { name: "Language" });
@@ -268,6 +260,34 @@ export const shellFlows = {
       (e) => getComputedStyle(e.parentElement).borderEndEndRadius,
     );
     assert.notEqual(corner, "0px");
+  },
+
+  // To a password manager each such change is one more layer, though the count stays the same.
+  async "no layer in the page changes what it is"({ open }) {
+    const page = await open("accounts");
+    await page.getByRole("combobox", { name: "Type" }).waitFor();
+    await page.evaluate(() => {
+      window.changed = [];
+      new MutationObserver((changes) => {
+        for (const { target } of changes) window.changed.push(target.outerHTML.slice(0, 120));
+      }).observe(document, { attributes: true, attributeFilter: ["popover"], subtree: true });
+    });
+    for (const hash of ["#clients", "#models", "#activity", "#attention", "#accounts"]) {
+      await go(page, hash);
+      await page.waitForTimeout(300);
+    }
+    await page.getByRole("combobox", { name: "Type" }).click();
+    await page.getByRole("option", { name: "API key" }).waitFor();
+    await page.keyboard.press("Escape");
+    await go(page, "#overview?open=settings&section=access");
+    await dialog(page).getByRole("button", { name: "Set new key" }).click();
+    const show = dialog(page).getByRole("button", { name: "Show key" }).first();
+    assert.equal(await show.getAttribute("title"), "Show key");
+    await show.hover();
+    // Longer than the library's tooltips take to show.
+    await page.waitForTimeout(500);
+    await holds(page, 2, "the settings and a key field with the pointer on its button");
+    assert.deepEqual(await page.evaluate(() => window.changed), []);
   },
 
   async "a row's tooltip does not stay behind"({ open }) {

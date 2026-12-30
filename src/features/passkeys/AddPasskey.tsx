@@ -6,7 +6,6 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { useAbort } from "../../app/useAbort.ts";
 import { failureNotice, useAction } from "../../app/useAction.ts";
 import { FormDialog } from "../../components/FormDialog.tsx";
-import { KeyField } from "../../components/KeyField.tsx";
 import { StateText } from "../../components/Titled.tsx";
 import { deviceName } from "../../lib/deviceName.ts";
 import { t } from "../../lib/i18n.ts";
@@ -18,6 +17,7 @@ import {
   WrongKeyError,
 } from "../../lib/passkeyWrites.ts";
 import { roles } from "../../themes/site/roles.ts";
+import { KeyAgainField } from "./KeyAgainField.tsx";
 import { passkeyKeys, showAdded } from "./queries.ts";
 import { useKeyAgain } from "./useKeyAgain.ts";
 
@@ -76,13 +76,7 @@ function AddPasskeyDialog({ onClose }: { onClose: () => void }) {
           }}
           onEnter={submit}
         />
-        <KeyField
-          {...key.field}
-          label={t("app.signIn.managementKey")}
-          kind="new"
-          hasAutoFocus={false}
-          submit={submit}
-        />
+        <KeyAgainField field={key.field} hasAutoFocus={false} submit={submit} />
         {failure && (
           <VStack role="alert">
             <StateText state="attention">{failure}</StateText>

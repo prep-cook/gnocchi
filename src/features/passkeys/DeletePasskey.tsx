@@ -6,12 +6,12 @@ import { Text } from "@astryxdesign/core/Text";
 import { useSession } from "../../app/Session.tsx";
 import { useAction } from "../../app/useAction.ts";
 import { FormDialog } from "../../components/FormDialog.tsx";
-import { KeyField } from "../../components/KeyField.tsx";
 import type { Passkey } from "../../lib/api/passkeys.ts";
 import { t } from "../../lib/i18n.ts";
 import { notify } from "../../lib/notify.ts";
 import { removePasskey } from "../../lib/passkeyWrites.ts";
 import { roles } from "../../themes/site/roles.ts";
+import { KeyAgainField } from "./KeyAgainField.tsx";
 import { passkeyKeys } from "./queries.ts";
 import { useKeyAgain } from "./useKeyAgain.ts";
 
@@ -57,7 +57,7 @@ function DeletePasskeyDialog({ passkey, hasUnsaved, onClose }: Props & { onClose
       <VStack gap={roles.gap.card}>
         <Text>{t("passkeys.delete.description")}</Text>
         {hasUnsaved && <Text>{t("passkeys.delete.unsaved")}</Text>}
-        <KeyField {...key.field} label={t("app.signIn.managementKey")} kind="new" submit={submit} />
+        <KeyAgainField field={key.field} submit={submit} />
       </VStack>
     </FormDialog>
   );
