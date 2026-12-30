@@ -1,8 +1,9 @@
 // Overview: whether the server can serve, what comes back next and what needs a person. A tile per
-// provider beside a rail; until there is something to serve with, the steps to a first request.
-import { useAppShellMobile } from "@astryxdesign/core/AppShell";
+// provider beside a rail, or over it in a window without room for one; until there is something to
+// serve with, the steps to a first request.
 import { VStack } from "@astryxdesign/core/Layout";
 import { ReadError } from "../../components/ReadError.tsx";
+import { useHasPanelRoom } from "../../components/useHasPanelRoom.ts";
 import { FirstUse } from "../../features/overview";
 import { readPath } from "../../lib/configPath.ts";
 import { t } from "../../lib/i18n.ts";
@@ -12,7 +13,7 @@ import { ProviderTiles } from "./overview/ProviderTiles.tsx";
 import { Rail } from "./overview/Rail.tsx";
 import { useOverview, type Overview } from "./overview/useOverview.ts";
 
-function Body({ data, isMobile }: { data: Overview; isMobile: boolean }) {
+function Body({ data, hasRoom }: { data: Overview; hasRoom: boolean }) {
   if (data.isUnused) {
     const keys = data.config && readPath(data.config, "access/api-keys", []);
     return <FirstUse hasClientKey={Array.isArray(keys) && keys.length > 0} />;
@@ -21,15 +22,15 @@ function Body({ data, isMobile }: { data: Overview; isMobile: boolean }) {
   return (
     <>
       <ProviderTiles providers={data.isLoading ? null : data.providers} now={data.now} />
-      {isMobile && <Rail data={data} />}
+      {!hasRoom && <Rail data={data} />}
     </>
   );
 }
 
 export default function OverviewPage() {
   const data = useOverview();
-  const { isMobile } = useAppShellMobile();
-  const hasRail = !isMobile && !data.isUnused && (data.isLoading || data.isKnown);
+  const hasRoom = useHasPanelRoom();
+  const hasRail = hasRoom && !data.isUnused && (data.isLoading || data.isKnown);
   return (
     <PageFrame
       title={t("overview.page.title")}
@@ -49,7 +50,7 @@ export default function OverviewPage() {
       {data.reads.map((read) => (
         <ReadError key={read.what} {...read} />
       ))}
-      <Body data={data} isMobile={isMobile} />
+      <Body data={data} hasRoom={hasRoom} />
     </PageFrame>
   );
 }
