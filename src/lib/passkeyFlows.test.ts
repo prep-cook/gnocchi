@@ -110,6 +110,10 @@ test("a cancelled prompt adds nothing and is no error", async () => {
     assert.deepEqual(steps, [`${ADD}/options`, CREATE]);
     assert.equal(unconfirmed, 0);
   }
+  // As a password manager says it.
+  reset();
+  prompt = () => Promise.reject(Object.assign(new Error("timed out"), { name: "AbortError" }));
+  assert.equal(await add(), null);
 });
 
 test("only a finish without a clear answer may have stored the passkey", async () => {
@@ -178,7 +182,18 @@ test("what the browser refuses is said in the dashboard's words", async () => {
   prompt = reject("InvalidStateError");
   assert.equal(await said(add()), passkeyWords["passkeys.error.exists"]);
   prompt = reject("SecurityError");
-  assert.equal(await said(add()), passkeyWords["passkeys.error.browser"]);
+  assert.equal(await said(add()), passkeyWords["passkeys.error.address"]);
+  // A password manager throws a plain Error with the name set.
+  const say = (name: string) => () =>
+    Promise.reject(Object.assign(new Error("Something went wrong"), { name }));
+  prompt = say("InvalidStateError");
+  assert.equal(await said(add()), passkeyWords["passkeys.error.exists"]);
+  prompt = say("UnknownError");
+  const detail = "UnknownError: Something went wrong";
+  assert.equal(
+    await said(add()),
+    passkeyWords["passkeys.error.browser"].replace("{detail}", detail),
+  );
 });
 
 test("deleting names the revision, with the key; an unconfirmed one has still ended the sessions", async () => {

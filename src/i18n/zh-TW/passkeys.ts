@@ -36,6 +36,7 @@ export default {
     "passkeys.error.sensitive": "名稱含有金鑰或卡號，請換一個。",
     "passkeys.error.unconfirmed":
       "伺服器無法確認是否已新增，通行密鑰可能稍後出現。請先查看清單再重試。",
-    "passkeys.error.browser": "瀏覽器無法在此網址建立通行密鑰。",
+    "passkeys.error.address": "瀏覽器不允許在此網址使用通行密鑰。",
+    "passkeys.error.browser": "瀏覽器或密碼管理器未建立通行密鑰（{detail}）。請再試一次。",
   },
 };

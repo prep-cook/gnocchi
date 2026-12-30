@@ -40,10 +40,12 @@ async function reject(e: unknown): Promise<never> {
 /** Says why the browser made no passkey; a cancelled prompt passes as it is. */
 function rejectPrompt(e: unknown): never {
   if (isCancelled(e)) throw e;
+  const { name, message } = e instanceof Error ? e : new Error(String(e));
   // The authenticator holds one of the passkeys that the options exclude.
-  const isKnown = e instanceof DOMException && e.name === "InvalidStateError";
-  const text = isKnown ? t("passkeys.error.exists") : t("passkeys.error.browser");
-  throw new Error(text, { cause: e });
+  if (name === "InvalidStateError") throw new Error(t("passkeys.error.exists"), { cause: e });
+  if (name === "SecurityError") throw new Error(t("passkeys.error.address"), { cause: e });
+  const detail = message ? `${name}: ${message}` : name;
+  throw new Error(t("passkeys.error.browser", { detail }), { cause: e });
 }
 
 /** Whether the server may have stored the passkey all the same: it could not say, or did not. */

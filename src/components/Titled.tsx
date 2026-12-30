@@ -41,7 +41,12 @@ export function StateText({
   return (
     <HStack gap={2} vAlign="center" xstyle={isOneLine && styles.cut}>
       <Icon icon={icons[state]} size="sm" color={colors[state]} />
-      <Text type="supporting" color="secondary" maxLines={isOneLine ? 1 : 0}>
+      <Text
+        type="supporting"
+        color="secondary"
+        maxLines={isOneLine ? 1 : 0}
+        wordBreak={isOneLine ? undefined : "break-word"}
+      >
         {children}
       </Text>
     </HStack>
