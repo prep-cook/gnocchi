@@ -330,6 +330,21 @@ test("an account that Google wants verified says so with the link; another refus
   assert.deepEqual(await error(refused), [{ reason: "tokenRefused", status: 403 }, 1]);
 });
 
+test("an xAI account that may not read its bill has not lost its sign-in", async () => {
+  const a = account("x", { provider: "xai" });
+  const errorOf = async (body: unknown) => {
+    const { checker } = checkerOf(a, { "?format=credits": [403, body], "/billing": [403, body] });
+    await checker.check(a);
+    return checker.reading(a)?.error;
+  };
+  assert.deepEqual(await errorOf({ code: "permission_denied" }), { reason: "status", status: 403 });
+  for (const bad of [
+    { code: "unauthenticated:bad-credentials" },
+    { error: "The OAuth2 access token could not be validated." },
+  ])
+    assert.deepEqual(await errorOf(bad), { reason: "tokenRefused", status: 403 });
+});
+
 test("an Antigravity check whose session ends at the first host does not ask the second", async () => {
   const a = account("g3", { provider: "antigravity" });
   const { checker, urls } = checkerOf(a, { ":loadCodeAssist": LOAD });

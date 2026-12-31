@@ -1,6 +1,6 @@
 // The flows of flows-check.mjs on what a quota check shows of each provider's account, and on Claude's
-// usage resets. The mock's cases are in tools/mock/claudeUsage.mjs, antigravityUsage.mjs and
-// codexCredits.mjs.
+// usage resets. The mock's cases are in tools/mock/claudeUsage.mjs, antigravityUsage.mjs,
+// codexCredits.mjs and xaiUsage.mjs.
 import assert from "node:assert/strict";
 import { askReset, asked, button, closed, details, isOff } from "./flows-credits.mjs";
 import { shows, writes } from "./flows-kit.mjs";
@@ -50,6 +50,22 @@ export const quotaFlows = {
     const link = page.getByRole("link", { name: "Verify the account" });
     assert.match(await link.getAttribute("href"), /^https:\/\/accounts\.google\.com\//);
     assert.equal(sent.length, 1);
+  },
+
+  async "an xAI account shows its plan, its weekly and monthly limit and the money"({ open }) {
+    const { page, row, sent } = await checked(open, "xAI", "grok-eval@studio.example");
+    await shows(page, /^SuperGrok$/);
+    // Percent left; each has its reset under it, the month's also the money.
+    for (const [name, left] of [
+      ["Weekly limit", 62],
+      ["Monthly limit", 72.5],
+    ]) {
+      const bar = page.getByRole("progressbar", { name, exact: true });
+      assert.equal(Number(await bar.getAttribute("aria-valuenow")), left, name);
+    }
+    await shows(page, /^\$41\.20 of \$150\.00 · Resets in \d+ ?d/);
+    await row.getByText("62%", { exact: true }).waitFor();
+    assert.equal(sent.length, 3);
   },
 
   async "a Codex account shows its further limits and its subscription, its row the main ones"({

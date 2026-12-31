@@ -19,18 +19,21 @@ const whyText: Record<QuotaWhy, () => string> = {
 /** Why a window has no number. */
 export const quotaWhy = (why: QuotaWhy) => whyText[why]();
 
-/** The line under the bar: how old kept numbers are, the extra-usage spend, or when it resets. */
+/** What was spent of a limit in money; "" for any other. */
+function spentOf({ extra }: Window) {
+  if (!extra) return "";
+  const spent = money(extra.spent.amount, extra.spent.currency);
+  return extra.limit
+    ? t("app.quota.spentOf", { spent, limit: money(extra.limit.amount, extra.limit.currency) })
+    : t("app.quota.spentNoLimit", { spent });
+}
+
+/** The line under the bar: how old kept numbers are, or what was spent and when it resets. */
 function note(window: Window, staleFor: number | null, now: number) {
   if (staleFor !== null) return t("app.quota.old", { age: span(staleFor) });
-  const { extra } = window;
-  if (extra) {
-    const spent = money(extra.spent.amount, extra.spent.currency);
-    return extra.limit
-      ? t("app.quota.spentOf", { spent, limit: money(extra.limit.amount, extra.limit.currency) })
-      : t("app.quota.spentNoLimit", { spent });
-  }
   const reset = Date.parse(window.reset);
-  return reset > now ? t("app.quota.resetsIn", { time: span(reset - now) }) : "";
+  const resetsIn = reset > now ? t("app.quota.resetsIn", { time: span(reset - now) }) : "";
+  return [spentOf(window), resetsIn].filter(Boolean).join(" · ");
 }
 
 /**

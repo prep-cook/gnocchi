@@ -80,8 +80,10 @@ async function verify(ctx: Ctx, id: number, account: Credential | null) {
     const after = quota.reading(account);
     if (after !== before) read = after ?? null;
   }
-  // Only a token the provider rejects is "refused"; the account is connected after any other read.
-  const isRefused = !!read && (read.code === 401 || read.code === 403);
+  // Only a token the provider rejects is "refused"; the account is connected after any other read,
+  // also one where a 403 is about the usage alone, which its reason says.
+  const isRefused =
+    !!read && (read.code === 401 || read.code === 403) && read.error?.reason !== "status";
   update(ctx, id, { phase: isRefused ? "refused" : "ok", account, read });
 }
 

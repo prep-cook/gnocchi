@@ -10,6 +10,7 @@ import { codexUsage } from "./codexUsage.ts";
 import { provider } from "./credentials.ts";
 import { ask } from "./providerRequest.ts";
 import { quotaWindows, type Window } from "./quotaWindows.ts";
+import { readXaiUsage } from "./xaiUsage.ts";
 
 /** `at`: when the windows were read. */
 type Read = { at: number; windows: Window[]; usage?: AccountUsage };
@@ -51,6 +52,7 @@ const readers: Record<string, (a: Credential) => Promise<Read>> = {
   antigravity: async (a) => ({ ...(await readAntigravity(a)), at: Date.now() }),
   kimi: readKimi("https://api.kimi.com/coding/v1/usages"),
   "kimi-ai": readKimi("https://api.kimi.ai/coding/v1/usages"),
+  xai: readXaiUsage,
 };
 
 export const hasUsage = (a: Credential) => !!readers[provider(a)];

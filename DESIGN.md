@@ -145,7 +145,7 @@ Adding an account and setting up a tool are wizards of three steps in one frame 
 - What a row says:
   - A ready account with models cooling says so in Ready's icon and colour: "Ready · N models cooling" in the details and on a phone, "Ready · N cooling" in the column. The details name each model and when it is back, and the row's menu resets the cooldown.
   - A key group says the same of its keys: "Cooling" or "Back in 2h" once every key waits, with the row's button, and until then "Ready · N keys cooling" (or models), with the reset among the row's actions. The reset ends the waits of exactly the keys that wait; the details name each and reset it alone.
-  - The type is the account's plan where the server names one (Codex) or a quota check read one (Claude, Antigravity), else "Account"; a key group's is "API key".
+  - The type is the account's plan where the server names one (Codex) or a quota check read one (Claude, Antigravity, xAI), else "Account"; a key group's is "API key".
   - Two accounts of one card with the same name have the plan (where theirs differ) or else the file name beside the name.
   - A low quota says when it resets behind the state ("Ready · Resets in 2h"), unless the line says what the account waits for (cooling models, a time back, a sign-in).
   - A ready Codex account with a full window and credits left says "Using credits" in place of the bar, and "+credits" under the percent where the percent stands alone: "Credits" there would read as none left.
