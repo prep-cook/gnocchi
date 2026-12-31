@@ -12,6 +12,7 @@ import { ProviderRefusal } from "./providerRequest.ts";
 import { hasUsage, readUsage } from "./providerUsage.ts";
 import { signalWindows, type Window } from "./quotaWindows.ts";
 import { serverErrorText } from "./serverErrors.ts";
+import { isTokenRefusal } from "./xaiUsage.ts";
 
 const GAP = 120_000;
 
@@ -57,6 +58,7 @@ function refusal(p: string, { status, body }: ProviderRefusal): QuotaError {
   const verification = p === "antigravity" && status === 403 && verificationOf(body);
   if (verification) return { reason: "verify", ...verification };
   if (p === "claude" && status === 403) return { reason: "usageDenied", status };
+  if (p === "xai" && status === 403 && !isTokenRefusal(body)) return { reason: "status", status };
   return { reason: status === 401 || status === 403 ? "tokenRefused" : "status", status };
 }
 

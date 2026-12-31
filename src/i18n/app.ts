@@ -141,6 +141,7 @@ export default {
     "app.quota.extraUsage": "Extra usage",
     "app.quota.fiveHourLimit": "5-hour limit",
     "app.quota.weeklyLimit": "Weekly limit",
+    "app.quota.monthlyLimit": "Monthly limit",
     "app.quota.lengthLimit": "{length} limit",
     "app.quota.primaryLimit": "Primary limit",
     "app.quota.secondaryLimit": "Secondary limit",

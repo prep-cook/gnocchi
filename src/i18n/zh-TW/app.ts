@@ -117,6 +117,7 @@ export default {
     "app.quota.extraUsage": "額外用量",
     "app.quota.fiveHourLimit": "5 小時額度",
     "app.quota.weeklyLimit": "每週額度",
+    "app.quota.monthlyLimit": "每月額度",
     "app.quota.lengthLimit": "{length}額度",
     "app.quota.primaryLimit": "主要額度",
     "app.quota.secondaryLimit": "次要額度",

@@ -33,6 +33,8 @@ export function windowLabel(label: WindowLabel): string {
       return t("app.quota.fiveHourLimit");
     case "weeklyLimit":
       return t("app.quota.weeklyLimit");
+    case "monthlyLimit":
+      return t("app.quota.monthlyLimit");
     case "lengthLimit":
       return t("app.quota.lengthLimit", { length: span(label.seconds * 1000) });
     case "primaryLimit":

@@ -31,6 +31,7 @@ import { claudeAnswer } from "./claudeUsage.mjs";
 import { checkClientKey, clientKeyUsage, createRefusals, dropCounts, keyUsage, refusalOf } from "./clientKeys.mjs";
 import { codexAnswer } from "./codexCredits.mjs";
 import { usageCosts } from "./costs.mjs";
+import { xaiAnswer } from "./xaiUsage.mjs";
 import { modelPrices, priceList, priceProblem } from "./prices.mjs";
 import {
   scenarioAccounts,
@@ -1019,7 +1020,7 @@ on("POST", "/admin/v0/probes", (ctx) => {
   const account = find("", str(b.auth_index));
   if (str(b.auth_index) && !account) return refuse(400, "probe.no_token", "auth credential not found for auth_index");
   const usage = () => usagePayload(str(b.url));
-  const answer = account && (codexAnswer(account, b, usage) || claudeAnswer(account, b, usage) || antigravityAnswer(account, b));
+  const answer = account && (codexAnswer(account, b, usage) || claudeAnswer(account, b, usage) || antigravityAnswer(account, b) || xaiAnswer(account, b));
   const [status_code, body] = answer || [200, usage()];
   return { status: 200, body: { status_code, header: { "Content-Type": ["application/json"] }, body: JSON.stringify(body) } };
 });

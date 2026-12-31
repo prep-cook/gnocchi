@@ -45,6 +45,7 @@ export type WindowLabel =
         | "extraUsage"
         | "fiveHourLimit"
         | "weeklyLimit"
+        | "monthlyLimit"
         | "primaryLimit"
         | "secondaryLimit"
         | "daily"
