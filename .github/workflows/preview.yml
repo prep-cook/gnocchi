@@ -56,7 +56,7 @@ jobs:
       (github.event.pull_request.head.repo.full_name == github.repository &&
       github.event.pull_request.user.login != 'dependabot[bot]'))
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     permissions:
       contents: write
       pages: write
@@ -121,9 +121,9 @@ jobs:
         if: steps.folder.outputs.state == 'open'
         run: |
           url="https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/$FOLDER/"
-          for attempt in $(seq 60); do
+          for attempt in $(seq 120); do
             if [ "$(curl -fsS "${url}commit.txt?$attempt" 2>/dev/null)" = "$HEAD_SHA" ]; then break; fi
-            if [ "$attempt" = 60 ]; then echo "$url does not show $HEAD_SHA"; exit 1; fi
+            if [ "$attempt" = 120 ]; then echo "$url does not show $HEAD_SHA"; exit 1; fi
             sleep 5
           done
       # One comment, kept up to date: a new one for every push would bury the discussion.
