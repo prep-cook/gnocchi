@@ -1,8 +1,8 @@
 // What the test of an account says once it is over, in the current language.
 import type { State } from "../../components/Titled.tsx";
-import { googleLink } from "../../lib/antigravityUsage.ts";
 import { ApiError } from "../../lib/api/client.ts";
 import type { CredentialTest } from "../../lib/api/credentials.ts";
+import { googleLink } from "../../lib/credentials.ts";
 import { t } from "../../lib/i18n.ts";
 import { errorText } from "../../lib/serverErrors.ts";
 

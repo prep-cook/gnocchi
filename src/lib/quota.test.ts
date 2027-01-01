@@ -2,6 +2,7 @@ import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import type { Credential } from "./api/credentials.ts";
 import { fakeServer } from "./api/fakeServer.testSupport.ts";
+import type { Limits } from "./credentials.ts";
 
 const server = fakeServer();
 const { connect } = await import("./api/client.ts");
@@ -19,9 +20,13 @@ const account = (auth_index: string, extra: Partial<Credential> = {}) =>
     ...extra,
   }) as Credential;
 
+/** A checker of the accounts that `credentials` lists, where `reread` has the list read again. */
+const checkerFor = (credentials: () => Credential[], reread = () => {}) =>
+  createQuotaChecker({ credentials, reread: () => Promise.resolve(reread()) });
+
 test("quota checks: button-driven, one at a time, each account at most once per 2 minutes", async () => {
   const list = [account("a"), account("b"), account("c", { disabled: true })];
-  const checker = createQuotaChecker({ credentials: () => list });
+  const checker = checkerFor(() => list);
   let open = 0,
     peak = 0;
   server.answer = () => {
@@ -73,7 +78,7 @@ test("quota checks: button-driven, one at a time, each account at most once per 
 
 test("a queued check nobody wants any more asks the provider nothing", async () => {
   const list = [account("unwanted")];
-  const checker = createQuotaChecker({ credentials: () => list });
+  const checker = checkerFor(() => list);
   const sent = server.sent.length;
   await checker.check(list[0], () => false);
   assert.equal(server.sent.length, sent);
@@ -90,13 +95,12 @@ test("a refused token keeps its status code next to the last known limits", asyn
       },
     }),
   ];
-  const checker = createQuotaChecker({ credentials: () => list });
+  const checker = checkerFor(() => list);
   server.answer = () => Response.json({ status_code: 401, header: {}, body: "" });
   await checker.checkAll(list);
   const reading = checker.limits(list[0]);
   assert.ok(reading && "windows" in reading && reading.windows[0].used === 50);
-  assert.equal(checker.reading(list[0])?.code, 401);
-  assert.deepEqual(checker.reading(list[0])?.error, { reason: "tokenRefused", status: 401 });
+  assert.deepEqual(checker.limits(list[0])?.error, { reason: "tokenRefused", status: 401 });
 });
 
 test("a window that a request reported after the check shows the newer value", async () => {
@@ -110,7 +114,7 @@ test("a window that a request reported after the check shows the newer value", a
     return account("w", { provider: "codex", quota: { observed_at, signals } });
   };
   const list = [reported(Date.now() - 60_000)];
-  const checker = createQuotaChecker({ credentials: () => list });
+  const checker = checkerFor(() => list);
   const rate_limit = {
     primary_window: { used_percent: 90, limit_window_seconds: 18_000 },
     secondary_window: { used_percent: 40, limit_window_seconds: 604_800 },
@@ -138,7 +142,7 @@ test("a newer window without its length replaces the checked one and keeps its t
   };
   const observed_at = new Date(Date.now() + 60_000).toISOString();
   const list = [account("l", { provider: "codex", quota: { observed_at, signals } })];
-  const checker = createQuotaChecker({ credentials: () => list });
+  const checker = checkerFor(() => list);
   const rate_limit = {
     primary_window: { used_percent: 90, limit_window_seconds: 18_000 },
     secondary_window: { used_percent: 40, limit_window_seconds: 604_800 },
@@ -159,7 +163,7 @@ test("a newer window without its length replaces the checked one and keeps its t
 
 test("a Codex check asks for the resets only where there are some; a recheck passes the wait", async () => {
   const list = [account("r", { provider: "codex" })];
-  const checker = createQuotaChecker({ credentials: () => list });
+  const checker = checkerFor(() => list);
   let available_count = 0;
   let isListed = true;
   const credits = [{ id: "one", status: "available", expires_at: "2099-01-01T00:00:00Z" }];
@@ -189,14 +193,14 @@ test("a Codex check asks for the resets only where there are some; a recheck pas
   isListed = false;
   await checker.recheck(list[0]);
   assert.deepEqual([codex()?.resets, codex()?.list], [1, undefined]);
-  assert.equal(checker.reading(list[0])?.error, undefined, "the check itself did not fail");
+  assert.equal(checker.limits(list[0])?.error, undefined, "the check itself did not fail");
 });
 
 test("another account stored in the same file takes over nothing read of the first", async () => {
   const stored = (chatgpt_account_id: string) =>
     account("same", { provider: "codex", id_token: { chatgpt_account_id } });
   const list = [stored("first")];
-  const checker = createQuotaChecker({ credentials: () => list });
+  const checker = checkerFor(() => list);
   const body = JSON.stringify({ rate_limit: {} });
   server.answer = () => Response.json({ status_code: 200, header: {}, body });
   await checker.check(list[0]);
@@ -215,7 +219,7 @@ test("another account stored in the same file takes over nothing read of the fir
 
 test("the check after a reset reads an account that is switched off, any other does not", async () => {
   const list = [account("off", { provider: "codex", disabled: true })];
-  const checker = createQuotaChecker({ credentials: () => list });
+  const checker = checkerFor(() => list);
   const body = JSON.stringify({ rate_limit: {} });
   server.answer = () => Response.json({ status_code: 200, header: {}, body });
   const before = server.sent.length;
@@ -228,7 +232,7 @@ test("the check after a reset reads an account that is switched off, any other d
 
 test("a setting confirmed while a check waits for the resets outlasts the check", async () => {
   const list = [account("s", { provider: "codex" })];
-  const checker = createQuotaChecker({ credentials: () => list });
+  const checker = checkerFor(() => list);
   const usage = { rate_limit: {}, rate_limit_reset_credits: { available_count: 1 } };
   const confirmed = (value: boolean, at: number) =>
     checker.note(list[0], { allowed: { value, at } });
@@ -254,7 +258,7 @@ function checkerOf(a: Credential, answers: Record<string, [number, unknown]>) {
     const [status_code, body] = answer ?? [404, {}];
     return Response.json({ status_code, header: {}, body: JSON.stringify(body) });
   };
-  return { checker: createQuotaChecker({ credentials: () => [a] }), urls };
+  return { checker: checkerFor(() => [a]), urls };
 }
 
 test("a Claude check reads the plan and the resets; a refused profile fails nothing", async () => {
@@ -274,101 +278,122 @@ test("a Claude check reads the plan and the resets; a refused profile fails noth
   const refused = checkerOf(a, { "/oauth/usage": usage, "/oauth/profile": [403, {}] });
   await refused.checker.check(a);
   assert.equal(refused.urls.length, 2);
-  const reading = refused.checker.reading(a);
+  const reading = refused.checker.limits(a);
   assert.ok(reading && "windows" in reading && !reading.error);
   assert.deepEqual([reading.usage?.plan, reading.usage?.resets], [undefined, undefined]);
 });
 
-const summary = (...ids: string[]): [number, unknown] => [
-  200,
-  { groups: [{ buckets: ids.map((bucketId) => ({ bucketId, remainingFraction: 0.5 })) }] },
-];
-const QUOTA = "cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary";
-const LOAD: [number, unknown] = [
-  200,
-  { cloudaicompanionProject: "p", currentTier: { id: "free" } },
-];
+/** An account whose limits the server reads, with `used` percent as of `at` in the list. */
+const reported = (auth_index: string, used?: number, at = 0) =>
+  account(auth_index, {
+    id: auth_index,
+    provider: "xai",
+    supports_quota: true,
+    ...(used !== undefined && { reported_quota: quotaOf(used, at) }),
+  });
+const quotaOf = (used: number, at: number) => ({
+  observed_at: new Date(at).toISOString(),
+  server_time_offset_ms: 0,
+  summary: [],
+  subscription: { plan: "SuperGrok", tier_id: "", tier_name: "" },
+  groups: [
+    {
+      display_name: "",
+      buckets: [{ description: "", window: "weekly", remaining_fraction: 1 - used / 100 }],
+    },
+  ],
+});
+const usedOf = (limits: Limits) =>
+  limits && "windows" in limits ? limits.windows.map((w) => w.used) : null;
 
-test("an Antigravity check asks the second host only for the Gemini limits that the first left out", async () => {
-  const a = account("g1", { provider: "antigravity" });
-  const read = async (answers: Record<string, [number, unknown]>) => {
-    const { checker, urls } = checkerOf(a, { ":loadCodeAssist": LOAD, ...answers });
-    await checker.check(a);
-    const reading = checker.reading(a);
-    assert.ok(reading && "windows" in reading);
-    return [urls.length, reading.windows.map((w) => "text" in w.label && w.label.text)];
-  };
-  const daily = `https://daily-${QUOTA}`;
-  assert.deepEqual(await read({ [daily]: summary("gemini-5h") }), [2, ["gemini-5h"]]);
-  const both = { [daily]: summary("3p-5h"), [`https://${QUOTA}`]: summary("3p-5h", "gemini-5h") };
-  assert.deepEqual(await read(both), [3, ["3p-5h", "gemini-5h"]]);
-  assert.deepEqual(await read({ [daily]: summary("3p-5h") }), [3, ["3p-5h"]]);
-  assert.deepEqual(await read({ [`https://${QUOTA}`]: summary("3p-5h") }), [3, ["3p-5h"]]);
-  assert.deepEqual(await read({ ":loadCodeAssist": [200, {}] }), [1, []]);
+test("what the server reads of an account shows without a check; after one the list is read again", async () => {
+  const a = reported("x 1", 30);
+  let list = [a];
+  // The list tells another number than the answer of the check, which is not kept.
+  const checker = checkerFor(
+    () => list,
+    () => (list = [reported("x 1", 50)]),
+  );
+  const before = server.sent.length;
+  assert.deepEqual(usedOf(checker.limits(a)), [30]);
+  assert.equal(usageOf(checker.limits(a))?.plan, "SuperGrok");
+  assert.equal(server.sent.length, before);
+
+  server.answer = () => Response.json(quotaOf(40, Date.now()));
+  assert.deepEqual(usedOf((await checker.check(a)) ?? null), [50]);
+  const sent = server.sent.slice(before).map((s) => `${s.method} ${s.url.pathname}`);
+  assert.deepEqual(sent, ["POST /admin/v0/credentials/x%201/quota/fetch"]);
+  assert.deepEqual(usedOf(checker.limits(a)), [30], "the limits are those of the list alone");
 });
 
-test("an account that Google wants verified says so with the link; another refusal does not", async () => {
-  const a = account("g2", { provider: "antigravity" });
-  const link = "https://accounts.google.com/verify";
-  const details = [{ reason: "VALIDATION_REQUIRED", metadata: { validation_url: link } }];
-  const error = async (answers: Record<string, [number, unknown]>) => {
-    const { checker, urls } = checkerOf(a, answers);
-    await checker.check(a);
-    return [checker.reading(a)?.error, urls.length];
-  };
-  const verify: [number, unknown] = [403, { error: { details } }];
-  assert.deepEqual(await error({ ":loadCodeAssist": verify }), [{ reason: "verify", link }, 1]);
-  const late = { ":loadCodeAssist": LOAD, [QUOTA]: verify };
-  assert.deepEqual(await error(late), [{ reason: "verify", link }, 2]);
-  const second = {
-    ":loadCodeAssist": LOAD,
-    [`https://daily-${QUOTA}`]: summary("3p-5h"),
-    [`https://${QUOTA}`]: verify,
-  };
-  assert.deepEqual(await error(second), [{ reason: "verify", link }, 3]);
-  const refused = { ":loadCodeAssist": [403, {}] as [number, unknown] };
-  assert.deepEqual(await error(refused), [{ reason: "tokenRefused", status: 403 }, 1]);
+test("an account that nothing can read leaves the check of the others on", async () => {
+  const [a, other] = [reported("n1"), reported("n2")];
+  const checker = await failed(a, "quota.no_provider", {}, 501);
+  assert.equal(checker.limits(a)?.error?.reason, "failed");
+  assert.ok(checker.canCheck(other));
 });
 
-test("an xAI account that may not read its bill has not lost its sign-in", async () => {
-  const a = account("x", { provider: "xai" });
-  const errorOf = async (body: unknown) => {
-    const { checker } = checkerOf(a, { "?format=credits": [403, body], "/billing": [403, body] });
-    await checker.check(a);
-    return checker.reading(a)?.error;
-  };
-  assert.deepEqual(await errorOf({ code: "permission_denied" }), { reason: "status", status: 403 });
-  for (const bad of [
-    { code: "unauthenticated:bad-credentials" },
-    { error: "The OAuth2 access token could not be validated." },
-  ])
-    assert.deepEqual(await errorOf(bad), { reason: "tokenRefused", status: 403 });
+test("an account whose limits the server cannot read is not checked", async () => {
+  const a = { ...reported("x2"), supports_quota: undefined };
+  const checker = checkerFor(() => [a]);
+  assert.equal(checker.hasSource(a), false);
+  const before = server.sent.length;
+  await checker.checkAll([a]);
+  assert.equal(server.sent.length, before);
 });
 
-test("an Antigravity check whose session ends at the first host does not ask the second", async () => {
-  const a = account("g3", { provider: "antigravity" });
-  const { checker, urls } = checkerOf(a, { ":loadCodeAssist": LOAD });
-  const { answer } = server;
-  server.answer = (s) => {
-    if (urls.length === 1) connect({ unauthorized() {}, server() {} });
-    return answer(s);
-  };
+/** What a check records where the server answers the error `code`. */
+async function failed(a: Credential, code: string, more = {}, status = 502) {
+  const checker = checkerFor(() => [a]);
+  server.answer = () =>
+    Response.json({ errors: [{ code, detail: "no answer", ...more }] }, { status });
   await checker.check(a);
-  assert.equal(urls.length, 2);
-  assert.equal(checker.reading(a), undefined);
+  return checker;
+}
+
+test("each reason why the server read no limits is told, beside the last ones, until the next check", async () => {
+  const a = reported("x3", 30, Date.now() - 60_000);
+  const errorOf = async (code: string, more = {}) => {
+    const limits = (await failed(a, code, more)).limits(a);
+    assert.deepEqual(usedOf(limits), [30]);
+    return limits?.error;
+  };
+  const link = "https://accounts.google.com/verify";
+  const verify = "quota.verification_required";
+  assert.deepEqual(await errorOf("quota.token_refused"), { reason: "tokenRefused" });
+  assert.deepEqual(await errorOf(verify, { verify: link }), { reason: "verify", link });
+  for (const other of ["https://accounts.google.com.example/", "https://x@example.com/", undefined])
+    assert.deepEqual(await errorOf(verify, { verify: other }), {
+      reason: "verify",
+      link: undefined,
+    });
+  const detail = "provider returned HTTP 503";
+  const status = await errorOf("quota.provider_status", { detail });
+  assert.deepEqual(status, { reason: "status", status: 503 });
+  const probe = await errorOf("quota.probe_failed");
+  assert.ok(probe);
+  assert.match(quotaErrorText(probe), /^The server could not read the quota/);
+
+  const first = await failed(reported("x4"), "quota.token_refused");
+  const error = { reason: "tokenRefused" };
+  assert.deepEqual(first.limits(reported("x4")), { error });
+  // The server has read some by itself since: the failure is still that of the last check.
+  const later = reported("x4", 50, Date.now());
+  assert.deepEqual([usedOf(first.limits(later)), first.limits(later)?.error], [[50], error]);
+  server.answer = () => Response.json(quotaOf(50, Date.now()));
+  await first.recheck(later);
+  assert.equal(first.limits(later)?.error, undefined);
 });
 
 test("a request that succeeds takes back a verification, but no other failure of the check", async () => {
-  const a = account("g3", { provider: "antigravity" });
-  const errorAfter = async (body: unknown) => {
-    const { checker } = checkerOf(a, { ":loadCodeAssist": [403, body] });
-    await checker.check(a);
+  const a = reported("x5");
+  const errorAfter = async (code: string) => {
+    const checker = await failed(a, code);
     checker.verified(a);
     return checker.limits(a)?.error;
   };
-  const details = [{ reason: "VALIDATION_REQUIRED" }];
-  assert.equal(await errorAfter({ error: { details } }), undefined);
-  assert.deepEqual(await errorAfter({}), { reason: "tokenRefused", status: 403 });
+  assert.equal(await errorAfter("quota.verification_required"), undefined);
+  assert.deepEqual(await errorAfter("quota.token_refused"), { reason: "tokenRefused" });
 });
 
 test("a further limit is not taken for a main one that a request reported since", async () => {
@@ -391,7 +416,7 @@ test("a further limit is not taken for a main one that a request reported since"
 test("a failed read is a code with its status, never a sentence", async () => {
   const codex = { provider: "codex", id_token: { chatgpt_account_id: "acct-h" } };
   const list = [account("g"), account("h", codex)];
-  const checker = createQuotaChecker({ credentials: () => list });
+  const checker = checkerFor(() => list);
   server.answer = (s) =>
     Response.json({
       status_code: s.body && JSON.stringify(s.body).includes("chatgpt") ? 500 : 403,
@@ -402,16 +427,16 @@ test("a failed read is a code with its status, never a sentence", async () => {
   await checker.checkAll(list);
   const sent = server.sent[before + 1].body as { header: Record<string, string> };
   assert.equal(sent.header["Chatgpt-Account-Id"], "acct-h");
-  assert.deepEqual(checker.reading(list[0])?.error, { reason: "usageDenied", status: 403 });
-  assert.deepEqual(checker.reading(list[1])?.error, { reason: "status", status: 500 });
+  assert.deepEqual(checker.limits(list[0])?.error, { reason: "usageDenied", status: 403 });
+  assert.deepEqual(checker.limits(list[1])?.error, { reason: "status", status: 500 });
 });
 
 test("an answer that is not usage data is malformed; an ended session records nothing", async () => {
   const list = [account("m"), account("n")];
-  const checker = createQuotaChecker({ credentials: () => list });
+  const checker = checkerFor(() => list);
   server.answer = () => Response.json({ status_code: 200, header: {}, body: "<html>" });
   await checker.checkAll([list[0]]);
-  assert.deepEqual(checker.reading(list[0])?.error, { reason: "malformed" });
+  assert.deepEqual(checker.limits(list[0])?.error, { reason: "malformed" });
 
   // A new session starts while the request is out: its answer belongs to the old one.
   server.answer = () => {
@@ -419,19 +444,19 @@ test("an answer that is not usage data is malformed; an ended session records no
     return Response.json({ status_code: 401, header: {}, body: "" });
   };
   await checker.checkAll([list[1]]);
-  assert.equal(checker.reading(list[1]), undefined);
+  assert.equal(checker.limits(list[1]), null);
 });
 
 test("a refusal of this server keeps its code, and the page words it", async () => {
   const list = [account("s")];
-  const checker = createQuotaChecker({ credentials: () => list });
+  const checker = checkerFor(() => list);
   server.answer = () =>
     Response.json(
       { errors: [{ code: "request_failed", detail: "request failed" }] },
       { status: 502 },
     );
   await checker.checkAll(list);
-  const error = checker.reading(list[0])?.error;
+  const error = checker.limits(list[0])?.error;
   assert.ok(error);
   assert.deepEqual(error, {
     reason: "failed",
@@ -444,9 +469,7 @@ test("a refusal of this server keeps its code, and the page words it", async () 
 test("a stopped checker drops its queue: no source read and no request after stop", async () => {
   const list = [account("e"), account("f")];
   let reads = 0;
-  const checker = createQuotaChecker({
-    credentials: () => (reads++, list),
-  });
+  const checker = checkerFor(() => (reads++, list));
   const ok = () => Response.json({ status_code: 200, header: {}, body: "{}" });
   let answer!: () => void;
   const before = server.sent.length;

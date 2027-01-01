@@ -3,7 +3,8 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { rereadPrices } from "../../app/serverQueries.ts";
 import type { Credential } from "../../lib/api/credentials.ts";
-import type { createQuotaChecker, QuotaReading } from "../../lib/quota.ts";
+import type { Limits } from "../../lib/credentials.ts";
+import type { createQuotaChecker } from "../../lib/quota.ts";
 import { signedInAccount, type Phase, type Seen } from "./flow.ts";
 import { reloadCredentials } from "./queries.ts";
 
@@ -22,7 +23,7 @@ export type Flow = {
   problem: string;
   account: Credential | null;
   /** The usage read this sign-in made; null when none was made. */
-  read: QuotaReading | null;
+  read: Limits;
   /** When it started. */
   at: number;
   /** The server took the pasted address and is finishing the sign-in. */
@@ -71,19 +72,12 @@ export function update(ctx: Ctx, id: number, patch: Partial<Flow>) {
 /** Read the account's usage once and settle the sign-in on the answer. */
 async function verify(ctx: Ctx, id: number, account: Credential | null) {
   const { quota } = ctx;
-  let read: QuotaReading | null = null;
-  // Within the 2-minute wait a check would hand back a read made for the old token.
-  if (account && quota.canCheck(account) && !quota.wait(account)) {
-    const before = quota.reading(account);
-    await quota.check(account, () => isCurrent(ctx, id));
-    // Every read stores a new object; an unchanged one means this check made no read.
-    const after = quota.reading(account);
-    if (after !== before) read = after ?? null;
-  }
+  let read: Limits = null;
+  if (account && quota.canCheck(account))
+    read = (await quota.check(account, () => isCurrent(ctx, id))) ?? null;
   // Only a token the provider rejects is "refused"; the account is connected after any other read,
   // also one where a 403 is about the usage alone, which its reason says.
-  const isRefused =
-    !!read && (read.code === 401 || read.code === 403) && read.error?.reason !== "status";
+  const isRefused = ["tokenRefused", "usageDenied", "verify"].includes(read?.error?.reason ?? "");
   update(ctx, id, { phase: isRefused ? "refused" : "ok", account, read });
 }
 

@@ -9,11 +9,9 @@ import type { Data } from "./json.ts";
 /** The provider answered with a status that refuses the request. */
 export class ProviderRefusal extends Error {
   readonly status: number;
-  readonly body: string;
-  constructor(status: number, body: string) {
+  constructor(status: number) {
     super(`HTTP ${status}`);
     this.status = status;
-    this.body = body;
   }
 }
 
@@ -32,7 +30,7 @@ export async function ask(
     ...(body && { data: JSON.stringify(body) }),
   });
   if (answer.status_code < 200 || answer.status_code >= 300)
-    throw new ProviderRefusal(answer.status_code, answer.body);
+    throw new ProviderRefusal(answer.status_code);
   const data = dataOf(JSON.parse(answer.body));
   if (!data) throw new SyntaxError("not an object");
   return data;

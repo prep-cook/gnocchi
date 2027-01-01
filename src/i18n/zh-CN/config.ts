@@ -78,6 +78,9 @@ export default {
     "config.hint.passkeyOrigin": "例如 https://router.example。留空即关闭通行密钥。",
     "config.label.showAccountQuota": "查询密钥时显示账号剩余额度",
     "config.hint.showAccountQuota": "拿到 API 密钥的人可以看到各供应商账号的合计剩余额度。",
+    "config.label.autoQuota": "自动读取账号额度",
+    "config.hint.autoQuota":
+      "Antigravity、xAI 与 Kimi 账号使用后读取，每个账号最多每 15 分钟一次。关闭后请用“检查额度”。",
     "config.label.host": "监听地址",
     "config.hint.host":
       "127.0.0.1 只接受本机连接。留空时，没有客户端密钥则限本机，有密钥后监听所有网络接口。",
@@ -124,6 +127,7 @@ export default {
     "config.card.accounts": "选择账号",
     "config.card.retry": "重试",
     "config.card.cooldown": "冷却",
+    "config.card.quota": "账号额度",
     "config.card.management": "管理页",
     "config.card.passkeys": "通行密钥",
     "config.card.keyLookup": "密钥查询",

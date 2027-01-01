@@ -444,11 +444,11 @@ export interface paths {
         put?: never;
         /**
          * Ask a credential's provider for its quota
-         * @description Runs the request that the credential's `quota_probe` metadata declares, with the
-         *     credential's token for `$TOKEN$` and through its proxy, and reads the answer as a
-         *     quota. An answer body over 64 MiB is refused.
-         *
-         *     No precondition: the server stores nothing and changes no resource.
+         * @description Runs the credential's declared `quota_probe` when usable, otherwise the built-in
+         *     reader for signed-in Antigravity, xAI, Kimi and Kimi AI accounts. The built-in
+         *     reader uses fixed provider hosts and refuses bodies over 1 MiB. A successful
+         *     reading also appears as `reported_quota` in the credential list until restart,
+         *     removal or a new sign-in. No precondition is required.
          */
         post: operations["fetchCredentialQuota"];
         delete?: never;
@@ -1516,6 +1516,8 @@ export interface components {
             quota: components["schemas"]["QuotaObservation"];
             /** @description The last twenty ten-minute windows, oldest first. */
             recent_requests: components["schemas"]["UsageBucket"][];
+            /** @description The latest successful quota read, kept in memory for this sign-in. */
+            reported_quota?: components["schemas"]["CredentialQuota"];
             /**
              * Format: int64
              * @description Further attempts after a failed request.
@@ -1545,7 +1547,7 @@ export interface components {
              * @description Successful requests since the server started.
              */
             success: number;
-            /** @description Whether the document declares a quota request of its own. */
+            /** @description Whether the server can fetch the account's quota. */
             supports_quota?: boolean;
             /** @description Whether the credential cannot be chosen now, though it is not switched off. */
             unavailable: boolean;
@@ -1677,6 +1679,11 @@ export interface components {
         CredentialQuota: {
             /** @description The quota's buckets, grouped. */
             groups: components["schemas"]["QuotaGroup"][];
+            /**
+             * Format: date-time
+             * @description When the server read this quota (UTC, RFC 3339).
+             */
+            observed_at: string;
             /**
              * Format: int64
              * @description The provider's clock minus this server's, in milliseconds; 0 when unknown.
@@ -1847,6 +1854,8 @@ export interface components {
             status: number;
             /** @description What `code` means. */
             title: string;
+            /** @description The verification page, when the provider supplied an allowed link. */
+            verify?: string;
         };
         /** @description One resource of an export. */
         ExportedResource: {
@@ -2172,17 +2181,33 @@ export interface components {
         };
         /** @description What is left of one limit. */
         QuotaBucket: {
+            /** @description ISO 4217 currency of `spent` and `limit`. */
+            currency?: string;
             /** @description The provider's text about the limit; empty when it has none. */
             description: string;
+            /** @description The provider's bucket id, or a stable id for a named limit. */
+            id?: string;
             /**
              * Format: double
-             * @description The part that is left: 1 is all of it.
+             * @description The spending cap for this window, in currency units.
              */
-            remaining_fraction: number;
-            /** @description When the limit starts again, in the provider's words; empty when unknown. */
-            reset_time: string;
-            /** @description The window the limit counts over, in the provider's words; empty when unnamed. */
-            window: string;
+            limit?: number;
+            /** @description The provider's name for the limit. */
+            name?: string;
+            /**
+             * Format: double
+             * @description The part that is left: 1 is all of it. Absent when unknown.
+             */
+            remaining_fraction?: number;
+            /** @description When the limit starts again, in the provider's words. */
+            reset_time?: string;
+            /**
+             * Format: double
+             * @description The amount spent within this window, in currency units.
+             */
+            spent?: number;
+            /** @description `five_hour`, `daily`, `weekly`, `monthly` or the provider's own word. */
+            window?: string;
         };
         /** @description Buckets that belong together. */
         QuotaGroup: {

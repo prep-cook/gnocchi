@@ -8,7 +8,7 @@ import { strategies } from "../../lib/routing.ts";
 
 /** The cards of each group of settings, by task, not by config section. */
 export const cards = {
-  routing: ["accounts", "retry", "cooldown"],
+  routing: ["accounts", "retry", "cooldown", "quota"],
   access: ["management", "keyLookup", "passkeys"],
   network: ["listen", "https", "proxies"],
   requests: ["connection"],
@@ -100,6 +100,7 @@ export const settings: readonly Setting[] = [
     kind: "switch",
     fallback: false,
   },
+  { path: "oauth/auto-quota", card: "quota", kind: "switch", fallback: true },
   { path: "management/allow-remote", card: "management", kind: "switch", fallback: false },
   { path: "management/allowed-hosts", card: "management", kind: "list", fallback: [] },
   { path: "management/disable-control-panel", card: "management", kind: "switch", fallback: false },

@@ -55,7 +55,7 @@ test("an account to verify says so before any cooldown, and its link leads only 
   // Each of these is dealt with first.
   assert.equal(credState({ ...asked, disabled: true, status_message: "" }, now).state, "disabled");
   assert.equal(credState({ ...asked, cooldowns: [], status_message: "401 unauthorized" }, now).state, "signIn");
-  for (const verification_url of [null, "https://accounts.google.com.example/", "http://accounts.google.com/", "javascript:alert(1)"]) {
+  for (const verification_url of [null, "https://accounts.google.com.example/", "https://accounts.google.com@example.com/", "http://accounts.google.com/", "javascript:alert(1)"]) {
     assert.equal(verifyLink({ verification_url }), undefined);
     assert.equal(credState({ ...asked, verification_url }, now).state, "cooling");
   }

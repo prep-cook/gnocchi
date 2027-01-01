@@ -1,4 +1,5 @@
 import { dataOf, listOf, textOf } from "./accountUsage.ts";
+import type { ReportedBucket, ReportedQuota } from "./api/credentials.ts";
 import type { Data } from "./json.ts";
 
 type CodexLimit = {
@@ -7,7 +8,6 @@ type CodexLimit = {
   reset_at?: number;
   reset_after_seconds?: unknown;
 };
-type KimiLimit = { limit: number; used?: unknown; reset_time?: string };
 type ClaudeLimit = {
   group?: unknown;
   percent?: unknown;
@@ -19,7 +19,6 @@ type ClaudeBucket = { utilization?: unknown; resets_at?: string | null };
 type QuotaPayload = Data & {
   rate_limit?: Data;
   rateLimit?: Data;
-  usages?: Record<string, KimiLimit>;
   limits?: ClaudeLimit[];
   extra_usage?: {
     is_enabled?: boolean;
@@ -34,7 +33,7 @@ type QuotaObservation = { observed_at?: string; signals?: Record<string, string>
 
 /**
  * A window's title. Built-in ones are names the dashboard translates, titled as the provider's
- * own CLI titles them; Kimi limits bring their own text from the server.
+ * own CLI titles them; any other limit has the provider's own text.
  */
 export type WindowLabel =
   | {
@@ -114,29 +113,56 @@ function furtherWindows(payload: Data): Window[] {
   );
 }
 
-/** The built-in Claude, Codex and Kimi usage payloads. */
-export function quotaWindows(p: string, payload: QuotaPayload): Window[] {
-  const out: Window[] = [];
+/** The usage that a check of a Claude or Codex account reads. */
+export function quotaWindows(p: "claude" | "codex", payload: QuotaPayload): Window[] {
   if (p === "claude") return claudeWindows(payload);
-  if (p === "codex")
-    return [
-      ...codexWindows(payload.rate_limit || payload.rateLimit || {}),
-      ...furtherWindows(payload),
-    ];
-  if (p === "kimi" || p === "kimi-ai") {
-    for (const [k, v] of Object.entries<KimiLimit>(payload.usages || {}))
-      if (v?.limit > 0)
-        out.push({
-          label: { text: k.replaceAll("_", " ") },
-          used: clamp((Number(v.used) / Number(v.limit)) * 100),
-          reset: String(v.reset_time || ""),
-        });
-  }
-  return out;
+  return [
+    ...codexWindows(payload.rate_limit || payload.rateLimit || {}),
+    ...furtherWindows(payload),
+  ];
 }
 
-export const percent = (v: unknown) =>
-  typeof v === "number" && Number.isFinite(v) ? clamp(v) : null;
+// The providers name these in English whatever the page's language, so the page has its own words.
+const lengths = new Map<string, WindowLabel>([
+  ["five_hour", { name: "fiveHourLimit" }],
+  ["daily", { name: "daily" }],
+  ["weekly", { name: "weeklyLimit" }],
+  ["monthly", { name: "monthlyLimit" }],
+]);
+/** A name that says the length alone, or nothing. Any other tells apart windows of one length. */
+const LENGTH_ONLY =
+  /^((5|five)[- ]hour|daily|weekly|monthly|(7|seven)[- ]day)?( ?limit)?( remaining)?$/i;
+const groupNames = new Map<string, Window["group"]>([
+  ["gemini models", { name: "geminiModels" }],
+  ["claude and gpt models", { name: "claudeGptModels" }],
+]);
+
+function reportedLabel(p: string, { id = "", name = "", window = "" }: ReportedBucket) {
+  // Kimi's limits keep its own names, whatever their length.
+  const known = !p.startsWith("kimi") && LENGTH_ONLY.test(name) && lengths.get(window);
+  return known || { text: name || window || id };
+}
+
+function moneyOf({ spent, limit, currency }: ReportedBucket): Window["extra"] {
+  if (spent === undefined || limit === undefined || !currency) return undefined;
+  return { spent: { amount: spent, currency }, limit: { amount: limit, currency } };
+}
+
+/** The limits that the server read from the provider. */
+export function reportedWindows(p: string, { groups }: Pick<ReportedQuota, "groups">): Window[] {
+  return groups.flatMap(({ display_name, buckets }) => {
+    const group = groupNames.get(display_name.toLowerCase()) ?? display_name;
+    return buckets.map((bucket) => {
+      const { remaining_fraction: left, reset_time: reset = "" } = bucket;
+      const used = left === undefined ? null : clamp(100 - left * 100);
+      const extra = moneyOf(bucket);
+      const label = reportedLabel(p, bucket);
+      return { label, used, reset, ...(group && { group }), ...(extra && { extra }) };
+    });
+  });
+}
+
+const percent = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? clamp(v) : null);
 /**
  * Claude's legacy buckets, titled as Claude Code's /usage titles them. Anthropic also sends
  * placeholders and buckets Claude Code never shows (iguana_necktie, tangelo,

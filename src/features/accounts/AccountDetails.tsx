@@ -153,6 +153,7 @@ function Actions(props: DetailsProps) {
   const link = verifyLinkOf(props);
   // One that only waits to be verified is signed in.
   const canSignIn = canConnect(provider) && state !== "verify" && stepOf(row.view) === "act";
+  const hasCheck = props.quota.hasSource(row.account) && !(canSignIn && state === "signIn");
   // By place, not by label: the quota check's words change while its button keeps the focus.
   const button = ({ icon, isBusy, ...action }: Action, at?: number) => (
     <Button key={at} {...action} icon={<Icon icon={icon} size="sm" />} isLoading={isBusy} />
@@ -175,7 +176,7 @@ function Actions(props: DetailsProps) {
         isDisabled={writes.busy || !isAvailable(routes.batchCredentials)}
         onChange={(on) => writes.setStatus(atPress().rows, only, !on)}
       />
-      {!(canSignIn && state === "signIn") && button(quota)}
+      {hasCheck && button(quota)}
       {usageReset && button(usageReset)}
       {[models, test, refresh, cooldown].map(button)}
       {/* Wrapped as one, so that the last is never alone on its line. */}

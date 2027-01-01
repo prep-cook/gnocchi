@@ -1,29 +1,28 @@
-// Live quota checks. A check asks the provider through the server (/admin/v0/probes with the
-// credential's own token), so it only ever runs when the user presses a button.
+// Live quota checks. A check has the server send requests with the credential's own token to the
+// provider, so it only ever runs when the user presses a button.
 import type { AccountUsage } from "./accountUsage.ts";
-import { verificationOf } from "./antigravityUsage.ts";
-import { ApiError, available, ConnectionError } from "./api/client.ts";
+import { ApiError, ConnectionError } from "./api/client.ts";
 import type { Credential } from "./api/credentials.ts";
-import { routes } from "./api/routes.ts";
 import { equal } from "./compare.ts";
-import { accountKey, provider, usageOf, type Limits } from "./credentials.ts";
+import { accountKey, googleLink, provider, usageOf, type Limits } from "./credentials.ts";
 import { t } from "./i18n.ts";
 import { ProviderRefusal } from "./providerRequest.ts";
-import { hasUsage, readUsage } from "./providerUsage.ts";
+import { hasUsage, readUsage, reportedReading } from "./providerUsage.ts";
 import { signalWindows, type Window } from "./quotaWindows.ts";
 import { serverErrorText } from "./serverErrors.ts";
-import { isTokenRefusal } from "./xaiUsage.ts";
 
 const GAP = 120_000;
 
 /**
- * Why a check failed, as a code the page words: the provider's HTTP status for a refused read
- * (`usageDenied` is Claude refusing a setup token, `verify` Google asking to verify the account, on
- * the page `link`), the connection to this server, an answer that is not usage data (`malformed`),
- * or the server's own code and message, which may carry the provider's.
+ * Why a check failed, as a code the page words: the provider's HTTP status for a refused read, which
+ * the server does not tell of a token refused to itself (`usageDenied` is Claude refusing a setup
+ * token, `verify` Google asking to verify the account, on the page `link`), the connection to this
+ * server, an answer that is not usage data (`malformed`), or the server's own code and message,
+ * which may carry the provider's.
  */
 export type QuotaError =
-  | { reason: "usageDenied" | "tokenRefused" | "status"; status: number }
+  | { reason: "usageDenied" | "status"; status: number }
+  | { reason: "tokenRefused"; status?: number }
   | { reason: "verify"; link?: string }
   | { reason: "timeout" | "unreachable" | "malformed" }
   | { reason: "failed"; code: string; detail: string };
@@ -34,7 +33,9 @@ export function quotaErrorText(error: QuotaError): string {
     case "usageDenied":
       return t("app.quota.usageDenied", { status: error.status });
     case "tokenRefused":
-      return t("app.quota.tokenRefused", { status: error.status });
+      return error.status === undefined
+        ? t("app.quota.tokenRejected")
+        : t("app.quota.tokenRefused", { status: error.status });
     case "status":
       return t("app.quota.providerStatus", { status: error.status });
     case "verify":
@@ -50,27 +51,32 @@ export function quotaErrorText(error: QuotaError): string {
   }
 }
 
-export type QuotaReading =
-  | { at: number; windows: Window[]; usage?: AccountUsage; error?: QuotaError; code?: number }
-  | { error: QuotaError; code?: number };
-
-function refusal(p: string, { status, body }: ProviderRefusal): QuotaError {
-  const verification = p === "antigravity" && status === 403 && verificationOf(body);
-  if (verification) return { reason: "verify", ...verification };
+function refusal(p: string, { status }: ProviderRefusal): QuotaError {
   if (p === "claude" && status === 403) return { reason: "usageDenied", status };
-  if (p === "xai" && status === 403 && !isTokenRefusal(body)) return { reason: "status", status };
   return { reason: status === 401 || status === 403 ? "tokenRefused" : "status", status };
 }
 
+/** What the server answers where it could not read the limits, or not send the request. */
+function serverFailure({ code, message, verify }: ApiError): QuotaError {
+  if (code === "quota.token_refused") return { reason: "tokenRefused" };
+  if (code === "quota.verification_required") return { reason: "verify", link: googleLink(verify) };
+  // Only the message names the provider's status.
+  const status = code === "quota.provider_status" && /\bHTTP (\d{3})\b/.exec(message);
+  if (status) return { reason: "status", status: Number(status[1]) };
+  return { reason: "failed", code, detail: message };
+}
+
 /** What a failed request records; null for an ended session, whose answer has no reader. */
-function failure(e: unknown): QuotaError | null {
+function failure(p: string, e: unknown): QuotaError | null {
+  if (e instanceof ProviderRefusal) return refusal(p, e);
+  if (e instanceof ApiError) return serverFailure(e);
   if (e instanceof ConnectionError) {
     if (e.reason === "signed-out" || e.reason === "session-changed") return null;
     return { reason: e.reason === "timeout" ? "timeout" : "unreachable" };
   }
-  if (e instanceof ApiError) return { reason: "failed", code: e.code, detail: e.message };
   return { reason: "malformed" };
 }
+
 type QuotaPending = "queued" | "checking";
 
 /**
@@ -91,8 +97,8 @@ function updated(windows: Window[], newer: Window[]): Window[] {
   ];
 }
 
-/** Where the checker reads the current credentials from. */
-type QuotaSources = { credentials(): Credential[] };
+/** The credential list as it is now, and how to have it read again; a failure of that is its own. */
+type QuotaSources = { credentials(): Credential[]; reread(): Promise<unknown> };
 
 /**
  * Checks run one at a time, and each account at most once every 2 minutes counted from when its
@@ -100,7 +106,8 @@ type QuotaSources = { credentials(): Credential[] };
  * stay in this tab only.
  */
 export function createQuotaChecker(sources: QuotaSources) {
-  const readings = new Map<string, QuotaReading>();
+  // Of an account whose limits the list tells, only why the last check failed.
+  const readings = new Map<string, NonNullable<Limits>>();
   const pending = new Map<string, QuotaPending>();
   const tried = new Map<string, number>();
   const listeners = new Set<() => void>();
@@ -109,9 +116,7 @@ export function createQuotaChecker(sources: QuotaSources) {
   let epoch = 0;
   const changed = () => listeners.forEach((l) => l());
 
-  /** The provider has a usage endpoint and this server offers the route a check needs. */
-  const hasSource = (a: Credential) => hasUsage(a) && available(routes.callProvider);
-  const canCheck = (a: Credential) => !a.disabled && hasSource(a);
+  const canCheck = (a: Credential) => !a.disabled && hasUsage(a);
   const gap = (k: string, now: number) => Math.max(0, (tried.get(k) ?? -Infinity) + GAP - now);
   /** Milliseconds until this account may be checked again; a queued or running check counts as a full wait. */
   const wait = (a: Credential, now = Date.now()) =>
@@ -122,61 +127,75 @@ export function createQuotaChecker(sources: QuotaSources) {
    * since. Known limits stay visible beside a failed check.
    */
   function limits(a: Credential): Limits {
-    const live = readings.get(accountKey(a));
+    const own = readings.get(accountKey(a)) ?? null;
+    const reported = reportedReading(a);
+    const live = reported ? { ...reported, error: own?.error } : own;
     const checked = live && "windows" in live ? live : null;
     const passive = signalWindows(provider(a), a.quota);
     const at = Date.parse(a.quota?.observed_at ?? "") || 0;
-    if (!passive.length || (checked && checked.at >= at)) return live || null;
+    if (!passive.length || (checked && checked.at >= at)) return live;
     return { ...live, windows: checked ? updated(checked.windows, passive) : passive, at };
   }
 
   async function read(a: Credential) {
-    // A failed read keeps the last windows beside it. `code` lets Connect tell a refused token
-    // (401/403) from any other failed read.
-    const fail = (error: QuotaError, code?: number) =>
-      void readings.set(accountKey(a), { ...readings.get(accountKey(a)), error, code });
+    const k = accountKey(a);
     try {
       const reading = await readUsage(a);
+      if (!reading) {
+        readings.delete(k);
+        await sources.reread();
+        return;
+      }
       // The setting as it is known now: no answer tells it, and it can be confirmed anew while the
       // check waits.
       const allowed = usageOf(limits(a))?.allowed;
-      readings.set(accountKey(a), { ...reading, usage: { ...reading.usage, allowed } });
+      readings.set(k, { ...reading, usage: { ...reading.usage, allowed } });
     } catch (e) {
-      if (e instanceof ProviderRefusal) return fail(refusal(provider(a), e), e.status);
-      const error = failure(e);
-      if (error) fail(error);
+      const error = failure(provider(a), e);
+      // The last windows stay beside it.
+      if (error) readings.set(k, { ...readings.get(k), error });
     }
   }
 
   /**
-   * `isWanted` is asked when the check's turn comes: whoever asked for it may be gone by then.
-   * `isAllowed` is asked then too, of the account as it is by that time.
+   * Resolves with the limits after the check, or with undefined where none was made. `isWanted` is
+   * asked when the check's turn comes: whoever asked for it may be gone by then. `isAllowed` is
+   * asked then too, of the account as it is by that time.
    */
-  function check(a: Credential, isWanted = () => true, isAllowed = canCheck) {
+  function check(
+    a: Credential,
+    isWanted = () => true,
+    isAllowed = canCheck,
+  ): Promise<Limits | undefined> {
     const k = accountKey(a);
-    if (wait(a)) return queue;
+    if (wait(a)) return Promise.resolve(undefined);
     const at = epoch;
+    const current = () => sources.credentials().find((x) => accountKey(x) === k);
     pending.set(k, "queued");
     changed();
-    return (queue = queue.then(async () => {
-      if (at !== epoch) return;
+    const done = queue.then(async () => {
+      if (at !== epoch) return undefined;
       try {
-        if (!isWanted()) return;
+        if (!isWanted()) return undefined;
         // Right before the request goes out, the account as it is now must still exist, be
         // checkable and be due; only then is the time stamped.
-        const now = sources.credentials().find((x) => accountKey(x) === k);
-        if (!now || !isAllowed(now) || gap(k, Date.now())) return;
+        const now = current();
+        if (!now || !isAllowed(now) || gap(k, Date.now())) return undefined;
         tried.set(k, Date.now());
         pending.set(k, "checking");
         changed();
         await read(now);
+        // One stopped meanwhile reads no source any more.
+        return at === epoch ? limits(current() ?? now) : undefined;
       } finally {
         if (at === epoch) {
           pending.delete(k);
           changed();
         }
       }
-    }));
+    });
+    queue = done;
+    return done;
   }
 
   /**
@@ -187,7 +206,7 @@ export function createQuotaChecker(sources: QuotaSources) {
     // One under way may have read the usage from before the change.
     await queue;
     tried.delete(accountKey(a));
-    await check(a, undefined, hasSource);
+    await check(a, undefined, hasUsage);
   }
 
   /** Corrects what the last check read of an account, by what a request has told since. */
@@ -206,7 +225,7 @@ export function createQuotaChecker(sources: QuotaSources) {
     const k = accountKey(a);
     const reading = readings.get(k);
     if (reading?.error?.reason !== "verify") return;
-    if ("windows" in reading) readings.set(k, { ...reading, error: undefined, code: undefined });
+    if ("windows" in reading) readings.set(k, { ...reading, error: undefined });
     else readings.delete(k);
     changed();
   }
@@ -218,7 +237,7 @@ export function createQuotaChecker(sources: QuotaSources) {
   }
 
   return {
-    hasSource,
+    hasSource: hasUsage,
     canCheck,
     wait,
     limits,
@@ -227,7 +246,6 @@ export function createQuotaChecker(sources: QuotaSources) {
     recheck,
     note,
     verified,
-    reading: (a: Credential) => readings.get(accountKey(a)),
     pending: (a: Credential) => pending.get(accountKey(a)),
     subscribe(listener: () => void) {
       listeners.add(listener);

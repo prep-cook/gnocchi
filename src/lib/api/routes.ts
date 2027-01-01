@@ -37,6 +37,7 @@ export const routes = {
   resetCooldown: { method: "POST", path: "/admin/v0/credentials/{id}/cooldown/reset" },
   listCredentialModels: { method: "GET", path: "/admin/v0/credentials/{id}/models" },
   testCredential: { method: "POST", path: "/admin/v0/credentials/{id}/test" },
+  fetchQuota: { method: "POST", path: "/admin/v0/credentials/{id}/quota/fetch" },
 
   listModelDefinitions: { method: "GET", path: "/admin/v0/models/definitions" },
 

@@ -42,6 +42,7 @@ test("an unset key shows what the server does, and another choice than that is s
     ["routing/strategy", "random", "soonest-reset"],
     ["routing/session-affinity", true, false],
     ["server/port", 8317, 0],
+    ["oauth/auto-quota", true, false],
   ] as const) {
     assert.equal(shown({}, setting(path), {}), unset, path);
     const chosen = editDraft({}, {}, path, other);

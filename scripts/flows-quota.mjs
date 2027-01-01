@@ -1,6 +1,6 @@
-// The flows of flows-check.mjs on what a quota check shows of each provider's account, and on Claude's
-// usage resets. The mock's cases are in tools/mock/claudeUsage.mjs, antigravityUsage.mjs,
-// codexCredits.mjs and xaiUsage.mjs.
+// The flows of flows-check.mjs on the limits of each provider's account, with and without a check, and
+// on Claude's usage resets. The mock's cases are in tools/mock/claudeUsage.mjs, codexCredits.mjs and
+// reportedQuota.mjs.
 import assert from "node:assert/strict";
 import { askReset, asked, button, closed, details, isOff } from "./flows-credits.mjs";
 import { shows, writes } from "./flows-kit.mjs";
@@ -27,25 +27,82 @@ const RESET = "/reset_rate_limits";
 const redeemed = (sent) => asked(sent, RESET).map(({ data }) => JSON.parse(data));
 
 export const quotaFlows = {
-  async "an Antigravity account shows its plan and the limits of each group"({ open }) {
-    const { page, row, sent } = await checked(open, "Antigravity", "ag-main@studio.example");
+  async "the overview shows what the server read of an account, without a check"({ open }) {
+    const page = await open("overview");
+    const sent = writes(page);
+    // The mean of each provider's accounts.
+    for (const [provider, left] of [
+      ["Antigravity", "46%"],
+      ["Kimi", "51%"],
+      ["Kimi (kimi.ai)", "58%"],
+      ["xAI", "36%"],
+    ]) {
+      const title = page.getByRole("heading", { name: provider, exact: true });
+      const tile = title.locator("xpath=ancestor::*[.//*[@role='progressbar']][1]");
+      await tile.getByText(left, { exact: true }).waitFor();
+    }
+    assert.equal(sent.length, 0);
+  },
+
+  async "an Antigravity account shows its plan and the limits of each group; a check reads them anew"({
+    open,
+  }) {
+    const name = "ag-main@studio.example";
+    const { page, row } = await details(open, name, undefined, "Antigravity");
     await shows(page, "Google AI Pro");
     assert.deepEqual(await windowsOf(page, "Gemini models"), [82, 46]);
     // The other window came without a number, and says none.
     assert.deepEqual(await windowsOf(page, "Claude and GPT models"), [100]);
     await row.getByText("46%", { exact: true }).waitFor();
-    assert.equal(sent.length, 2);
+    const sent = writes(page);
+    await button(page, "Check quota").click();
+    await row.getByText("43%", { exact: true }).waitFor();
+    assert.deepEqual(await windowsOf(page, "Gemini models"), [79, 43]);
+    assert.deepEqual(
+      sent.map(({ line }) => line.replace(/credentials\/[^/]+/, "credentials/{id}")),
+      ["POST /admin/v0/credentials/{id}/quota/fetch"],
+    );
   },
 
-  async "the second host adds the Gemini limits that the first leaves out"({ open }) {
-    const { page, sent } = await checked(open, "Antigravity", "ag-second@workshop.example");
-    assert.deepEqual(await windowsOf(page, "Gemini models"), [82, 46]);
-    assert.equal(await page.getByRole("group", { name: "Claude and GPT models" }).count(), 1);
-    assert.equal(sent.length, 3);
+  async "after a check of a kimi.ai account the list is read again at once"({ open }) {
+    const name = "kimi-global@studio.example";
+    const { page, row } = await details(open, name, undefined, "Kimi (kimi.ai)");
+    await row.getByText("58%", { exact: true }).waitFor();
+    const lines = [];
+    page.on("request", (request) => {
+      const end = /\/(credentials|quota\/fetch)$/.exec(new URL(request.url()).pathname);
+      if (end) lines.push(end[1]);
+    });
+    await button(page, "Check quota").click();
+    await page.getByRole("button", { name: /^Checked; again in [^:]+$/ }).waitFor();
+    // Not left to the poll of every 10 s, which would bring the number as well.
+    assert.equal(lines[lines.indexOf("quota/fetch") + 1], "credentials");
+    await row.getByText("55%", { exact: true }).waitFor();
+  },
+
+  async "the details offer no quota check where nothing can read the quota"({ open }) {
+    const name = "vertex-prod@studio-402117.example";
+    const { page } = await details(open, name, undefined, "Vertex");
+    await button(page, "Renew token").waitFor();
+    assert.equal(await page.getByRole("button", { name: /^Check quota/ }).count(), 0);
+  },
+
+  async "a check that the server could not make says why beside the last limits"({ open }) {
+    for (const [provider, name, left, why] of [
+      ["Antigravity", "ag-second@workshop.example", "46%", /could not read the quota from the/],
+      ["xAI", "grok-02@workshop.example", "9%", /rejected the account's token\. Renew the token/],
+      ["Kimi", "kimi-02@workshop.example", "38%", /The provider answered HTTP 503\. Try again/],
+    ]) {
+      const { page, row, sent } = await checked(open, provider, name);
+      await shows(page, why);
+      await row.getByText(left, { exact: true }).waitFor();
+      assert.equal(sent.length, 1, name);
+    }
   },
 
   async "an xAI account shows its plan, its weekly and monthly limit and the money"({ open }) {
-    const { page, row, sent } = await checked(open, "xAI", "grok-eval@studio.example");
+    const name = "grok-eval@studio.example";
+    const { page, row } = await details(open, name, undefined, "xAI");
     await shows(page, /^SuperGrok$/);
     // Percent left; each has its reset under it, the month's also the money.
     for (const [name, left] of [
@@ -57,7 +114,6 @@ export const quotaFlows = {
     }
     await shows(page, /^\$41\.20 of \$150\.00 · Resets in \d+ ?d/);
     await row.getByText("62%", { exact: true }).waitFor();
-    assert.equal(sent.length, 3);
   },
 
   async "a Codex account shows its further limits and its subscription, its row the main ones"({

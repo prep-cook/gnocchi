@@ -1,6 +1,7 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
-import { quotaWindows, signalWindows } from "./quotaWindows.ts";
+import type { ReportedBucket } from "./api/credentials.ts";
+import { quotaWindows, reportedWindows, signalWindows } from "./quotaWindows.ts";
 
 test("quota is percent used, not remaining; unknown payloads stay empty", () => {
   assert.deepEqual(quotaWindows("claude", { five_hour: { utilization: 37, resets_at: "later" }, seven_day: null }), [
@@ -21,7 +22,46 @@ test("quota is percent used, not remaining; unknown payloads stay empty", () => 
     ],
   );
   assert.deepEqual(quotaWindows("codex", { rate_limit: { secondary_window: { used_percent: 3 } } })[0].label, { name: "secondaryLimit" });
-  assert.deepEqual(quotaWindows("gemini", {}), []);
+  assert.deepEqual(quotaWindows("codex", {}), []);
+});
+
+const answer = (display_name: string, ...buckets: Partial<ReportedBucket>[]) => ({
+  groups: [{ display_name, buckets: buckets.map((b) => ({ description: "", ...b })) }],
+});
+
+test("Antigravity: each group's limits by their length, as the server read them", () => {
+  const reset_time = "2027-01-06T09:10:24Z";
+  const gemini = answer("Gemini Models", { id: "gemini-weekly", name: "Weekly Limit Remaining", window: "weekly", remaining_fraction: 0.9738624, reset_time });
+  const group = { name: "geminiModels" };
+  assert.deepEqual(reportedWindows("antigravity", gemini), [{ label: { name: "weeklyLimit" }, used: 2.6, reset: reset_time, group }]);
+  const others = answer("Claude and GPT models", { name: "Five Hour Limit", window: "five_hour", remaining_fraction: 0.4 }, { name: "Images", window: "weekly" });
+  assert.deepEqual(reportedWindows("antigravity", others), [
+    { label: { name: "fiveHourLimit" }, used: 60, reset: "", group: { name: "claudeGptModels" } },
+    // Its name is not its length, and no number came.
+    { label: { text: "Images" }, used: null, reset: "", group: { name: "claudeGptModels" } },
+  ]);
+  assert.equal(reportedWindows("antigravity", answer("Other models", { window: "weekly" }))[0].group, "Other models");
+});
+
+test("xAI: the week, and the month with its money", () => {
+  const reset_time = "2027-01-08T08:03:27.855+00:00";
+  const week = { id: "credits", window: "weekly", remaining_fraction: 0.97, reset_time };
+  const weekly = { label: { name: "weeklyLimit" }, used: 3, reset: reset_time };
+  assert.deepEqual(reportedWindows("xai", answer("", week)), [weekly]);
+  const month = { id: "spend", window: "monthly", remaining_fraction: 0.725, spent: 41.25, limit: 150, currency: "USD" };
+  assert.deepEqual(reportedWindows("xai", answer("", week, month)), [
+    weekly,
+    { label: { name: "monthlyLimit" }, used: 27.5, reset: "", extra: { spent: { amount: 41.25, currency: "USD" }, limit: { amount: 150, currency: "USD" } } },
+  ]);
+});
+
+test("Kimi: each limit under the provider's own name", () => {
+  const limits = answer("", { id: "5h_window", name: "5h window", window: "5h_window", remaining_fraction: 0.25 }, { id: "weekly", name: "weekly", window: "weekly", remaining_fraction: 1 });
+  const windows = [
+    { label: { text: "5h window" }, used: 75, reset: "" },
+    { label: { text: "weekly" }, used: 0, reset: "" },
+  ];
+  for (const p of ["kimi", "kimi-ai"]) assert.deepEqual(reportedWindows(p, limits), windows);
 });
 
 test("Claude usage: the limits list, as Claude Code titles it", () => {

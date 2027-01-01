@@ -140,6 +140,7 @@ export default {
       "Claude 拒絕讀取用量（HTTP {status}）。setup-token 無法讀取用量，請改用 OAuth 連接。",
     "app.quota.tokenRefused":
       "供應商拒絕了此帳號的權杖（HTTP {status}）。請更新權杖，或重新連接此帳號。",
+    "app.quota.tokenRejected": "供應商拒絕了此帳號的權杖。請更新權杖，或重新連接此帳號。",
     "app.quota.verify": "Google 要求驗證此帳號。完成驗證後，請再檢查一次額度。",
     "app.quota.providerStatus": "供應商回應 HTTP {status}。請稍後重試。",
     "app.quota.malformed": "回傳的用量資料格式不符合預期。",
@@ -220,6 +221,7 @@ export default {
     "app.serverError.remoteStatus": "遠端伺服器傳回了非預期的狀態（{detail}）",
     "app.serverError.remoteAnswer": "伺服器無法使用遠端伺服器的回應。",
     "app.serverError.noToken": "此帳號沒有可送出的權杖。",
+    "app.serverError.quotaRead": "伺服器無法從供應商讀取額度。請稍後重試。",
     "app.settings.search": "搜尋設定",
     "app.settings.results": "搜尋結果",
     "app.settings.noMatch": "沒有符合的設定",
