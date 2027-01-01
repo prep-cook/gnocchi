@@ -52,6 +52,7 @@ const known: Record<string, (detail: string) => string> = {
   invalid_credential: (detail) => t("app.serverError.credential", { detail }),
   invalid_credential_batch: (detail) => t("app.serverError.credential", { detail }),
   not_found: () => t("app.serverError.notFound"),
+  not_renewable: () => t("app.serverError.notRenewable"),
   secret_destination_changed: () => t("app.serverError.secretDestination"),
   shutting_down: () => t("app.serverError.shuttingDown"),
   store_failed: (detail) => t("app.serverError.store", { detail }),

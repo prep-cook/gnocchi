@@ -7,13 +7,6 @@ import { signIn } from "../sign-in.mjs";
 import { startProvider } from "./provider.mjs";
 import { ask, configure, KEY, listed, manage, startCooker } from "./server.mjs";
 
-/** The steps left out because the server is older than what they need. */
-export const skipped = [];
-const isOlder = (version, needed) => {
-  const [[a, b], [c, d]] = [version, needed].map((text) => text.split(".").map(Number));
-  return a < c || (a === c && b < d);
-};
-
 /**
  * Collects the faults a page reports: errors in its console, uncaught ones, requests that got no
  * answer, and answers of the server that say a request failed.
@@ -90,13 +83,6 @@ export async function serveJourney({ browser, base, port, flow }) {
       const isNew = { "If-None-Match": "*" };
       const { status } = await manage(origin, "POST", "/admin/v0/credentials", files, isNew);
       assert.equal(status, 200);
-    },
-    /** Takes a step that needs the API version `version`, or notes that it was left out. */
-    async since(version, name, step) {
-      const { body } = await manage(origin, "GET", "/admin");
-      const running = body.versions.at(-1).version;
-      if (isOlder(running, version)) skipped.push(`${name} (needs API ${version}, has ${running})`);
-      else await step();
     },
   };
   return {

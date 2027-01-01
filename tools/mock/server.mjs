@@ -962,6 +962,7 @@ on("PATCH", `${CREDENTIALS}/([^/]+)`, (ctx) => {
 on("POST", `${CREDENTIALS}/([^/]+)/refresh`, (ctx) => {
   const { a, refused } = credential(ctx);
   if (refused) return refused;
+  if (a.provider === "vertex") return refuse(409, "not_renewable", "This credential cannot be renewed. Sign in again.");
   a.last_refresh = iso(Date.now());
   stored(a);
   return shown(a);

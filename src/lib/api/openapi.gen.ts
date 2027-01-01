@@ -469,7 +469,8 @@ export interface paths {
         /**
          * Refresh a credential
          * @description Renews the tokens of a credential now. Needs no precondition: it changes only the tokens of
-         *     the document as it is stored, and the answer has the new hash.
+         *     the document as it is stored, and the answer has its hash. If the sign-in cannot be renewed,
+         *     returns 409 (`not_renewable`) without contacting the provider.
          */
         post: operations["refreshCredential"];
         delete?: never;
@@ -1111,7 +1112,7 @@ export interface components {
          * @description The version of `/admin/v0`: `0.N`.
          * @enum {string}
          */
-        ApiVersion: "0.18";
+        ApiVersion: "0.19";
         /** @description What a batch did. */
         BatchResult: {
             /** @description Number of deleted credentials. */
@@ -3646,11 +3647,11 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The credential with its new tokens, which are not shown. */
+            /** @description The credential after renewal, without its tokens. */
             200: {
                 headers: {
                     "Ck-API-Version": components["headers"]["ApiVersion"];
-                    /** @description Its new `document_hash`, quoted. */
+                    /** @description Its `document_hash`, quoted. */
                     ETag?: string;
                     /** @description Id of this request, also in the access log. */
                     "X-Request-Id"?: string;
@@ -3664,6 +3665,7 @@ export interface operations {
             403: components["responses"]["Errors"];
             404: components["responses"]["Errors"];
             406: components["responses"]["Errors"];
+            409: components["responses"]["Errors"];
             413: components["responses"]["Errors"];
             502: components["responses"]["Errors"];
             503: components["responses"]["Errors"];
@@ -4862,7 +4864,7 @@ type ReadonlyArray<T> = [
 ] extends [
     unknown[]
 ] ? Readonly<Exclude<T, undefined>> : Readonly<Exclude<T, undefined>[]>;
-export const apiVersionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ApiVersion"]> = ["0.18"];
+export const apiVersionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ApiVersion"]> = ["0.19"];
 export const configOperationOneOf0OpValues: ReadonlyArray<Extract<FlattenedDeepRequired<components>["schemas"]["ConfigOperation"], {
     op: unknown;
 }>["op"]> = ["check"];

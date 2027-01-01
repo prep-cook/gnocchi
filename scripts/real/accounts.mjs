@@ -160,10 +160,9 @@ export const accountJourneys = {
 
     await rowOf(page, "without").getByRole("link").first().click();
     await page.getByRole("heading", { level: 3, name: "without@example.invalid" }).waitFor();
-    const answered = page.waitForResponse((r) => r.url().endsWith("/without.json/refresh"));
+    expects(/^409 POST \/admin\/v0\/credentials\/without\.json\/refresh$/);
     await press(page, "Renew token");
-    // Server fault: a file without a refresh token is answered 200, though nothing was renewed.
-    assert.equal((await answered).status(), 200);
+    await shows(page, /^This account.s token cannot be renewed/);
   },
 
   async "accounts: one is switched off and on, and a mixed selection is switched and deleted"(env) {

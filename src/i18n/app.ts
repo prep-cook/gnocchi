@@ -214,6 +214,8 @@ export default {
     "app.serverError.invalid": "The server does not accept this value ({detail})",
     "app.serverError.credential": "The server cannot read this account file ({detail})",
     "app.serverError.notFound": "This item is no longer on the server.",
+    "app.serverError.notRenewable":
+      "This account's token cannot be renewed. Sign in again, or upload its file again.",
     "app.serverError.secretDestination":
       "The address changed, so the server needs every key entered again.",
     "app.serverError.shuttingDown": "The server is shutting down. Try again after it restarts.",
