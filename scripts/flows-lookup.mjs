@@ -1,7 +1,7 @@
 // The flows of flows-check.mjs on the key lookup of the sign-in page.
 import assert from "node:assert/strict";
 import { clientKeyOf } from "../tools/mock/scenario.mjs";
-import { KEY, answer, configure, dialog, hold, refusal, shows, until } from "./flows-kit.mjs";
+import { KEY, answer, configure, hold, refusal, shows, until } from "./flows-kit.mjs";
 import { pageTitle } from "./page-title.mjs";
 import { signIn } from "./sign-in.mjs";
 
@@ -71,13 +71,12 @@ async function holdPasskeyPrompt(page) {
 }
 
 export const lookupFlows = {
-  async "a key is looked up, with the accounts' quota once Settings shows it"({ open, visit }) {
-    const settings = await open("overview?open=settings&section=access");
-    const name = "Show account quota in key lookups";
-    await dialog(settings).getByRole("switch", { name }).check();
-    await settings.getByRole("button", { name: "Save changes" }).click();
-    await dialog(settings).getByRole("button", { name: "Save 1 change" }).click();
-    await shows(settings, "Settings saved.");
+  async "a key is looked up, with the accounts' quota, on a computer and within a phone's 393 px"({
+    open,
+    visit,
+  }) {
+    const settings = await open("overview");
+    await configure(settings, [{ op: "set", path: "access/show-account-quota", value: true }]);
 
     const page = await visit("");
     await openLookup(page);
@@ -96,9 +95,20 @@ export const lookupFlows = {
     await page.getByRole("button", { name: "Check another key" }).click();
     await focused(keyField(page), "the empty field focused");
     assert.equal(await keyField(page).inputValue(), "");
+
+    const phone = await visit("", { phone: true });
+    await phone.setViewportSize({ width: 393, height: 852 });
+    const width = () => phone.evaluate(() => document.documentElement.scrollWidth);
+    await openLookup(phone);
+    assert.ok((await width()) <= 393, `the phone's form is ${await width()} px wide`);
+    await lookUp(phone, LIMITED);
+    await shows(phone, "Account quota left");
+    assert.ok((await width()) <= 393, `the phone's answer is ${await width()} px wide`);
   },
 
-  async "a key limited by cost shows the amounts and when it starts anew"({ visit }) {
+  async "a key limited by cost shows the amounts; one without a limit says so, without accounts"({
+    visit,
+  }) {
     const page = await visit("");
     await openLookup(page);
     await lookUp(page, PAID);
@@ -106,11 +116,9 @@ export const lookupFlows = {
     for (const text of ["Amount left", "$3.20 used, $6.80 of $10 left", "68%", "Resets"])
       await shows(page, text);
     assert.equal(await page.getByText("Tokens left").count(), 0);
-  },
 
-  async "a key without a limit says so, and the accounts stay out by default"({ visit }) {
-    const page = await visit("");
-    await openLookup(page);
+    // The accounts stay out by default.
+    await page.getByRole("button", { name: "Check another key" }).click();
     await lookUp(page, UNLIMITED);
     await result(page).waitFor();
     await shows(page, "This key has no limit.");
@@ -248,19 +256,6 @@ export const lookupFlows = {
     await back(page);
     await signIn(page, KEY);
     await pageTitle(page, "Overview").waitFor();
-  },
-
-  async "phone: the lookup and its answer fit 393 px"({ open, visit }) {
-    const settings = await open("overview");
-    await configure(settings, [{ op: "set", path: "access/show-account-quota", value: true }]);
-    const page = await visit("", { phone: true });
-    await page.setViewportSize({ width: 393, height: 852 });
-    const width = () => page.evaluate(() => document.documentElement.scrollWidth);
-    await openLookup(page);
-    assert.ok((await width()) <= 393, `the form is ${await width()} px wide`);
-    await lookUp(page, LIMITED);
-    await shows(page, "Account quota left");
-    assert.ok((await width()) <= 393, `the answer is ${await width()} px wide`);
   },
 };
 

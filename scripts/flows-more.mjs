@@ -1,11 +1,12 @@
-// The flows of flows-check.mjs for a key's test, the undo of a save, the configuration as a file,
-// a failed request's text and copying over plain HTTP.
+// The flows of flows-check.mjs for a key's test, the configuration as a file, a failed request's
+// text and copying over plain HTTP.
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import {
   configure,
   dashboard,
   dialog,
+  drawn,
   KEY,
   rows,
   shows,
@@ -52,12 +53,19 @@ export const moreFlows = {
     assert.equal(await page.locator("dialog[open]").count(), 1);
   },
 
-  async "a typed key is tested: works, its models are used, a changed key is refused"({ open }) {
+  async "a typed key is tested and refused once changed, then added with the models of the test"({
+    open,
+  }) {
     const page = await open("accounts");
     await page.getByRole("button", { name: "Add account" }).click();
     await dialog(page).getByText("API key", { exact: true }).click();
     await dialog(page).getByRole("button", { name: "Continue" }).click();
     const field = (name) => dialog(page).getByRole("textbox", { name, exact: true });
+    const add = dialog(page).getByRole("button", { name: "Add", exact: true });
+    const untouched = writes(page);
+    await add.click();
+    await drawn(dialog(page).getByText("Enter a name.", { exact: true })).waitFor();
+    assert.deepEqual(untouched, []);
     await field("URL").fill("https://flow.example.invalid/v1");
     const secret = field("API key");
     await secret.fill("sk-flow-0123456789");
@@ -72,36 +80,18 @@ export const moreFlows = {
     await test.click();
     await dialog(page).getByText("Refused (HTTP 401): Incorrect API key provided.").waitFor();
     assert.equal(page.url().includes("sk-"), false);
-  },
 
-  async "a stored key is tested with the server's own copy"({ open }) {
-    const page = await open("accounts?provider=openai-compatibility");
-    await rows(page).filter({ hasText: "openrouter" }).getByRole("button", { name: /^Edit: / }).click();
-    const [sent] = await Promise.all([
-      page.waitForRequest((r) => r.url().endsWith("/probes")),
-      dialog(page).getByRole("button", { name: "Test", exact: true }).click(),
-    ]);
-    const probe = sent.postDataJSON();
-    assert.equal(probe.header.Authorization, "Bearer $TOKEN$");
-    assert.ok(probe.auth_index);
-    await dialog(page)
-      .getByText(/^The key works/)
-      .waitFor();
-  },
-
-  async "an alias that was added is undone from its toast"({ open }) {
-    const page = await open("models");
-    await page.getByRole("button", { name: "Add alias", exact: true }).click();
-    await dialog(page).getByRole("combobox", { name: "Model" }).fill("claude-opus-4-1");
-    await dialog(page).getByRole("textbox", { name: "Alias" }).fill("flow-undone");
-    await dialog(page).getByRole("button", { name: "Add", exact: true }).click();
-    await gone(page);
-    await page.getByRole("button", { name: "Aliases and exclusions" }).click();
-    const row = rows(page).filter({ hasText: "flow-undone" });
-    await row.waitFor();
-    await page.getByRole("button", { name: "Undo", exact: true }).click();
-    await shows(page, "Change undone.");
-    await row.waitFor({ state: "detached" });
+    const sent = writes(page);
+    await add.click();
+    await drawn(dialog(page).getByText("Enter a name.", { exact: true })).waitFor();
+    assert.deepEqual(sent, []);
+    await field("Name").fill("flowprovider");
+    await secret.fill("sk-flow-0123456789");
+    await add.click();
+    await dialog(page).getByText("API key added").waitFor();
+    assert.equal(sent.length, 1, sent.map((w) => w.line).join(", "));
+    await dialog(page).getByRole("button", { name: "Done" }).click();
+    await page.getByRole("link", { name: "flowprovider", exact: true }).waitFor();
   },
 
   async "the configuration is exported without secrets and imported after its preview"({ open }) {

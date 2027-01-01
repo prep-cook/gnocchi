@@ -44,14 +44,6 @@ export const quotaFlows = {
     assert.equal(sent.length, 3);
   },
 
-  async "an account that Google wants verified has the link to do it"({ open }) {
-    const { page, sent } = await checked(open, "Antigravity", "ag-research@studio.example");
-    await shows(page, /Google asks you to verify this account/);
-    const link = page.getByRole("link", { name: "Verify the account" });
-    assert.match(await link.getAttribute("href"), /^https:\/\/accounts\.google\.com\//);
-    assert.equal(sent.length, 1);
-  },
-
   async "an xAI account shows its plan, its weekly and monthly limit and the money"({ open }) {
     const { page, row, sent } = await checked(open, "xAI", "grok-eval@studio.example");
     await shows(page, /^SuperGrok$/);

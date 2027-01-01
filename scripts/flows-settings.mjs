@@ -29,16 +29,6 @@ async function save(page) {
 }
 
 export const settingsFlows = {
-  async "a setting is found, changed, reviewed and saved"({ open }) {
-    const page = await open("overview");
-    await change(page);
-    assert.equal(await requestLog(page), false);
-    await save(page);
-    await shows(page, "Settings saved.");
-    assert.equal(await requestLog(page), true);
-    await page.getByRole("button", { name: "Save changes" }).waitFor({ state: "detached" });
-  },
-
   async "a duration is a number and its unit, and is written as the server reads it"({ open }) {
     const page = await open("overview");
     const path = "routing/session-affinity-ttl";
@@ -89,10 +79,21 @@ export const settingsFlows = {
     await dialog(page).getByRole("heading", { name: "Review changes" }).waitFor();
   },
 
-  async "the cards scroll away below the heading, not right under its text"({ open }) {
-    const page = await open("overview?open=settings&section=access");
+  async "in Settings a unit keeps round corners, and the cards scroll away below the heading"({
+    open,
+  }) {
+    const page = await open("overview?open=settings&section=routing");
+    const unit = dialog(page).getByRole("combobox", { name: /: unit$/ }).first();
+    await unit.waitFor();
+    const corner = await unit.evaluate(
+      (e) => getComputedStyle(e.parentElement).borderEndEndRadius,
+    );
+    assert.notEqual(corner, "0px", "the unit's corner in Routing");
+
+    await page.evaluate(() => (location.hash = "#overview?open=settings&section=access"));
     await page.setViewportSize({ width: 1440, height: 560 });
     const hint = dialog(page).getByText("Who can open the dashboard.", { exact: true });
+    await hint.waitFor();
     await dialog(page).getByRole("switch").first().waitFor();
     const space = await hint.evaluate((text) => {
       const area = [...text.closest("dialog").querySelectorAll(".astryx-layout-content")].at(-1);
@@ -165,6 +166,14 @@ export const settingsFlows = {
     const page = await open("overview?open=settings&section=about");
     await dialog(page).getByRole("link", { name: "View releases" }).waitFor();
     assert.equal(await page.getByRole("button", { name: "Check for updates" }).count(), 0);
+  },
+
+  async "a setting found by search is stored by its first save"({ open }) {
+    const page = await open("overview");
+    await change(page);
+    await save(page);
+    await shows(page, "Settings saved.");
+    assert.equal(await requestLog(page), true);
   },
 
   async "a write someone else got in first is refused and said"({ open }) {

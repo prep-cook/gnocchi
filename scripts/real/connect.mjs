@@ -1,6 +1,8 @@
-// The sign-ins that the wizard offers. None can be completed here, and none may reach its provider:
-// the server's outbound proxy is the journey's own provider, which passes nothing on.
+// The sign-ins that the wizard offers. Only the one from a file can be completed here, and none may
+// reach its provider: the server's outbound proxy is the journey's own provider, which passes
+// nothing on.
 import assert from "node:assert/strict";
+import { generateKeyPairSync } from "node:crypto";
 import { dialog, shows } from "../flows-kit.mjs";
 import { gone, press } from "./kit.mjs";
 
@@ -23,6 +25,19 @@ async function start(page, kind) {
   );
   await press(dialog(page), "Continue");
   return made;
+}
+
+/** Uploads `account` as the wizard's Vertex file and resolves with the server's answer. */
+async function uploadVertex(page, account) {
+  await press(page, "Add account");
+  await dialog(page).getByText("Vertex AI", { exact: true }).click();
+  await press(dialog(page), "Continue");
+  const buffer = Buffer.from(JSON.stringify(account));
+  const file = { name: "account.json", mimeType: "application/json", buffer };
+  await dialog(page).locator('input[type="file"]').setInputFiles(file);
+  const answered = page.waitForResponse((r) => r.url().includes("/credentials/imports"));
+  await press(dialog(page), "Upload");
+  return answered;
 }
 
 /**
@@ -67,17 +82,34 @@ export const connectJourneys = {
     await unconfirmed(env, page);
   },
 
+  async "sign-ins: a Vertex service account is added from its file"(env) {
+    const { open, configure, provider, manage } = env;
+    await configure([{ op: "set", path: "requests/proxy-url", value: provider.url }]);
+    const page = await open("accounts");
+    const { privateKey } = generateKeyPairSync("rsa", {
+      modulusLength: 2048,
+      privateKeyEncoding: { type: "pkcs8", format: "pem" },
+      publicKeyEncoding: { type: "spki", format: "pem" },
+    });
+    const answered = await uploadVertex(page, {
+      type: "service_account",
+      project_id: "journey-project",
+      client_email: "journey@journey-project.iam.gserviceaccount.com",
+      private_key: privateKey,
+    });
+    assert.equal(answered.status(), 200);
+    await shows(dialog(page), "Vertex AI account added");
+    const { credentials } = (await manage("GET", "/admin/v0/credentials")).body;
+    assert.deepEqual(
+      credentials.map((a) => a.provider),
+      ["vertex"],
+    );
+  },
+
   async "sign-ins: a file that is no Vertex service account is refused"({ open, manage, expects }) {
     const page = await open("accounts");
-    await press(page, "Add account");
-    await dialog(page).getByText("Vertex AI", { exact: true }).click();
-    await press(dialog(page), "Continue");
-    const file = { name: "invalid.json", mimeType: "application/json", buffer: Buffer.from("{}") };
-    await dialog(page).locator('input[type="file"]').setInputFiles(file);
     expects(/^400 POST \/admin\/v0\/credentials\/imports$/);
-    const answered = page.waitForResponse((r) => r.url().includes("/credentials/imports"));
-    await press(dialog(page), "Upload");
-    assert.equal((await answered).status(), 400);
+    assert.equal((await uploadVertex(page, {})).status(), 400);
     await dialog(page).getByRole("button", { name: "Upload", exact: true }).waitFor();
     assert.equal(await dialog(page).getByText("Vertex AI account added").count(), 0);
     assert.deepEqual((await manage("GET", "/admin/v0/credentials")).body.credentials, []);

@@ -88,14 +88,20 @@ async function focusKept({ open }) {
     }));
     return [...seats, ...list.filter((a) => a.provider !== "claude")];
   };
-  const page = await open("accounts", { prepare: (p) => accounts(p, change) });
+  const prepare = async (p) => {
+    await p.clock.install();
+    await accounts(p, change);
+  };
+  const page = await open("accounts", { prepare });
   const claude = card(page, "Claude");
   const link = claude.getByRole("link", { name: "seat-00@example.invalid" });
   await link.focus();
   isOff = true;
   // Switched off, it sorts after the ten rows the card draws.
   const row = rowsOf(claude).filter({ hasText: "seat-00" });
-  await until(async () => (await row.innerText()).includes("Disabled"), "the poll", 15_000);
+  // The accounts are read every 10 s.
+  await page.clock.fastForward(10_000);
+  await until(async () => (await row.innerText()).includes("Disabled"), "the poll", 5_000);
   assert.ok(await link.evaluate((el) => el === document.activeElement), "the row lost focus");
 }
 
@@ -260,7 +266,10 @@ export const accountFlows = {
     assert.equal(hashOf(page), "#accounts?state=off");
     // The details and the way back keep it.
     await all.first().getByRole("link").first().click();
-    await page.getByRole("button", { name: "Close details" }).click();
+    const closing = page.getByRole("button", { name: "Close details" });
+    await closing.click();
+    // The address changes before the page reads it: typing then would reopen the details.
+    await closing.waitFor({ state: "detached" });
     await until(async () => hashOf(page) === "#accounts?state=off", "the filter kept");
     await page.getByRole("textbox", { name: "Search accounts" }).fill("no such account");
     await shows(page, "No accounts match");
@@ -392,7 +401,7 @@ export const accountFlows = {
   },
 
   async "a deleted row hands the focus to the next one"({ open }) {
-    const page = await open("accounts");
+    const page = await open("accounts", { prepare: (p) => p.clock.install() });
     const claude = card(page, "Claude");
     await accountRows(claude).first().waitFor();
     const { name, row } = await firstOf(claude);
@@ -408,18 +417,24 @@ export const accountFlows = {
     const confirm = dialog(page).getByRole("button", { name: "Delete" });
     await confirm.waitFor();
     // The server deletes, and its answer comes after a poll has taken the row.
-    let release;
+    let release, answer;
     const released = new Promise((resolve) => (release = resolve));
+    const deleted = new Promise((resolve) => (answer = resolve));
     await page.route("**/admin/v0/credentials/**", async (route) => {
       if (route.request().method() === "GET") return route.fallback();
       const response = await route.fetch();
+      answer(response.ok());
       await released;
       await route.fulfill({ response });
     });
     await confirm.focus();
     await page.keyboard.press("Enter");
     await page.locator("dialog[open]").waitFor({ state: "detached" });
-    await row.waitFor({ state: "detached", timeout: 15_000 });
+    // A poll sent before the delete is done would still list the row.
+    assert.ok(await deleted, "the delete was refused");
+    // The accounts are read every 10 s.
+    await page.clock.fastForward(10_000);
+    await row.waitFor({ state: "detached", timeout: 5_000 });
     release();
     await until(async () => hashOf(page) === "#accounts", "no open row left in the address");
     await until(() => next.evaluate((e) => e === document.activeElement), "the next name focused");
@@ -558,18 +573,15 @@ export const accountFlows = {
     assert.equal(hashOf(page), "#accounts");
   },
 
-  async "the checkboxes of a card stand on one line, under its mark"({ open }) {
+  async "the checkboxes of a card stand on one line; the page folds every card and remembers it"({
+    open,
+  }) {
     const page = await open("accounts");
     const boxes = card(page, "Claude").getByRole("checkbox");
     await boxes.nth(1).waitFor();
     const lefts = await boxes.evaluateAll((all) => all.map((e) => e.getBoundingClientRect().x));
-    assert.deepEqual([...new Set(lefts)], [lefts[0]]);
-  },
-
-  async "the page folds every card, and the folding is remembered"({ open }) {
-    const page = await open("accounts");
+    assert.deepEqual([...new Set(lefts)], [lefts[0]], "the checkboxes of Claude's card");
     const opened = page.locator('[role=main] [role=group] > * button[aria-expanded="true"]');
-    await card(page, "Claude").waitFor();
     const menu = (item) => page.getByRole("button", { name: item }).click();
     await menu("Collapse all");
     await until(async () => (await opened.count()) === 0, "every card folded");

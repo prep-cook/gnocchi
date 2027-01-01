@@ -1,9 +1,8 @@
 // The flows of flows-check.mjs in the frame around every page: side nav, title row, sign-in and a
 // lost server.
 import assert from "node:assert/strict";
-import { KEY, dialog, hold, shows, until } from "./flows-kit.mjs";
+import { dialog, hold, until } from "./flows-kit.mjs";
 import { pageTitle } from "./page-title.mjs";
-import { signIn } from "./sign-in.mjs";
 
 // The side nav's pages, each with the title of its page, its address and whether it is a route of
 // its own rather than the second view of one.
@@ -26,6 +25,12 @@ const layers = (page) => page.locator("[popover], dialog").count();
 const DRAWER = 1;
 
 const go = (page, hash) => page.evaluate((to) => void (location.hash = to), hash);
+
+/** Resolves after two frames, so the media queries and size observers have seen the new viewport. */
+const redrawn = (page) =>
+  page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+  );
 
 /** Waits until the page, once its controls stand, has exactly `count` layers in it. */
 async function holds(page, count, what) {
@@ -55,15 +60,6 @@ export const shellFlows = {
     assert.equal(new Set(places).size, 1, `titles at ${places.join(" ")}`);
     await nav.getByRole("button", { name: "Settings" }).click();
     await dialog(page).getByRole("heading", { name: "Routing" }).waitFor();
-  },
-
-  async "a wrong key is said, and the right one signs in after it"({ visit }) {
-    const page = await visit("overview");
-    await signIn(page, "wrong");
-    await shows(page, "Wrong key.");
-    assert.equal(await page.getByRole("navigation").count(), 0);
-    await signIn(page, KEY);
-    await pageTitle(page, "Overview").waitFor();
   },
 
   async "nothing stands in the top layer but an open dialog and a toast that is shown"({ open, visit }) {
@@ -252,16 +248,6 @@ export const shellFlows = {
     await holds(page, 1, "a dialog whose list is closed");
   },
 
-  async "a unit at the end of its field keeps the round corners"({ open }) {
-    const page = await open("overview?open=settings&section=routing");
-    const unit = dialog(page).getByRole("combobox", { name: /: unit$/ }).first();
-    await unit.waitFor();
-    const corner = await unit.evaluate(
-      (e) => getComputedStyle(e.parentElement).borderEndEndRadius,
-    );
-    assert.notEqual(corner, "0px");
-  },
-
   // To a password manager each such change is one more layer, though the count stays the same.
   async "no layer in the page changes what it is"({ open }) {
     const page = await open("accounts");
@@ -284,8 +270,7 @@ export const shellFlows = {
     const show = dialog(page).getByRole("button", { name: "Show key" }).first();
     assert.equal(await show.getAttribute("title"), "Show key");
     await show.hover();
-    // Longer than the library's tooltips take to show.
-    await page.waitForTimeout(500);
+    // Its wait is longer than the library's tooltips take to show.
     await holds(page, 2, "the settings and a key field with the pointer on its button");
     assert.deepEqual(await page.evaluate(() => window.changed), []);
   },
@@ -334,7 +319,7 @@ export const shellFlows = {
   },
 
   async "a banner says that the server is gone, and leaves when it answers"({ open }) {
-    const page = await open("overview");
+    const page = await open("overview", { prepare: (p) => p.clock.install() });
     const banner = page.getByRole("alert").filter({ hasText: "Connection lost" });
     await page.getByRole("heading", { name: "Providers" }).waitFor();
     assert.equal(await banner.count(), 0);
@@ -346,7 +331,8 @@ export const shellFlows = {
     await page.unroute("**/healthz", down);
     await page.unroute("**/admin/v0/**", down);
     // The banner's own check asks every 10 s.
-    await banner.waitFor({ state: "detached", timeout: 15_000 });
+    await page.clock.fastForward(10_000);
+    await banner.waitFor({ state: "detached", timeout: 5_000 });
     await page.getByRole("button", { name: /^Revoke: …/ }).first().waitFor();
   },
 
@@ -370,8 +356,7 @@ export const shellFlows = {
             ? page.getByRole("button", { name: "Close details" })
             : page.getByRole("dialog", { name: details })
           ).waitFor();
-        // The page takes a moment to be drawn for the new width.
-        await page.waitForTimeout(150);
+        await redrawn(page);
         await until(async () => !(await wide(page)).length, `${what} to fit at ${width} px`);
       }
     };
@@ -382,15 +367,18 @@ export const shellFlows = {
       ["models", "a[data-model]", /./],
       ["models?view=payload", "a[data-rule]", /./],
     ];
-    for (const [hash, link, name] of details) {
+    const withDetails = async ([hash, link, name]) => {
       const page = await open(hash);
       await page.locator(link).first().click();
       await page.getByRole("button", { name: "Close details" }).waitFor();
       await sweep(page, `${hash} with details`, name);
-    }
-    const live = await open("activity?view=logs");
-    await live.getByRole("button", { name: "Start" }).click();
-    await sweep(live, "live requests");
+    };
+    const live = async () => {
+      const page = await open("activity?view=logs");
+      await page.getByRole("button", { name: "Start" }).click();
+      await sweep(page, "live requests");
+    };
+    await Promise.all([...details.map(withDetails), live()]);
   },
 
   async "on a computer no page and no details has a menu button"({ open }) {
@@ -399,24 +387,30 @@ export const shellFlows = {
       page
         .getByRole("button", { name: /^(More actions|More batch actions|Actions for )/ })
         .count();
-    // Each with what only a row that has its data holds: a loading table has no buttons yet.
-    for (const [hash, real] of [
-      ["accounts", "a[data-row]"],
-      ["clients", "tbody button"],
-      ["models", "a[data-model]"],
-      ["models?tab=rules", "tbody button"],
-      ["activity", "tbody a"],
-      ["activity?view=logs&tab=app", "a[data-log]"],
+    const page = await open("accounts");
+    // Each with its title and what only a row that has its data holds: a loading table has no
+    // buttons yet, and the page before it has other rows.
+    for (const [hash, title, real] of [
+      ["accounts", "Accounts", "a[data-row]"],
+      ["clients", "Client keys", "tbody button"],
+      ["models", "Models", "a[data-model]"],
+      ["models?tab=rules", "Models", 'tbody button[aria-label^="Remove"]'],
+      ["activity", "Usage", "tbody a"],
+      ["activity?view=logs&tab=app", "Logs", "a[data-log]"],
     ]) {
-      const page = await open(hash);
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await go(page, `#${hash}`);
+      await pageTitle(page, title).waitFor();
       await page.locator(`[role=main] ${real}`).first().waitFor();
       assert.equal(await menus(page), 0, hash);
       await page.setViewportSize({ width: 1024, height: 900 });
-      await page.waitForTimeout(150);
+      await redrawn(page);
       assert.equal(await menus(page), 0, `${hash} at 1024 px`);
     }
+    await page.setViewportSize({ width: 1440, height: 900 });
     for (const filter of ["", "?q=openrouter"]) {
-      const page = await open(`accounts${filter}`);
+      await go(page, `#accounts${filter}`);
+      if (filter) await page.getByText("1 result", { exact: true }).first().waitFor();
       await page.locator("a[data-row]").first().click();
       const panel = page.locator('[aria-label^="Details of"]').filter({
         has: page.getByRole("button", { name: "Close details" }),

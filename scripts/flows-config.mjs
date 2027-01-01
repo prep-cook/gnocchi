@@ -10,8 +10,24 @@ const rulesTab = async (page) => {
 };
 
 export const configFlows = {
-  async "an alias is added, and removed after a question"({ open }) {
+  async "an alias is added and undone from its toast, added again and removed after a question"({
+    open,
+  }) {
     const page = await open("models");
+    // A name typed in full counts without a press in the list.
+    await page.getByRole("button", { name: "Add alias", exact: true }).click();
+    await dialog(page).getByRole("combobox", { name: "Model" }).fill("claude-opus-4-1");
+    await dialog(page).getByRole("textbox", { name: "Alias" }).fill("flow-undone");
+    await dialog(page).getByRole("button", { name: "Add", exact: true }).click();
+    await gone(page);
+    await rulesTab(page);
+    const undone = rows(page).filter({ hasText: "flow-undone" });
+    await undone.waitFor();
+    await page.getByRole("button", { name: "Undo", exact: true }).click();
+    await shows(page, "Change undone.");
+    await undone.waitFor({ state: "detached" });
+
+    await page.evaluate(() => (location.hash = "#models"));
     await page.getByRole("button", { name: "Add alias", exact: true }).click();
     await dialog(page).getByRole("combobox", { name: "Model" }).fill("opus-4-1");
     await page.getByRole("option", { name: "claude-opus-4-1", exact: true }).click();
@@ -104,9 +120,12 @@ export const configFlows = {
     assert.equal(await rows(page).count(), before + 1);
   },
 
-  async "a client key is added and revoked"({ open }) {
+  async "a client key is added and revoked; another is named, renamed and found by its name"({
+    open,
+  }) {
     const page = await open("clients");
     await rows(page).first().waitFor();
+    // Without a name: ready to be copied, and revoked by its masked value.
     const before = await rows(page).count();
     await page.getByRole("button", { name: "Add key" }).click();
     const field = dialog(page).getByRole("textbox", { name: "Key" });
@@ -114,8 +133,7 @@ export const configFlows = {
     await dialog(page).getByRole("button", { name: "Add and copy" }).click();
     await gone(page);
     await until(async () => (await rows(page).count()) === before + 1, "the new key's row");
-    const added = rows(page).last();
-    await added.getByRole("button", { name: /^Revoke: / }).click();
+    await rows(page).last().getByRole("button", { name: /^Revoke: / }).click();
     const sent = writes(page);
     await dialog(page)
       .getByRole("heading", { name: /^Revoke …/ })
@@ -123,15 +141,11 @@ export const configFlows = {
     await dialog(page).getByRole("button", { name: "Revoke" }).click();
     await until(async () => (await rows(page).count()) === before, "the key to leave");
     assert.equal(sent.length, 1, sent.map((w) => w.line).join(", "));
-  },
 
-  async "a client key is named, renamed and found by its name"({ open }) {
-    const page = await open("clients");
-    await rows(page).first().waitFor();
     await page.getByRole("button", { name: "Add key" }).click();
-    const sent = writes(page);
+    sent.length = 0;
     const name = dialog(page).getByRole("textbox", { name: "Name" });
-    const key = await dialog(page).getByRole("textbox", { name: "Key" }).inputValue();
+    const key = await field.inputValue();
     await name.fill(`laptop ${key}`);
     await dialog(page).getByRole("button", { name: "Add and copy" }).click();
     await shows(page, "A name cannot contain a key.");

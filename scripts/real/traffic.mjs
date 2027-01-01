@@ -156,6 +156,30 @@ export const trafficJourneys = {
     assert.deepEqual(failures.toSorted(), ["401", "429", "500"]);
   },
 
+  async "traffic: the application log is cleared on the server, after a question"(env) {
+    const { open, ask, configure, provider, manage } = env;
+    await configure([clientKey, relay(provider)]);
+    assert.equal((await ask(CLIENT, MODEL)).status, 200);
+    /** How many lines of the server's log are about a client's request. */
+    const logged = async () => {
+      const { body } = await manage("GET", "/admin/v0/logs");
+      return body.lines.filter((line) => line.includes('"/v1/')).length;
+    };
+    await until(async () => (await logged()) === 1, "the request in the log");
+    const page = await open("activity?view=logs&tab=app");
+    const asked = rows(page).filter({ hasText: '"/v1/' });
+    await asked.waitFor();
+    await press(page, "Clear log");
+    await press(dialog(page), "Cancel");
+    await page.locator("dialog[open]").waitFor({ state: "detached" });
+    assert.equal(await logged(), 1);
+    await press(page, "Clear log");
+    await press(dialog(page), "Clear");
+    await shows(page, "Logs cleared.");
+    await asked.waitFor({ state: "detached" });
+    assert.equal(await logged(), 0);
+  },
+
   async "traffic: a key that the provider slows down cools, is listed, and is reset"(env) {
     const { open, ask, configure, provider } = env;
     await configure([clientKey, relay(provider)]);

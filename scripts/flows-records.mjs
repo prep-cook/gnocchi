@@ -213,7 +213,7 @@ export const recordFlows = {
   },
 
   async "a paused application log stays paused over a visit to the error logs"({ open }) {
-    const page = await open("activity?view=logs&tab=app");
+    const page = await open("activity?view=logs&tab=app", { prepare: (p) => p.clock.install() });
     let reads = 0;
     page.on("request", (r) => (reads += new URL(r.url()).pathname === "/admin/v0/logs" ? 1 : 0));
     await rows(page).first().waitFor();
@@ -223,7 +223,7 @@ export const recordFlows = {
     await page.getByRole("button", { name: "Error logs" }).click();
     await page.getByRole("searchbox", { name: "Search file names" }).waitFor();
     // Past the 3 s in which what was read last still counts as new.
-    await page.waitForTimeout(3_500);
+    await page.clock.fastForward(3_500);
     await page.getByRole("button", { name: "Application log" }).click();
     const resume = page.getByRole("button", { name: "Resume updates" });
     await resume.waitFor();

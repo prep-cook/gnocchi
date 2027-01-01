@@ -36,6 +36,7 @@ export const startJourneys = {
     expects(/^401 POST \/admin\/v0\/session$/);
     await signIn(page, "wrong-key");
     await shows(page, "Wrong key.");
+    assert.equal(await page.getByRole("navigation").count(), 0);
     await signIn(page, KEY);
     await pageTitle(page, "Overview").waitFor();
     const kept = await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]));
