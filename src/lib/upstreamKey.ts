@@ -4,7 +4,8 @@ import { ApiError, ConnectionError } from "./api/client.ts";
 import type { components } from "./api/openapi.gen.ts";
 import { callProvider } from "./api/requests.ts";
 import {
-  DEFAULT_URL,
+  askedAddress,
+  asksModels,
   isHttpUrl,
   isMoved,
   proxyOf,
@@ -56,6 +57,8 @@ export type KeyProblem = "noKey" | "noUrl" | "badUrl" | "noList" | "moved" | "no
 export type KeyCheck =
   | { status: "works"; models: string[] }
   | { status: "refused"; code: number; message: string }
+  /** Another address than the provider's own, without a model list: it says nothing of the key. */
+  | { status: "noModelList" }
   | { status: "unreachable" }
   /** It answered, though not with a model list. */
   | { status: "notList" }
@@ -103,7 +106,7 @@ export function probeOf(input: KeyInput): components["schemas"]["ProbeRequest"] 
   const secret = input.secret.trim();
   const problem = secret ? undefined : storedProblem(input);
   if (problem) return problem;
-  const base = (input.baseUrl.trim() || DEFAULT_URL[family] || "").replace(/\/+$/, "");
+  const base = askedAddress(family, input.baseUrl);
   if (!base) return "noUrl";
   if (!isHttpUrl(base)) return "badUrl";
   return {
@@ -166,6 +169,8 @@ export async function testKey(input: KeyInput): Promise<KeyCheck> {
   if (typeof call === "string") return { status: "untestable", problem: call };
   try {
     const { status_code: code, body } = await callProvider(call);
+    if ((code === 404 || code === 405) && asksModels(input.family, input.baseUrl))
+      return { status: "noModelList" };
     if (code < 200 || code >= 300)
       return { status: "refused", code, message: providerWords(body, input.secret) };
     const models = modelsOf(body, input.secret);
@@ -193,6 +198,7 @@ export const skippedProxy = (input: KeyInput, { status }: KeyTestState) =>
 /**
  * One key's test, apart from React. `about` is everything the test sends: once it differs, the old
  * result is dropped, and so is an answer still on its way. A second press while it runs does nothing.
+ * `onModelList` hears whether the address has a model list from an answer that is shown, no other.
  */
 export function createKeyTest(show: (state: KeyTestState) => void) {
   let about = "";
@@ -207,7 +213,7 @@ export function createKeyTest(show: (state: KeyTestState) => void) {
   };
   return {
     follow,
-    async run(next: string, ask: () => Promise<KeyCheck>) {
+    async run(next: string, ask: () => Promise<KeyCheck>, onModelList?: (has: boolean) => void) {
       follow(next);
       if (isRunning) return;
       isRunning = true;
@@ -217,6 +223,8 @@ export function createKeyTest(show: (state: KeyTestState) => void) {
       if (at !== change) return;
       isRunning = false;
       show(result);
+      if (result.status === "works" || result.status === "noModelList")
+        onModelList?.(result.status === "works");
     },
   };
 }

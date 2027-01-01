@@ -1,7 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { newGroup } from "../../lib/groupDraft.ts";
-import { changeForm, draftOf, emptyForm, errorsOf, keyFamily, type KeyForm } from "./keyForm.ts";
+import {
+  changeForm,
+  draftOf,
+  emptyForm,
+  errorsOf,
+  keyFamily,
+  testedPlace,
+  type KeyForm,
+} from "./keyForm.ts";
 
 const filled: KeyForm = {
   family: "openai-compatibility",
@@ -22,12 +30,37 @@ test("an OpenAI-compatible provider is stored with its models, renamed or not", 
 });
 
 test("a provider with its own address needs the key alone and stores no hidden field", () => {
-  const claude: KeyForm = { ...filled, family: "claude" };
+  const claude: KeyForm = { ...filled, family: "claude", baseUrl: " ", models: "a b" };
   assert.deepEqual(errorsOf(claude), {});
   assert.deepEqual(newGroup(draftOf(claude)), { keys: [{ "api-key": "sk-1" }] });
+  const own = { ...claude, baseUrl: "https://api.anthropic.com/" };
+  assert.deepEqual(errorsOf(own), {});
+  assert.equal("models" in newGroup(draftOf(own)), false);
   assert.deepEqual(errorsOf({ ...emptyForm, family: "claude" }), {
     keys: [{ secret: "required" }],
   });
+});
+
+test("a key at another address is stored with it and the models, needed where it lists none", () => {
+  const claude: KeyForm = { ...filled, family: "claude", models: "m1\nm2" };
+  assert.deepEqual(errorsOf(claude, true), {});
+  assert.deepEqual(newGroup(draftOf(claude)), {
+    "base-url": "https://a.example/v1",
+    models: [{ name: "m1" }, { name: "m2" }],
+    keys: [{ "api-key": "sk-1" }],
+  });
+  const unnamed = { ...claude, models: "" };
+  assert.deepEqual(errorsOf(unnamed), {});
+  assert.deepEqual(errorsOf(unnamed, true), { models: "required" });
+  assert.deepEqual(errorsOf({ ...claude, baseUrl: "a.example" }), { baseUrl: "invalid" });
+});
+
+test("what a test found at an address holds with a slash at its end", () => {
+  const claude: KeyForm = { ...filled, family: "claude", baseUrl: "https://a.example/anthropic" };
+  const slashed = { ...claude, baseUrl: " https://a.example/anthropic// " };
+  assert.equal(testedPlace(slashed), testedPlace(claude));
+  assert.notEqual(testedPlace({ ...claude, baseUrl: "https://a.example" }), testedPlace(claude));
+  assert.notEqual(testedPlace({ ...claude, family: "gemini" }), testedPlace(claude));
 });
 
 test("a Codex or xAI key is stored with an address, the provider's own where none was typed", () => {
@@ -35,7 +68,7 @@ test("a Codex or xAI key is stored with an address, the provider's own where non
     ["codex", "https://api.openai.com/v1"],
     ["xai", "https://api.x.ai/v1"],
   ] as const) {
-    const form: KeyForm = { ...filled, family };
+    const form: KeyForm = { ...filled, family, models: "" };
     const empty = { ...form, baseUrl: " " };
     assert.deepEqual(errorsOf(empty), {});
     assert.equal(newGroup(draftOf(empty))["base-url"], own);

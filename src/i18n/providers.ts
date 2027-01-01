@@ -41,6 +41,7 @@ export default {
     "providers.keyTest.refused": "Refused (HTTP {status}): {message}",
     "providers.keyTest.unreachable": "The provider could not be reached.",
     "providers.keyTest.refusedStatus": "Refused (HTTP {status})",
+    "providers.keyTest.noModelList": "This address has no model list. Enter the models it serves.",
     "providers.keyTest.notList": "The address did not answer with a model list.",
     "providers.keyTest.use": "Use these models",
     "providers.keyTest.noProxy":
@@ -61,7 +62,7 @@ export default {
     "providers.edit.changed":
       "This group changed on the server, so nothing was written. The form now builds on the server's values: check them and save again.",
     "providers.edit.modelsHint":
-      "Write name = alias to give a model another name. Leave empty to serve every model of the provider.",
+      "Write name = alias to give a model another name. Leave empty to serve every model that the address lists.",
     "providers.edit.prefix": "Model prefix",
     "providers.edit.prefixHint": "Clients ask for prefix/model to use this group.",
     "providers.edit.keyKept": "Key {n} (leave empty to keep it)",

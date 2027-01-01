@@ -88,6 +88,18 @@ test("a stored key's refusal is its status alone: the words can hold the key", a
   assert.deepEqual(await testKey(stored), { status: "refused", code: 401, message: "" });
 });
 
+test("404 and 405 from another address mean no model list, from the provider's own a refusal", async () => {
+  const elsewhere = { ...typed, baseUrl: "https://relay.example/anthropic" };
+  for (const code of [404, 405]) {
+    server.answer = () => probed(code, {});
+    assert.deepEqual(await testKey(elsewhere), { status: "noModelList" });
+    for (const baseUrl of ["", "https://api.anthropic.com/"])
+      assert.equal((await testKey({ ...typed, baseUrl })).status, "refused");
+  }
+  server.answer = () => probed(401, {});
+  assert.equal((await testKey(elsewhere)).status, "refused");
+});
+
 test("a model ID that holds the typed key is left out", async () => {
   server.answer = () => probed(200, { data: [{ id: "one" }, { id: "of-sk-typed" }] });
   assert.deepEqual(await testKey(typed), { status: "works", models: ["one"] });
@@ -121,6 +133,21 @@ test("a changed key drops the old result and an answer still on its way", async 
   answers[1]({ status: "works", models: [] });
   await second;
   assert.deepEqual(shown.slice(4), ["testing", "idle"]);
+});
+
+test("only an answer that is shown says whether the address has a model list", async () => {
+  const heard: boolean[] = [];
+  const answers: ((result: KeyCheck) => void)[] = [];
+  const ask = () => new Promise<KeyCheck>((resolve) => answers.push(resolve));
+  const key = createKeyTest(() => {});
+  const run = (about: string) => key.run(about, ask, (has) => heard.push(has));
+  const late = run("relay a");
+  const current = run("relay b");
+  answers[1]({ status: "noModelList" });
+  await current;
+  answers[0]({ status: "works", models: [] });
+  await late;
+  assert.deepEqual(heard, [false]);
 });
 
 test("the listed models are added to what was typed, never taking any away", () => {

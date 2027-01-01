@@ -39,6 +39,7 @@ export default {
     "providers.keyTest.refused": "被拒绝（HTTP {status}）：{message}",
     "providers.keyTest.unreachable": "无法连接供应商。",
     "providers.keyTest.refusedStatus": "被拒绝（HTTP {status}）",
+    "providers.keyTest.noModelList": "这个地址没有模型列表，请输入它提供的模型。",
     "providers.keyTest.notList": "该地址返回的不是模型列表。",
     "providers.keyTest.use": "使用这些模型",
     "providers.keyTest.noProxy": "本次测试未使用已保存的代理，因为本页读不到代理的密码。",
@@ -56,7 +57,7 @@ export default {
     "providers.edit.saved": "已保存分组",
     "providers.edit.changed":
       "此分组已在服务器上更改，未写入任何内容。表单已改用服务器上的新值，请核对后再次保存。",
-    "providers.edit.modelsHint": "以“名称 = 别名”设置模型的别名。留空则提供该供应商的所有模型。",
+    "providers.edit.modelsHint": "以“名称 = 别名”设置模型的别名。留空则提供该地址列出的所有模型。",
     "providers.edit.prefix": "模型前缀",
     "providers.edit.prefixHint": "客户端以“前缀/模型”指定此分组",
     "providers.edit.keyKept": "密钥 {n}（留空则保留原密钥）",

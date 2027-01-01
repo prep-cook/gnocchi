@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   applyDraft,
+  asksModels,
   draftErrors,
   draftOf,
   hiddenFields,
@@ -210,6 +211,16 @@ test("an OpenAI-compatible group needs its endpoint and at least one model", () 
     name: true,
     keys: [{ secret: "required" }],
   });
+});
+
+test("the models are asked for at another host or path than the provider's own", () => {
+  for (const own of ["", "api", "https://api.anthropic.com", " https://API.anthropic.com// "])
+    assert.equal(asksModels("claude", own), false, own);
+  for (const other of ["https://api.anthropic.com/v2", "https://api.deepseek.com/anthropic"])
+    assert.equal(asksModels("claude", other), true, other);
+  assert.equal(asksModels("codex", "https://api.openai.com/v1/"), false);
+  // Such a provider has no address of its own.
+  assert.equal(asksModels("openai-compatibility", ""), true);
 });
 
 test("an address the server masks is kept while the form leaves it alone", () => {

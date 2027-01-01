@@ -39,6 +39,7 @@ export default {
     "providers.keyTest.refused": "遭拒（HTTP {status}）：{message}",
     "providers.keyTest.unreachable": "無法連線到供應商。",
     "providers.keyTest.refusedStatus": "遭拒（HTTP {status}）",
+    "providers.keyTest.noModelList": "這個網址沒有模型清單，請輸入它提供的模型。",
     "providers.keyTest.notList": "該位址回應的不是模型清單。",
     "providers.keyTest.use": "使用這些模型",
     "providers.keyTest.noProxy": "本次測試未使用已儲存的代理，因為本頁讀不到代理的密碼。",
@@ -56,7 +57,8 @@ export default {
     "providers.edit.saved": "已儲存分組",
     "providers.edit.changed":
       "此分組已在伺服器上變更，未寫入任何內容。表單已改用伺服器上的新值，請核對後再次儲存。",
-    "providers.edit.modelsHint": "以「名稱 = 別名」設定模型的別名。留空則提供該供應商的所有模型。",
+    "providers.edit.modelsHint":
+      "以「名稱 = 別名」設定模型的別名。留空則提供該網址列出的所有模型。",
     "providers.edit.prefix": "模型前綴",
     "providers.edit.prefixHint": "用戶端以「前綴/模型」指定此分組",
     "providers.edit.keyKept": "金鑰 {n}（留空則保留原金鑰）",

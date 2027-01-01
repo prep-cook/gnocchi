@@ -92,7 +92,7 @@ export function parseModels(typed: string): Model[] | null {
 const GOOGLE = "https://generativelanguage.googleapis.com";
 
 /** The address the server itself uses when none is set. A Codex key has none with a model list. */
-export const DEFAULT_URL: Partial<Record<Family, string>> = {
+const DEFAULT_URL: Partial<Record<Family, string>> = {
   claude: "https://api.anthropic.com",
   gemini: GOOGLE,
   interactions: GOOGLE,
@@ -104,6 +104,10 @@ export const DEFAULT_URL: Partial<Record<Family, string>> = {
 /** The provider's own address, shown in an empty address field. */
 export const addressHint = (family: Family): string | undefined =>
   family === "codex" ? "https://api.openai.com/v1" : DEFAULT_URL[family];
+
+/** Where a test asks: the typed address, else the provider's own, without a slash at its end. */
+export const askedAddress = (family: Family, baseUrl: string) =>
+  (baseUrl.trim() || DEFAULT_URL[family] || "").replace(/\/+$/, "");
 
 /** The server drops a Codex or xAI key that has no address, so their forms ask for one. */
 export const needsAddress = (family: Family) => family === "codex" || family === "xai";
@@ -204,16 +208,37 @@ function addressError(
   return isHttpUrl(url) || isMaskedUrl(draft, stored) ? undefined : "invalid";
 }
 
+/** Where an address leads, however its scheme, its case and a slash at its end are written. */
+const placeOf = (address: string) => {
+  const { host, pathname } = new URL(address);
+  return host + pathname.replace(/\/+$/, "");
+};
+
 /**
- * What keeps `draft` from being saved. An OpenAI-compatible group must name its endpoint and the
- * models it serves; `stored` is the group being edited, and `isAddressRequired` marks the other
- * families that must name an endpoint.
+ * Whether a group at `baseUrl` is asked for its models: the catalog is that of the provider's own
+ * address, and another one serves what it lists or what the group names.
+ */
+export function asksModels(family: Family, baseUrl: string): boolean {
+  const own = addressHint(family);
+  if (!own) return true;
+  const typed = baseUrl.trim();
+  return isHttpUrl(typed) && placeOf(typed) !== placeOf(own);
+}
+
+/** The draft of a new group without the models typed into a field that is no longer shown. */
+export const withShownModels = (family: Family, draft: GroupDraft): GroupDraft =>
+  asksModels(family, draft.baseUrl) ? draft : { ...draft, models: "" };
+
+/**
+ * What keeps `draft` from being saved. `areModelsRequired` marks a group that must name the models
+ * it serves: an OpenAI-compatible one, or one at an address without a model list. `stored` is the
+ * group being edited, and `isAddressRequired` marks the families that must name an endpoint.
  */
 export function draftErrors(
   draft: GroupDraft,
-  compat: boolean,
+  areModelsRequired: boolean,
   stored?: Group,
-  isAddressRequired = compat,
+  isAddressRequired = areModelsRequired,
 ): DraftErrors {
   const errors: DraftErrors = {};
   if (!draft.name.trim() && (!stored || stored.name)) errors.name = true;
@@ -221,7 +246,7 @@ export function draftErrors(
   if (baseUrl) errors.baseUrl = baseUrl;
   const models = parseModels(draft.models);
   if (!models) errors.models = "invalid";
-  else if (compat && !models.length) errors.models = "required";
+  else if (areModelsRequired && !models.length) errors.models = "required";
   const keys = draft.keys.map((key) => keyErrors(key, isMoved(draft, stored)));
   if (keys.some((key) => key.secret || key.weight)) errors.keys = keys;
   const hidden = hiddenFields(draft, stored)
