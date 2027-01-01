@@ -1112,7 +1112,7 @@ export interface components {
          * @description The version of `/admin/v0`: `0.N`.
          * @enum {string}
          */
-        ApiVersion: "0.19";
+        ApiVersion: "0.20";
         /** @description What a batch did. */
         BatchResult: {
             /** @description Number of deleted credentials. */
@@ -4889,7 +4889,7 @@ type ReadonlyArray<T> = [
 ] extends [
     unknown[]
 ] ? Readonly<Exclude<T, undefined>> : Readonly<Exclude<T, undefined>[]>;
-export const apiVersionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ApiVersion"]> = ["0.19"];
+export const apiVersionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ApiVersion"]> = ["0.20"];
 export const configOperationOneOf0OpValues: ReadonlyArray<Extract<FlattenedDeepRequired<components>["schemas"]["ConfigOperation"], {
     op: unknown;
 }>["op"]> = ["check"];
