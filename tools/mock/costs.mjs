@@ -18,8 +18,8 @@ const SOURCES = [
   ["codex", "gpt-5-mini", [0.25, 0.025, 2], 150, 9],
   ["gemini", "gemini-2.5-pro", [1.25, 0.125, 10], 64, 21],
   ["kimi", "kimi-k2", null, 48, 17],
-  ["openrouter", "qwen3-coder", null, 30, 12],
-  ["openrouter", "gpt-5", [1.25, 0.125, 10], 12, 8],
+  ["openai-compatible-openrouter", "qwen3-coder", null, 30, 12],
+  ["openai-compatible-openrouter", "gpt-5", [1.25, 0.125, 10], 12, 8],
   ["aistudio", "gemini-2.5-flash-lite", [0.1, 0.01, 0.4], 1, 0.4],
 ];
 const ONCE = "gemini-2.5-flash-lite";

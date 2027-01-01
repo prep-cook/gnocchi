@@ -1,7 +1,7 @@
 # A pushed tag v<version>-alpha.<n> runs the merge gate, publishes the package and its sha256 as
 # a GitHub prerelease, and attests the package. Only alpha versions are published for now, so
-# other tags start nothing. The build and flows jobs can only read; the publish job runs no code
-# from the repository.
+# other tags start nothing. The build, flows and server jobs can only read; the publish job runs
+# no code from the repository.
 name: release
 
 on:
@@ -60,9 +60,44 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome-stable
 
+  server:
+    name: server
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24.22.3
+      - run: npm ci
+      - run: npm run build
+      - name: Take the released server from its image
+        run: |
+          release="$(node -p 'require("./contract/cooker.json").release')"
+          id="$(docker create "ghcr.io/prep-cook/cooker:$release")"
+          docker cp "$id:/usr/local/bin/cooker" "$RUNNER_TEMP/cooker"
+          docker rm "$id"
+      # The server keeps request records only under /data/observations, on a mount of its own.
+      - name: Give the server a /data
+        run: |
+          install -d -m 0755 "$RUNNER_TEMP/data"
+          install -d -m 0700 "$RUNNER_TEMP/data/observations"
+          sudo mkdir -p /data
+          sudo mount --bind "$RUNNER_TEMP/data" /data
+      # Ubuntu 24.04 refuses, through AppArmor, the user namespace that isolated.sh makes.
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      # No route out, so that a wrong address never reaches a real provider.
+      - run: bash scripts/isolated.sh 'node scripts/real-check.mjs'
+        timeout-minutes: 3
+        env:
+          COOKER_BIN: ${{ runner.temp }}/cooker
+          CHROME_PATH: /usr/bin/google-chrome-stable
+
   publish:
     name: publish
-    needs: [build, flows]
+    needs: [build, flows, server]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

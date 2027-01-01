@@ -2,6 +2,7 @@
 // sign-in and leaves the others waiting, so how one of those ends is written into its status at the
 // network.
 import assert from "node:assert/strict";
+import { details } from "./flows-credits.mjs";
 import {
   accounts,
   contrast,
@@ -45,6 +46,19 @@ const signedOut = (list) => {
     a === first ? { ...a, status: "error", status_message, unavailable: true } : a,
   );
 };
+
+/** Lets the test hide the tab, as the browser does when another one is in front. */
+function hideable() {
+  let isHidden = false;
+  Object.defineProperty(document, "hidden", { get: () => isHidden });
+  Object.defineProperty(document, "visibilityState", {
+    get: () => (isHidden ? "hidden" : "visible"),
+  });
+  window.setHidden = (value) => {
+    isHidden = value;
+    document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
+  };
+}
 
 async function signInFrom(page) {
   await page.getByRole("button", { name: "Add account" }).click();
@@ -318,7 +332,201 @@ export const connectFlows = {
     await dialog(page).getByRole("link", { name: "Open sign-in page" }).waitFor();
     assert.equal(started(sent).length, 2);
   },
+
+  async "a hidden tab asks nothing, and a sign-in forgotten meanwhile is not said to have worked"({
+    open,
+  }) {
+    let reads = 0;
+    let isForgotten = false;
+    const state = { end: null };
+    const page = await open("accounts", {
+      prepare: async (p) => {
+        await p.addInitScript(hideable);
+        // An account that is new since can be another tab's.
+        await arrives(p, state);
+        await p.route("**/admin/v0/sign-ins/*", (route) => {
+          if (route.request().method() !== "GET") return route.fallback();
+          reads += 1;
+          if (!isForgotten) return route.fallback();
+          return route.fulfill(refusal(404, "not_found", "no such sign-in"));
+        });
+      },
+    });
+    await signInFrom(page);
+    await dialog(page).getByRole("link", { name: "Open sign-in page" }).waitFor();
+    await until(() => reads > 0, "the first status read");
+    await page.evaluate(() => window.setHidden(true));
+    isForgotten = true;
+    state.end = { status: "completed" };
+    reads = 0;
+    // A shown tab asks every two seconds.
+    await page.waitForTimeout(2_500);
+    assert.equal(reads, 0, "a hidden tab asked");
+    const asked = page.waitForRequest(/\/admin\/v0\/sign-ins\//);
+    const returned = Date.now();
+    await page.evaluate(() => window.setHidden(false));
+    await asked;
+    // The next two-second poll is more than a second away by now.
+    const wait = Date.now() - returned;
+    assert.ok(wait < 500, `the tab asked ${wait} ms after it came back`);
+    await dialog(page).getByText("The sign-in’s result is not available").waitFor();
+    assert.equal(reads, 1);
+    assert.equal(await dialog(page).getByText("Claude account added").count(), 0);
+  },
+
+  async "a late answer about a sign-in that was left does not end the next one"({ open }) {
+    let release;
+    const released = new Promise((resolve) => (release = resolve));
+    const reads = [];
+    const page = await open("accounts", {
+      prepare: (p) =>
+        p.route("**/admin/v0/sign-ins/*", async (route) => {
+          if (route.request().method() !== "GET") return route.fallback();
+          reads.push(route.request().url());
+          if (reads.at(-1) !== reads[0]) return route.fallback();
+          await released;
+          // The page may have dropped the request by now.
+          await route.fulfill({ json: { status: "failed", error: "the first one" } }).catch(() => {});
+        }),
+    });
+    await signInFrom(page);
+    await until(() => reads.length === 1, "the first sign-in's status read");
+    await dialog(page).getByRole("button", { name: "Back", exact: true }).click();
+    await dialog(page).getByRole("button", { name: "Continue" }).click();
+    await until(() => reads.length === 2, "the next sign-in's status read");
+    release();
+    await until(() => reads.length === 3, "one more");
+    await dialog(page).getByText(/^Waiting for approval/).waitFor();
+    assert.equal(await dialog(page).getByText("the first one").count(), 0);
+  },
+
+  async "an account that the provider refuses is said, and signed in to again without a read"({
+    open,
+  }) {
+    let state;
+    let asked = 0;
+    const page = await open("accounts", {
+      prepare: async (p) => {
+        state = await ending(p);
+        await arrives(p, state);
+        await p.route("**/admin/v0/probes", (route) => {
+          asked += 1;
+          return route.fulfill({ json: { status_code: 401, header: {}, body: "{}" } });
+        });
+      },
+    });
+    await signInFrom(page);
+    await dialog(page).getByRole("link", { name: "Open sign-in page" }).waitFor();
+    state.end = { status: "completed" };
+    await dialog(page).getByText("Claude refused this account").waitFor();
+    await dialog(page).getByText(/rejected the account's token \(HTTP 401\)/).first().waitFor();
+    assert.equal(asked, 1);
+    state.end = null;
+    await dialog(page).getByRole("button", { name: "Retry" }).click();
+    await dialog(page).getByRole("link", { name: "Open sign-in page" }).waitFor();
+    state.end = { status: "completed" };
+    // Within two minutes of the last check: the refusal of the old token is not shown for the new.
+    await dialog(page).getByText("Claude account added").waitFor();
+    assert.equal(asked, 1);
+    await dialog(page).getByRole("button", { name: "Add another" }).click();
+    await dialog(page).getByRole("button", { name: "Continue" }).waitFor();
+  },
+
+  async "a check of the old token that ends after the new sign-in is not its result"({ open }) {
+    const name = "review@studio.example";
+    let state;
+    let release;
+    const released = new Promise((resolve) => (release = resolve));
+    const { page } = await details(open, name, {
+      prepare: async (p) => {
+        state = await ending(p);
+        await accounts(p, (list) =>
+          list.map((a) =>
+            a.email === name && state.end ? { ...a, updated_at: new Date().toISOString() } : a,
+          ),
+        );
+        await p.route("**/admin/v0/probes", async (route) => {
+          await released;
+          await route.fulfill({ json: { status_code: 401, header: {}, body: "{}" } });
+        });
+      },
+    }, "Claude");
+    const held = page.waitForRequest((r) => r.url().endsWith("/admin/v0/probes"));
+    await page.getByRole("button", { name: "Check quota", exact: true }).click();
+    await held;
+    await signInFrom(page);
+    await dialog(page).getByRole("link", { name: "Open sign-in page" }).waitFor();
+    state.end = { status: "completed" };
+    const again = dialog(page).getByText("Signed in to the Claude account again");
+    await again.waitFor();
+    const answered = page.waitForResponse((r) => r.url().endsWith("/admin/v0/probes"));
+    release();
+    await (await answered).finished();
+    // Long enough for the page to take the answer and draw what follows.
+    await page.waitForTimeout(500);
+    assert.ok(await again.isVisible());
+    assert.equal(await dialog(page).getByText(/refused this account/).count(), 0);
+  },
+
+  async "accounts that cannot be read after a sign-in are said, and read again"({ open }) {
+    let state;
+    let isDown = true;
+    const page = await open("accounts", {
+      prepare: async (p) => {
+        state = await ending(p);
+        await arrives(p, state);
+        await p.route("**/admin/v0/credentials", (route) =>
+          state.end && isDown
+            ? route.fulfill(refusal(500, "internal", "The accounts cannot be read."))
+            : route.fallback(),
+        );
+      },
+    });
+    await signInFrom(page);
+    await dialog(page).getByRole("link", { name: "Open sign-in page" }).waitFor();
+    state.end = { status: "completed" };
+    await dialog(page).getByText("Claude account added").waitFor();
+    await dialog(page).getByText(/Could not load accounts/).waitFor();
+    isDown = false;
+    await dialog(page).getByRole("button", { name: "Retry" }).click();
+    await dialog(page).getByText("new@example.invalid").waitFor();
+  },
+
+  async "a sign-in that the server lacks is said, and not offered again"({ open }) {
+    const page = await open("accounts", {
+      prepare: (p) =>
+        p.route("**/admin/v0/sign-ins", (route) =>
+          route.fulfill(refusal(404, "provider_not_found", "no such provider")),
+        ),
+    });
+    await signInFrom(page);
+    await dialog(page).getByText("Claude sign-in is not available on this server.").first().waitFor();
+    await dialog(page).getByRole("button", { name: "Close", exact: true }).click();
+    await page.getByRole("button", { name: "Add account" }).click();
+    await dialog(page).getByText("Codex", { exact: true }).waitFor();
+    assert.equal(await dialog(page).getByText("Claude", { exact: true }).count(), 0);
+  },
+
+  async "an address that is no web page is not offered, and its sign-in is cancelled"({ open }) {
+    const page = await open("accounts", {
+      prepare: (p) =>
+        p.route("**/admin/v0/sign-ins", async (route) => {
+          const response = await route.fetch();
+          const json = { ...(await response.json()), url: "javascript:alert(1)" };
+          await route.fulfill({ response, json });
+        }),
+    });
+    const sent = writes(page);
+    await signInFrom(page);
+    await dialog(page).getByText("The server returned an unsafe sign-in URL.").first().waitFor();
+    assert.equal(await dialog(page).getByRole("link", { name: "Open sign-in page" }).count(), 0);
+    await until(() => cancelled(sent).length === 1, "the cancellation");
+  },
 };
+connectFlows["a check of the old token that ends after the new sign-in is not its result"].mock = [
+  "--scenario",
+  "cases",
+];
 connectFlows["a Copilot sign-in shows GitHub's page and the code, and restores the account"].mock = [
   "--scenario",
   "cases",

@@ -6,7 +6,7 @@ This file decides the commands, numbers, gates and exceptions. Rules live in `AG
 
 | Tier | Command | Runs |
 | --- | --- | --- |
-| Merge gate | `npm ci`; `npm run check`; `npm run package` twice, comparing the two archives. In a job of its own: `npm run build`; `node scripts/flows-check.mjs` | `.github/workflows/ci.yml`, on pull requests and `master` |
+| Merge gate | `npm ci`; `npm run check`; `npm run package` twice, comparing the two archives. In two jobs of their own, each after `npm run build`: `node scripts/flows-check.mjs`; `node scripts/real-check.mjs`, through `scripts/isolated.sh`, with the cooker release that `contract/cooker.json` names | `.github/workflows/ci.yml`, on pull requests and `master` |
 | Release | `git push origin v<version>` | `.github/workflows/release.yml`: the merge gate, a GitHub prerelease (alpha versions only) with the archive and its sha256, and an attestation |
 
 Before every release, run the performance harness (`tools/perf/README.md`) and compare its measurements with the baseline below. It is a measurement, not a gate: exit 0 shows that it completed, not that the performance is acceptable.
@@ -16,7 +16,7 @@ Before every release, run the performance harness (`tools/perf/README.md`) and c
 | Item | Limit | Baseline (date, host, load) | Enforced by |
 | --- | --- | --- | --- |
 | Merge gate `npm run check`, wall time | 90 s | 5.8 s (2026-11-08, shell and System page) | `tools/check-all.mjs` fails over 90 s |
-| Browser end-to-end checks, wall time | 60 s each, 5 min total; before merge, not per commit | 64 s for nine browser and API runs side by side, longest 49.9 s (2026-12-24, build host, load 15 to 19) | review of the run log |
+| Browser end-to-end checks, wall time | 60 s each, 5 min total, of it 3 min for the journeys against the released server; before merge, not per commit | 209 flows in 103 s, 42 journeys in 37 to 45 s, each six side by side (2027-01-01, desktop) | `scripts/flows-run.mjs` stops a run at 60 s; the step's `timeout-minutes` for the journeys; review of the run log for the rest |
 | Frontend entry chunk, gzip | Initial JS 435000 B; initial CSS 71000 B; largest lazy chunk 120000 B (`tools/size-budget.json`) | 401323 B, 61784 B, 102608 B (2026-12-25) | `tools/size.mjs` |
 | Frontend total JS + CSS, gzip | Report only | JS 946229 B, CSS 55811 B (2026-11-09) | `tools/size.mjs` |
 | Accounts, 1000 accounts: load to the rows in view painted | ≤ baseline | 586 ms from sign-in; median of 3 runs of `tools/perf/run.mjs --accounts 1000 --minutes 5` (cooker ae2340c8, 2026-12-24, 76-thread Xeon Gold 6138, headless Chrome 155.0.8059.39, load at start 21.3, 10.5, 11.5) | before-release comparison |

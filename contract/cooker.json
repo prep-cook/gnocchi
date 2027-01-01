@@ -1,5 +1,6 @@
 {
   "repository": "prep-cook/cooker",
   "commit": "58c13573288a0c14a17132439abc7067869a3d5c",
-  "apiVersion": "0.18"
+  "apiVersion": "0.18",
+  "release": "0.1.0-alpha.11"
 }

@@ -25,7 +25,7 @@ src/themes/      the site theme, the only place a colour value may appear
 src/i18n/        catalogs per area: <area>.ts (en), zh-CN/<area>.ts, zh-TW/<area>.ts
 contract/        what comes from the server; written only by `npm run contract`
 tools/           gates, the mock server, packaging and the performance harness
-scripts/         browser and API checks against a server reachable by URL
+scripts/         browser checks: flows against the mock, journeys (real/) against a released server
 ```
 
 - A feature imports from `components/`, `lib/` and `app/` only, never from another feature.
@@ -85,8 +85,8 @@ file that fails both when the count rises and when it falls without being lowere
 ## Tests
 
 - Pure logic: `*.test.ts` beside the module, `node --test`. Assert behaviour, not implementation.
-- Browser behaviour: `scripts/*-check.mjs` against disposable backends inside
-  `scripts/isolated.sh`; performance: `tools/perf`.
+- Browser behaviour: a flow in `scripts/flows-*.mjs` against the mock; what the server must do
+  with it: a journey in `scripts/real/` against a released server; performance: `tools/perf`.
 - Deleting a component deletes its tests in the same change.
 
 ## Adding a page

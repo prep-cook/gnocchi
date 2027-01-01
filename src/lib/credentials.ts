@@ -45,7 +45,8 @@ const names: Record<string, string> = {
   // A protocol of the payload rules, not a provider.
   responses: "OpenAI Responses",
 };
-export const label = (id: string) => names[id] || id;
+// A group's name is the operator's: one like "constructor" must find no inherited member.
+export const label = (id: string) => (Object.hasOwn(names, id) ? names[id] : id);
 /** What a search finds a provider by: its label, or a full name that holds the label. */
 export const searchName = (id: string) => (id === "copilot" ? "GitHub Copilot" : label(id));
 export const provider = (a: { provider: string }) => a.provider.replace("anthropic", "claude");
