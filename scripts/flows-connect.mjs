@@ -187,29 +187,9 @@ export const connectFlows = {
     await restored.filter({ hasText: "Ready" }).waitFor();
   },
 
-  async "an API key is added through the wizard"({ open }) {
-    const page = await open("accounts");
-    await page.getByRole("button", { name: "Add account" }).click();
-    await dialog(page).getByText("API key", { exact: true }).click();
-    await dialog(page).getByRole("button", { name: "Continue" }).click();
-    const sent = writes(page);
-    const add = dialog(page).getByRole("button", { name: "Add", exact: true });
-    await add.click();
-    await dialog(page).getByText("Enter a name.", { exact: true }).waitFor();
-    assert.deepEqual(sent, []);
-    const field = (name) => dialog(page).getByRole("textbox", { name, exact: true });
-    await field("Name").fill("flowprovider");
-    await field("URL").fill("https://flow.example.invalid/v1");
-    await field("API key").fill("sk-flow-0123456789");
-    await dialog(page).getByRole("combobox", { name: "Models" }).fill("flow-model");
-    await add.click();
-    await dialog(page).getByText("API key added").waitFor();
-    assert.equal(sent.length, 1, sent.map((w) => w.line).join(", "));
-    await dialog(page).getByRole("button", { name: "Done" }).click();
-    await page.getByRole("link", { name: "flowprovider", exact: true }).waitFor();
-  },
-
-  async "a Codex key without an address goes to the one the field shows"({ open }) {
+  async "a Codex key and a Claude group without an address show and use the provider's own"({
+    open,
+  }) {
     const page = await open("accounts");
     await page.getByRole("button", { name: "Add account" }).click();
     await dialog(page).getByText("API key", { exact: true }).click();
@@ -231,10 +211,10 @@ export const connectFlows = {
     await dialog(page).getByText("API key added").waitFor();
     assert.equal(sent.length, 1, sent.map((w) => w.line).join(", "));
     assert.match(sent[0].body, /"base-url":"https:\/\/api\.openai\.com\/v1"/);
-  },
 
-  async "a key group without an address shows the provider's own"({ open }) {
-    const page = await open("accounts?provider=claude&type=key");
+    await dialog(page).getByRole("button", { name: "Done" }).click();
+    await page.locator("dialog[open]").waitFor({ state: "detached" });
+    await page.evaluate(() => (location.hash = "#accounts?provider=claude&type=key"));
     await page.getByRole("link", { name: "team", exact: true }).click();
     await page.getByRole("button", { name: "Edit", exact: true }).click();
     const url = dialog(page).getByRole("textbox", { name: /^Base URL/ });
@@ -259,26 +239,6 @@ export const connectFlows = {
       .getByText(/Waiting for approval|This updates by itself/)
       .waitFor();
     assert.equal(started(sent).length, 2);
-  },
-
-  async "closing the wizard cancels the sign-in on the server"({ open }) {
-    const page = await open("accounts");
-    const sent = writes(page);
-    const made = page.waitForResponse(
-      (r) => r.url().endsWith("/admin/v0/sign-ins") && r.request().method() === "POST",
-    );
-    await signInFrom(page);
-    const { id } = await (await made).json();
-    await dialog(page).getByRole("link", { name: "Open sign-in page" }).waitFor();
-    assert.deepEqual(cancelled(sent), []);
-    const answered = page.waitForResponse((r) => r.request().method() === "DELETE");
-    await dialog(page).getByRole("button", { name: "Close", exact: true }).click();
-    assert.equal((await answered).status(), 200);
-    assert.deepEqual(
-      cancelled(sent).map((w) => w.line),
-      [`DELETE /admin/v0/sign-ins/${id}`],
-    );
-    await page.locator("dialog[open]").waitFor({ state: "detached" });
   },
 
   async "a sign-in that could not be cancelled is said, and can be cancelled again"({ open }) {

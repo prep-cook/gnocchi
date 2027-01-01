@@ -101,11 +101,12 @@ export const faultFlows = {
   },
 
   async "the sign-in page stops calling the server reachable once the browser is offline"({ visit }) {
-    const page = await visit("overview");
+    const page = await visit("overview", { prepare: (p) => p.clock.install() });
     await shows(page, / is reachable$/);
     await page.context().setOffline(true);
     // The probe asks every 10 s.
-    await page.getByText(/ is not reachable$/).waitFor({ timeout: 15_000 });
+    await page.clock.fastForward(10_000);
+    await page.getByText(/ is not reachable$/).waitFor({ timeout: 5_000 });
   },
 
   "Show more by keyboard focuses the first new row, and a click focuses none": showMore,

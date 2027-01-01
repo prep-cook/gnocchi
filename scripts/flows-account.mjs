@@ -5,6 +5,12 @@ import { card, rowsOf } from "./flows-accounts.mjs";
 import { button, closed, details, isOff } from "./flows-credits.mjs";
 import { answer, dialog, hold, shows, until, writes } from "./flows-kit.mjs";
 
+/** An `open` that takes the signed-in `page` to another address. */
+const goTo = (page) => async (hash) => {
+  await page.evaluate((to) => void (location.hash = to), hash);
+  return page;
+};
+
 /** Leaves by the button at the foot; the other one of this name is the cross. */
 const close = async (page) => {
   await button(dialog(page), "Close").last().click();
@@ -25,7 +31,9 @@ const readsOf = async (page) => {
 };
 
 export const singleFlows = {
-  async "an account's models can be searched and copied, the excluded one marked"({ open }) {
+  async "an account's models are searched and copied; a disabled account says why it has none"({
+    open,
+  }) {
     const { page } = await details(open, "docs-bot@studio.example");
     await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
     await button(page, "Models").click();
@@ -42,10 +50,8 @@ export const singleFlows = {
     await models.getByRole("textbox", { name: "Search models" }).fill("no such model");
     await models.getByText("No models match", { exact: true }).waitFor();
     await close(page);
-  },
 
-  async "a disabled account says why it has no models"({ open }) {
-    const { page } = await details(open, "spare-02@studio.example");
+    await details(goTo(page), "spare-02@studio.example");
     await button(page, "Models").click();
     await dialog(page).getByText("A disabled account serves no models.", { exact: false }).waitFor();
   },
@@ -133,11 +139,7 @@ export const singleFlows = {
     await due.getByRole("button").first().click();
     await button(page, "Reset cooldown").click();
     await shows(page, "Cooldown reset.");
-    const goTo = async (hash) => {
-      await page.evaluate((to) => void (location.hash = to), hash);
-      return page;
-    };
-    await details(goTo, name, undefined, "Antigravity");
+    await details(goTo(page), name, undefined, "Antigravity");
     assert.equal(await verify.count(), 0);
   },
 
@@ -160,11 +162,19 @@ export const singleFlows = {
     assert.equal(await page.getByText(/^Usage read failed/).count(), 0);
   },
 
-  async "a reset of the cooldown takes back the link that only a quota check had found"({ open }) {
+  async "a quota check links to Google's verification, and a reset of the cooldown takes it back"({
+    open,
+  }) {
     const { page } = await details(open, "ag-research@studio.example", undefined, "Antigravity");
     const verify = page.getByRole("link", { name: "Verify the account", exact: true });
+    const sent = writes(page);
     await button(page, "Check quota").click();
+    // The row's own button also names the account, after a colon.
+    await page.getByRole("button", { name: /^Checked; again in [^:]+$/ }).waitFor();
+    await shows(page, /Google asks you to verify this account/);
     await verify.waitFor();
+    assert.match(await verify.getAttribute("href"), /^https:\/\/accounts\.google\.com\//);
+    assert.equal(sent.length, 1);
     await button(page, "Reset cooldown").click();
     await button(dialog(page), "Reset cooldown").click();
     await verify.waitFor({ state: "detached" });

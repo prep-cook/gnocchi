@@ -32,9 +32,8 @@ export const phoneFlows = {
   },
 
   async "narrow window: Overview holds its lists in the page and opens nothing"({ open }) {
-    const page = await open("overview");
-    await page.setViewportSize({ width: 900, height: 900 });
-    await page.reload();
+    const narrow = (p) => p.setViewportSize({ width: 900, height: 900 });
+    const page = await open("overview", { prepare: narrow });
     const lists = page.locator("[role=main]").getByRole("heading", { name: "Back soon" });
     await lists.waitFor();
     // Long enough for the lists to have loaded and for a sheet to have come.

@@ -139,6 +139,12 @@ export async function hold(page, path) {
 
 export const shows = (page, text) => page.getByText(text).first().waitFor();
 
+/** What the page draws, not its copy in a screen reader's live region, which outstays it. */
+export const drawn = (found) =>
+  found.and(
+    found.page().locator(':not([role="alert"], [role="alert"] *, [aria-live], [aria-live] *)'),
+  );
+
 /** Makes the page one opened over plain HTTP; the test alone still reads the real clipboard. */
 export async function withoutClipboard(page) {
   await page.context().grantPermissions(["clipboard-read"]);

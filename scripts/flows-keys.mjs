@@ -1,6 +1,6 @@
 // The flows of flows-check.mjs on a client key's limits and its switch.
 import assert from "node:assert/strict";
-import { configure, dashboard, dialog, rows, shows, until, writes } from "./flows-kit.mjs";
+import { configure, dashboard, dialog, drawn, rows, shows, until, writes } from "./flows-kit.mjs";
 
 const gone = (page) => page.locator("dialog[open]").waitFor({ state: "detached" });
 /** The field alone: a group around it has the same name. */
@@ -161,7 +161,7 @@ export const keyFlows = {
     await page.getByRole("button", { name: "Add key" }).click();
     const sent = writes(page);
     await dialog(page).getByRole("textbox", { name: "Name" }).fill("flow typo");
-    const message = dialog(page).getByText("Enter a number.").filter({ visible: true });
+    const message = drawn(dialog(page).getByText("Enter a number.")).filter({ visible: true });
     const refused = async (label, button) => {
       await typeNumber(page, label, "abc");
       await dialog(page).getByRole("button", { name: button }).click();
@@ -205,7 +205,9 @@ export const keyFlows = {
     assert.equal("requests-per-minute" in changed, false);
   },
 
-  async "the unit of a token limit stays as chosen while the limit counts money"({ open }) {
+  async "a token limit keeps its unit while it counts money, and part of a token is refused"({
+    open,
+  }) {
     const page = await open("clients");
     await rows(page).first().waitFor();
     await page.getByRole("button", { name: "Add key" }).click();
@@ -218,13 +220,20 @@ export const keyFlows = {
       await countBy(page, "Tokens");
       assert.equal(await unit.textContent(), "Token");
     };
+    // Part of a token is refused at the field, not rounded, also when typed before the unit.
+    await typeNumber(page, "Usage limit", "1.5");
     await choose(page, "Usage limit: unit", "Token");
-    await thereAndBack();
+    assert.equal(await field(page, "Usage limit").inputValue(), "1.5");
+    await dialog(page).getByRole("button", { name: "Add and copy" }).click();
+    await shows(page, /tokens must be a positive integer/);
     await typeNumber(page, "Usage limit", "1500");
     await thereAndBack();
     assert.equal(await field(page, "Usage limit").inputValue(), "1,500");
+    sent.length = 0;
     await dialog(page).getByRole("button", { name: "Add and copy" }).click();
     await gone(page);
+    await rows(page).filter({ hasText: "flow unit" }).getByText("0 of 1.5K tokens").waitFor();
+    // The period is the one the form starts with.
     assert.deepEqual(operation(sent, 0).spec.limit, { tokens: 1500, reset: "never" });
   },
 
@@ -335,24 +344,6 @@ export const keyFlows = {
       await gone(page);
       assert.deepEqual(operation(sent, 0).spec.models, ["only-this"]);
     }
-  },
-
-  async "a client key's limit is saved with the period the form starts with"({ open }) {
-    const page = await open("clients");
-    await rows(page).first().waitFor();
-    await page.getByRole("button", { name: "Add key" }).click();
-    const sent = writes(page);
-    await dialog(page).getByRole("textbox", { name: "Name" }).fill("flow forever");
-    // Part of a token is refused at the field, not rounded.
-    await typeLimit(page, "1.5", "Token");
-    await dialog(page).getByRole("button", { name: "Add and copy" }).click();
-    await shows(page, /tokens must be a positive integer/);
-    sent.length = 0;
-    await typeLimit(page, "3", "K");
-    await dialog(page).getByRole("button", { name: "Add and copy" }).click();
-    await gone(page);
-    await rows(page).filter({ hasText: "flow forever" }).getByText("0 of 3K tokens").waitFor();
-    assert.deepEqual(operation(sent, 0).spec.limit, { tokens: 3000, reset: "never" });
   },
 
   async "a key shown in full is copied by a press on it, without reading it again"({ open }) {

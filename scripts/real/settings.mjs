@@ -109,7 +109,7 @@ export const settingsJourneys = {
     const before = await stored();
     await press(dialog(page), "Edit Upstream deadlines");
     const editor = dialog(page).getByRole("textbox", { name: "JSON text" });
-    await editor.fill('{ "connect-seconds": -1 }');
+    await editor.fill('{ "idle-seconds": -1 }');
     await press(dialog(page), "Review changes");
     expects(/^422 POST \/admin\/v0\/config\/apply$/);
     await press(dialog(page), "Save");
@@ -117,6 +117,28 @@ export const settingsJourneys = {
     await shows(dialog(page), "The server does not accept this value (the configuration is invalid)");
     await dialog(page).getByText("requests/upstream-timeouts", { exact: true }).waitFor();
     assert.equal(await stored(), before);
+  },
+
+  async "settings: a value edited as JSON is reviewed and saved by Ctrl+S"({ open, manage }) {
+    const page = await open(section("advanced"));
+    await press(dialog(page), "Edit Upstream deadlines");
+    const editor = dialog(page).getByRole("textbox", { name: "JSON text" });
+    await editor.fill('{ "total-seconds": 900 }');
+    await page.keyboard.press("ControlOrMeta+s");
+    // The first press only shows the change, and the second saves what is shown.
+    await dialog(page).getByRole("button", { name: "Save", exact: true }).waitFor();
+    await dialog(page)
+      .getByText(/"total-seconds": 900/)
+      .waitFor();
+    const stored = async () => {
+      const { body } = await manage("GET", "/admin/v0/config/effective");
+      return body.requests?.["upstream-timeouts"]?.["total-seconds"];
+    };
+    assert.equal(await stored(), undefined);
+    await page.keyboard.press("ControlOrMeta+s");
+    await shows(page, "Saved.");
+    await editor.waitFor({ state: "detached" });
+    assert.equal(await stored(), 900);
   },
 
   async "settings: an exported configuration brings back what was changed since"(env) {
