@@ -12,10 +12,10 @@ import { providerIcon } from "../../components/ProviderIcon.tsx";
 import { ReadError } from "../../components/ReadError.tsx";
 import { TestButton, TestResult, useUpstreamKeyTest } from "../../components/UpstreamKeyTest.tsx";
 import { t } from "../../lib/i18n.ts";
-import { addressHint, modelLines } from "../../lib/groupDraft.ts";
+import { addressHint, asksModels, modelLines, needsAddress } from "../../lib/groupDraft.ts";
 import { families } from "../../lib/providerGroups.ts";
-import { addModels, probeOf } from "../../lib/upstreamKey.ts";
-import { addressOf, asksAddress, isCompatible } from "./keyForm.ts";
+import { addModels } from "../../lib/upstreamKey.ts";
+import { addressOf, isCompatible } from "./keyForm.ts";
 import type { KeyFormState } from "./useKeyForm.ts";
 import type { VertexState } from "./useVertexImport.ts";
 
@@ -30,10 +30,7 @@ const modelsMessage = {
 
 const status = (message?: string) => (message ? { type: "error" as const, message } : undefined);
 
-/**
- * What is asked for before the key: the name of an OpenAI-compatible provider, and the address of
- * a provider whose keys the server cannot serve without one.
- */
+/** What is asked for before the key: an OpenAI-compatible provider's name, and the address. */
 function AddressFields({ keys }: { keys: KeyFormState }) {
   const { form, errors, change, submit } = keys;
   const compat = isCompatible(form);
@@ -53,6 +50,7 @@ function AddressFields({ keys }: { keys: KeyFormState }) {
       )}
       <TextInput
         label={t("connect.key.url")}
+        isOptional={!compat && !needsAddress(form.family)}
         type="url"
         placeholder={addressHint(form.family) ?? t("connect.key.urlHint")}
         value={form.baseUrl}
@@ -65,18 +63,14 @@ function AddressFields({ keys }: { keys: KeyFormState }) {
   );
 }
 
-/** The key with its test; the listed models go into the model field, where the provider has one. */
+/** The key with its test; the listed models go into the model field, where the form has one. */
 function SecretField({ keys }: { keys: KeyFormState }) {
   const { form, errors, change, submit } = keys;
-  const compat = isCompatible(form);
   const secret = errors.keys?.[0].secret;
   const message =
     secret && (secret === "spaces" ? t("connect.key.spaces") : t("connect.key.required"));
-  const hasUrlField = asksAddress(form);
   const input = { family: form.family, baseUrl: addressOf(form), secret: form.secret };
-  const test = useUpstreamKeyTest(input);
-  // No test where it would need an address this form does not ask for.
-  const canTest = hasUrlField || probeOf({ ...input, secret: "key" }) !== "noUrl";
+  const test = useUpstreamKeyTest(input, keys.onModelList);
   const use = (models: string[]) => change({ models: addModels(form.models, models) });
   return (
     <VStack gap={2}>
@@ -91,9 +85,9 @@ function SecretField({ keys }: { keys: KeyFormState }) {
           onEnter={submit}
           autoComplete="off"
         />
-        {canTest && <TestButton test={test} />}
+        <TestButton test={test} />
       </InputGroup>
-      {canTest && <TestResult test={test} onUse={compat ? use : undefined} />}
+      <TestResult test={test} onUse={asksModels(form.family, form.baseUrl) ? use : undefined} />
     </VStack>
   );
 }
@@ -119,12 +113,13 @@ export function KeyFields({ keys }: { keys: KeyFormState }) {
         isDisabled={busy}
         onChange={(family) => isFamily(family) && change({ family })}
       />
-      {asksAddress(form) && <AddressFields keys={keys} />}
+      <AddressFields keys={keys} />
       <SecretField keys={keys} />
-      {isCompatible(form) && (
+      {asksModels(form.family, form.baseUrl) && (
         <ModelsField
           label={t("connect.key.models")}
           description={t("connect.key.modelsHint")}
+          isOptional={!isCompatible(form) && !keys.isUnlisted}
           served={served}
           models={modelLines(form.models)}
           onChange={(models) => change({ models: models.join("\n") })}

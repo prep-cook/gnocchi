@@ -28,7 +28,7 @@ English / [繁體中文](README.zh-TW.md) / [简体中文](README.zh-CN.md)
 ### Accounts
 
 - See accounts and API keys together, grouped by provider, with their state, the quota left and their requests. Filter them by provider, type and state.
-- Sign in to an account in three steps, or add an API key and test it before saving.
+- Sign in to an account in three steps, or add an API key, at an address of your own if needed, and test it before saving.
 - Select several accounts and API keys to switch them on or off or delete them together; accounts can also have their quota checked, their token renewed or their file downloaded.
 - See which models an account serves, and test it with one real request.
 - See the plan and every limit of a Claude, Codex, Antigravity or xAI account, and open Google's page where an account must be verified.

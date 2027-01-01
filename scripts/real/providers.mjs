@@ -13,10 +13,17 @@ import {
   MODEL,
   press,
   relay,
-  textbox,
 } from "./kit.mjs";
 
 const KEYS = "accounts?type=key";
+
+/** Enters `models` into the model field of `form`, one by one. */
+async function enter(page, form, models) {
+  for (const model of models) {
+    await form.getByRole("combobox", { name: "Models" }).fill(model);
+    await page.keyboard.press("Tab");
+  }
+}
 
 /** Adds a key through the wizard; `fields` holds the texts it asks for. */
 async function addKey(page, kind, fields, models = []) {
@@ -26,11 +33,12 @@ async function addKey(page, kind, fields, models = []) {
   const provider = dialog(page).getByRole("combobox", { name: "Provider" });
   await provider.click();
   await page.getByRole("option", { name: kind, exact: true }).click();
-  for (const [name, text] of Object.entries(fields)) await textbox(dialog(page), name).fill(text);
-  for (const model of models) {
-    await dialog(page).getByRole("combobox", { name: "Models" }).fill(model);
-    await page.keyboard.press("Tab");
-  }
+  // The label of a field that may stay empty says so after its name.
+  for (const [name, text] of Object.entries(fields))
+    await dialog(page)
+      .getByRole("textbox", { name: new RegExp(`^${name}`) })
+      .fill(text);
+  await enter(page, dialog(page), models);
   await press(dialog(page), "Add");
   await dialog(page).getByText("API key added").waitFor();
   await press(dialog(page), "Done");
@@ -53,15 +61,23 @@ const move = (url, secret) => async (form) => {
   await form.getByRole("textbox", { name: /^Key 1 / }).fill(secret);
 };
 
-/** A key of `kind` is added, and a request for `model` in the kind's own format comes back. */
-const serves = (kind, { model, format, path, url }) =>
+/**
+ * A key of `kind` is added, and a request for `model` in the kind's own format comes back. With
+ * `isMoved` it is added without an address, and the group is then given the relay's.
+ */
+const serves = (kind, { model, format, path, url = "", isMoved = false }) =>
   async function ({ open, ask, configure, provider, listed }) {
     await configure([clientKey]);
     const page = await open(KEYS);
     const secret = `provider-key-${format}`;
-    await addKey(page, kind, { ...(url && { URL: `${provider.url}${url}` }), "API key": secret });
-    // The wizard asks for no address where the provider has one of its own.
-    if (!url) await edit(page, move(provider.url, secret));
+    const address = `${provider.url}${url}`;
+    if (isMoved) {
+      await addKey(page, kind, { "API key": secret });
+      await edit(page, async (form) => {
+        await move(address, secret)(form);
+        await enter(page, form, [model]);
+      });
+    } else await addKey(page, kind, { URL: address, "API key": secret }, [model]);
     assert.ok((await listed(CLIENT)).ids.includes(model), `${model} is not served`);
     for (const stream of [false, true]) {
       const answer = await ask(CLIENT, model, { format, stream });
@@ -77,10 +93,11 @@ const serves = (kind, { model, format, path, url }) =>
   };
 
 export const providerJourneys = {
-  "providers: a Claude key added by the wizard serves": serves("Claude", {
+  "providers: a Claude key added by the wizard and moved to a relay serves": serves("Claude", {
     model: "claude-sonnet-4-5-20250929",
     format: "claude",
     path: /^\/v1\/messages$/,
+    isMoved: true,
   }),
   "providers: a Codex key added by the wizard serves": serves("Codex", {
     model: "gpt-5.5",
@@ -114,6 +131,20 @@ export const providerJourneys = {
     format: "chat",
     path: /\/(responses|chat\/completions)$/,
   }),
+
+  async "providers: a Claude key is stored with its address and models, or with neither"(env) {
+    const { open, manage, provider } = env;
+    const page = await open(KEYS);
+    const url = `${provider.url}/anthropic`;
+    await addKey(page, "Claude", { URL: url, "API key": "provider-key-1" }, ["one", "two"]);
+    await addKey(page, "Claude", { "API key": "provider-key-2" });
+    const { body } = await manage("GET", "/admin/v0/config/effective");
+    const stored = body["api-keys"].claude.map((g) => [g["base-url"], g.models?.map((m) => m.name)]);
+    assert.deepEqual(stored, [
+      [url, ["one", "two"]],
+      [undefined, undefined],
+    ]);
+  },
 
   async "providers: a compatible group is added, edited,switched off and on, and deleted"(env) {
     const { open, ask, configure, provider, listed } = env;

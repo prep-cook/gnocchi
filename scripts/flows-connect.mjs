@@ -7,6 +7,7 @@ import {
   accounts,
   contrast,
   dialog,
+  drawn,
   many,
   refusal,
   rows,
@@ -220,6 +221,75 @@ export const connectFlows = {
     const url = dialog(page).getByRole("textbox", { name: /^Base URL/ });
     assert.equal(await url.getAttribute("placeholder"), "https://api.anthropic.com");
     assert.equal(await url.inputValue(), "");
+  },
+
+  async "a key at an address without a model list is added and kept with the models named"({
+    open,
+  }) {
+    const page = await open("accounts?type=key&connect=openai-compatibility&open=connect");
+    await dialog(page).getByRole("combobox", { name: "Provider" }).click();
+    await page.getByRole("option", { name: "Claude", exact: true }).click();
+    // One address has no list; every other one lists a model.
+    let missing = "https://api.anthropic.com";
+    await page.route("**/admin/v0/probes", (route) => {
+      const isMissing = route.request().postDataJSON().url === `${missing}/v1/models?limit=1000`;
+      const body = isMissing ? "Not Found" : JSON.stringify({ data: [{ id: "flow-pro" }] });
+      return route.fulfill({ json: { status_code: isMissing ? 404 : 200, header: {}, body } });
+    });
+    const url = dialog(page).getByRole("textbox", { name: /^URL/ });
+    const models = dialog(page).getByRole("combobox", { name: /^Models/ });
+    const press = (name) => dialog(page).getByRole("button", { name, exact: true }).click();
+    const unlisted = "This address has no model list. Enter the models it serves.";
+    await dialog(page).getByRole("textbox", { name: "API key", exact: true }).fill("sk-flow-1");
+    assert.equal(await url.getAttribute("placeholder"), "https://api.anthropic.com");
+    assert.equal(await models.count(), 0);
+    await press("Test");
+    await shows(page, "Refused (HTTP 404): Not Found");
+
+    const address = "https://flow.example.invalid/anthropic";
+    missing = address;
+    await url.fill(address);
+    await models.fill("dropped");
+    await page.keyboard.press("Tab");
+    await url.fill("https://api.anthropic.com/");
+    await models.waitFor({ state: "detached" });
+    await url.fill(address);
+    await press("Remove dropped");
+    // The focus goes to the field, whose open list covers the button.
+    await page.keyboard.press("Tab");
+    await press("Test");
+    await shows(page, unlisted);
+    const sent = writes(page);
+    await url.fill(`${address}/`);
+    await press("Add");
+    await drawn(dialog(page).getByText("Enter at least one model.")).waitFor();
+    assert.deepEqual(sent, []);
+    // One model is taken from the list of an address that has one, the other is typed.
+    await url.fill("https://listed.example.invalid/anthropic");
+    await press("Test");
+    await press("Use these models");
+    await url.fill(address);
+    await models.fill("flow-lite");
+    await page.keyboard.press("Tab");
+    sent.length = 0;
+    await press("Add");
+    await dialog(page).getByText("API key added").waitFor();
+    assert.match(sent[0].body, /"base-url":"https:\/\/flow\.example\.invalid\/anthropic"/);
+    assert.match(sent[0].body, /"models":\[\{"name":"flow-pro"\},\{"name":"flow-lite"\}\]/);
+    await press("Done");
+    await page.locator("dialog[open]").waitFor({ state: "detached" });
+
+    const added = rows(page).filter({ hasText: "Group 2" });
+    await added.getByRole("button", { name: /^Edit: / }).click();
+    for (const model of ["flow-pro", "flow-lite"]) await press(`Remove ${model}`);
+    await page.keyboard.press("Tab");
+    await press("Test");
+    await shows(page, unlisted);
+    await dialog(page).getByRole("textbox", { name: /^Base URL/ }).fill(`${address}/`);
+    sent.length = 0;
+    await press("Save");
+    await drawn(dialog(page).getByText("Enter at least one model.")).waitFor();
+    assert.deepEqual(sent, []);
   },
 
   async "a refused sign-in says why and can be started again"({ open }) {

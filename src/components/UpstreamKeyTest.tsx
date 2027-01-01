@@ -16,7 +16,8 @@ import {
 } from "../lib/upstreamKey.ts";
 import { StateText, type State } from "./Titled.tsx";
 
-export function useUpstreamKeyTest(input: KeyInput) {
+/** `onModelList` is told whether the tested address has a model list, once an answer shows it. */
+export function useUpstreamKeyTest(input: KeyInput, onModelList: (hasList: boolean) => void) {
   const [result, setResult] = useState<KeyTestState>({ status: "idle" });
   const [test] = useState(() => createKeyTest(setResult));
   // Kept in memory only, to tell a changed key or address from the tested one.
@@ -25,7 +26,7 @@ export function useUpstreamKeyTest(input: KeyInput) {
   return {
     result,
     skippedProxy: skippedProxy(input, result),
-    run: () => void test.run(about, () => testKey(input)),
+    run: () => void test.run(about, () => testKey(input), onModelList),
   };
 }
 
@@ -63,6 +64,7 @@ function words(result: KeyTestState): [State, string] | undefined {
         : t("providers.keyTest.refusedStatus", { status }),
     ];
   }
+  if (result.status === "noModelList") return ["attention", t("providers.keyTest.noModelList")];
   if (result.status === "notList") return ["attention", t("providers.keyTest.notList")];
   if (result.status === "unreachable") return ["waiting", t("providers.keyTest.unreachable")];
   if (result.status === "untestable") return ["info", problems[result.problem]()];

@@ -20,6 +20,8 @@ import { joinHan } from "../../lib/words.ts";
 import {
   addressHint,
   applyDraft,
+  askedAddress,
+  asksModels,
   draftErrors,
   needsAddress,
   draftOf,
@@ -31,6 +33,7 @@ import {
   newKeyDraft,
   proxyOf,
   rebaseDraft,
+  withShownModels,
   type DraftErrors,
   type GroupDraft,
   type KeyDraft,
@@ -60,12 +63,15 @@ type Form = {
   stored?: Group;
   draft: GroupDraft;
   errors: DraftErrors;
+  hasModelField: boolean;
+  areModelsRequired: boolean;
+  onModelList: (hasList: boolean) => void;
   change: (changes: Partial<GroupDraft>) => void;
   submit: () => void;
 };
 
 function EndpointFields({ form, isNew }: { form: Form; isNew: boolean }) {
-  const { compat, draft, errors, change, submit } = form;
+  const { compat, draft, errors, areModelsRequired, change, submit } = form;
   const isAddressRequired = compat || needsAddress(form.family);
   const served = useServedModelNames();
   return (
@@ -95,12 +101,12 @@ function EndpointFields({ form, isNew }: { form: Form; isNew: boolean }) {
         autoComplete="off"
         status={status(errors.baseUrl && urlMessage[errors.baseUrl]())}
       />
-      {(compat || !isNew) && (
+      {form.hasModelField && (
         <ModelsField
           label={t("providers.panel.models")}
           description={compat ? t("providers.add.modelsHint") : t("providers.edit.modelsHint")}
-          isRequired={compat}
-          isOptional={!compat}
+          isRequired={areModelsRequired}
+          isOptional={!areModelsRequired}
           served={served}
           models={modelLines(draft.models)}
           onChange={(models) => change({ models: models.join("\n") })}
@@ -125,8 +131,7 @@ function TestedKeyField({
 }) {
   const key = form.draft.keys[index];
   const failure = form.errors.keys?.[index].secret;
-  const test = useUpstreamKeyTest(testInput(form, key));
-  const hasModelField = form.compat || !!form.stored;
+  const test = useUpstreamKeyTest(testInput(form, key), form.onModelList);
   const use = (models: string[]) => form.change({ models: addModels(form.draft.models, models) });
   return (
     <VStack gap={2}>
@@ -140,7 +145,7 @@ function TestedKeyField({
         submit={form.submit}
         action={<TestButton test={test} />}
       />
-      <TestResult test={test} onUse={hasModelField ? use : undefined} />
+      <TestResult test={test} onUse={form.hasModelField ? use : undefined} />
     </VStack>
   );
 }
@@ -273,8 +278,12 @@ function useGroupDraft(family: Family, stored: Group | undefined) {
   const [errors, setErrors] = useState<DraftErrors>({});
   // An OpenAI-compatible group has no default endpoint and no catalog, so it names both.
   const compat = family === "openai-compatibility";
+  // The address where a test found no model list; a group there names its models too.
+  const [unlisted, setUnlisted] = useState<string>();
+  const needsModels = ({ baseUrl }: GroupDraft) =>
+    compat || askedAddress(family, baseUrl) === unlisted;
   const check = (next: GroupDraft) =>
-    draftErrors(next, compat, stored, compat || needsAddress(family));
+    draftErrors(next, needsModels(next), stored, compat || needsAddress(family));
   if (base && stored && stored !== base) {
     const next = rebaseDraft(base, stored, draft);
     setBase(stored);
@@ -292,7 +301,17 @@ function useGroupDraft(family: Family, stored: Group | undefined) {
     setDraft(latest.current);
     setErrors({});
   };
-  return { compat, draft, latest, change, errors, setErrors, check };
+  const fields = {
+    compat,
+    draft,
+    errors,
+    change,
+    hasModelField: !!stored || asksModels(family, draft.baseUrl),
+    areModelsRequired: needsModels(draft),
+    onModelList: (hasList: boolean) =>
+      setUnlisted(hasList ? undefined : askedAddress(family, draft.baseUrl)),
+  };
+  return { fields, latest, setErrors, check };
 }
 
 /**
@@ -314,11 +333,11 @@ export function GroupDialog({
   save: (change: (group: Group) => Group) => Promise<boolean>;
   onClose: () => void;
 }) {
-  const group = useGroupDraft(family, stored);
-  const { compat, draft, latest, change, errors, setErrors, check } = group;
+  const { fields, latest, setErrors, check } = useGroupDraft(family, stored);
+  const { draft } = fields;
   const submit = async () => {
     if (busy) return;
-    const typed = latest.current;
+    const typed = stored ? latest.current : withShownModels(family, latest.current);
     const found = check(typed);
     setErrors(found);
     if (Object.keys(found).length) return;
@@ -326,12 +345,9 @@ export function GroupDialog({
       onClose();
   };
   const form: Form = {
+    ...fields,
     family,
-    compat,
     stored,
-    draft,
-    errors,
-    change,
     submit: () => void submit(),
   };
   return (

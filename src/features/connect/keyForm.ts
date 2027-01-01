@@ -2,11 +2,13 @@
 import { isFamily } from "../../components/keyFamilies.ts";
 import {
   addressHint,
+  askedAddress,
   draftErrors,
   needsAddress,
   newKeyDraft,
   type DraftErrors,
   type GroupDraft,
+  withShownModels,
 } from "../../lib/groupDraft.ts";
 import type { Family } from "../../lib/providerGroups.ts";
 import { canConnect } from "../../lib/signInProviders.ts";
@@ -38,33 +40,42 @@ export const changeForm = (form: KeyForm, changes: Partial<KeyForm>): KeyForm =>
   ...changes,
 });
 
-/** Such a provider has no address and no model list of its own, so the form asks for them. */
+/** Such a provider has no name, address or models of its own, so the form needs them. */
 export const isCompatible = ({ family }: Pick<KeyForm, "family">) =>
   family === "openai-compatibility";
 
-/** Whether the form asks for an address: the server cannot serve these keys without one. */
-export const asksAddress = (form: Pick<KeyForm, "family">) =>
-  isCompatible(form) || needsAddress(form.family);
+/**
+ * The address to store: what was typed. An empty field stores the provider's own where the server
+ * needs it written down, and none where the server knows it.
+ */
+export const addressOf = ({ family, baseUrl }: Pick<KeyForm, "family" | "baseUrl">) =>
+  baseUrl.trim() || (needsAddress(family) && addressHint(family)) || "";
 
-/** The address to store: what was typed, else the provider's own, which the empty field shows. */
-export const addressOf = (form: Pick<KeyForm, "family" | "baseUrl">) =>
-  asksAddress(form) ? form.baseUrl.trim() || (addressHint(form.family) ?? "") : "";
+/** What a test's finding about the address holds for, however a slash at its end is typed. */
+export const testedPlace = (form: KeyForm) =>
+  `${form.family} ${askedAddress(form.family, addressOf(form))}`;
 
 /** The group as the shared draft holds it, without what was typed into fields no longer shown. */
 export function draftOf(form: KeyForm): GroupDraft {
-  const keys = [{ ...newKeyDraft(), secret: form.secret }];
-  const baseUrl = addressOf(form);
-  if (!isCompatible(form)) return { name: "", baseUrl, prefix: "", models: "", keys };
-  return { name: form.name, baseUrl, prefix: "", models: form.models, keys };
+  return withShownModels(form.family, {
+    name: isCompatible(form) ? form.name : "",
+    baseUrl: addressOf(form),
+    prefix: "",
+    models: form.models,
+    keys: [{ ...newKeyDraft(), secret: form.secret }],
+  });
 }
 
-/** What keeps the form from being sent; only the form that asks for a name needs one. */
-export function errorsOf(form: KeyForm): DraftErrors {
+/**
+ * What keeps the form from being sent; only the form that asks for a name needs one. `isUnlisted`:
+ * a test found no model list at the address.
+ */
+export function errorsOf(form: KeyForm, isUnlisted = false): DraftErrors {
   const { name, ...errors } = draftErrors(
     draftOf(form),
-    isCompatible(form),
+    isCompatible(form) || isUnlisted,
     undefined,
-    asksAddress(form),
+    isCompatible(form) || needsAddress(form.family),
   );
   return name && isCompatible(form) ? { ...errors, name } : errors;
 }
