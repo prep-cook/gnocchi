@@ -98,7 +98,12 @@ export const modelJourneys = {
 
   async "models: a model excluded for a key group is refused until the rule is removed"(env) {
     const { open, configure, provider } = env;
-    const group = { "base-url": provider.url, keys: [{ "api-key": "provider-key-1" }] };
+    // The address lists models of its own, so the group names the one this journey needs.
+    const group = {
+      "base-url": provider.url,
+      keys: [{ "api-key": "provider-key-1" }],
+      models: [{ name: CLAUDE }],
+    };
     await configure([clientKey, { op: "set", path: "api-keys/claude", value: [group] }]);
     const page = await open("models");
     await listedUnder(page, "Available", CLAUDE);
