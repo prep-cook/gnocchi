@@ -194,6 +194,10 @@ test("an empty 404, 501 or 405 marks the route not implemented until the next si
   assert.equal(available(routes.clearLogs), false);
   signIn();
   assert.equal(available(routes.clearLogs), true);
+  // This 501 is about one account.
+  server.answer = () => Response.json({ errors: [{ code: "quota.no_provider" }] }, { status: 501 });
+  await assert.rejects(request(routes.fetchQuota, { params: { id: "a" } }));
+  assert.equal(available(routes.fetchQuota), true);
 });
 
 test("an /admin/v0 route goes beside the page and reports its error array", async () => {

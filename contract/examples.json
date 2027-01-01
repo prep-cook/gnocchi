@@ -1717,6 +1717,7 @@
   },
   "fetchCredentialQuota": {
     "200": {
+      "observed_at": "2027-01-01T00:00:00Z",
       "subscription": {
         "plan": "pro",
         "tier_name": "",
@@ -1739,7 +1740,6 @@
             {
               "window": "5h",
               "remaining_fraction": 0.5,
-              "reset_time": "",
               "description": ""
             }
           ]
@@ -2638,6 +2638,9 @@
   "getEffectiveConfig": {
     "200": {
       "config-version": 8,
+      "oauth": {
+        "auto-quota": false
+      },
       "access": {
         "api-keys": [
           {

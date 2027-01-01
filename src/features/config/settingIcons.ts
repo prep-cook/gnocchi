@@ -49,6 +49,7 @@ export const settingIcons: Record<ReturnType<typeof settingId>, LucideIcon> = {
   disableControlPanel: LayoutPanelLeft,
   passkeyOrigin: MapPin,
   showAccountQuota: Gauge,
+  autoQuota: Gauge,
   host: Server,
   port: Hash,
   enable: Lock,

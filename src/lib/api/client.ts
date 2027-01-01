@@ -49,6 +49,7 @@ type ErrorDetails = {
   resource?: string;
   pointer?: string;
   pointers?: string[];
+  verify?: string;
   retryAfter?: number;
 };
 
@@ -64,12 +65,13 @@ function errorDetails(value: unknown): ErrorDetails {
             (pointer: unknown): pointer is string => typeof pointer === "string",
           )
         : undefined,
+    verify: "verify" in value && typeof value.verify === "string" ? value.verify : undefined,
   };
 }
 
 type Failure = { errors?: { code?: string; detail?: string }[] };
 
-/** What a failed answer says: `{errors: [{code, detail, resource?, pointer?, pointers?}]}`. */
+/** What a failed answer says: `{errors: [{code, detail, resource?, pointer?, pointers?, verify?}]}`. */
 function failure(body: Failure | null) {
   const error = body?.errors?.[0];
   const message =
@@ -85,6 +87,8 @@ export class ApiError extends Error {
   readonly resource: string | undefined;
   readonly pointer: string | undefined;
   readonly pointers: readonly string[];
+  /** Where to verify the account that the provider refused for that. */
+  readonly verify: string | undefined;
   /** Seconds until the server takes the request again, where it says so (429). */
   readonly retryAfter: number | undefined;
   constructor(
@@ -102,15 +106,17 @@ export class ApiError extends Error {
     this.resource = details.resource;
     this.pointer = details.pointer;
     this.pointers = details.pointers ?? (details.pointer ? [details.pointer] : []);
+    this.verify = details.verify;
     this.retryAfter = details.retryAfter;
   }
   /**
    * The server does not implement this route or method: 501, 405, an empty 404, or the
-   * `unknown_route` of /admin.
+   * `unknown_route` of /admin. The 501 `quota.no_provider` is about one account, not the route.
    */
   get notImplemented() {
     const noRoute = this.status === 404 && (!this.code || this.code === "unknown_route");
-    return this.status === 501 || this.status === 405 || noRoute;
+    const noMethod = this.status === 501 && this.code !== "quota.no_provider";
+    return noMethod || this.status === 405 || noRoute;
   }
 }
 

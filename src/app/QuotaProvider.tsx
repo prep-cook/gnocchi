@@ -18,6 +18,8 @@ export function QuotaProvider({ children }: { children: ReactNode }) {
     createQuotaChecker({
       credentials: () =>
         queryClient.getQueryData<CredentialList>(serverKeys.credentials)?.credentials ?? [],
+      // Also ends a poll under way, whose answer may be from before the check.
+      reread: () => queryClient.invalidateQueries({ queryKey: serverKeys.credentials }),
     }),
   );
   const [version, setVersion] = useState(0);

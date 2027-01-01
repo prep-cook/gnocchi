@@ -53,11 +53,15 @@ export const settingsJourneys = {
     await saveSettings(page);
     assert.equal(await keysUsed(env), 1);
     await dialog(page).getByRole("switch", { name: "Session affinity" }).check();
+    const quota = dialog(page).getByRole("switch", { name: "Read account quota automatically" });
+    assert.equal(await quota.isChecked(), true);
+    await quota.uncheck();
     await choose(page, "Routing strategy", "Random");
     await saveSettings(page);
     await show(page, "routing");
     await strategy.filter({ hasText: "Random" }).waitFor();
     assert.equal(await dialog(page).getByRole("switch", { name: "Session affinity" }).isChecked(), true);
+    assert.equal(await quota.isChecked(), false);
   },
 
   async "settings: a number, a duration and a text are refused, saved, used and put back"(env) {

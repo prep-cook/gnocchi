@@ -29,6 +29,12 @@ export type RequestBucket = { start: string; success: number; failed: number };
 /** Rate-limit headers and quota fields the server saw on real traffic, without asking the provider. */
 type QuotaObservation = { observed_at?: string; signals: Record<string, string> };
 
+/** What is left of one limit; a part is absent where the provider did not say. */
+export type ReportedBucket = Schemas["QuotaBucket"];
+
+/** The limits that the server asked the provider for. */
+export type ReportedQuota = Schemas["CredentialQuota"];
+
 export type Credential = {
   id: string;
   /** Hash of the stored document; a write names the one it was decided on. */
@@ -50,6 +56,10 @@ export type Credential = {
   failed: number;
   recent_requests: RequestBucket[];
   quota: QuotaObservation;
+  /** The last that the server read, after use or for `fetchQuota`; absent before the first. */
+  reported_quota?: ReportedQuota;
+  /** The server can ask the provider for the limits. */
+  supports_quota?: boolean;
   cooldowns: Cooldown[];
   model_quotas?: Record<string, QuotaObservation>;
   email?: string;
@@ -137,6 +147,9 @@ export const updateCredential = (a: Credential, fields: CredentialFields) =>
 
 export const refreshCredential = (id: string) =>
   request<Credential>(routes.refreshCredential, { params: { id } });
+
+/** Has the server ask the provider now; the list tells the answer from then on. */
+export const fetchQuota = (id: string) => request<unknown>(routes.fetchQuota, { params: { id } });
 
 export type CredentialModel = Schemas["CredentialModel"];
 

@@ -164,6 +164,8 @@ export default {
       "Claude denied usage access (HTTP {status}). Setup tokens cannot read usage; connect with OAuth instead.",
     "app.quota.tokenRefused":
       "The provider rejected the account's token (HTTP {status}). Renew the token, or connect the account again.",
+    "app.quota.tokenRejected":
+      "The provider rejected the account's token. Renew the token, or connect the account again.",
     "app.quota.verify":
       "Google asks you to verify this account. Check the quota again once that is done.",
     "app.quota.providerStatus": "The provider answered HTTP {status}. Try again later.",
@@ -252,6 +254,8 @@ export default {
       "The remote server answered with an unexpected status ({detail})",
     "app.serverError.remoteAnswer": "The server could not use the remote server's answer.",
     "app.serverError.noToken": "This account has no token to send.",
+    "app.serverError.quotaRead":
+      "The server could not read the quota from the provider. Try again later.",
     "app.settings.search": "Search settings",
     "app.settings.results": "Search results",
     "app.settings.noMatch": "No settings match",

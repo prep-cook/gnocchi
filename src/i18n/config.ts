@@ -6,6 +6,7 @@ const ids = {
     "cooldown",
     "management",
     "keyLookup",
+    "quota",
     "passkeys",
     "listen",
     "https",
@@ -30,6 +31,7 @@ const ids = {
     "disableControlPanel",
     "passkeyOrigin",
     "showAccountQuota",
+    "autoQuota",
     "host",
     "port",
     "enable",
@@ -62,6 +64,7 @@ export const hinted = [
   "disableControlPanel",
   "passkeyOrigin",
   "showAccountQuota",
+  "autoQuota",
   "host",
   "port",
   "trustedProxies",
@@ -179,6 +182,9 @@ export default {
     "config.label.showAccountQuota": "Show account quota in key lookups",
     "config.hint.showAccountQuota":
       "Anyone with an API key can see the total quota left in each provider's accounts.",
+    "config.label.autoQuota": "Read account quota automatically",
+    "config.hint.autoQuota":
+      "After an Antigravity, xAI or Kimi account is used, at most once every 15 minutes. When off, use Check quota.",
     "config.label.host": "Listen address",
     "config.hint.host":
       "127.0.0.1 accepts this computer only. Empty: this computer only until there is a client key, then every network interface.",
@@ -227,6 +233,7 @@ export default {
     "config.card.accounts": "Choosing an account",
     "config.card.retry": "Retries",
     "config.card.cooldown": "Cooldown",
+    "config.card.quota": "Account quota",
     "config.card.management": "Dashboard",
     "config.card.passkeys": "Passkeys",
     "config.card.keyLookup": "Key lookup",

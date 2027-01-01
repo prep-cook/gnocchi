@@ -33,8 +33,8 @@ test("the cases scenario serves every state and does not change", async () => {
   const read = reader(base);
   try {
     const { credentials } = await (await read("credentials")).json();
-    assert.equal(credentials.length, 42);
-    assert.equal(new Set(credentials.map((a) => a.id)).size, 42);
+    assert.equal(credentials.length, 43);
+    assert.equal(new Set(credentials.map((a) => a.id)).size, 43);
     assert.ok(credentials.every((a) => /^[0-9a-f]{64}$/.test(a.document_hash)));
     const count = (is) => credentials.filter(is).length;
     const waits = (a, scope) => a.cooldowns.some((c) => c.scope === scope);

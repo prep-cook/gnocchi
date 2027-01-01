@@ -1,5 +1,4 @@
-import type { AccountUsage } from "./accountUsage.ts";
-import { googleLink } from "./antigravityUsage.ts";
+import { textOf, type AccountUsage } from "./accountUsage.ts";
 import type { Credential } from "./api/credentials.ts";
 import { canSpendCredits } from "./codexUsage.ts";
 import type { Data } from "./json.ts";
@@ -115,6 +114,10 @@ export function coolingModels(a: { cooldowns: object[] }, now = Date.now()): Coo
     .sort((a, b) => a.until - b.until || a.model.localeCompare(b.model));
 }
 
+/** `link` where it leads to Google's sign-in; no other may lead the operator away from here. */
+export const googleLink = (link: unknown) =>
+  textOf(link).startsWith("https://accounts.google.com/") ? textOf(link) : undefined;
+
 /** The page to verify the account on, while the provider asks for that. */
 export const verifyLink = (a: CredentialData) => googleLink(a.verification_url);
 
@@ -207,7 +210,7 @@ export type Limits =
   | { windows: Window[]; at: number; usage?: AccountUsage; error?: QuotaError }
   | { error: QuotaError }
   | null;
-/** What a check read of an account beside its windows; undefined before the first. */
+/** What was read of an account beside its windows; undefined before the first reading. */
 export const usageOf = (q: Limits) => (q && "windows" in q ? q.usage : undefined);
 /**
  * Why there is no quota number: "not checked", "not reported", "usage read failed", "no usage

@@ -5,7 +5,7 @@
 //                   [--scenario cases] [--no-key-usage] [--no-passkeys]
 //
 // --release none answers the release check as the server does for a repository with no release yet.
-// --scenario cases serves the 42 hand-written accounts of scenario.mjs in place of generated ones,
+// --scenario cases serves the 43 hand-written accounts of scenario.mjs in place of generated ones,
 // which do not change by themselves, and its key groups: every state the pages draw is on screen at once.
 // --no-key-usage makes the provider-key usage fail, so what the key groups do is unknown.
 // --no-passkeys leaves management.passkey-origin empty; otherwise it becomes the address of the first
@@ -26,13 +26,12 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { addPasskeyRoutes } from "./passkeys.mjs";
 import { generatedSettings, maskedProxy, resolvedProxy, settingsOf, writeSettings } from "./accountSettings.mjs";
 import { modelsOf, testAccount } from "./accountTest.mjs";
-import { antigravityAnswer } from "./antigravityUsage.mjs";
 import { claudeAnswer } from "./claudeUsage.mjs";
 import { checkClientKey, clientKeyUsage, createRefusals, dropCounts, keyUsage, refusalOf } from "./clientKeys.mjs";
 import { codexAnswer } from "./codexCredits.mjs";
 import { usageCosts } from "./costs.mjs";
-import { xaiAnswer } from "./xaiUsage.mjs";
 import { modelPrices, priceList, priceProblem } from "./prices.mjs";
+import { quotaFailure, readQuota, readsQuota, reportAtStart } from "./reportedQuota.mjs";
 import {
   scenarioAccounts,
   scenarioClientKeys,
@@ -114,6 +113,7 @@ const MODELS = {
   codex: ["gpt-5-codex", "gpt-5", "gpt-5-mini"],
   gemini: ["gemini-2.5-pro", "gemini-2.5-flash"],
   kimi: ["kimi-k2", "kimi-k2-thinking"],
+  "kimi-ai": ["kimi-k2", "kimi-k2-thinking"],
   antigravity: ["gemini-3-pro-high", "claude-sonnet-4-5-thinking"],
   xai: ["grok-4", "grok-code-fast-1"],
   devin: ["devin-swe-1"],
@@ -253,6 +253,7 @@ function makeAccount(i) {
 const accounts = [];
 for (let i = 0; i < N; i++) accounts.push(makeAccount(i));
 if (IS_CASES) accounts.push(...scenarioAccounts(startedAt));
+accounts.forEach((a, i) => reportAtStart(a, i, startedAt));
 const sortAccounts = () => accounts.sort((x, y) => (x.name.toLowerCase() < y.name.toLowerCase() ? -1 : x.name.toLowerCase() > y.name.toLowerCase() ? 1 : 0));
 sortAccounts();
 
@@ -262,6 +263,7 @@ function wire(a) {
   const { _b, ...out } = a;
   delete out._json;
   delete out._own;
+  if (readsQuota(a)) out.supports_quota = true;
   out.recent_requests = _b.map(([s, f], i) => ({ start: bucketStart(19 - i), success: s, failed: f }));
   // The server's list is sorted by key.
   const sorted = {};
@@ -591,8 +593,6 @@ function usagePayload(url) {
         secondary_window: { used_percent: used(), limit_window_seconds: 604800, reset_after_seconds: 300000 },
       },
     };
-  if (url.includes("kimi"))
-    return { usages: { "5h_window": { used: used(), limit: 100, reset_time: reset(2) }, weekly: { used: used(), limit: 100, reset_time: reset(80) } } };
   return {};
 }
 
@@ -931,6 +931,18 @@ on("POST", `${CREDENTIALS}/([^/]+)/test`, (ctx) => {
   a._json = null;
   return tested.result ? ok(tested.result) : refuse(...tested.refused);
 });
+on("POST", `${CREDENTIALS}/([^/]+)/quota/fetch`, (ctx) => {
+  const { a, refused } = credential(ctx);
+  if (refused) return refused;
+  if (!readsQuota(a)) return refuse(501, "quota.no_provider", "no quota provider for this credential");
+  const [code, why, verify] = quotaFailure(a) ?? [];
+  if (code) {
+    const { errors } = adminError(502, code, why);
+    return { status: 502, body: { errors: [{ ...errors[0], ...(verify && { verify }) }] } };
+  }
+  a._json = null;
+  return ok(readQuota(a, Date.now()));
+});
 on("GET", `${CREDENTIALS}/([^/]+)/download`, (ctx) => {
   const { a, refused } = credential(ctx);
   if (refused) return refused;
@@ -1021,7 +1033,7 @@ on("POST", "/admin/v0/probes", (ctx) => {
   const account = find("", str(b.auth_index));
   if (str(b.auth_index) && !account) return refuse(400, "probe.no_token", "auth credential not found for auth_index");
   const usage = () => usagePayload(str(b.url));
-  const answer = account && (codexAnswer(account, b, usage) || claudeAnswer(account, b, usage) || antigravityAnswer(account, b) || xaiAnswer(account, b));
+  const answer = account && (codexAnswer(account, b, usage) || claudeAnswer(account, b, usage));
   const [status_code, body] = answer || [200, usage()];
   return { status: 200, body: { status_code, header: { "Content-Type": ["application/json"] }, body: JSON.stringify(body) } };
 });

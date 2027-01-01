@@ -140,6 +140,7 @@ export default {
       "Claude 拒绝读取用量（HTTP {status}）。setup-token 无法读取用量，请改用 OAuth 连接。",
     "app.quota.tokenRefused":
       "供应商拒绝了此账号的令牌（HTTP {status}）。请更新令牌，或重新连接此账号。",
+    "app.quota.tokenRejected": "供应商拒绝了此账号的令牌。请更新令牌，或重新连接此账号。",
     "app.quota.verify": "Google 要求验证此账号。完成验证后，请再检查一次额度。",
     "app.quota.providerStatus": "供应商返回 HTTP {status}。请稍后重试。",
     "app.quota.malformed": "返回的用量数据格式不符合预期。",
@@ -220,6 +221,7 @@ export default {
     "app.serverError.remoteStatus": "远端服务器返回了意外的状态（{detail}）",
     "app.serverError.remoteAnswer": "服务器无法使用远端服务器的回应。",
     "app.serverError.noToken": "此账号没有可发送的令牌。",
+    "app.serverError.quotaRead": "服务器无法从供应商读取额度。请稍后重试。",
     "app.settings.search": "搜索设置",
     "app.settings.results": "搜索结果",
     "app.settings.noMatch": "没有符合的设置",

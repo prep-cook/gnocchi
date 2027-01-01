@@ -1,4 +1,4 @@
-// `--scenario cases`: 42 accounts and eight provider key groups written by hand, so every state a
+// `--scenario cases`: 43 accounts and eight provider key groups written by hand, so every state a
 // page must draw is on screen at once and two runs show the same page. Times count from the
 // server's start.
 import { createHash } from "node:crypto";
@@ -130,6 +130,7 @@ const ACCOUNTS = [
   ["vertex", "vertex-prod@studio-402117.example", "", "ready", null, null, 5],
   ["copilot", "octo-studio", "", "ready", null, null, 6],
   ["copilot", "octo-workshop", "", "signIn", null, null, 2],
+  ["kimi-ai", "kimi-global@studio.example", "", "ready", null, null, 3],
 ];
 
 const iso = (t) => new Date(t).toISOString();

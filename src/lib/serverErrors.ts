@@ -69,6 +69,7 @@ const known: Record<string, (detail: string) => string> = {
   unexpected_status: (detail) => t("app.serverError.remoteStatus", { detail }),
   invalid_response: () => t("app.serverError.remoteAnswer"),
   "probe.no_token": () => t("app.serverError.noToken"),
+  "quota.probe_failed": () => t("app.serverError.quotaRead"),
   sensitive_value: () => t("app.serverError.sensitive"),
 };
 

@@ -112,7 +112,8 @@ export const many = (list, count, change = () => ({})) =>
     const same = { id, ...file, email: `${id}@example.invalid`, auth_index: id };
     const serves = { status: "active", status_message: "", disabled: false, unavailable: false };
     const known = { cooldowns: [], next_retry_after: undefined, quota: { signals: {} } };
-    return { ...list[0], ...same, ...serves, ...known, ...change(i) };
+    const unread = { reported_quota: undefined };
+    return { ...list[0], ...same, ...serves, ...known, ...unread, ...change(i) };
   });
 
 /** The writes the page sends from now on, as `METHOD /path`, with their bodies. */

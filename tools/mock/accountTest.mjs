@@ -1,7 +1,7 @@
 // What one account serves, and what its provider answers to a test request. The accounts named here
 // are of `--scenario cases`; any other succeeds unless it waits or is broken.
 import { settingsOf } from "./accountSettings.mjs";
-import { VERIFY_LINK } from "./antigravityUsage.mjs";
+import { VERIFY_LINK } from "./reportedQuota.mjs";
 
 const MUST_VERIFY = "ag-research@studio.example";
 
