@@ -2,7 +2,17 @@
 // switched and deleted in bulk, and a cooling key's reset.
 import assert from "node:assert/strict";
 import { accountRows, bar, card, firstOf, keyRow } from "./flows-accounts.mjs";
-import { answer, dialog, hold, shows, until, writes } from "./flows-kit.mjs";
+import {
+  accounts,
+  answer,
+  dialog,
+  hold,
+  many,
+  refusal,
+  shows,
+  until,
+  writes,
+} from "./flows-kit.mjs";
 
 const configWrites = (sent) => sent.filter((w) => w.line.endsWith("/config/apply"));
 
@@ -234,7 +244,46 @@ async function phoneTick({ open }) {
   assert.ok(drawn <= 1, `${drawn} of ${total} rows drawn again by one tick`);
 }
 
+/** Two accounts in one file, and a third whose tokens the server cannot renew. */
+async function sharedFile({ open }) {
+  let disabled = false;
+  const file = { name: "shared.json", path: "/accounts/shared.json" };
+  const inOneFile = (i) => (i < 2 ? { ...file, disabled } : {});
+  const page = await open("accounts", {
+    prepare: async (p) => {
+      await accounts(p, (list) => many([list.find((a) => a.provider === "claude")], 3, inOneFile));
+      await p.route("**/admin/v0/credentials/*/refresh", (route) =>
+        route.request().url().includes("copy-2")
+          ? route.fulfill(refusal(409, "refused", "refresh refused"))
+          : route.fulfill({ json: {} }),
+      );
+      await p.route("**/admin/v0/credentials/batch", (route) => {
+        disabled = true;
+        return route.fulfill({ json: { deleted: 0, updated: 1 } });
+      });
+    },
+  });
+  const box = (i) => page.getByRole("checkbox", { name: `Select copy-${i}@example.invalid` });
+  for (const i of [0, 1, 2]) await box(i).check();
+  const sent = writes(page);
+  await bar(page).getByRole("button", { name: "Renew token" }).click();
+  await shows(page, /^Tokens renewed for 1 file\. 1 failed: copy-2@example\.invalid \(.*refresh refused/);
+  assert.equal(sent.length, 2, sent.map((w) => w.line).join(", "));
+
+  for (const i of [1, 2]) await box(i).uncheck();
+  sent.length = 0;
+  await bar(page).getByRole("button", { name: "Disable" }).click();
+  await dialog(page).getByText(/^Same files, .*copy-1@example\.invalid/).waitFor();
+  await dialog(page).getByRole("button", { name: "Disable" }).click();
+  await shows(page, "2 accounts disabled");
+  assert.deepEqual(
+    sent.map((w) => JSON.parse(w.body).updates.map(({ id }) => id)),
+    [["copy-0"]],
+  );
+}
+
 export const selectionFlows = {
+  "accounts of one file are renewed once, and switched together after a question": sharedFile,
   "a key group that another tab wrote is not deleted as selected": replacedKey,
   "a selected key group that this page switched is still deleted": switchedHere,
   "a key group written again before this page reread its own switch is not deleted": writtenBetween,

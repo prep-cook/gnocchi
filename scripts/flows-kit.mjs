@@ -1,6 +1,7 @@
 // What the flows share: the servers under test, answers rewritten at the network, the writes a page
 // sends, and a signed-in page.
 import { spawn } from "node:child_process";
+import { rmSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { pageTitle } from "./page-title.mjs";
 import { signIn } from "./sign-in.mjs";
@@ -8,13 +9,19 @@ import { signIn } from "./sign-in.mjs";
 const ui = fileURLToPath(new URL("..", import.meta.url));
 export const KEY = "mock";
 const children = new Set();
-export const stop = () => children.forEach((child) => child.kill());
+/** Folders to remove at the end, also of a killed run. */
+export const folders = new Set();
+export function stop() {
+  for (const child of children) child.kill("SIGKILL");
+  // A killed server may still hold its folder for a moment.
+  for (const folder of folders) rmSync(folder, { recursive: true, force: true, maxRetries: 5 });
+}
 // A killed run must not leave its servers behind.
 for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => (stop(), process.exit(1)));
 
-/** Starts a child and resolves with it and the first match of `ready` in its output. */
-function start(args, env, ready) {
-  const child = spawn(process.execPath, args, { cwd: ui, env: { ...process.env, ...env } });
+/** Starts a program and resolves with it and the first match of `ready` in its output. */
+export function launch(command, args, options, ready) {
+  const child = spawn(command, args, options);
   children.add(child);
   return new Promise((resolve, reject) => {
     let output = "";
@@ -25,12 +32,16 @@ function start(args, env, ready) {
     };
     child.stdout.on("data", read);
     child.stderr.on("data", read);
+    child.on("error", reject);
     child.on("exit", () => {
       children.delete(child);
       reject(new Error(`${args[0]} exited: ${output.slice(-500)}`));
     });
   });
 }
+
+const start = (args, env, ready) =>
+  launch(process.execPath, args, { cwd: ui, env: { ...process.env, ...env } }, ready);
 
 /** A mock server on `port`, which has 24 accounts unless `args` say else. */
 export async function mockServer(port, args = ["--accounts", "24"]) {
@@ -152,9 +163,9 @@ export async function visit(browser, base, hash = "", { phone, prepare, host } =
 }
 
 /** A signed-in page on `hash`, with its title drawn. */
-export async function open(browser, base, hash, options) {
+export async function open(browser, base, hash, { key = KEY, ...options } = {}) {
   const page = await visit(browser, base, hash, options);
-  await signIn(page, KEY);
+  await signIn(page, key);
   await pageTitle(page).waitFor();
   return page;
 }

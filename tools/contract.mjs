@@ -2,7 +2,8 @@
 // repository.
 //
 //   openapi.json, examples.json  copied from the checkout's api/
-//   cooker.json                  the commit and API version they were taken from
+//   cooker.json                  the commit and API version they were taken from; its `release`, the
+//                                server that scripts/real-check.mjs runs in CI, is kept as it is
 //   public-routes.json           the GET routes that need no management key: each
 //                                `.route("<path>", get(..))` in routes.rs, and in the file of a route that
 //                                has a guard of its own and is merged into it
@@ -50,10 +51,12 @@ function refresh(checkout) {
   const examples = read("api/examples.json");
   const apiVersion = JSON.parse(openapi).info.version;
   const keyless = publicServerRoutes(ROUTES_FILES.map(read).join("\n"));
+  const { release } = JSON.parse(readFileSync(`${contract}cooker.json`, "utf8"));
+  const source = { repository: REPOSITORY, commit, apiVersion, release };
   const files = {
     "openapi.json": openapi,
     "examples.json": examples,
-    "cooker.json": `${JSON.stringify({ repository: REPOSITORY, commit, apiVersion }, null, 2)}\n`,
+    "cooker.json": `${JSON.stringify(source, null, 2)}\n`,
     "public-routes.json": routeList(keyless),
   };
   for (const [name, text] of Object.entries(files)) writeFileSync(`${contract}${name}`, text);

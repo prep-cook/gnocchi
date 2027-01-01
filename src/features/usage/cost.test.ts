@@ -98,8 +98,13 @@ test("a row is named as the other pages name it", () => {
   // With the keys unread, nothing says that it was deleted.
   assert.equal(nameOf("client_key", id, undefined), "3f2a91bc");
   assert.equal(nameOf("provider", "claude", keys), "Claude");
+  assert.equal(nameOf("provider", "openai-compatible-relay", keys), "relay");
   assert.equal(nameOf("model", "other", keys), "Other models");
   assert.equal(nameOf("model", "gpt-5", keys), "gpt-5");
+});
+
+test("a group named like a member of every object keeps its name", () => {
+  assert.equal(nameOf("provider", "openai-compatible-constructor", []), "constructor");
 });
 
 test("a model carries its maker's mark, and an unknown name none", () => {

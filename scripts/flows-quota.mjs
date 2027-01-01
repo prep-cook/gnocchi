@@ -192,5 +192,40 @@ export const quotaFlows = {
       assert.equal(await page.getByText(/^Usage read failed/).count(), 0);
     }
   },
+
+  async "a failed check keeps the last limits and says what helps, until one works again"({ open }) {
+    const options = { prepare: (p) => p.clock.install() };
+    const { page, row } = await details(open, "review@studio.example", options, "Claude");
+    let status = 200;
+    await page.route("**/admin/v0/probes", async (route) => {
+      const response = await route.fetch();
+      const probe = await response.json();
+      await route.fulfill({ response, json: { ...probe, status_code: status } });
+    });
+    const check = async () => {
+      await button(page, "Check quota").click();
+      await page.getByRole("button", { name: /^Checked; again in [^:]+$/ }).waitFor();
+    };
+    const left = () => row.getByText(/^\d+%$/).first().innerText();
+    await check();
+    const before = await left();
+    for (const [refused, advice] of [
+      [403, /Setup tokens cannot read usage; connect with OAuth instead/],
+      [401, /Renew the token, or connect the account again/],
+      [500, /The provider answered HTTP 500\. Try again later/],
+    ]) {
+      status = refused;
+      // The button comes back by itself once two minutes are over.
+      await page.clock.fastForward("02:01");
+      await check();
+      await shows(page, advice);
+      assert.equal(await left(), before);
+    }
+    status = 200;
+    await page.clock.fastForward("02:01");
+    await check();
+    assert.equal(await page.getByText(/^Usage read failed/).count(), 0);
+    assert.equal(await left(), before);
+  },
 };
 for (const flow of Object.values(quotaFlows)) flow.mock = ["--scenario", "cases"];

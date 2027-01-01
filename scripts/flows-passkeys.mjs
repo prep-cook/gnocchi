@@ -5,7 +5,7 @@ import { dialog, KEY, shows, until, writes } from "./flows-kit.mjs";
 import { signIn } from "./sign-in.mjs";
 
 /** Gives the page's browser a device that holds passkeys and says yes at once. */
-async function addAuthenticator(page) {
+export async function addAuthenticator(page) {
   const devtools = await page.context().newCDPSession(page);
   await devtools.send("WebAuthn.enable");
   await devtools.send("WebAuthn.addVirtualAuthenticator", {

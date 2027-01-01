@@ -114,7 +114,8 @@ function keyWords(id: string, keys: Keys | undefined) {
 /** What a row is called. */
 export function nameOf(group: Group, value: string, keys: Keys | undefined) {
   if (group === "client_key") return keyWords(value, keys);
-  if (group === "provider") return label(value);
+  // The server puts a compatible group's name behind its kind.
+  if (group === "provider") return label(value.replace(/^openai-compatible-/, ""));
   // The server's name for the models past the 500 it counts in a day.
   return value === "other" ? t("usage.cost.otherModels") : value;
 }
