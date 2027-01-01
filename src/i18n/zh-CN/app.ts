@@ -188,6 +188,7 @@ export default {
     "app.serverError.invalid": "服务器不接受此值（{detail}）",
     "app.serverError.credential": "服务器无法读取此账号文件（{detail}）",
     "app.serverError.notFound": "服务器上已没有此项目。",
+    "app.serverError.notRenewable": "无法更新此账号的令牌。请重新登录，或重新上传凭证文件。",
     "app.serverError.secretDestination": "地址已更改，请重新输入每个密钥。",
     "app.serverError.shuttingDown": "服务器正在关闭，请在重新启动后重试。",
     "app.serverError.store": "服务器无法保存更改（{detail}）",

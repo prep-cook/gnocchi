@@ -188,6 +188,7 @@ export default {
     "app.serverError.invalid": "伺服器不接受此值（{detail}）",
     "app.serverError.credential": "伺服器無法讀取此帳號檔案（{detail}）",
     "app.serverError.notFound": "伺服器上已沒有此項目。",
+    "app.serverError.notRenewable": "無法更新此帳號的權杖。請重新登入，或重新上傳憑證檔。",
     "app.serverError.secretDestination": "位址已變更，請重新輸入每把金鑰。",
     "app.serverError.shuttingDown": "伺服器正在關閉，請在重新啟動後重試。",
     "app.serverError.store": "伺服器無法儲存變更（{detail}）",

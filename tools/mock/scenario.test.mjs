@@ -168,6 +168,26 @@ test("an account lists its models with the excluded ones marked, and a test of i
   }
 });
 
+test("the renewal of a service account is refused, and its document stays", async () => {
+  const { child, base } = await startMock(["--scenario", "cases"]);
+  const send = (method, path) =>
+    fetch(`${base}/admin/v0/credentials${path}`, {
+      method,
+      headers: { Authorization: "Bearer mock" },
+    });
+  const vertex = async () =>
+    (await (await send("GET", "")).json()).credentials.find((a) => a.provider === "vertex");
+  try {
+    const before = await vertex();
+    const refused = await send("POST", `/${encodeURIComponent(before.id)}/refresh`);
+    assert.equal(refused.status, 409);
+    assert.equal((await refused.json()).errors[0].code, "not_renewable");
+    assert.equal((await vertex()).document_hash, before.document_hash);
+  } finally {
+    child.kill();
+  }
+});
+
 test("the live view is switched on and has requests to show", async () => {
   const { child, base } = await startMock(["--scenario", "cases"]);
   try {
