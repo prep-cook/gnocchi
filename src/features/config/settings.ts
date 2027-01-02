@@ -251,6 +251,15 @@ export function changes(config: Config, draft: Draft, baseline: Draft = {}) {
 export type Change = ReturnType<typeof changes>[number];
 
 /**
+ * The setting that a refused save of `list` is about: the one that `keys` (see `refusedKeys`) lead
+ * to, or without them the only one changed.
+ */
+export function refusedSetting(keys: readonly string[] | undefined, list: readonly Change[]) {
+  if (!keys) return list.length === 1 ? list[0].setting : undefined;
+  return settings.find(({ path }) => path.split("/").every((part, i) => part === keys[i]));
+}
+
+/**
  * Whether saving `list` leaves management unreachable under `host` (`location.host`), by the
  * server's rule: IP addresses and localhost always pass; an entry
  * without a port covers every port, and a browser leaves a default port out of `host`.

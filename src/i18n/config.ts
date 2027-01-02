@@ -128,6 +128,7 @@ export default {
     "config.import.defaultAddress": "default address",
     "config.import.done": "Configuration imported.",
     "config.review.title": "Review changes",
+    "config.review.refusedSetting": "Setting: {setting}",
     "config.review.restart": "Applies after a server restart: {keys}",
     "config.review.unset": "(not set)",
     "config.review.lockout":

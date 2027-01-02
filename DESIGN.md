@@ -242,7 +242,7 @@ A row's name is a link or a button that opens its details, so each row's details
 | `success` | An action the user started finished | Toast, auto-dismiss |
 | `info` | Neutral fact the user should know now | Toast, auto-dismiss |
 | `warning` | Something works but needs attention (account cooling, setting ignored by this server) | Banner on the page. A lasting state (an account cooling) is rendered by the page from its data and stays while the state lasts; a warning sent through `notify()` is an event and stays until dismissed or the page changes |
-| `error` | An action failed or a read failed | Banner for reads; toast that stays for a failed action |
+| `error` | An action failed or a read failed | Banner for reads; toast that stays for a failed action, or a banner in the open dialog that holds what the server refused |
 
 `notify()` accepts only these four levels. Toasts sit at the bottom end, one at a time.
 

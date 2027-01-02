@@ -185,6 +185,7 @@ export default {
     "app.editor.review": "Review changes",
     "app.editor.save": "Save",
     "app.editor.saved": "Saved.",
+    "app.editor.refusedField": "Field: {field}",
     "app.editor.reenterSecrets":
       "Re-enter the secret at each of these fields in {resource} to change where it is sent: {pointers}. Your JSON edits are kept.",
     "app.editor.noChanges": "Nothing changed yet.",

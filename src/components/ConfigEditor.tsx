@@ -33,6 +33,7 @@ import {
   type ConfigChange,
 } from "../lib/api/config.ts";
 import { lineDiff } from "../lib/compare.ts";
+import { refusedField } from "../lib/configRefusal.ts";
 import { configSaveFailure } from "../lib/configSaveFailure.ts";
 import { t } from "../lib/i18n.ts";
 import type { NoticeAction } from "../lib/notify.ts";
@@ -144,6 +145,9 @@ function useJsonEditor(
   };
 }
 
+/** What the banner says of a failed save: why, and the refused field where the server names it. */
+type Failed = { title: string; description?: string };
+
 type EditorState = {
   read: UseQueryResult<unknown, Error>;
   before: string;
@@ -153,7 +157,7 @@ type EditorState = {
   release: () => void;
   save: (next: string) => Promise<void>;
   isSaving: boolean;
-  error: string;
+  error: Failed | undefined;
   isAbsent?: boolean;
   prompt?: (header: ReactNode, onCancel: () => void) => ReactNode;
 };
@@ -292,7 +296,7 @@ function useSave(
   then: { onSaved: () => void; onRefused: () => void; onRejected: (draft: string) => void },
 ) {
   const queryClient = useQueryClient();
-  const [error, setError] = useState("");
+  const [error, setError] = useState<Failed>();
   const [isSaving, setSaving] = useState(false);
   const mounted = useRef(true);
   useEffect(() => {
@@ -309,7 +313,7 @@ function useSave(
       ]);
     await action.run(async () => {
       setSaving(true);
-      setError("");
+      setError(undefined);
       try {
         const change = changeOf(JSON.parse(next));
         const receipt = await replaceConfigValues([change]);
@@ -322,7 +326,11 @@ function useSave(
           throw e;
         }
         const failure = configSaveFailure(e, next);
-        setError(failure?.message ?? failureNotice(e)?.message ?? "");
+        const title = failure?.message ?? failureNotice(e)?.message;
+        // The message about secrets lists its fields itself.
+        const field = failure ? "" : refusedField(e, source.path, JSON.parse(next));
+        const description = field ? t("app.editor.refusedField", { field }) : undefined;
+        setError(title ? { title, description } : undefined);
         if (failure) then.onRejected(failure.draft);
       } finally {
         if (mounted.current) setSaving(false);
@@ -353,7 +361,7 @@ function EditorBody({
   onCancel: () => void;
   save: (text: string) => Promise<void>;
   isSaving: boolean;
-  error: string;
+  error: Failed | undefined;
 }) {
   const [fieldError, setFieldError] = useState("");
   // Save writes exactly what was reviewed.
@@ -377,7 +385,7 @@ function EditorBody({
         <LayoutContent>
           <SaveKey onSave={isSaving ? undefined : reviewed === null ? review : write} />
           <VStack gap={4}>
-            {error && <Banner status="error" title={error} />}
+            {error && <Banner status="error" role="alert" {...error} />}
             {reviewed === null ? (
               <CodeEditor
                 label={t("app.editor.text", { format: "JSON" })}

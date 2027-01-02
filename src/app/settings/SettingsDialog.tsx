@@ -376,6 +376,7 @@ export default function SettingsDialog({ onClose }: { onClose: () => void }) {
       {isReviewing && pending.length > 0 && (
         <ReviewDialog
           pending={pending}
+          refusal={draft.refusal}
           busy={action.busy}
           onSave={() => void draft.save(pending).then((ok) => ok && setReviewing(false))}
           onDiscard={() => {

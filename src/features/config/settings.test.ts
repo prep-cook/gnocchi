@@ -13,6 +13,7 @@ import {
   isValid,
   locksOut,
   missingFiles,
+  refusedSetting,
   removesHost,
   settingId,
   settings,
@@ -55,6 +56,18 @@ test("an unset key shows what the server does, and another choice than that is s
   // From a stored value, choosing what an unset key means is a change like any other.
   const stored = { routing: { strategy: "fill-first" } };
   assert.equal(changes(stored, { "routing/strategy": "random" })[0]?.after, "random");
+});
+
+test("a refusal is about the setting its keys lead to, else about the only one changed", () => {
+  const one = changes({}, { "management/allowed-hosts": ["a b/c"] });
+  const two = changes({}, { "management/allowed-hosts": ["a b/c"], "server/port": 9001 });
+  const named = (keys: string[] | undefined, list: typeof one) => refusedSetting(keys, list)?.path;
+  assert.equal(named(["management", "allowed-hosts", "0"], two), "management/allowed-hosts");
+  assert.equal(named(["server", "tls", "key"], one), "server/tls/key");
+  assert.equal(named(undefined, one), "management/allowed-hosts");
+  assert.equal(named(undefined, two), undefined);
+  // What is refused has no row here, so the changed setting is not to blame.
+  assert.equal(named(["provider", "a", "proxy-url"], one), undefined);
 });
 
 test("diffText writes dotted keys and marks an unset key", () => {
