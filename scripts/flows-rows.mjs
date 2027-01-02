@@ -229,6 +229,27 @@ export const rowFlows = Object.fromEntries(
         }
       }
     },
+    async "a card of accounts shows plans and states whole and never scrolls sideways"({ open }) {
+      const page = await open("accounts");
+      for (const width of [1920, 1440, 1436, 1434, 1280, 1100]) {
+        await page.setViewportSize({ width, height: 900 });
+        await page.waitForTimeout(200);
+        const faults = await page.locator("[role=main] table").evaluateAll((tables) =>
+          tables.flatMap((table) => {
+            const { scrollWidth, clientWidth } = table.parentElement;
+            const texts = [...table.querySelectorAll("th, td:nth-child(3) *, td:nth-child(4) *")];
+            return [
+              ...(scrollWidth > clientWidth ? [`${scrollWidth} in ${clientWidth}`] : []),
+              ...texts
+                .filter((e) => e.clientWidth > 1 && getComputedStyle(e).overflowX !== "visible")
+                .filter((e) => e.scrollWidth > e.clientWidth)
+                .map((e) => e.textContent),
+            ];
+          }),
+        );
+        assert.deepEqual(faults, [], `at ${width} px`);
+      }
+    },
     async "a wider window makes no column of the models or the costs narrower"({ open }) {
       const page = await open("models");
       for (const hash of ["models", "activity?tab=cost"]) {

@@ -53,9 +53,10 @@ export const layout = {
     // switch, and the row's five places, the last two with the cell's own inset.
     cardFluid: 140,
     // A bar with its percent: the least, beside the name's larger share of the free width.
-    cardQuota: 130,
-    type: 112,
-    state: 288,
+    cardQuota: 128,
+    // The icon and "Google AI Pro".
+    type: 144,
+    state: 280,
     switch: 56,
     cardActions: 168,
     // The percent, or the word that there is no quota, on a phone.
@@ -69,6 +70,8 @@ export const layout = {
     switchNarrow: 48,
     cardMenuNarrow: 44,
     count: 104,
+    // "Requests" of a provider's card, which has no sort mark.
+    cardCount: 92,
     // The least a column of one word takes beside wider ones.
     word: 72,
     // "Requests" without the sort mark.
@@ -114,7 +117,7 @@ export const layout = {
   // then has, with room for the names and for the quota bar at its share (4 of 11): first the
   // requests and the word of the type, then the quota bar and the state's column, which goes under
   // the name, then the table for a phone's rows.
-  cardTightBelow: 1136,
+  cardTightBelow: 1142,
   cardCompactBelow: 966,
   cardNarrowBelow: 540,
   // What a wide card's height adds up to, as px numbers: folded, or its heading and header, its rows
