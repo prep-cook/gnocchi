@@ -1,8 +1,27 @@
 // The flows of flows-check.mjs in the Settings dialog: search, review and save, the question about
-// unsaved changes and a write someone else got in first.
+// unsaved changes, a write someone else got in first, the update check, colour mode and language.
 import assert from "node:assert/strict";
-import { configure, dashboard, dialog, shows, until, writes } from "./flows-kit.mjs";
+import { configure, dashboard, dialog, refusal, shows, until, writes } from "./flows-kit.mjs";
+import { pageTitle } from "./page-title.mjs";
 import { signIn } from "./sign-in.mjs";
+
+/** Waits for the page to be painted in `mode`: a dark page draws its title in light ink. */
+const painted = (page, mode) =>
+  until(async () => {
+    const isDark = await pageTitle(page).evaluate((title) => {
+      const paint = document.createElement("canvas").getContext("2d");
+      paint.fillStyle = getComputedStyle(title).color;
+      paint.fillRect(0, 0, 1, 1);
+      const [r, g, b] = paint.getImageData(0, 0, 1, 1).data;
+      return r + g + b > 384;
+    });
+    return isDark === (mode === "dark");
+  }, `a ${mode} page`);
+
+const choose = async (page, field, option) => {
+  await dialog(page).getByRole("combobox", { name: field }).click();
+  await page.getByRole("option", { name: option, exact: true }).click();
+};
 
 const requestLog = async (page) =>
   page.evaluate(async (headers) => {
@@ -168,6 +187,70 @@ export const settingsFlows = {
     assert.equal(await page.getByRole("button", { name: "Check for updates" }).count(), 0);
   },
 
+  async "an update check that finds a newer release says so and links to it"({ open }) {
+    const page = await open("overview?open=settings&section=about");
+    await dialog(page).getByRole("button", { name: "Check for updates" }).click();
+    await shows(page, "Update available: v1.3.0");
+    const link = dialog(page).getByRole("link", { name: "View releases" });
+    assert.match(await link.getAttribute("href"), /^https:\/\/github\.com\/.+\/releases$/);
+  },
+
+  async "an update check says that it failed, or that there is no newer release"({ open }) {
+    const page = await open("overview?open=settings&section=about");
+    const path = "**/admin/v0/server/latest-version";
+    await page.route(path, (route) => route.fulfill(refusal(500, "internal", "No answer.")));
+    const check = dialog(page).getByRole("button", { name: "Check for updates" });
+    await check.click();
+    await shows(page, /Could not check: ./);
+    await page.unroute(path);
+    await check.click();
+    await shows(page, "Up to date");
+    assert.equal(await page.getByRole("link", { name: "View releases" }).count(), 0);
+  },
+
+  async "the side bar and Appearance change the colour mode, which a reload keeps"({ open }) {
+    const page = await open("overview");
+    await painted(page, "light");
+    await page.getByRole("button", { name: "Switch to dark mode" }).click();
+    await painted(page, "dark");
+    await page.reload();
+    await painted(page, "dark");
+    // A dark browser tells the button's "light" apart from "System".
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.getByRole("button", { name: "Switch to light mode" }).click();
+    await painted(page, "light");
+    await page.reload();
+    await painted(page, "light");
+    await page.emulateMedia({ colorScheme: "light" });
+
+    await page.goto(new URL("#overview?open=settings&section=appearance", page.url()).href);
+    await choose(page, "Light or dark", "Dark");
+    await painted(page, "dark");
+    await page.reload();
+    await painted(page, "dark");
+    await choose(page, "Light or dark", "System");
+    await painted(page, "light");
+    await page.emulateMedia({ colorScheme: "dark" });
+    await painted(page, "dark");
+    await page.reload();
+    await painted(page, "dark");
+    await page.emulateMedia({ colorScheme: "light" });
+    await painted(page, "light");
+  },
+
+  async "a language chosen in Appearance is the page's, and a reload keeps it"({ open }) {
+    const page = await open("overview?open=settings&section=appearance");
+    await choose(page, "Language", "繁體中文");
+    const inChinese = async () => {
+      await dialog(page).getByRole("combobox", { name: "深淺色" }).waitFor();
+      await pageTitle(page, "概覽").waitFor();
+      assert.equal(await page.evaluate(() => document.documentElement.lang), "zh-TW");
+    };
+    await inChinese();
+    await page.reload();
+    await inChinese();
+  },
+
   async "a setting found by search is stored by its first save"({ open }) {
     const page = await open("overview");
     await change(page);
@@ -241,3 +324,9 @@ settingsFlows["an alpha version links to the releases page in place of the updat
   "--version",
   "cooker-0.1.0-alpha.3",
 ];
+
+for (const [name, release] of [
+  ["an update check that finds a newer release says so and links to it", "v1.3.0"],
+  ["an update check says that it failed, or that there is no newer release", "v1.2.3"],
+])
+  settingsFlows[name].mock = ["--accounts", "0", "--version", "cooker-1.2.3", "--release", release];
