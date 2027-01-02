@@ -7,19 +7,25 @@ import { ConfirmDialog } from "../../components/ConfirmDialog.tsx";
 import { FormDialog } from "../../components/FormDialog.tsx";
 import { SaveKey } from "../../components/SaveKey.tsx";
 import { t } from "../../lib/i18n.ts";
-import { diffText, locksOut, removesHost, type Change } from "./settings.ts";
+import { diffText, locksOut, removesHost, settingId, type Change } from "./settings.ts";
+import type { Refusal } from "./useSettingsDraft.ts";
 
 const dotted = (c: Change) => c.setting.path.replaceAll("/", ".");
 
-/** What Save writes, as a diff, which of it waits for a restart, and whether it shuts this tab out. */
+/**
+ * What Save writes, as a diff, which of it waits for a restart, whether it shuts this tab out, and
+ * why the server refused it.
+ */
 export function ReviewDialog({
   pending,
+  refusal,
   busy,
   onSave,
   onDiscard,
   onClose,
 }: {
   pending: readonly Change[];
+  refusal: Refusal | undefined;
   busy: boolean;
   onSave: () => void;
   onDiscard: () => void;
@@ -37,6 +43,19 @@ export function ReviewDialog({
     >
       <SaveKey onSave={busy ? undefined : onSave} />
       <VStack gap={4}>
+        {refusal && (
+          <Banner
+            status="error"
+            role="alert"
+            title={refusal.message}
+            description={
+              refusal.setting &&
+              t("config.review.refusedSetting", {
+                setting: t(`config.label.${settingId(refusal.setting)}`),
+              })
+            }
+          />
+        )}
         {restart.length > 0 && (
           <Banner
             status="warning"

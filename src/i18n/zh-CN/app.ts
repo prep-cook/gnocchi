@@ -158,6 +158,7 @@ export default {
     "app.editor.review": "检查更改",
     "app.editor.save": "保存",
     "app.editor.saved": "已保存",
+    "app.editor.refusedField": "字段：{field}",
     "app.editor.reenterSecrets":
       "要更改密钥的发送位置，请在 {resource} 中重新输入以下各字段的密钥：{pointers}。已保留你的 JSON 修改。",
     "app.editor.noChanges": "尚未做任何更改。",

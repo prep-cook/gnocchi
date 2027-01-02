@@ -79,10 +79,10 @@ export async function serve(port, backend, args) {
   return { base: await preview(port, backend), close };
 }
 
-export const refusal = (status, code, detail, pointer) => ({
+export const refusal = (status, code, detail, pointer, resource) => ({
   status,
   contentType: "application/json",
-  body: JSON.stringify({ errors: [{ code, detail, pointer }] }),
+  body: JSON.stringify({ errors: [{ code, detail, pointer, resource }] }),
 });
 
 /** Rewrites the answers of one route until the next page is opened. */

@@ -28,6 +28,7 @@ export default {
     "config.import.defaultAddress": "默认地址",
     "config.import.done": "已导入配置。",
     "config.review.title": "检查更改",
+    "config.review.refusedSetting": "设置：{setting}",
     "config.review.restart": "重启服务器后生效：{keys}",
     "config.review.unset": "（未设置）",
     "config.review.lockout":

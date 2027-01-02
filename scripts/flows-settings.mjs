@@ -279,6 +279,72 @@ export const settingsFlows = {
     assert.equal(await requestLog(page), true);
   },
 
+  async "a refused setting is named in the review, without a toast, and its text stays"({ open }) {
+    const page = await open("overview?open=settings&section=access");
+    const why = "the configuration is invalid";
+    const at = ["/allowed-hosts/0", "setting/management"];
+    await page.route("**/admin/v0/config/apply", (route) =>
+      route.fulfill(refusal(422, "invalid_config", why, ...at)),
+    );
+    const field = dialog(page).getByRole("textbox", { name: "Allowed host names" });
+    await field.fill("a b/c");
+    await field.press("Tab");
+    await dialog(page).getByRole("switch", { name: "Show account quota in key lookups" }).click();
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await dialog(page).getByRole("button", { name: "Save 2 changes" }).click();
+    const alert = dialog(page).getByRole("alert");
+    await alert.getByText("Setting: Allowed host names", { exact: true }).waitFor();
+    // A toast comes only as the save ends, after the banner.
+    await until(
+      async () => (await dialog(page).locator("[aria-busy=true]").count()) === 0,
+      "the end of the save",
+    );
+    const toasts = page.getByRole("region", { name: /toast|notification/i });
+    assert.equal(await toasts.getByText(/does not accept/).count(), 0, "no toast");
+    await dialog(page).getByRole("button", { name: "Cancel" }).click();
+    assert.equal(await field.inputValue(), "a b/c");
+    // Another value has not been refused yet.
+    await field.fill("router.example");
+    await field.press("Tab");
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await dialog(page).getByRole("heading", { name: "Review changes" }).waitFor();
+    assert.equal(await dialog(page).getByText(/does not accept/).count(), 0);
+  },
+
+  async "a failed read before the save stays a toast"({ open }) {
+    const page = await open("overview");
+    await change(page);
+    await page.getByRole("button", { name: "Save changes" }).click();
+    const toasts = page.getByRole("region", { name: /toast|notification/i });
+    const dismiss = toasts.getByRole("button", { name: "Dismiss notification" });
+    // Neither a read's 403 nor its 400 says that a value was refused.
+    for (const status of [403, 400]) {
+      await page.route(
+        "**/admin/v0/config/revisions*",
+        (route) => route.fulfill(refusal(status, "unavailable", "not now")),
+        { times: 1 },
+      );
+      await dialog(page).getByRole("button", { name: "Save 1 change" }).click();
+      await dismiss.click();
+      await dismiss.waitFor({ state: "detached" });
+    }
+  },
+
+  async "a refused field is named in the banner of its JSON editor"({ open }) {
+    const page = await open("overview?open=settings&section=advanced");
+    const why = "the configuration is invalid";
+    const at = ["/upstream-timeouts/total-seconds", "setting/requests"];
+    await page.route("**/admin/v0/config/apply", (route) =>
+      route.fulfill(refusal(422, "invalid_config", why, ...at)),
+    );
+    await dialog(page).getByRole("button", { name: "Edit Upstream deadlines" }).click();
+    await dialog(page).getByRole("textbox", { name: "JSON text" }).fill('{ "total-seconds": 9 }');
+    await dialog(page).getByRole("button", { name: "Review changes" }).click();
+    await dialog(page).getByRole("button", { name: "Save", exact: true }).click();
+    const alert = dialog(page).getByRole("alert");
+    await alert.getByText("Field: total-seconds", { exact: true }).waitFor();
+  },
+
   async "a toast is read out in the open dialog, and dismissing it leaves the one before"({ open }) {
     const page = await open("overview");
     await change(page);
