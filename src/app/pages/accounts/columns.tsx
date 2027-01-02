@@ -280,7 +280,7 @@ function wideColumns(props: ColumnsProps): TableColumn<DrawnItem>[] {
   const requests: TableColumn<DrawnItem> = {
     key: "requests",
     header: requestsHeader(page),
-    width: pixel(layout.columns.count),
+    width: pixel(layout.columns.cardCount),
     align: "end",
     renderCell: (item) => <Requests item={item} />,
   };
