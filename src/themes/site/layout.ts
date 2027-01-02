@@ -38,6 +38,8 @@ export const layout = {
   columns: {
     // One button, with the last cell's inset or on a phone's row the page's.
     menu: 72,
+    // A payload rule's two places, and the same inset.
+    ruleActions: 100,
     // A model's five places, and the same inset.
     modelActions: 184,
     // The least a model's name takes, and what it has at `modelsTightBelow`, where the other columns

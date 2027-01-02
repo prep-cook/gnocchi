@@ -22,6 +22,7 @@ export default {
     "payload.row.withProtocol": "{model}（{protocol}）",
     "payload.row.noModel": "未指定模型",
     "payload.row.noFields": "没有字段",
+    "payload.row.edit": "编辑",
     "payload.row.remove": "移除规则",
 
     "payload.empty.title": "暂无规则",
@@ -44,6 +45,11 @@ export default {
     "payload.add.removeField": "移除第 {number} 个字段",
     "payload.add.submit": "添加",
     "payload.add.added": "已添加规则",
+
+    "payload.edit.title": "编辑规则",
+    "payload.edit.submit": "保存",
+    "payload.edit.saved": "已保存规则",
+    "payload.edit.ownProtocols": "各模型不同",
 
     "payload.panel.label": "请求体规则",
     "payload.panel.content": "内容",

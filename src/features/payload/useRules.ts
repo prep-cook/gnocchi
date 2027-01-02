@@ -1,18 +1,26 @@
-import { useConfig, useConfigWrite } from "../../app/serverQueries.ts";
+import { useConfig, useConfigChanges } from "../../app/serverQueries.ts";
 import { useAction } from "../../app/useAction.ts";
-import { rowsOf, rulesOf, type Kind, type Rule } from "./rules.ts";
+import type { Config } from "../../lib/api/config.ts";
+import { absent, storedValue } from "../../lib/configPath.ts";
+import { rowsOf, rulesPath, type Kind, type Rule } from "./rules.ts";
 
-export const rulesPath = (kind: Kind) => `requests/payload/${kind}`;
-
-/** The config's payload rules as rows, and the one write that replaces a kind's list. */
+/** The config's payload rules as rows, and the one write that replaces the lists `next` names. */
 export function useRules() {
   const config = useConfig();
   const action = useAction("payload");
-  const write = useConfigWrite(action);
-  const change = async (kind: Kind, next: (rules: Rule[]) => Rule[], success: string) => {
+  const apply = useConfigChanges(action);
+  const change = async (
+    next: (config: Config) => Partial<Record<Kind, Rule[]>>,
+    success: string,
+  ) => {
     const { data } = config;
     if (!data) return false;
-    return write(rulesPath(kind), () => next(rulesOf(data, kind)), success, undefined, true);
+    const changes = () =>
+      Object.entries(next(data)).map(([kind, rules]) => {
+        const path = rulesPath(kind as Kind);
+        return { path, before: storedValue(data, path), next: rules, unset: absent };
+      });
+    return apply(changes, success, undefined, true);
   };
   return { config, action, rows: config.data && rowsOf(config.data), change };
 }

@@ -1,4 +1,4 @@
-// The add form's fields: one line each, its path and what it is set to, and a way to take it out.
+// The rule form's fields: one line each, its path and what it is set to, and a way to take it out.
 import { useRef } from "react";
 import { Button } from "@astryxdesign/core/Button";
 import { FieldStatus } from "@astryxdesign/core/FieldStatus";
