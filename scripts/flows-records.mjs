@@ -262,6 +262,24 @@ export const recordFlows = {
     await page.getByRole("button", { name: "Resume updates" }).waitFor();
   },
 
+  async "the application log shows the management page's own requests only when asked"({ open }) {
+    const line = (text) => `[2020-01-02 03:04:05] [aaaaaaaa] [info ] ${text}`;
+    const lines = [line('200 | 1ms | 127.0.0.1 | GET "/admin/v0/logs"'), line("a server line")];
+    const page = await open("activity?view=logs&tab=app", {
+      prepare: (p) => answer(p, "/admin/v0/logs?*", (body) => ({ ...body, lines })),
+    });
+    const own = rows(page).filter({ hasText: "/admin/v0/logs" }).first();
+    const other = rows(page).filter({ hasText: "a server line" }).first();
+    await other.waitFor();
+    assert.equal(await own.count(), 0);
+    await page.getByRole("button", { name: "Show management page requests" }).click();
+    await own.waitFor();
+    await other.waitFor();
+    await page.getByRole("button", { name: "Hide management page requests" }).click();
+    await own.waitFor({ state: "detached" });
+    await other.waitFor();
+  },
+
   async "a server without request records says so; an unknown request is an error"({ open }) {
     const page = await open("activity?view=logs&tab=app");
     const answers = (code) =>
