@@ -1,5 +1,5 @@
-// The rules as a table: one row per rule (models, action in words, fields, remove). A
-// phone, or a place as narrow, keeps the model with one line under it, and Remove.
+// The rules as a table: one row per rule (models, action in words, fields, edit and remove). A
+// phone, or a place as narrow, keeps the model with one line under it, and both buttons.
 import { useEffect, useRef, type MouseEvent, type ReactNode } from "react";
 import { useAppShellMobile } from "@astryxdesign/core/AppShell";
 import { VStack } from "@astryxdesign/core/Layout";
@@ -9,7 +9,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { actionsColumn } from "../../components/actionsColumn.tsx";
 import { DataTable } from "../../components/DataTable.tsx";
 import { icons } from "../../components/icons.ts";
-import { RowAction } from "../../components/RowActions.tsx";
+import { RowAction, RowActions } from "../../components/RowActions.tsx";
 import { useWidth } from "../../components/useWidth.ts";
 import { t } from "../../lib/i18n.ts";
 import { layout } from "../../themes/site/layout.ts";
@@ -72,6 +72,7 @@ type Props = {
   /** The key of the row whose Remove button should hold focus, if any. */
   focus: string | undefined;
   onOpen: (row: RuleRow) => void;
+  onEdit: (row: RuleRow) => void;
   onRemove: (row: RuleRow) => void;
 };
 
@@ -79,13 +80,26 @@ function columnsOf(isMobile: boolean, props: Props): TableColumn<RuleRow>[] {
   const model = (row: RuleRow) => (
     <ModelLink row={row} isOpen={row.key === props.openKey} onOpen={() => props.onOpen(row)} />
   );
-  const remove = actionsColumn<RuleRow>((row) => (
-    <RemoveButton
-      name={modelNames(row.rule)}
-      focused={row.key === props.focus}
-      onRemove={() => props.onRemove(row)}
-    />
-  ));
+  const actions = actionsColumn<RuleRow>((row) => {
+    const name = modelNames(row.rule);
+    return (
+      <RowActions
+        places={[
+          <RowAction
+            label={t("payload.row.edit")}
+            name={name}
+            icon={icons.edit}
+            onClick={() => props.onEdit(row)}
+          />,
+          <RemoveButton
+            name={name}
+            focused={row.key === props.focus}
+            onRemove={() => props.onRemove(row)}
+          />,
+        ]}
+      />
+    );
+  }, layout.columns.ruleActions);
   if (isMobile)
     return [
       {
@@ -104,7 +118,7 @@ function columnsOf(isMobile: boolean, props: Props): TableColumn<RuleRow>[] {
           </VStack>
         ),
       },
-      remove,
+      actions,
     ];
   return [
     { key: "model", header: t("payload.col.model"), width: proportional(4), renderCell: model },
@@ -120,7 +134,7 @@ function columnsOf(isMobile: boolean, props: Props): TableColumn<RuleRow>[] {
       width: proportional(5),
       renderCell: (row) => <Text maxLines={1}>{fieldNames(row.rule)}</Text>,
     },
-    remove,
+    actions,
   ];
 }
 

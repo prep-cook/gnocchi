@@ -18,6 +18,8 @@ const actionByKind: Record<Kind, Action> = {
 
 export const actionOf = (kind: Kind) => actionByKind[kind];
 
+export const rulesPath = (kind: Kind) => `requests/payload/${kind}`;
+
 /** What the server can send upstream, by the names its rules have for it. */
 export const protocols = [
   "openai",
@@ -36,7 +38,7 @@ export type RuleModel = { name?: string; protocol?: string };
  * A filter's params are the paths it removes; every other rule maps a path to its value. The server
  * accepts a rule without params, and the config's schema promises none of the rest.
  */
-export type Rule = { models?: RuleModel[]; params?: string[] | Record<string, unknown> };
+export type Rule = { models?: RuleModel[]; params?: string[] | Record<string, unknown> | null };
 
 /** The rules stored for `kind`; a kind the config lacks has none. */
 export function rulesOf(config: Config, kind: Kind): Rule[] {
@@ -66,6 +68,16 @@ export function survivorOf(rows: RuleRow[], removed: { kind: Kind; index: number
   return (same[Math.min(removed.index, same.length - 1)] ?? rows[0])?.key;
 }
 
+/**
+ * The key of the rule in `open` once `left` is out of its list, where every later rule moves up one
+ * place. Undefined when `left` is that rule.
+ */
+export function keyWithout(open: RuleRow | undefined, left: RuleRow) {
+  if (!open || open.key === left.key) return undefined;
+  const isLater = open.kind === left.kind && open.index > left.index;
+  return isLater ? `${open.kind}:${open.index - 1}` : open.key;
+}
+
 /** The JSON value `source` spells, or `source` itself, as text, where it spells none. */
 export function valueOf(source: string): unknown {
   try {
@@ -75,7 +87,7 @@ export function valueOf(source: string): unknown {
   }
 }
 
-/** One line of the add form: a field's path and, unless the rule removes it, its value as typed. */
+/** One line of the form: a field's path and, unless the rule removes it, its value as typed. */
 export type FieldLine = { id: number; path: string; value: string };
 export type LineError = "empty" | "repeated";
 
@@ -90,10 +102,4 @@ export function lineErrors(lines: readonly FieldLine[]): Map<number, LineError> 
     seen.add(name);
   }
   return errors;
-}
-
-/** What the lines store: a filter lists the paths, every other action maps a path to its value. */
-export function paramsOf(action: Action, lines: readonly FieldLine[]): Rule["params"] {
-  if (action === "filter") return lines.map(({ path }) => path.trim());
-  return Object.fromEntries(lines.map(({ path, value }) => [path.trim(), valueOf(value)]));
 }

@@ -6,61 +6,60 @@ import { FormDialog } from "../../components/FormDialog.tsx";
 import { ModelsField } from "../../components/ModelsField.tsx";
 import { label } from "../../lib/credentials.ts";
 import { t } from "../../lib/i18n.ts";
+import { ANY, draftOf, OWN, type Draft } from "./edit.ts";
 import { FieldLines } from "./FieldLines.tsx";
 import {
   actions,
   lineErrors,
-  paramsOf,
   protocols,
   type Action,
-  type FieldLine,
   type LineError,
-  type Rule,
+  type RuleRow,
 } from "./rules.ts";
 import { actionWord, effectOf } from "./words.ts";
 
-// Selector holds no empty value, so "All" has a name of its own.
-const ANY = "any";
-
-const protocolOptions = () => [
+/** `stored` is offered too where it is none of the listed: the server takes more names for some. */
+const protocolOptions = (stored: string) => [
   { value: ANY, label: t("payload.add.anyProtocol") },
-  ...protocols.map((p) => ({ value: p, label: label(p) })),
+  ...(stored === OWN ? [{ value: OWN, label: t("payload.edit.ownProtocols") }] : []),
+  ...[...new Set<string>([...protocols, stored])]
+    .filter((p) => p !== ANY && p !== OWN)
+    .map((p) => ({ value: p, label: label(p) })),
 ];
 const actionOptions = () => actions.map((a) => ({ value: a, label: actionWord(a) }));
 
 const NO_ERRORS: ReadonlyMap<number, LineError> = new Map();
 
-/** The add-rule form. Mounted only while open, so every opening starts from the defaults. */
+/** The form of a rule. Mounted only while open, so every opening starts from what is stored. */
 export function AddRuleDialog({
+  edited,
   busy,
-  add,
+  save,
   onClose,
 }: {
+  /** The rule to change; absent for a new one. */
+  edited?: RuleRow;
   busy: boolean;
-  /** Writes the rule into its action's list; true when it was stored. */
-  add: (action: Action, rule: Rule) => Promise<boolean>;
+  /** True when the rule was stored. */
+  save: (draft: Draft) => Promise<boolean>;
   onClose: () => void;
 }) {
-  const [names, setNames] = useState<string[]>([]);
-  const [protocol, setProtocol] = useState(ANY);
-  const [action, setAction] = useState<Action>("default");
-  const [lines, setLines] = useState<FieldLine[]>([{ id: 0, path: "", value: "" }]);
+  const [start] = useState(() => draftOf(edited));
+  const [draft, setDraft] = useState(start);
   const [errors, setErrors] = useState(NO_ERRORS);
+  const set = (change: Partial<Draft>) => setDraft((held) => ({ ...held, ...change }));
 
   const submit = async () => {
-    const wrong = lineErrors(lines);
+    const wrong = lineErrors(draft.lines);
     setErrors(wrong);
     if (wrong.size) return;
-    const models = (names.length ? names : ["*"]).map((name) =>
-      protocol === ANY ? { name } : { name, protocol },
-    );
-    if (await add(action, { models, params: paramsOf(action, lines) })) onClose();
+    if (await save(draft)) onClose();
   };
 
   return (
     <FormDialog
-      title={t("payload.page.add")}
-      submitLabel={t("payload.add.submit")}
+      title={edited ? t("payload.edit.title") : t("payload.page.add")}
+      submitLabel={edited ? t("payload.edit.submit") : t("payload.add.submit")}
       busy={busy}
       onSubmit={() => void submit()}
       onClose={onClose}
@@ -71,28 +70,28 @@ export function AddRuleDialog({
           description={t("payload.add.modelHint")}
           placeholder={t("payload.add.allModels")}
           served={useServedModelNames()}
-          models={names}
-          onChange={setNames}
+          models={draft.names}
+          onChange={(names) => set({ names })}
         />
         <Selector
           label={t("payload.add.protocol")}
-          value={protocol}
-          options={protocolOptions()}
-          onChange={setProtocol}
+          value={draft.protocol}
+          options={protocolOptions(start.protocol)}
+          onChange={(protocol) => set({ protocol })}
         />
         <Selector
           label={t("payload.col.action")}
-          description={effectOf(action)}
-          value={action}
+          description={effectOf(draft.action)}
+          value={draft.action}
           options={actionOptions()}
-          onChange={(value) => setAction(value as Action)}
+          onChange={(value) => set({ action: value as Action })}
         />
         <FieldLines
-          lines={lines}
-          hasValue={action !== "filter"}
+          lines={draft.lines}
+          hasValue={draft.action !== "filter"}
           errors={errors}
-          onChange={(next) => {
-            setLines(next);
+          onChange={(lines) => {
+            set({ lines });
             setErrors(NO_ERRORS);
           }}
         />

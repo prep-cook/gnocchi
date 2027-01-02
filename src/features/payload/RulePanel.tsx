@@ -14,10 +14,12 @@ import { actionWord, effectOf, fieldNames, modelNames, protocolsOf } from "./wor
 
 export function RulePanel({
   row,
+  onEdit,
   onRemove,
   onClose,
 }: {
   row: RuleRow;
+  onEdit: () => void;
   onRemove: () => void;
   onClose: () => void;
 }) {
@@ -36,11 +38,18 @@ export function RulePanel({
       }
       note={effectOf(action)}
       actions={
-        <Button
-          label={t("payload.row.remove")}
-          icon={<Icon icon={icons.delete} size="sm" />}
-          onClick={onRemove}
-        />
+        <>
+          <Button
+            label={t("payload.row.edit")}
+            icon={<Icon icon={icons.edit} size="sm" />}
+            onClick={onEdit}
+          />
+          <Button
+            label={t("payload.row.remove")}
+            icon={<Icon icon={icons.delete} size="sm" />}
+            onClick={onRemove}
+          />
+        </>
       }
       facts={protocols.length === 1 ? [[t("payload.add.protocol"), protocols[0]]] : undefined}
       record={

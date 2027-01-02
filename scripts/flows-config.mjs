@@ -1,12 +1,25 @@
 // The flows of flows-check.mjs that write the configuration from its pages: model rules, payload
 // rules and client keys, and the wizard that hands a client key to a tool.
 import assert from "node:assert/strict";
-import { dialog, rows, shows, until, writes } from "./flows-kit.mjs";
+import { configure, dialog, rows, shows, until, writes } from "./flows-kit.mjs";
 
 const gone = (page) => page.locator("dialog[open]").waitFor({ state: "detached" });
 const rulesTab = async (page) => {
   await page.getByRole("button", { name: "Aliases and exclusions" }).click();
   await rows(page).first().waitFor();
+};
+
+const payloadRule = (name, value) => ({ models: [{ name }], params: { flow_value: value } });
+const setOverrides = (page, value) =>
+  configure(page, [{ op: "set", path: "requests/payload/override", value }]);
+/** The payload rules, with one override for each of `names`. */
+const payloadPage = async (open, names) => {
+  const page = await open("models?view=payload");
+  const overrides = names.map((name) => payloadRule(name, 1));
+  await setOverrides(page, overrides);
+  await page.reload();
+  await rows(page).filter({ hasText: names[0] }).waitFor();
+  return page;
 };
 
 export const configFlows = {
@@ -118,6 +131,101 @@ export const configFlows = {
     await dialog(page).getByRole("button", { name: "Remove" }).click();
     await row.waitFor({ state: "detached" });
     assert.equal(await rows(page).count(), before + 1);
+  },
+
+  async "a payload rule is edited in its place, and moves when its action changes"({ open }) {
+    const page = await open("models?view=payload");
+    const kept = { name: "flow-b", protocol: "claude", "from-protocol": "openai", exist: ["user"] };
+    const rule = (model, value) => ({ models: [model], params: { flow_value: value } });
+    const others = [rule({ name: "flow-a" }, 1), rule({ name: "flow-c" }, 3)];
+    const path = "requests/payload/override";
+    const value = [others[0], rule(kept, { level: 2 }), others[1]];
+    await configure(page, [{ op: "set", path, value }]);
+    await page.reload();
+    const sent = writes(page);
+    /** Saves the form and resolves with the lists that were written, by their path. */
+    const save = async () => {
+      sent.length = 0;
+      await dialog(page).getByRole("button", { name: "Save", exact: true }).click();
+      await gone(page);
+      const { ops } = JSON.parse(sent[0].body);
+      return Object.fromEntries(ops.map((op) => [op.path, op.value]));
+    };
+    await rows(page).getByRole("link", { name: "flow-b" }).click();
+    await page.getByRole("button", { name: "Edit", exact: true }).click();
+    await dialog(page).getByRole("heading", { name: "Edit rule" }).waitFor();
+    const field = dialog(page).getByRole("textbox", { name: "Value" });
+    assert.equal(await field.inputValue(), '{"level":2}');
+    await field.fill("high");
+    assert.deepEqual(await save(), { [path]: [others[0], rule(kept, "high"), others[1]] });
+    await shows(page, "Rule saved.");
+
+    await page.getByRole("button", { name: "Edit: flow-b" }).click();
+    await dialog(page).getByRole("combobox", { name: "Action" }).click();
+    await page.getByRole("option", { name: "Remove", exact: true }).click();
+    assert.deepEqual(await save(), {
+      [path]: others,
+      "requests/payload/filter": [{ models: [kept], params: ["flow_value"] }],
+    });
+    await rows(page).last().filter({ hasText: "flow-b" }).waitFor();
+  },
+
+  async "a payload rule that changed since Edit opened is not written over"({ open }) {
+    const page = await payloadPage(open, ["flow-a"]);
+    const edit = page.getByRole("button", { name: "Edit: flow-a" });
+    const field = dialog(page).getByRole("textbox", { name: "Value" });
+    await edit.click();
+    await field.fill("2");
+    await setOverrides(page, [payloadRule("flow-a", 9)]);
+    await dialog(page).getByRole("button", { name: "Save", exact: true }).click();
+    await shows(page, /changed on the server/i);
+    assert.equal(await field.inputValue(), "2");
+    await dialog(page).getByRole("button", { name: "Cancel" }).click();
+    await gone(page);
+    // Read anew, so this is what the server holds.
+    await page.reload();
+    await edit.click();
+    assert.equal(await field.inputValue(), "9");
+  },
+
+  async "Back under an open Edit does not turn it into the form of a new rule"({ open }) {
+    const page = await payloadPage(open, ["flow-a"]);
+    const title = (name) => dialog(page).getByRole("heading", { name }).waitFor();
+    const cancel = async () => {
+      await dialog(page).getByRole("button", { name: "Cancel" }).click();
+      await gone(page);
+    };
+    await page.getByRole("button", { name: "Add rule" }).click();
+    await title("Add rule");
+    await cancel();
+    await page.getByRole("button", { name: "Edit: flow-a" }).click();
+    await title("Edit rule");
+    await page.goBack();
+    await until(() => page.url().includes("open=add"), "the address of the add form");
+    await title("Edit rule");
+    // What the address names comes after it, as an empty form.
+    await dialog(page).getByRole("button", { name: "Cancel" }).click();
+    await title("Add rule");
+    assert.equal(await dialog(page).getByRole("textbox", { name: "Field" }).inputValue(), "");
+    await cancel();
+  },
+
+  async "the details stay on their rule when another one changes its action"({ open }) {
+    const page = await payloadPage(open, ["flow-a", "flow-b", "flow-c"]);
+    const details = page.getByRole("heading", { name: "flow-b", exact: true });
+    await rows(page).getByRole("link", { name: "flow-b" }).click();
+    await details.waitFor();
+    const move = async (name) => {
+      await page.getByRole("button", { name: `Edit: ${name}` }).click();
+      await dialog(page).getByRole("combobox", { name: "Action" }).click();
+      await page.getByRole("option", { name: "Remove", exact: true }).click();
+      await dialog(page).getByRole("button", { name: "Save", exact: true }).click();
+      await gone(page);
+    };
+    await move("flow-a");
+    await details.waitFor();
+    await move("flow-b");
+    await details.waitFor({ state: "detached" });
   },
 
   async "a client key is added and revoked; another is named, renamed and found by its name"({

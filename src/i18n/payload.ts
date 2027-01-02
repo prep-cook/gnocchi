@@ -22,6 +22,7 @@ export default {
     "payload.row.withProtocol": "{model} ({protocol})",
     "payload.row.noModel": "Unspecified model",
     "payload.row.noFields": "No fields",
+    "payload.row.edit": "Edit",
     "payload.row.remove": "Remove rule",
 
     "payload.empty.title": "No rules yet",
@@ -46,6 +47,11 @@ export default {
     "payload.add.removeField": "Remove field {number}",
     "payload.add.submit": "Add",
     "payload.add.added": "Rule added.",
+
+    "payload.edit.title": "Edit rule",
+    "payload.edit.submit": "Save",
+    "payload.edit.saved": "Rule saved.",
+    "payload.edit.ownProtocols": "Different for each model",
 
     "payload.panel.label": "Payload rule",
     "payload.panel.content": "Content",

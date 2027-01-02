@@ -3,8 +3,8 @@ import { test } from "node:test";
 import { label } from "../../lib/credentials.ts";
 import {
   fieldsOf,
+  keyWithout,
   lineErrors,
-  paramsOf,
   protocols,
   rowsOf,
   rulesOf,
@@ -47,14 +47,6 @@ test("a value that is JSON goes out as that value and anything else as text", ()
     assert.deepEqual(valueOf(typed), value, typed);
 });
 
-test("the lines of the form become an object of values, or a filter's list of paths", () => {
-  const lines = [line(0, " max_tokens ", "32000"), line(3, "thinking.type", "enabled")];
-  const params = { max_tokens: 32000, "thinking.type": "enabled" };
-  assert.deepEqual(paramsOf("default", lines), params);
-  assert.deepEqual(paramsOf("override", lines), params);
-  assert.deepEqual(paramsOf("filter", lines), ["max_tokens", "thinking.type"]);
-});
-
 test("an empty path and a repeated one are errors at their own line", () => {
   const errors = lineErrors([line(0, "user"), line(1, " "), line(2, "metadata"), line(5, "user ")]);
   assert.deepEqual(
@@ -92,6 +84,17 @@ test("fieldsOf names an object's paths and a filter's entries", () => {
   assert.deepEqual(fieldsOf(rule("a", { a: 1, "b.c": 2 })), ["a", "b.c"]);
   assert.deepEqual(fieldsOf(rule("a", ["a", "b"])), ["a", "b"]);
   assert.deepEqual(fieldsOf({ models: [{ name: "*" }] }), []);
+});
+
+test("the open rule is still found when another one has left its list", () => {
+  const [a, b, c, d] = rowsOf(
+    configOf({ override: [rule("a"), rule("b"), rule("c")], filter: [rule("d", ["x"])] }),
+  );
+  assert.equal(keyWithout(b, b), undefined);
+  assert.equal(keyWithout(undefined, b), undefined);
+  assert.equal(keyWithout(a, b), "override:0");
+  assert.equal(keyWithout(c, b), "override:1");
+  assert.equal(keyWithout(d, b), "filter:0");
 });
 
 test("after a removal the focus goes to the next rule of the kind, then to any", () => {
