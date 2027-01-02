@@ -40,7 +40,8 @@ function useSetUp() {
   const query = useClientKeys();
   const [params, setParams] = useHashParams();
   const [step, setStep] = useState(0);
-  const choice = useKeyChoice(query.data?.resources, params.key);
+  const tool = toolFromParam(params.tool);
+  const choice = useKeyChoice(query.data?.resources, params.key, tool);
   const { result, test } = useKeyTest();
   // The first-run card counts its test step done once a test here has served models.
   useEffect(() => {
@@ -61,7 +62,7 @@ function useSetUp() {
     step,
     back: () => setStep(step - 1),
     next: () => void next(),
-    tool: toolFromParam(params.tool),
+    tool,
     onTool: (tool: string) => setParams({ tool: toolParam(tool as Tool) }, "replace"),
     /** The address names a key that was revoked. */
     isKeyGone: !!params.key && !choice.id,

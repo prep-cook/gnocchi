@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { UsageCost, UsageCosts } from "../../lib/api/observability.ts";
+import { makerOf } from "../../lib/modelMaker.ts";
 import {
   cachedShare,
   costWords,
   daysOf,
   groupOf,
   isPartlyPriced,
-  makerOf,
   missingCost,
   nameOf,
   rangeOf,

@@ -19,6 +19,7 @@ import type { ClientKey } from "../../lib/api/clientKeys.ts";
 import type { UsageCosts } from "../../lib/api/observability.ts";
 import { compact } from "../../lib/compact.ts";
 import { currentLocale, t } from "../../lib/i18n.ts";
+import { makerOf } from "../../lib/modelMaker.ts";
 import { layout } from "../../themes/site/layout.ts";
 import { roles } from "../../themes/site/roles.ts";
 import {
@@ -26,7 +27,6 @@ import {
   groupWords,
   isPartlyPriced,
   isUnpriced,
-  makerOf,
   nameOf,
   tokensOf,
   type Group,
