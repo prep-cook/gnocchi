@@ -1,0 +1,1 @@
+import{s as e}from"./credentials-D6OQEC2p.js";import{h as t}from"./time-Bz0H7tsv.js";import{i}from"./providerGroups-DeQ6T8s4.js";var r=e=>i.includes(e),n=t=>r(t)?a(t):e(t),a=i=>i===`openai-compatibility`?t(`providers.family.openaiCompatibility`):e(i);export{r as n,n as r,a as t};

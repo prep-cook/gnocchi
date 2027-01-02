@@ -1,0 +1,1 @@
+import{t}from"./Tooltip-7yxA-f2x.js";import{G as e}from"./touchEndMark-C9ri48fv.js";var n=e();function r({content:e,children:r}){return n.jsx(t,{content:e,placement:`above`,focusTrigger:`always`,children:r})}export{r as default};

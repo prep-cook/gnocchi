@@ -1,0 +1,1 @@
+import{d as e}from"./useHashRoute-DFZ4JZJl.js";import{z as t}from"./useAdaptivePresentation-Db-Iwyx-.js";import{G as n}from"./touchEndMark-C9ri48fv.js";var r=n();function i(n){return t(n.isOpen)?r.jsx(e,{...n}):null}export{i as t};

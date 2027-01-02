@@ -1,0 +1,1 @@
+import{K as e,Y as t}from"./touchEndMark-C9ri48fv.js";var n=t(e(),1),r=typeof window<`u`?n.useLayoutEffect:n.useEffect;function i(e){let t=n.useRef(e);return a(t,e),t}function a(e,t){n.useInsertionEffect(()=>{e.current=t})}export{a as n,r,i as t};

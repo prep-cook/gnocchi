@@ -1,0 +1,1 @@
+import{K as e,Y as t,f as n}from"./touchEndMark-C9ri48fv.js";var r=t(e(),1),i=250,a=n(`AppShellMobileContext`,1,{isMobile:!1,isMobileNavOpen:!1,toggleMobileNav:()=>{},openMobileNav:()=>{},closeMobileNav:()=>{},isMobileNavEnabled:!1,hasAutoToggle:!0});a.displayName=`AppShellMobileContext`;function o(){return r.use(a)}export{i as n,o as r,a as t};

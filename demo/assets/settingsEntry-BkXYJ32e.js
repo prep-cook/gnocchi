@@ -1,0 +1,1 @@
+import{r as e}from"./useHashRoute-DFZ4JZJl.js";function t(){let[,t]=e();return e=>t({open:`settings`,section:e},`push`)}export{t};

@@ -1,0 +1,1 @@
+import{K as e,Y as t}from"./touchEndMark-C9ri48fv.js";import{T as n,x as r}from"./roles-BAyVNBD-.js";var i=t(e(),1);function a(){let[,e]=i.useReducer(e=>e+1,0);return i.useEffect(()=>n(e),[]),r}export{a as t};

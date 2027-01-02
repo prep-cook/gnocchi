@@ -1,0 +1,1 @@
+import{G as e}from"./touchEndMark-C9ri48fv.js";var t=e();function n(){return t.jsx(`input`,{type:`text`,name:`username`,autoComplete:`username`,value:location.host,readOnly:!0,hidden:!0})}export{n as t};

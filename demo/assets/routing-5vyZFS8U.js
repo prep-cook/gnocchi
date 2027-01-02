@@ -1,0 +1,1 @@
+import{E as e,v as t}from"./roles-BAyVNBD-.js";var n=(n,r)=>e(t.listModelDefinitions,{query:{channel:n},signal:r}),r=n=>e(t.resetCooldown,{params:{id:n}});export{r as n,n as t};

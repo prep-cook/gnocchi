@@ -1,0 +1,1 @@
+var e=/(?<=[^\d.,:/%A-Za-z])(?=\d)/u,t=/^\d+([.,:]\d+)*$/;function n(n){let r=[],i=!1;for(let a of n.split(/\s+/).filter(Boolean)){let n=a.split(e);n.forEach((e,t)=>{let n=r.at(-1);i&&n&&t===0?n.text+=` ${e}`:r.push({text:e,spaced:t===0&&r.length>0})}),i=t.test(n.at(-1)??``)}return r}var r=e=>e.replace(/(?<=\p{Script=Han}) (?=\p{Script=Han})/gu,``);export{n,r as t};

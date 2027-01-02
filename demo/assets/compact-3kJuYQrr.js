@@ -1,0 +1,1 @@
+var e=new Intl.NumberFormat(`en-US`,{notation:`compact`,maximumSignificantDigits:3}),t=new Intl.NumberFormat(`en-US`,{maximumSignificantDigits:3}),n=n=>n<9995e8?e.format(n):`${t.format(n/1e9)}B`;export{n as t};
