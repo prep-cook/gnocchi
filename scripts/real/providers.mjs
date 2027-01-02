@@ -161,7 +161,7 @@ export const providerJourneys = {
     await go(page, KEYS);
     await edit(page, async (form) => {
       // The form holds no key, so the server puts the stored one into the request.
-      await press(form, "Test");
+      await press(form, /^Test: Key 1 /);
       await shows(page, "The key works: 3 models listed.");
       const test = provider.received.at(-1);
       assert.deepEqual([test.path, keyOf(test)], ["/v1/models", "provider-key-first"]);

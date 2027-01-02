@@ -283,7 +283,7 @@ export const connectFlows = {
     await added.getByRole("button", { name: /^Edit: / }).click();
     for (const model of ["flow-pro", "flow-lite"]) await press(`Remove ${model}`);
     await page.keyboard.press("Tab");
-    await press("Test");
+    await dialog(page).getByRole("button", { name: /^Test: Key 1 / }).click();
     await shows(page, unlisted);
     await dialog(page).getByRole("textbox", { name: /^Base URL/ }).fill(`${address}/`);
     sent.length = 0;

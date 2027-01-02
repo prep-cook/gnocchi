@@ -97,9 +97,10 @@ export function KeyField({
       size={size}
       status={failure ? { type: "error", message: failure } : undefined}
     >
+      {/* The group's label names the input; a label of its own would be read after it. */}
       <TextInput
         ref={attach}
-        label={label}
+        label=""
         isLabelHidden
         type={shown ? "text" : "password"}
         value={secret}
@@ -117,7 +118,8 @@ export function KeyField({
         enterKeyHint={signIn ? "go" : "done"}
       />
       <Button
-        label={toggle}
+        // Two fields of one dialog have the same button, so its name says which field.
+        label={t("app.row.action", { action: toggle, name: label })}
         {...nativeTooltip}
         isIconOnly
         variant="secondary"

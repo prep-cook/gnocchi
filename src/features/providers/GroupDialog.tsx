@@ -143,7 +143,7 @@ function TestedKeyField({
         failure={failure ? secretMessage[failure]() : ""}
         onChange={onChange}
         submit={form.submit}
-        action={<TestButton test={test} />}
+        action={<TestButton test={test} field={label} />}
       />
       <TestResult test={test} onUse={form.hasModelField ? use : undefined} />
     </VStack>
