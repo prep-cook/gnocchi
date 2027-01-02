@@ -194,13 +194,18 @@ export const configFlows = {
       await dialog(page).getByText(tool, { exact: true }).click();
       await dialog(page).getByRole("button", { name: "Continue" }).click();
     };
+    // The settings name the model that the selector starts with: one of the tool's maker.
+    const model = async (line) => {
+      await dialog(page).getByRole("combobox", { name: "Model" }).waitFor();
+      await dialog(page).getByText(line).first().waitFor();
+    };
     await choose("Claude Code");
-    await dialog(page).getByRole("combobox", { name: "Model" }).waitFor();
+    await model(/ANTHROPIC_MODEL=claude-/);
     await page.keyboard.press("Escape");
     await gone(page);
     await choose("Codex CLI");
     await dialog(page).getByRole("button", { name: "Copy settings" }).waitFor();
-    await dialog(page).getByRole("combobox", { name: "Model" }).waitFor();
+    await model(/model = "gpt-/);
     await dialog(page).getByText(new URL(page.url()).host).first().waitFor();
     await dialog(page).getByRole("button", { name: "Continue" }).click();
     await shows(page, "Connection works");

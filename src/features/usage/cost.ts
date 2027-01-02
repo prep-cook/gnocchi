@@ -86,19 +86,6 @@ export function daysOf({ from, to, rows }: UsageCosts): CostDay[] {
   return days;
 }
 
-/** The provider whose mark a model carries, by how its maker names models. */
-const makers: [name: RegExp, provider: string][] = [
-  [/^claude/, "claude"],
-  [/^(gpt|chatgpt|codex|o\d)/, "openai"],
-  [/^gemini/, "gemini"],
-  [/^grok/, "xai"],
-  [/^kimi/, "kimi"],
-  [/^qwen/, "qwen"],
-  [/^devin/, "devin"],
-];
-export const makerOf = (model: string) =>
-  makers.find(([name]) => name.test(model.toLowerCase()))?.[1] ?? "";
-
 type Keys = Parameters<typeof nameOfId>[0];
 
 /** The first part of a resource id, enough to tell two keys apart. */

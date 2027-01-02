@@ -34,7 +34,7 @@ export function useKeyTest() {
     latest.current = controller;
     setResult({ status: "testing" });
     try {
-      const models = await listClientModels(key, controller.signal);
+      const models = (await listClientModels(key, controller.signal)).map(({ id }) => id);
       if (latest.current === controller)
         setResult(models.length ? { status: "ready", models } : { status: "noModels" });
     } catch (error) {

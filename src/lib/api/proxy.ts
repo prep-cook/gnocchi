@@ -2,12 +2,27 @@ import { ApiError, base, ConnectionError } from "./client.ts";
 import { ConfigChangedError, isUsableSecret } from "./config.ts";
 import { publicRoutes } from "./routes.ts";
 
+/** A model of the client list. The server leaves out what it does not know. */
+export type ClientModel = {
+  id: string;
+  owned_by?: string;
+  /** Unix seconds. */
+  created?: number;
+  context_length?: number;
+  max_completion_tokens?: number;
+  supportedInputModalities?: string[];
+  supportedOutputModalities?: string[];
+};
+
 /**
- * The model ids this proxy offers a client key, asked the way a tool asks. No upstream call.
+ * The models this proxy offers a client key, asked the way a tool asks. No upstream call.
  * A 401 means the key is not a client key. The 30 s timeout of management requests applies,
  * reading the body included, and ends as ConnectionError "timeout".
  */
-export async function listClientModels(clientKey: string, signal?: AbortSignal): Promise<string[]> {
+export async function listClientModels(
+  clientKey: string,
+  signal?: AbortSignal,
+): Promise<ClientModel[]> {
   if (!isUsableSecret(clientKey)) throw new ConfigChangedError("client-key");
   const route = publicRoutes.listClientModels;
   const timeout = AbortSignal.timeout(30_000);
@@ -18,8 +33,8 @@ export async function listClientModels(clientKey: string, signal?: AbortSignal):
       signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     });
     if (!r.ok) throw new ApiError(`HTTP ${r.status}`, r.status, "", route);
-    const body: { data?: { id: string }[] } = await r.json();
-    return (body.data ?? []).map((m) => String(m.id));
+    const body: { data?: ClientModel[] } = await r.json();
+    return (body.data ?? []).map((m) => ({ ...m, id: String(m.id) }));
   } catch (e) {
     if (timeout.aborted && !signal?.aborted) throw new ConnectionError("timeout");
     throw e;

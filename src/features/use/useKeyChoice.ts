@@ -3,6 +3,7 @@ import { useAction } from "../../app/useAction.ts";
 import { revealClientKey, type ClientKey } from "../../lib/api/clientKeys.ts";
 import { isUsableSecret } from "../../lib/api/config.ts";
 import { useClientModels } from "./queries.ts";
+import { proposedModel, type Tool } from "./tool.ts";
 
 export type KeyChoice = {
   key: string;
@@ -34,14 +35,15 @@ export function selectedPlaintext(
 }
 
 /** Plaintext stays in this dialog and is fetched only by an explicit action. */
-export function useKeyChoice(keys: ClientKey[] | undefined, param: string | undefined) {
+export function useKeyChoice(keys: ClientKey[] | undefined, param: string | undefined, tool: Tool) {
   const [chosenModel, setChosenModel] = useState("");
   const [revealed, setRevealed] = useState<RevealedKey>();
   const action = useAction("use");
   const resource = selectedClientKey(keys, param);
   const key = selectedPlaintext(resource, revealed);
   const query = useClientModels(key, resource);
-  const models = query.data ?? [];
+  const listed = query.data ?? [];
+  const models = listed.map(({ id }) => id);
   const reveal = async (id = resource?.id) => {
     const target = keys?.find((entry) => entry.id === id);
     if (!target) return "";
@@ -61,7 +63,7 @@ export function useKeyChoice(keys: ClientKey[] | undefined, param: string | unde
     reveal,
     revealing: action.busy,
     models,
-    model: models.includes(chosenModel) ? chosenModel : (models[0] ?? ""),
+    model: models.includes(chosenModel) ? chosenModel : proposedModel(listed, tool),
     onModel: setChosenModel,
     checking: query.isFetching,
     failed: query.isError && !query.isFetching,
