@@ -57,9 +57,11 @@ export const settingsFlows = {
       await page.reload();
     };
     const name = "Affinity duration";
-    // The field alone: the group around it has the same name.
-    const field = dialog(page).getByLabel(name, { exact: true }).and(page.locator("input"));
-    const unit = dialog(page).getByRole("combobox", { name: `${name}: unit` });
+    // The field alone, not the group around it; beside a unit it adds "number" to the group's name.
+    const field = dialog(page)
+      .getByLabel(new RegExp(`^${name}( number)?$`))
+      .and(page.locator("input"));
+    const unit = dialog(page).getByRole("combobox", { name: `${name} unit` });
     // What one unit cannot say exactly stays text.
     await show("1h500ms");
     await until(async () => (await field.inputValue()) === "1h500ms", "the text of the duration");
@@ -102,7 +104,7 @@ export const settingsFlows = {
     open,
   }) {
     const page = await open("overview?open=settings&section=routing");
-    const unit = dialog(page).getByRole("combobox", { name: /: unit$/ }).first();
+    const unit = dialog(page).getByRole("combobox", { name: / unit$/ }).first();
     await unit.waitFor();
     const corner = await unit.evaluate(
       (e) => getComputedStyle(e.parentElement).borderEndEndRadius,

@@ -5,9 +5,11 @@ import { choose, gone, MODEL, press, relay } from "./kit.mjs";
 
 const SECOND = "real-model-2";
 const row = (page) => rows(page).filter({ hasText: "laptop" });
-/** The field alone: a group around it has the same name. */
+/** The field alone: a group around it has the same name. A number with a unit adds "number". */
 const field = (page, label) =>
-  dialog(page).getByLabel(label, { exact: true }).and(page.locator("input"));
+  dialog(page)
+    .getByLabel(new RegExp(`^${label}( number)?$`))
+    .and(page.locator("input"));
 
 async function typeNumber(page, label, text) {
   await field(page, label).focus();
@@ -118,7 +120,7 @@ export const keyJourneys = {
     const page = await open("clients");
     const key = await addKey(page, async () => {
       await typeNumber(page, "Usage limit", "2");
-      await choose(page, "Usage limit: unit", "K");
+      await choose(page, "Usage limit unit", "K");
     });
     // Each request uses 1,500 tokens.
     const refused = await exhaust(ask, key, 3);

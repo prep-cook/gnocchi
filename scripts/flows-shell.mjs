@@ -275,6 +275,37 @@ export const shellFlows = {
     assert.deepEqual(await page.evaluate(() => window.changed), []);
   },
 
+  async "a field is named once, and its button says which field"({ open, visit }) {
+    // A name that holds its label twice, as "Key Key", "Password Optional Password" or
+    // "Limit Limit: unit".
+    const doubled = /(?:textbox|combobox|spinbutton) "([^"]+?) (?:[^"]*? )?\1(?=[":])/;
+    const once = async (scope) => assert.doesNotMatch(await scope.ariaSnapshot(), doubled);
+    const check = async (scope, field) => {
+      await scope.getByRole("textbox", { name: field, exact: true }).waitFor();
+      await scope.getByRole("button", { name: `Show key: ${field}`, exact: true }).waitFor();
+      await once(scope);
+    };
+    const outside = await visit("overview");
+    await check(outside.locator("body"), "Management key");
+
+    const page = await open("accounts?provider=claude&type=key");
+    await page.getByRole("link", { name: "team", exact: true }).click();
+    await page.getByRole("button", { name: "Edit", exact: true }).click();
+    const key = "Key 1 (leave empty to keep it)";
+    await check(dialog(page), key);
+    await dialog(page).getByRole("button", { name: `Test: ${key}`, exact: true }).waitFor();
+
+    const requests = await open("overview?open=settings&section=requests");
+    const toggle = { name: "Show password: Password", exact: true };
+    await dialog(requests).getByRole("button", toggle).waitFor();
+    await once(dialog(requests));
+
+    const clients = await open("clients");
+    await clients.getByRole("button", { name: "Add key", exact: true }).first().click();
+    await dialog(clients).getByRole("group", { name: "Usage limit", exact: true }).waitFor();
+    await once(dialog(clients));
+  },
+
   async "a row's tooltip does not stay behind"({ open }) {
     const rows = await open("accounts");
     await rows.locator("a[data-row]").first().waitFor();

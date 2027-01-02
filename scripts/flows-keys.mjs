@@ -3,9 +3,11 @@ import assert from "node:assert/strict";
 import { configure, dashboard, dialog, drawn, rows, shows, until, writes } from "./flows-kit.mjs";
 
 const gone = (page) => page.locator("dialog[open]").waitFor({ state: "detached" });
-/** The field alone: a group around it has the same name. */
+/** The field alone: a group around it has the same name. A number with a unit adds "number". */
 const field = (page, label) =>
-  dialog(page).getByLabel(label, { exact: true }).and(page.locator("input"));
+  dialog(page)
+    .getByLabel(new RegExp(`^${label}( number)?$`))
+    .and(page.locator("input"));
 /** The first operation of the `i`-th write. */
 const operation = (sent, i) => JSON.parse(sent[i].body).ops[0];
 
@@ -25,7 +27,7 @@ async function typeNumber(page, label, text) {
 
 const typeLimit = async (page, count, unit) => {
   await typeNumber(page, "Usage limit", count);
-  await choose(page, "Usage limit: unit", unit);
+  await choose(page, "Usage limit unit", unit);
   // Another unit leaves the number as it was typed.
   assert.equal(await field(page, "Usage limit").inputValue(), count);
 };
@@ -147,7 +149,8 @@ export const keyFlows = {
     await edit.click();
     await choose(page, "Resets", "Daily");
     await anew.waitFor();
-    await dialog(page).getByRole("button", { name: "Clear Usage limit" }).click();
+    const limit = dialog(page).getByRole("group", { name: "Usage limit", exact: true });
+    await limit.getByRole("button", { name: "Clear number" }).click();
     await anew.waitFor({ state: "detached" });
     await save.click();
     await gone(page);
@@ -213,7 +216,7 @@ export const keyFlows = {
     await page.getByRole("button", { name: "Add key" }).click();
     const sent = writes(page);
     await dialog(page).getByRole("textbox", { name: "Name" }).fill("flow unit");
-    const unit = dialog(page).getByRole("combobox", { name: "Usage limit: unit" });
+    const unit = dialog(page).getByRole("combobox", { name: "Usage limit unit" });
     const thereAndBack = async () => {
       await countBy(page, "Cost");
       await unit.waitFor({ state: "detached" });
@@ -222,7 +225,7 @@ export const keyFlows = {
     };
     // Part of a token is refused at the field, not rounded, also when typed before the unit.
     await typeNumber(page, "Usage limit", "1.5");
-    await choose(page, "Usage limit: unit", "Token");
+    await choose(page, "Usage limit unit", "Token");
     assert.equal(await field(page, "Usage limit").inputValue(), "1.5");
     await dialog(page).getByRole("button", { name: "Add and copy" }).click();
     await shows(page, /tokens must be a positive integer/);

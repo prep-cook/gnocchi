@@ -50,9 +50,11 @@ export function UnitField<Value, Unit extends string>({
   return (
     <VStack width={width}>
       <InputGroup label={label} {...field}>
+        {/* The group's label is read before each one's own, which therefore only says which part
+            it is. An empty one would leave the clear button without a name. */}
         <NumberInput
           ref={ref}
-          label={label}
+          label={t("app.duration.number")}
           isLabelHidden
           value={shown.count}
           // The group shows the message; the number says that it is the wrong part.
@@ -70,7 +72,7 @@ export function UnitField<Value, Unit extends string>({
           }}
         />
         <Selector
-          label={t("app.duration.unit", { label })}
+          label={t("app.duration.unit")}
           isLabelHidden
           options={units}
           value={shown.unit}

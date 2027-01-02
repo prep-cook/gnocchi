@@ -32,14 +32,18 @@ export function useUpstreamKeyTest(input: KeyInput, onModelList: (hasList: boole
 
 export type UpstreamKeyTest = ReturnType<typeof useUpstreamKeyTest>;
 
-export function TestButton({ test }: { test: UpstreamKeyTest }) {
+/** `field` names the key in the button's accessible name, where a form may hold several. */
+export function TestButton({ test, field }: { test: UpstreamKeyTest; field?: string }) {
+  const word = t("providers.keyTest.test");
   return (
     <Button
-      label={t("providers.keyTest.test")}
+      label={field ? t("app.row.action", { action: word, name: field }) : word}
       variant="secondary"
       isLoading={test.result.status === "testing"}
       onClick={test.run}
-    />
+    >
+      {word}
+    </Button>
   );
 }
 
